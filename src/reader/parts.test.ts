@@ -37,4 +37,33 @@ describe("long items in parts", () => {
     expect(Number(box.style.getPropertyValue("--rd-line"))).toBeGreaterThan(20);
     expect(Number(box.style.getPropertyValue("--rd-lh"))).toBeGreaterThan(1);
   });
+
+  it("goes by real paragraphs: their letters on a line, and the space after them", () => {
+    const box = document.createElement("article");
+    // 50 letters stand on a line of 30 pixels here, and the first part has no paragraph long enough to tell.
+    box.style.cssText = "font-size:20px;line-height:30px";
+    box.innerHTML = inParts(Array.from({ length: 60 }, () => "<p>A short line.</p>").join("") + book(600)).replace(/<p>/g, '<p style="margin-bottom:24px">');
+    document.body.append(box);
+    const real = Element.prototype.getBoundingClientRect;
+    Element.prototype.getBoundingClientRect = function (this: Element) {
+      const height = this.tagName === "P" ? Math.ceil(this.textContent!.length / 50) * 30 : 5000;
+      return { ...real.call(this), top: 0, bottom: height, height };
+    };
+    try { fitParts(box); } finally { Element.prototype.getBoundingClientRect = real; }
+    expect(Number(box.style.getPropertyValue("--rd-line"))).toBeGreaterThan(45);
+    expect(Number(box.style.getPropertyValue("--rd-line"))).toBeLessThan(55);
+    // 24 pixels are 1.2 of the text size; half a line of 1.5 is empty at the end of a paragraph.
+    expect(Number(box.style.getPropertyValue("--rd-gap"))).toBeCloseTo(1.95);
+  });
+
+  it("adds the room of pictures whose size the page knows, no wider than the text", () => {
+    const box = document.createElement("article"), figure = (w: number, h: number) => `<figure><img width="${w}" height="${h}" alt=""></figure>`;
+    box.innerHTML = inParts(figure(1280, 600) + figure(200, 100) + '<p>A <img width="20" height="20" alt="small"> in a line.</p>' + book(600));
+    document.body.append(box);
+    Object.defineProperty(box, "clientWidth", { value: 640 });
+    fitParts(box);
+    const room = [...box.querySelectorAll<HTMLElement>(".rd-part")].map((p) => p.style.getPropertyValue("--p"));
+    expect(room[0]).toBe("400px");
+    expect(new Set(room.slice(1))).toEqual(new Set([""]));
+  });
 });

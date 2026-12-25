@@ -37,22 +37,30 @@ export function inParts(html: string): string {
 }
 const ownText = (n: Node) => [...n.childNodes].filter((c) => c.nodeType === 3).map((c) => c.textContent).join("");
 
-/** Fits the estimated heights to this window, text size and typeface (after a resize or a change of appearance). */
+/** The room a part's pictures take at this width, as far as the page says how large they are. Small ones stand in a line of text. */
+const pictures = (part: HTMLElement, width: number) => [...part.querySelectorAll("img[width][height]")].reduce((sum, p) => {
+  const w = Number(p.getAttribute("width")), h = Number(p.getAttribute("height"));
+  return w > 0 && h > 40 ? sum + h * Math.min(1, width / w) : sum;
+}, 0);
+
+/** Fits the estimated heights to this window, text size, typeface and spacing (after a resize or a change of appearance). */
 export function fitParts(root: HTMLElement): void {
-  const part = root.querySelector<HTMLElement>(".rd-part");
-  if (!part) return;
+  const parts = [...root.querySelectorAll<HTMLElement>(".rd-part")];
+  if (!parts.length) return;
   const css = getComputedStyle(root), fs = parseFloat(css.fontSize) || 19, lh = (parseFloat(css.lineHeight) || fs * 1.6) / fs;
   const width = root.clientWidth || 640;
-  // About 0.46 of the text size per letter; then checked against a part that is on the page.
-  let line = width / (fs * 0.46);
-  const seen = [...root.querySelectorAll<HTMLElement>(".rd-part")].find((p) => { const r = p.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; });
-  if (seen) {
-    const n = Number(seen.style.getPropertyValue("--n")), b = Number(seen.style.getPropertyValue("--b"));
-    const lines = (seen.getBoundingClientRect().height - b * fs * BLOCK_GAP) / (fs * lh);
-    if (lines > 5 && n / lines > 5) line = n / lines;
-  }
+  // The first guess: a letter is about 0.46 of the text size wide. Then a few long paragraphs from here on are measured
+  // (not a whole part: one that isn't laid out yet only has the height that was guessed for it).
+  let line = width / (fs * 0.46), space = 1.1, sample: HTMLElement[] = [];
+  const here = Math.max(0, parts.findIndex((p) => p.getBoundingClientRect().bottom > 0));
+  for (let i = here; i < parts.length && sample.length < 3; i++) sample = [...parts[i].querySelectorAll("p")].filter((p) => (p.textContent || "").length > line * 3).slice(0, 12);
+  const letters = sample.reduce((n, p) => n + (p.textContent || "").length, 0);
+  const lines = sample.reduce((n, p) => n + p.getBoundingClientRect().height / (fs * lh) - HALF, 0);
+  if (lines > 5) { line = letters / lines; space = parseFloat(getComputedStyle(sample[0]).marginBottom) / fs || 0; }
   root.style.setProperty("--rd-line", line.toFixed(2));
   root.style.setProperty("--rd-lh", lh.toFixed(3));
+  root.style.setProperty("--rd-gap", (space + HALF * lh).toFixed(2));
+  for (const p of parts) { const px = pictures(p, width); if (px) p.style.setProperty("--p", `${Math.round(px)}px`); }
 }
-/** Space after a paragraph plus, on average, the half-empty last line, in text sizes (as in reader.css). */
-const BLOCK_GAP = 1.1;
+/** The last line of a paragraph is half empty, on average. */
+const HALF = 0.5;

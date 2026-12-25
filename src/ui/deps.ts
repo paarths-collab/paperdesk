@@ -30,6 +30,10 @@ export {
   restoreNote,
 } from "../lib/repo";
 export { longMatches, searchTexts } from "../lib/librarySearch";
+export { restoreFromTrash } from "../lib/trash";
+// Files of every kind, and doubles.
+export { ACCEPT, fileKey, importFile, wasStopped } from "../lib/import";
+export { findDoubles, findGroups, pairKey, saidProgress, saidTraces, tracesOf } from "../lib/duplicates";
 // Study: flashcards, actions, sessions, presets and what was worked out about an item.
 export {
   listCards, cardsFor, dueCards, addCards, addCard, updateCard, removeCard, gradeCard, undoGrade,

@@ -419,11 +419,11 @@
 .ui .prose img { display: block; max-width: 100%; height: auto; margin: 1.2em auto; border-radius: 8px; }
 .ui .prose figure { margin: 1.4em 0; }
 .ui .prose figcaption { font: 13px/1.45 var(--ui-font); color: var(--muted); text-align: center; margin-top: 6px; }
-.ui .prose blockquote { margin: 1.2em 0; padding-left: 1em; border-left: 3px solid var(--accent); font-style: italic; }
+.ui .prose blockquote { margin: 1.2em 0; padding-inline-start: 1em; border-inline-start: 3px solid var(--accent); font-style: italic; }
 .ui .prose a { color: var(--accent); }
-.ui .prose ul, .ui .prose ol { padding-left: 1.4em; margin: 0 0 1em; list-style: revert; }
+.ui .prose ul, .ui .prose ol { padding-inline-start: 1.4em; margin: 0 0 1em; list-style: revert; }
 .ui .prose table { border-collapse: collapse; font: 14px/1.4 var(--ui-font); width: 100%; }
-.ui .prose td, .ui .prose th { border-bottom: 1px solid var(--rule); padding: 6px 4px; text-align: left; }
+.ui .prose td, .ui .prose th { border-bottom: 1px solid var(--rule); padding: 6px 4px; text-align: start; }
 .ui .prose pre { overflow: auto; font: 13px/1.5 var(--mono); }
 [data-mode="dark"] .ui .prose img { filter: brightness(.92); }
 [data-mode="eyesafe"] .ui .prose img { filter: sepia(.25) brightness(.95); }

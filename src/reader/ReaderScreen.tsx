@@ -16,6 +16,7 @@ import { followLink } from "./nav/links";
 import { isCommand } from "../lib/commands";
 import type { Visit } from "../lib/presets";
 import { layoutsOf, sizeFor } from "./layouts";
+import { usePictures } from "./assets";
 import "./reader.css";
 
 /** iPadOS briefly reports wrong sizes while switching apps: the layout follows a new size only after it has held this long. */
@@ -201,6 +202,7 @@ export function ReaderScreen({ docId }: { docId: string }) {
   const rawText = loaded && !loaded.html ? loaded.text : "";
   const html = useMemo(() => inParts(rawHtml ? sanitizeArticle(rawHtml) : rawText ? textToHtml(rawText) : ""), [rawHtml, rawText]);
   const elsewhere = useElsewhere(docId, engine, positionRef);
+  usePictures(engine, loaded);
 
   const warn = (e: unknown) => {
     const msg = e instanceof Error && e.message ? e.message : "Couldn't save on this device.";

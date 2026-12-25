@@ -17,15 +17,15 @@ export function PrivacySection({ settings }: { settings: Settings }) {
   const { ai } = settings, away = useLive(() => listDocs().then((all) => all.filter((d) => d.noAi)).catch(() => []), [], [] as Doc[]);
   const set = (patch: Partial<Settings["ai"]>) => saveSettings({ ai: { ...ai, ...patch } });
   const canSort = ai.enabled && ai.share !== "passage", when = !ai.enabled ? "AI is off, so nothing is sent to one."
-    : canSort && ai.sort ? "Something goes to an AI only when you ask for it, and when you add an item, to sort it." : "Nothing is sent to an AI until you ask for something that needs it.";
+    : canSort && ai.sort ? "Something goes to an AI only when you ask for it, and when you add an article, to sort it." : "Nothing is sent to an AI until you ask for something that needs it.";
   return (
     <Section id="privacy" title="Privacy" lead={`Your library, highlights, notes and reading history are kept on this device (and on your own server, if you turned Sync on). ${when}`}>
       <Row col name="What the AI may see" about={ABOUT[ai.share]}>
         <Choice<Share> name="What the AI may see" value={ai.share} options={[["passage", "My selection"], ["part", "This part"], ["all", "The article"]]} onPick={(share) => set({ share })} />
       </Row>
       {canSort && (
-        <Row name="Sort new items with AI" about={`Sends ${ai.share === "part" ? "the first two pages" : "the text"} of everything you add, for a genre, tags and a short summary. When it is off, simple rules on this device do the sorting, and you can ask the AI for a single item.`}>
-          <Switch name="Sort new items with AI" on={ai.sort} onChange={(sort) => set({ sort })} />
+        <Row name="Sort new articles with AI" about={`Sends ${ai.share === "part" ? "the first two pages" : "the text"} of the web pages you add, for a genre, tags and a short summary. Your own files are only sent when you ask. When it is off, simple rules on this device do the sorting, and you can ask the AI for a single item.`}>
+          <Switch name="Sort new articles with AI" on={ai.sort} onChange={(sort) => set({ sort })} />
         </Row>
       )}
       <Row col name="Kept away from AI" about={away.length ? "Nothing of these is ever sent: not the text, not your highlights, not the notepad."

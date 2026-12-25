@@ -108,12 +108,13 @@ export function articleLink(s: string): boolean {
   }
 }
 
-/** Removing keeps highlights and notes: adding the same link or PDF again brings them back. */
+/** Removing keeps highlights and notes: adding the same link or file again brings them back. */
 export function removeQuestion(d: Doc, highlights: number): string {
   const q = `Remove “${d.title}” from your library?`;
   if (!highlights) return q;
   if (d.sourceKey.startsWith("url:")) return `${q} Your highlights and notes are kept: add the same link again and they come back.`;
   if (d.sourceKey.startsWith("pdf:")) return `${q} Your highlights and notes are kept: upload the same PDF again and they come back.`;
+  if (d.sourceKey.startsWith("file:")) return `${q} Your highlights and notes are kept: upload the same file again and they come back.`;
   return `${q} Its highlights and notes won’t come back if you add it again later.`;
 }
 

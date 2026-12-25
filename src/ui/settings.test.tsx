@@ -81,10 +81,10 @@ describe("Settings", () => {
     };
     let el = await show({});
     expect(el.textContent).toContain("Nothing is sent to an AI until you ask");
-    await click(el.querySelector('.switch[aria-label="Sort new items with AI"]'));
+    await click(el.querySelector('.switch[aria-label="Sort new articles with AI"]'));
     expect(deps.setSettings).toHaveBeenLastCalledWith({ ai: expect.objectContaining({ sort: true }) });
     el = await show({ sort: true });
-    expect(el.querySelector(".lead-s")!.textContent).toContain("when you add an item, to sort it");
+    expect(el.querySelector(".lead-s")!.textContent).toContain("when you add an article, to sort it");
     el = await show({ sort: true, share: "passage" }); // then it never sorts
     expect(el.querySelector(".lead-s")!.textContent).toContain("Nothing is sent to an AI until you ask");
     expect(el.querySelector(".switch")).toBeNull();

@@ -96,7 +96,7 @@ function CreateMenu() {
       <a href={hrefFor.notes() + "?new=1"}><Icon name="note" />Note</a>
       <a href={hrefFor.add()}><Icon name="book" />Article</a>
       <a href={hrefFor.add("paste")}><Icon name="clipboard" />Paste text</a>
-      <a href={hrefFor.add("pdf")}><Icon name="upload" />Upload PDF</a>
+      <a href={hrefFor.add("file")}><Icon name="upload" />Upload a file</a>
     </div>}
   </div>;
 }

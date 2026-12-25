@@ -19,6 +19,10 @@ describe("sanitizeArticle", () => {
       expect(b.querySelector(sel), sel).not.toBeNull();
     }
   });
+  it("keeps how a list counts, and only that", () => {
+    expect(sanitizeArticle(`<ol type="a" start="2"><li type="i">b</li></ol><ol type="I"><li>one</li></ol><ol type="x"><li>1<ol type="1"><li>one</li></ol></li></ol><ul type="a"><li>dot</li></ul><p><a type="a" href="#x">x</a></p>`))
+      .toBe(`<ol type="a" start="2"><li>b</li></ol><ol type="I"><li>one</li></ol><ol><li><p>1</p><ol type="1"><li>one</li></ol></li></ol><ul><li>dot</li></ul><p><a href="#rd-x">x</a></p>`);
+  });
   it("turns h1 into h2 and math into its TeX", () => {
     const b = dom(sanitizeArticle(`<h1>Title</h1><p>Let <math alttext="x^2"><mi>x</mi></math> be.</p>`));
     expect(b.querySelector("h1")).toBeNull();
@@ -67,6 +71,31 @@ describe("sanitizeArticle", () => {
   it("turns text-only layout divs into paragraphs and splits <br><br> runs", () => {
     const b = dom(sanitizeArticle(`<div>Just text</div><div>One<br><br>Two<br>still two<h2>H</h2>tail text</div>`));
     expect(Array.from(b.querySelectorAll("p")).map((p) => p.textContent)).toEqual(["Just text", "One", "Twostill two", "tail text"]);
+  });
+});
+
+describe("pictures of imported files", () => {
+  const svg = "data:image/svg+xml;base64,PHN2Zy8+";
+  it("keep their place without a source, with the room they need", () => {
+    const html = '<figure><img data-asset="OEBPS/a b.jpg" alt="A map" width="600" height="400"></figure>', out = sanitizeArticle(html);
+    expect(dom(out).querySelector("img")!.outerHTML).toBe('<img data-asset="OEBPS/a b.jpg" alt="A map" width="600" height="400" loading="lazy" decoding="async" referrerpolicy="no-referrer">');
+    expect(sanitizeArticle(out)).toBe(out);
+  });
+  it("may be drawings (SVG), which other pictures may not", () => {
+    expect(dom(sanitizeArticle(`<p>x<img data-asset="" src="${svg}"></p>`)).querySelector("img")!.getAttribute("src")).toBe(svg);
+    expect(dom(sanitizeArticle(`<p>x<img src="${svg}"></p>`)).querySelector("img")).toBeNull();
+  });
+  it("get nothing else through", () => {
+    const img = dom(sanitizeArticle('<p>x<img data-asset="a.jpg" src="javascript:alert(1)" width="50%" height="9999999" onerror="alert(1)" data-other="1" style="position:fixed"></p>')).querySelector("img")!;
+    expect(img.getAttributeNames().sort()).toEqual(["data-asset", "decoding", "loading", "referrerpolicy"]);
+    expect(sanitizeArticle('<p data-asset="a" width="5">x</p>')).toBe("<p>x</p>");
+    // Sizes of other pictures are still left to the page.
+    expect(dom(sanitizeArticle('<p>x<img src="https://a.com/a.jpg" width="600" height="400"></p>')).querySelector("img")!.hasAttribute("width")).toBe(false);
+  });
+  it("aren't found on pages from the web", () => {
+    const b = dom(sanitizeArticle('<p>x<img data-asset="hero" width="600" src="/a.jpg"><img data-asset="lazy"></p>', "https://a.com/b"));
+    expect(b.querySelectorAll("img")).toHaveLength(1);
+    expect(b.querySelector("img")!.getAttributeNames().sort()).toEqual(["decoding", "loading", "referrerpolicy", "src"]);
   });
 });
 

@@ -7,7 +7,7 @@ export const ERROR_MESSAGES: Record<ReaderErrorCode, string> = {
   robots:
     "This site asks apps like Paperdesk not to download its pages, so Paperdesk didn’t. Open it in your browser and use Capture from my browser, or use Paste.",
   "not-public": "That address is a private or local one, so Paperdesk can’t open it. Check the link.",
-  "not-html": "That link isn’t a web page (it may be a PDF or another file). If it’s a PDF, download it and use Upload PDF.",
+  "not-html": "That link isn’t a web page (it may be a PDF or another file). Download the file, then use Upload a file.",
   "too-big": "That page is too large for Paperdesk to download. Try Capture from my browser, or copy the article and use Paste.",
   timeout: "The site took too long to answer. Try again in a moment, or use Paste.",
   network: "Paperdesk couldn’t reach that site. Check the link and your connection, then try again.",

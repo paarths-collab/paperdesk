@@ -12,6 +12,7 @@ import { Capture } from "./ui/Capture";
 import { Continue } from "./ui/Continue";
 import { NotFound } from "./ui/Pages";
 import { Recovery } from "./ui/Recovery";
+import { FileDrop } from "./ui/FileDrop";
 import { Toaster } from "./ui/toast";
 import { InstallHint, UpdateToast } from "./ui/pwa";
 import { QuickKey } from "./ui/explore/QuickKey";
@@ -33,6 +34,11 @@ function ExploreRoute({ route }: { route: Route }) {
   const Explore = exploreScreen.get();
   return <Suspense fallback={<main className="wrap page" aria-busy="true"><h1>Explore</h1></main>}><Explore route={route} /></Suspense>;
 }
+const doublesScreen = retryableLazy(() => import("./ui/Duplicates"));
+function DoublesRoute() {
+  const Duplicates = doublesScreen.get();
+  return <Suspense fallback={<main className="wrap page" aria-busy="true"><h1>Doubles</h1></main>}><Duplicates /></Suspense>;
+}
 const setupScreen = retryableLazy(() => import("./ui/setup/Setup"));
 function SetupRoute() {
   const Setup = setupScreen.get();
@@ -43,7 +49,7 @@ function ReadRoute({ docId }: { docId: string }) {
   return <Suspense fallback={<div className="rd rd-loading" aria-busy="true"><p>Opening your reading…</p></div>}><ReaderScreen key={docId} docId={docId} /></Suspense>;
 }
 /** Loads a screen that couldn't be loaded once more. */
-const RESET: Partial<Record<RouteName, () => void>> = { notes: notesScreen.reset, practice: practiceScreen.reset, explore: exploreScreen.reset, setup: setupScreen.reset };
+const RESET: Partial<Record<RouteName, () => void>> = { notes: notesScreen.reset, practice: practiceScreen.reset, explore: exploreScreen.reset, setup: setupScreen.reset, library: doublesScreen.reset };
 const NotesLoading = (
   <main className="wrap page" aria-busy="true">
     <h1>Notes</h1>
@@ -97,7 +103,7 @@ export function App() {
     let screen: ReactNode;
     switch (route.name) {
       case "home": screen = <Home />; break;
-      case "library": screen = <Library route={route} />; break;
+      case "library": screen = route.params.has("doubles") ? <DoublesRoute /> : <Library route={route} />; break;
       case "item": screen = <Details key={route.id} route={route} />; break;
       case "add": screen = <Add key={route.params.toString()} route={route} />; break;
       case "settings": screen = <Settings route={route} />; break;
@@ -126,6 +132,7 @@ export function App() {
       {reading ? body : <div className="ui">{body}</div>}
       <div className="ui">
         <QuickKey reading={reading} />
+        <FileDrop />
         <UpdateToast />
         <Toaster />
       </div>

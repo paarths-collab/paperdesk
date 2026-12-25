@@ -30,6 +30,7 @@
 .rd .article-body ol ol{list-style:lower-alpha}
 .rd .article-body li > :is(ul,ol){margin-block:.45em 0}
 /* Very long items are cut into parts that aren't laid out until they come near the window (parts.ts, which also
-   sets --rd-line: letters on a line). Until then their height is worked out from --n letters and --b blocks. */
-.rd-part{content-visibility:auto;contain-intrinsic-size:auto calc((var(--n) / var(--rd-line,70) * var(--rd-lh,1.6) + var(--b) * 1.1) * 1em)}
+   sets --rd-line: letters on a line, and --rd-gap: space after a block). Until then their height is worked out from
+   --n letters, --b blocks and the height --p of their pictures. */
+.rd-part{content-visibility:auto;contain-intrinsic-size:auto calc((var(--n) / var(--rd-line,70) * var(--rd-lh,1.6) + var(--b) * var(--rd-gap,1.9)) * 1em + var(--p,0px))}
 @media print{.rd-part{content-visibility:visible}}

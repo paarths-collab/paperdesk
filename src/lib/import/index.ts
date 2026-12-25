@@ -1,0 +1,84 @@
+// One way in for every file: EPUB, PDF, Word, Markdown, text and web pages. What is inside decides, not the name. The
+// reader for a kind of file is loaded when the first such file comes in, so none of them slows down the rest of the app.
+import { pdfSourceKey, pdfToResult } from "../extract/pdf";
+import { ReaderError, type DocKind, type ExtractResult } from "../types";
+import type { Converted } from "./collect";
+import { startWork, type Progress } from "./steps";
+
+export { wasStopped, type Progress } from "./steps";
+
+/** For file pickers. Android and iOS show files greyed out unless their type or ending is named. */
+export const ACCEPT = ".epub,.pdf,.docx,.md,.markdown,.txt,.html,.htm,.xhtml,application/epub+zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain,text/html,application/xhtml+xml";
+
+export interface Imported {
+  result: ExtractResult;
+  kind: DocKind;
+  /** The same file always has the same key: "file:" and the SHA-256 of its bytes, or a PDF's name and size. */
+  sourceKey: string;
+  /** What it is, for the line above the title: "Book · emma.epub". */
+  kick: string;
+  summary: string;
+  tags: string[];
+  genre: string;
+  /** Pages of a PDF, else 0. */
+  pages: number;
+  /** Pictures that are only in the original file. */
+  left: number;
+  /** Is the original worth keeping on this device? For PDFs and EPUBs always, else only for pictures that are left in it. */
+  keepOriginal: boolean;
+}
+
+/** Files that can't be read at all: moved away, a folder, or kept in a cloud that isn't reachable. */
+const unreadable = () => new ReaderError("network", "Paperdesk couldn’t read this file. If it is kept in a cloud folder, download it to this device first. If it is a folder, open it and choose the files inside.");
+async function reading<T>(work: () => Promise<T>): Promise<T> {
+  try { return await work(); } catch (e) { throw /^Not(Readable|Found)Error$/.test((e as Error)?.name) ? unreadable() : e; }
+}
+
+/** Files are read whole to make their key, and a phone doesn't have room for more than this. PDFs are known by name and size instead. */
+const FILE_MAX = 300 * 1024 * 1024;
+
+/** The key a file is known by in the library. */
+export const fileKey = (file: File): Promise<string> => reading(async () => {
+  if (new TextDecoder("latin1").decode(await file.slice(0, 1024).arrayBuffer()).includes("%PDF-")) return pdfSourceKey(file);
+  if (file.size > FILE_MAX) {
+    await (await import("./sniff")).sniff(file); // a film or a disk image is told what it is
+    throw new ReaderError("too-big", "This file is larger than Paperdesk can open. It can take files of up to 300 MB.");
+  }
+  const sum = new Uint8Array(await crypto.subtle.digest("SHA-256", await file.arrayBuffer()));
+  return `file:${[...sum].map((b) => b.toString(16).padStart(2, "0")).join("")}`;
+});
+
+/** From this length on, a text is a book rather than an article (about two hours of reading). */
+const BOOK_WORDS = 25_000;
+const LABEL = { epub: "Book", docx: "Word", markdown: "Markdown", text: "Text", html: "Web page" };
+
+async function convert(file: File, onProgress: ((p: Progress) => void) | undefined, signal: AbortSignal | undefined): Promise<Omit<Imported, "sourceKey">> {
+  const work = startWork(onProgress, signal);
+  work.say("Opening the file");
+  const found = await (await import("./sniff")).sniff(file);
+  await work.step();
+  if (found.kind === "pdf") {
+    const { sourceKey: _, pages = 0, ...result } = await pdfToResult(file, (done, total) => { signal?.throwIfAborted(); work.say(`Page ${done} of ${total}`, done, total); });
+    const { guessLanguage } = await import("./language"), book = pages >= 80 || (!pages && result.words > BOOK_WORDS);
+    return { result: { ...result, lang: guessLanguage(result.text) || undefined }, kind: book ? "book" : "pdf", kick: `${book ? "Book" : "PDF"} · ${file.name}`, summary: "", tags: [], genre: "", pages, left: 0, keepOriginal: true };
+  }
+  let made: Converted;
+  if ("zip" in found) made = found.kind === "epub" ? await (await import("./epub")).epubToResult(found.zip, file, work) : await (await import("./docx")).docxToResult(found.zip, file, work);
+  else if (found.kind === "markdown") made = await (await import("./markdown")).markdownToResult(found.text, file, work);
+  else if (found.kind === "html") made = await (await import("./html")).htmlToResult(found.text, file, work);
+  else made = await (await import("./text")).textToItem(found.text, file, work);
+  if (!made.result.words) throw new ReaderError("no-article", "There are no words in this file that Paperdesk can read.");
+  const book = found.kind === "epub" || made.result.words > BOOK_WORDS;
+  return { ...made, kind: book ? "book" : "article", kick: `${book ? "Book" : LABEL[found.kind]} · ${file.name}`, pages: 0, keepOriginal: found.kind === "epub" || (found.kind === "docx" && made.left > 0) };
+}
+
+/**
+ * Turns a file into something to read. `key` is fileKey's answer, if it was asked before. Nothing is saved here.
+ * Throws a ReaderError with a sentence for the person, or an AbortError once `signal` says stop (see wasStopped).
+ */
+export const importFile = (file: File, onProgress?: (p: Progress) => void, { signal, key }: { signal?: AbortSignal; key?: string } = {}): Promise<Imported> => reading(async () => {
+  signal?.throwIfAborted();
+  const sourceKey = key ?? await fileKey(file), made = await convert(file, onProgress, signal);
+  signal?.throwIfAborted();
+  return { ...made, sourceKey };
+});

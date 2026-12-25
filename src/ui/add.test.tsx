@@ -7,7 +7,7 @@ import { ReaderError } from "../lib/types";
 import { Add } from "./Add";
 import { stripImages } from "./DraftEditor";
 import { parseHash } from "./router";
-import { byText, cleanup, click, flush, makeDoc, makeFolder, render, result, SETTINGS, submit, type } from "./test-utils";
+import { byText, cleanup, click, flush, imported, makeDoc, makeFolder, render, result, SETTINGS, submit, type } from "./test-utils";
 
 afterEach(() => { cleanup(); vi.resetAllMocks(); location.hash = ""; });
 
@@ -130,50 +130,119 @@ describe("Add by pasting", () => {
   });
 });
 
-describe("Add a PDF", () => {
-  it("reads the PDF and catches one already saved", async () => {
+describe("Add a file", () => {
+  const picker = (el: HTMLElement) => el.querySelector<HTMLInputElement>('input[type="file"]')!;
+  async function choose(el: HTMLElement, ...files: File[]) {
+    Object.defineProperty(picker(el), "files", { value: files, configurable: true });
+    await act(async () => { picker(el).dispatchEvent(new Event("change", { bubbles: true })); });
+  }
+
+  it("shows the file before it is saved, and saves it with its original", async () => {
+    const file = new File(["PK"], "Emma.epub");
+    const el = await render(<Add route={parseHash("#/add?tab=file")} />);
+    await choose(el, file);
+    await flush();
+    expect(visiblePanel(el).querySelector(".status")!.textContent).toBe("Done: about 2 minutes of reading.");
+    expect(el.querySelector(".preview h2")?.textContent).toBe("Emma");
+    expect(deps.saveDoc).not.toHaveBeenCalled();
+    await click(byText(el, ".side button", "Save & read"));
+    expect(vi.mocked(deps.saveDoc).mock.calls[0][0]).toMatchObject({ kind: "book", title: "Emma", sourceKey: "file:Emma.epub", url: "" });
+    expect(deps.putFile).toHaveBeenCalledWith({ docId: "new1", name: "Emma.epub", type: "", blob: file });
+    expect(location.hash).toBe("#/read/new1");
+  });
+
+  it("catches one already saved by its key, without reading it again (older links to this tab still work)", async () => {
     vi.mocked(deps.findBySource).mockResolvedValue(makeDoc({ id: "pdf1", title: "The book" }));
     const el = await render(<Add route={parseHash("#/add?tab=pdf")} />);
-    const input = el.querySelector<HTMLInputElement>('input[type="file"]')!;
-    const file = new File(["%PDF"], "a.pdf", { type: "application/pdf" });
-    Object.defineProperty(input, "files", { value: [file], configurable: true });
-    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+    await choose(el, new File(["%PDF"], "a.pdf", { type: "application/pdf" }));
     await flush();
-    expect(deps.pdfToResult).toHaveBeenCalledWith(file, expect.any(Function));
-    expect(deps.findBySource).toHaveBeenCalledWith("pdf:a.pdf:10");
+    expect(deps.findBySource).toHaveBeenCalledWith("pdf:a.pdf:4");
+    expect(deps.importFile).not.toHaveBeenCalled();
     expect(visiblePanel(el).textContent).toContain("Already in your library: “The book”");
   });
 
-  it("takes one PDF at a time, disables the picker meanwhile, and labels the tabs and panels", async () => {
-    let finish!: (v: unknown) => void;
-    vi.mocked(deps.pdfToResult).mockImplementation(() => new Promise((r) => { finish = r; }) as never);
-    const el = await render(<Add route={parseHash("#/add?tab=pdf")} />);
-    const input = el.querySelector<HTMLInputElement>('input[type="file"]')!;
-    const file = new File(["%PDF"], "a.pdf", { type: "application/pdf" });
-    Object.defineProperty(input, "files", { value: [file], configurable: true });
-    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
-    expect(input.disabled).toBe(true);
+  it("takes one at a time, disables the picker meanwhile, and labels the tabs and panels", async () => {
+    let finish!: (v: ReturnType<typeof imported>) => void;
+    vi.mocked(deps.importFile).mockImplementation(() => new Promise((r) => { finish = r; }));
+    const el = await render(<Add route={parseHash("#/add?tab=file")} />), file = new File(["%PDF"], "a.pdf", { type: "application/pdf" });
+    await choose(el, file);
+    await flush();
+    expect(picker(el).disabled).toBe(true);
     expect(el.querySelector("label.drop")?.getAttribute("aria-disabled")).toBe("true");
     const drop = new Event("drop", { bubbles: true, cancelable: true }) as Event & { dataTransfer?: unknown };
     drop.dataTransfer = { files: [new File(["%PDF"], "b.pdf", { type: "application/pdf" })] };
     await act(async () => { el.querySelector("label.drop")!.dispatchEvent(drop); });
-    expect(deps.pdfToResult).toHaveBeenCalledTimes(1);
-    await act(async () => { finish({ ...result(), sourceKey: "pdf:a.pdf:10", pages: 3 }); });
     await flush();
-    expect(input.disabled).toBe(false);
-    const t = tab(el, "Upload PDF");
-    expect(t.getAttribute("aria-controls")).toBe("add-panel-pdf");
-    expect(el.querySelector("#add-panel-pdf")?.getAttribute("role")).toBe("tabpanel");
-    expect(el.querySelector("#add-panel-pdf")?.getAttribute("aria-labelledby")).toBe(t.id);
+    expect(deps.importFile).toHaveBeenCalledTimes(1);
+    await act(async () => { finish(imported(file, { sourceKey: "pdf:a.pdf:4", pages: 3 })); });
+    await flush();
+    expect(picker(el).disabled).toBe(false);
+    expect(visiblePanel(el).textContent).toContain("Done: 3 pages, about 2 minutes of reading.");
+    const t = tab(el, "Upload a file");
+    expect(t.getAttribute("aria-controls")).toBe("add-panel-file");
+    expect(el.querySelector("#add-panel-file")?.getAttribute("role")).toBe("tabpanel");
+    expect(el.querySelector("#add-panel-file")?.getAttribute("aria-labelledby")).toBe(t.id);
   });
 
-  it("refuses a file that isn't a PDF", async () => {
-    const el = await render(<Add route={parseHash("#/add?tab=pdf")} />);
-    const input = el.querySelector<HTMLInputElement>('input[type="file"]')!;
-    Object.defineProperty(input, "files", { value: [new File(["x"], "a.txt", { type: "text/plain" })], configurable: true });
-    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
-    expect(visiblePanel(el).textContent).toContain("That isn’t a PDF.");
-    expect(deps.pdfToResult).not.toHaveBeenCalled();
+  it("says how far it is, and stops when asked to", async () => {
+    let stopped = false;
+    vi.mocked(deps.importFile).mockImplementation((_f, onProgress, o) => new Promise((_, no) => {
+      onProgress?.({ text: "Chapter 12 of 60", done: 12, total: 60 });
+      o?.signal?.addEventListener("abort", () => { stopped = true; no(o.signal!.reason); });
+    }));
+    const el = await render(<Add route={parseHash("#/add?tab=file")} />);
+    await choose(el, new File(["PK"], "Emma.epub"));
+    await flush();
+    const now = visiblePanel(el).querySelector(".progress")!;
+    expect(now.querySelector(".progress-row span")!.textContent).toBe("Chapter 12 of 60…");
+    expect(now.querySelector('[role="progressbar"]')!.getAttribute("aria-valuetext")).toBe("Chapter 12 of 60");
+    expect(byText(visiblePanel(el), '[role="status"]', "Opening Emma.epub")).not.toBeNull(); // read out once
+    expect(now.querySelector<HTMLElement>(".bar span")!.style.width).toBe("20%");
+    (byText(now, "button", "Cancel") as HTMLElement).focus();
+    await click(document.activeElement);
+    expect(stopped).toBe(true);
+    expect(document.activeElement).toBe(picker(el)); // the button is gone
+    expect(visiblePanel(el).querySelector(".progress")).toBeNull();
+    expect(visiblePanel(el).querySelector(".status")!.textContent).toBe("Stopped. Nothing was added.");
+    expect(picker(el).disabled).toBe(false);
+    expect(el.querySelector(".result")).toBeNull();
+  });
+
+  it("says why a file can’t be opened", async () => {
+    vi.mocked(deps.importFile).mockRejectedValue(new ReaderError("not-html", "This is a picture. Paperdesk can’t read the words in it."));
+    const el = await render(<Add route={parseHash("#/add?tab=file")} />);
+    await choose(el, new File(["x"], "a.jpg", { type: "image/jpeg" }));
+    await flush();
+    expect(visiblePanel(el).querySelector(".status.err")!.textContent).toBe("This is a picture. Paperdesk can’t read the words in it.");
+    expect(el.querySelector(".result")).toBeNull();
+  });
+
+  it("asks to download a link to a file first, and leads to the upload", async () => {
+    const el = await render(<Add route={parseHash("#/add")} />);
+    await extractLink(el, "https://example.com/books/emma.epub");
+    expect(deps.fetchPage).not.toHaveBeenCalled();
+    expect(visiblePanel(el).querySelector(".status")!.textContent).toBe("This link is a file (EPUB), not a web page. Download it first. Then use Upload a file.");
+    expect(byText(visiblePanel(el), "a", "Download the file")!.getAttribute("href")).toBe("https://example.com/books/emma.epub");
+    await click(byText(visiblePanel(el), "button", "Upload a file"));
+    expect(tab(el, "Upload a file").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("goes from tab to tab with the arrow keys, round and round", async () => {
+    const el = await render(<Add route={parseHash("#/add")} />), names = () => [document.activeElement?.textContent, (tab(el, "Paste") as HTMLElement).tabIndex];
+    const press = (key: string) => act(async () => { document.activeElement!.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true })); });
+    (tab(el, "From a link") as HTMLElement).focus();
+    await press("ArrowRight");
+    expect(names()).toEqual(["Paste", 0]);
+    await press("ArrowRight");
+    expect(names()).toEqual(["Upload a file", -1]);
+    expect(visiblePanel(el).id).toBe("add-panel-file");
+    await press("ArrowRight");
+    expect(names()).toEqual(["From a link", -1]);
+    await press("ArrowLeft");
+    expect(names()).toEqual(["Upload a file", -1]);
+    await press("Home");
+    await press("End");
+    expect(names()).toEqual(["Upload a file", -1]);
   });
 });
 

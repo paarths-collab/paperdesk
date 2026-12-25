@@ -1124,6 +1124,7 @@ export function create(opts) {
   adopt((opts.highlights || []).filter((h) => h && !h.deleted).map((h) => ({ ...h })));
   (doc.fonts && doc.fonts.ready ? doc.fonts.ready : Promise.resolve()).then(() => {
     if (dead) return;
+    fitParts(root);
     paint();
     emitChange();
     resume(opts.position);

@@ -1,0 +1,21 @@
+/* Books and documents bring what web articles rarely have: numbered lists inside lists, small headings, pauses between
+   scenes, marked words. The app's reset takes the numbers and the weight off them, and a text needs those. This is for
+   the text in the reader and in the preview before it is saved. */
+:is(.rd .article-body, .ui .prose) ul{list-style:disc}
+:is(.rd .article-body, .ui .prose) ul ul{list-style:circle}
+:is(.rd .article-body, .ui .prose) ol{list-style:decimal}
+:is(.rd .article-body, .ui .prose) ol ol{list-style:lower-alpha}
+:is(.rd .article-body, .ui .prose) ol[type="1"]{list-style:decimal}
+:is(.rd .article-body, .ui .prose) ol[type="a"]{list-style:lower-alpha}
+:is(.rd .article-body, .ui .prose) ol[type="i"]{list-style:lower-roman}
+:is(.rd .article-body, .ui .prose) ol[type="A" s]{list-style:upper-alpha}
+:is(.rd .article-body, .ui .prose) ol[type="I" s]{list-style:upper-roman}
+:is(.rd .article-body, .ui .prose) li>:is(ul,ol){margin:.45em 0 0}
+:is(.rd .article-body, .ui .prose) li>p:has(+ :is(ul,ol)){margin-bottom:.45em}
+:is(.rd .article-body, .ui .prose) :is(h4,h5,h6){margin:1.4em 0 .35em;font:600 1em/1.35 var(--read-font)}
+:is(.rd .article-body, .ui .prose) hr{width:4.5em;margin:2.2em auto;border:0;border-top:1px solid var(--muted)}
+:is(.rd .article-body, .ui .prose) :is(pre,table,dl){margin:0 0 1.2em}
+.rd .article-body .table-figure table{margin:0}
+:is(.rd .article-body, .ui .prose) dt{font-weight:600}
+:is(.rd .article-body, .ui .prose) dd{margin:0 0 .5em;margin-inline-start:1.2em}
+:is(.rd .article-body, .ui .prose) mark{padding:.08em .12em;border-radius:3px;background:var(--note-mark);color:inherit;-webkit-box-decoration-break:clone;box-decoration-break:clone}

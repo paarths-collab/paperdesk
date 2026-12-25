@@ -41,7 +41,8 @@ Notes need no article, account, network, API key or cloud database. Earlier note
 
 ## Reading and voice
 
-- Import an article link, paste captured page content, or upload a PDF.
+- Import an article link, paste captured page content, or upload files: EPUB, PDF, Word (.docx), Markdown, plain text and saved web pages, one or many at once, or drop them anywhere in the window. Books keep their chapters, footnotes and pictures. They are read on your device. Copy-protected books can’t be opened; the Add screen explains what is possible with books from Kindle, Kobo and Google Play.
+- Paperdesk says so when something looks like an item you already have. **Settings → Backup and storage → Look for doubles** goes through the whole library.
 - Save the page you are looking at with one press: the browser extension for Chrome, Edge, Brave and Firefox ([extension/README.md](./extension/README.md)), a bookmark button, or the Share menu of a phone. **Settings → Capture** has the steps.
 - Highlight passages, add article notes, and resume your reading position.
 - Each item has its own page (**Details** in the library) with its facts, highlights and notepad. Its **Edit** tab changes the title, author, cover, genre, folder, tags and summary.
@@ -68,7 +69,7 @@ Paperdesk uses the following services depending on your settings.
 
 - **Article links:** the server downloads the page you ask it to import (public addresses only, robots.txt obeyed unless `ROBOTS_MODE=ignore`).
 - **Find a free copy (`/api/free-copy`):** when saving a link fails, the server may send the link to **archive.org** (Wayback Machine availability lookup, then the archived page), and a DOI to **Unpaywall** (`api.unpaywall.org`) together with the contact email in `UNPAYWALL_EMAIL`. Without that variable Unpaywall is skipped. If you allow it, a last-resort OpenAI web search sends the title and link to OpenAI.
-- **OpenAI:** only content you send to AI and audio you submit for transcription. New articles are not sent for sorting unless you switch on **Settings → AI and privacy → Sort new items with AI** (libraries that sorted this way before keep doing so) or press **Suggest these with AI** for one item. The same page decides how much of an article a question may send: the article, the part around where you are, or only the words you select.
+- **OpenAI:** only content you send to AI and audio you submit for transcription. New articles are not sent for sorting unless you switch on **Settings → Privacy → Sort new articles with AI** (libraries that sorted this way before keep doing so) or press **Suggest these with AI** for one item. Files you upload are never sent for sorting by themselves. The same page decides how much of an article a question may send: the article, the part around where you are, or only the words you select.
 - **Keep an item away from AI:** open the item’s page, choose **Edit** and switch on **Keep away from AI** (or use the link in its **Ask AI** panel). Its text, highlights and notepad are then never sent, whatever the other settings say. The choice syncs to your other devices.
 - **Pictures in articles:** the server downloads the pictures of what you save or open, and the app keeps them on your device (500 MB at most; see **Settings → Backup and storage**). Their sites then don’t see when you read. A picture that isn’t kept loads from its own site.
 - **Typefaces** come with the app, so no font service is contacted. Their licences are in [public/typefaces.txt](./public/typefaces.txt).

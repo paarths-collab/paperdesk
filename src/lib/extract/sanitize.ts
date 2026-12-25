@@ -9,7 +9,9 @@ const ALLOWED_TAGS = [
   "time", "dfn", "a", "img", "figure", "figcaption", "table", "caption", "colgroup", "col", "thead", "tbody", "tfoot",
   "tr", "th", "td", "div", "section", "details", "summary",
 ];
-const ALLOWED_ATTR = ["href", "src", "alt", "title", "id", "colspan", "rowspan", "scope", "headers", "start", "reversed", "lang", "dir", "datetime"];
+/** Pictures from a file: where one is in the original (reader/assets.ts fills it in from there) and the space it needs. */
+const PICTURE_ATTR = ["data-asset", "width", "height"];
+const ALLOWED_ATTR = ["href", "src", "alt", "title", "id", "colspan", "rowspan", "scope", "headers", "start", "reversed", "type", "lang", "dir", "datetime", ...PICTURE_ATTR];
 const CONFIG: Config = {
   ALLOWED_TAGS,
   ALLOWED_ATTR,
@@ -17,12 +19,14 @@ const CONFIG: Config = {
   ALLOW_ARIA_ATTR: false,
   ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#)/i,
   // DOMPurify tests every other attribute's value against the URI rule unless it is marked URI-safe.
-  ADD_URI_SAFE_ATTR: ["colspan", "rowspan", "scope", "headers", "start", "reversed", "lang", "dir", "datetime"],
+  ADD_URI_SAFE_ATTR: ["colspan", "rowspan", "scope", "headers", "start", "reversed", "type", "lang", "dir", "datetime", ...PICTURE_ATTR],
   FORBID_TAGS: ["script", "style", "iframe", "form", "object", "embed", "svg", "math", "input", "button", "textarea", "select", "video", "audio", "source", "track", "canvas", "noscript", "template", "link", "meta", "base"],
   KEEP_CONTENT: true,
 };
 
 const IMG_SRC = /^(?:https?:\/\/|data:image\/(?:png|jpe?g|gif|webp|avif|bmp);)/i;
+/** Drawings (SVG) only as the picture of an imported file, where scripts and outside links in them do nothing. */
+const DRAWING = /^data:image\/svg\+xml[;,]/i;
 const HREF = /^(?:https?:\/\/|mailto:|#)/i;
 const ID_PREFIX = "rd-";
 
@@ -30,8 +34,14 @@ let purifier: ReturnType<typeof DOMPurify> | null = null;
 function purify() {
   if (purifier) return purifier;
   const p = DOMPurify(window);
-  p.addHook("uponSanitizeAttribute", (_node, ev) => {
+  p.addHook("uponSanitizeAttribute", (node, ev) => {
     const v = ev.attrValue || "";
+    if (PICTURE_ATTR.includes(ev.attrName)) {
+      const own = (node as Element).tagName === "IMG" && (node as Element).hasAttribute("data-asset");
+      ev.keepAttr = own && (ev.attrName === "data-asset" || /^\d{1,5}$/.test(v));
+    }
+    // Lists that count a, b, c or i, ii, iii: the text refers to them that way.
+    if (ev.attrName === "type") ev.keepAttr = (node as Element).tagName === "OL" && /^[1aAiI]$/.test(v);
     // Footnote anchors: ids are prefixed so they can't clash with the app's own ids.
     if (ev.attrName === "id") ev.attrValue = v && !v.startsWith(ID_PREFIX) ? ID_PREFIX + v : v;
     if (ev.attrName === "href" && v.startsWith("#") && v.length > 1 && !v.startsWith("#" + ID_PREFIX)) ev.attrValue = "#" + ID_PREFIX + v.slice(1);
@@ -48,8 +58,11 @@ function purify() {
         el.setAttribute("rel", "noopener noreferrer");
       }
     } else if (tag === "IMG") {
-      const src = el.getAttribute("src") || "";
-      if (!IMG_SRC.test(src)) { el.remove(); return; }
+      const src = el.getAttribute("src") || "", asset = el.hasAttribute("data-asset");
+      if (!IMG_SRC.test(src) && !(asset && DRAWING.test(src))) {
+        if (!asset) { el.remove(); return; }
+        el.removeAttribute("src");
+      }
       el.setAttribute("loading", "lazy");
       el.setAttribute("decoding", "async");
       el.setAttribute("referrerpolicy", "no-referrer");
@@ -87,6 +100,8 @@ function prepare(doc: Document, base: string): void {
     if (name && !doc.getElementById(name) && !doc.getElementById("rd-" + name)) a.setAttribute("id", name);
   });
   body.querySelectorAll("nav, form, button, input, select, textarea, label, script, style, noscript, template, svg").forEach((n) => n.remove());
+  // Only imported files have pictures of their own; on a page from the web the same name means something else.
+  if (base) body.querySelectorAll("[data-asset]").forEach((n) => n.removeAttribute("data-asset"));
 
   // Math: keep the formula as text (its TeX source when there is one).
   body.querySelectorAll("math").forEach((m) => {

@@ -4,6 +4,8 @@ import "fake-indexeddb/auto";
 import { vi } from "vitest";
 import { act, useEffect, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import type { Double, Group, Traces } from "../lib/duplicates";
+import type { Imported, Progress } from "../lib/import";
 import { DEFAULT_READING } from "../lib/reading";
 import type { Doc, Folder, Note, Settings } from "../lib/types";
 
@@ -76,6 +78,7 @@ export function makeDeps() {
     longMatches: vi.fn(async () => new Map<string, unknown>()),
     searchTexts: vi.fn(async function* () { /* nothing found */ }),
     ...studyDeps(),
+    ...fileDeps(),
     askData: vi.fn(async (): Promise<{ data: unknown; by: string }> => { throw new TestAiError("not-set-up", "AI isn’t set up yet."); }),
     listNotes: vi.fn(async () => [] as Note[]),
     getNote: vi.fn(async (_id: string): Promise<Note | undefined> => undefined),
@@ -133,6 +136,27 @@ function studyDeps() {
     putFile: vi.fn(async () => {}), getFile: vi.fn(async () => undefined as unknown), removeFile: gone(), filesSize: vi.fn(async () => ({ files: 0, bytes: 0 })),
   };
 }
+
+/** Files and doubles: every file turns out to be a small book, and nothing looks like anything else. */
+function fileDeps() {
+  return {
+    ACCEPT: ".epub,.pdf",
+    fileKey: vi.fn(async (f: File) => (/\.pdf$/i.test(f.name) ? `pdf:${f.name}:${f.size}` : `file:${f.name}`)),
+    importFile: vi.fn(async (f: File, _onProgress?: (p: Progress) => void, _o?: { signal?: AbortSignal; key?: string }) => imported(f)),
+    wasStopped: (e: unknown) => (e as Error | null)?.name === "AbortError",
+    findDoubles: vi.fn(async () => [] as Double[]), findGroups: vi.fn(async (_not: Set<string>) => [] as Group[]),
+    pairKey: (a: string, b: string) => [a, b].sort().join(" "),
+    tracesOf: vi.fn(async (_id: string): Promise<Traces> => ({ highlights: 0, notes: 0, cards: 0, tasks: 0 })),
+    saidTraces: (t: Traces) => (t.highlights ? `${t.highlights} highlights` : ""),
+    saidProgress: (d: Pick<Doc, "progress">) => (d.progress ? `${Math.round(d.progress * 100)}% read` : ""),
+    restoreFromTrash: vi.fn(async () => {}),
+  };
+}
+/** What comes out of a file. */
+export const imported = (f: File, over: Partial<Imported> = {}): Imported => ({
+  result: result({ title: f.name.replace(/\.\w+$/, ""), url: "", siteName: "", html: "<p>Body text</p>", extractor: "epub" }), kind: "book", sourceKey: `file:${f.name}`, kick: `Book · ${f.name}`,
+  summary: "", tags: [], genre: "", pages: 0, left: 0, keepOriginal: true, ...over,
+});
 
 export function result(over: Record<string, unknown> = {}) {
   return {

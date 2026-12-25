@@ -62,6 +62,7 @@ describe("search marks", () => {
     expect(removeQuestion(makeDoc(), 0)).not.toContain("highlights");
     expect(removeQuestion(makeDoc(), 2)).toContain("add the same link again");
     expect(removeQuestion(makeDoc({ sourceKey: "pdf:x:1" }), 2)).toContain("upload the same PDF");
+    expect(removeQuestion(makeDoc({ sourceKey: "file:ab12" }), 2)).toContain("upload the same file");
     expect(removeQuestion(makeDoc({ sourceKey: "" }), 2)).toContain("won’t come back");
     expect(articleLink("nytimes.com")).toBe(false);
     expect(articleLink("https://x.com/p/a")).toBe(true);

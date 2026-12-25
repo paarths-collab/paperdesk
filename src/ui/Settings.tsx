@@ -236,8 +236,12 @@ function Backup() {
         <button className="btn" type="button" onClick={() => protoFile.current?.click()} disabled={!!busy}><Icon name="upload" />{busy === "prototype" ? "Importing…" : "Import from the prototype"}</button>
       </div>
       <div className="set-row">
+        <div><b>Something twice?</b><p className="muted">See what is in your library more than once, and keep the one you want.</p></div>
+        <a className="btn" href="#/library?doubles=1"><Icon name="copy" />Look for doubles</a>
+      </div>
+      <div className="set-row">
         <div><b>Something missing?</b><p className="muted">Deleted items, earlier versions of notes, and automatic snapshots of the library.</p></div>
-        <a className="btn" href="#/recovery"><Icon name="history" />Trash, versions and recovery snapshots</a>
+        <a className="btn" href="#/recovery"><Icon name="history" />Open Recovery</a>
       </div>
       <input ref={backupFile} type="file" accept="application/json,.json" hidden aria-label="Backup file"
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importFrom("backup", f); }} />

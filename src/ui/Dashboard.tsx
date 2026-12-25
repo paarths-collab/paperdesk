@@ -74,7 +74,7 @@ function WelcomeCard() {
         <LibraryActions />
         <div className="more-ways">
           <a href={hrefFor.add("paste")}>Paste text</a>
-          <a href={hrefFor.add("pdf")}>Upload a PDF</a>
+          <a href={hrefFor.add("file")}>Upload a file</a>
         </div>
       </div>
     </section>

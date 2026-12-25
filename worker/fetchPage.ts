@@ -154,7 +154,7 @@ function statusMessage(status: number): string {
 
 function notHtml(contentType: string): FetchError {
   const type = contentType || "unknown type";
-  const hint = /pdf/i.test(contentType) ? " For PDFs, download the file and use Upload PDF." : " Try Paste instead.";
+  const hint = /pdf|epub|wordprocessingml|markdown|text\/plain/i.test(contentType) ? " Download it, then use Upload a file." : " Try Paste instead.";
   return new FetchError("not-html", `That link isn't a web page (${type}).${hint}`);
 }
 
@@ -217,8 +217,8 @@ export async function fetchPage(input: string, opts: FetchPageOptions = {}): Pro
     }
     const bytes = await readCapped(response, maxBytes, signal);
     const binary = binaryKind(bytes);
-    if (binary === "pdf") throw new FetchError("not-html", "That link is a PDF file, not a web page. Download it and use Upload PDF.");
-    if (binary) throw new FetchError("not-html", "That link is a file, not a web page. Try Paste instead.");
+    if (binary === "pdf") throw new FetchError("not-html", "That link is a PDF file, not a web page. Download it, then use Upload a file.");
+    if (binary) throw new FetchError("not-html", "That link is a file, not a web page. If it is a book or a document, download it, then use Upload a file.");
     const html = decodeHtml(bytes, contentType);
     if (!isHtml && !looksLikeHtml(html.trimStart())) throw notHtml(contentType);
     if (new TextEncoder().encode(JSON.stringify(html)).byteLength > MAX_RESULT_BYTES) {

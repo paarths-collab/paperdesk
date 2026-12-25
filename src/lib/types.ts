@@ -11,7 +11,7 @@ export interface Doc {
   siteName: string;
   /** The page's final address ("" for pasted text and PDFs). */
   url: string;
-  /** Duplicate check key: a normalized URL ("url:…"), "pdf:<name>:<size>", or "" when there is none. */
+  /** Duplicate check key: a normalized URL ("url:…"), "pdf:<name>:<size>", "file:<SHA-256>" for other files, or "" when there is none. */
   sourceKey: string;
   /** Sanitized article HTML (DOMPurify). Sanitized again on every render. */
   html: string;

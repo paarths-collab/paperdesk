@@ -4,7 +4,8 @@
 @media (pointer: coarse) {
   /* The app's screens */
   :root .ui :is(.btn, .kit-btn, .note-tag-new, .d-back, .workspace-status, .note-views a, .d-marks a, details > summary) { min-height: 44px; }
-  :root .ui :is(.d-back, .d-marks a, details > summary) { display: flex; align-items: center; }
+  :root .ui :is(.d-back, .d-marks a) { display: flex; align-items: center; }
+  :root .ui details > summary { padding-block: 10px; } /* (not a flex box: that would take away the sign that it opens) */
   :root .ui .btn:has(> .i:only-child), :root .ui .hl-pick { min-width: 44px; }
   :root .ui :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select) { min-height: 44px; }
 
