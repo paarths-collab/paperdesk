@@ -6,8 +6,12 @@ import { findPreset, visitFor } from "../lib/presets";
 import type { CommandId } from "../lib/commands";
 import type { Preset, StartView } from "../lib/types";
 import { useReader, type Reader } from "./reader";
+import { Dock } from "./dock";
+import { Icon } from "./shared";
 import { Modes } from "./modes/Modes";
+import { FullScreen } from "./full/FullScreen";
 import { Ways } from "./ways/Ways";
+import { Navigation } from "./nav/Navigation";
 import { Listening } from "./listen/Listening";
 import { AfterHighlight } from "./after/AfterHighlight";
 import { Rescue } from "./rescue/Rescue";
@@ -16,16 +20,30 @@ import { Check } from "./check/Check";
 
 export function Extras() {
   return (
-    <>
+    <Dock>
       <Modes />
+      <FullScreen />
       <Ways />
+      <Navigation />
       <Listening />
       <AfterHighlight />
       <Rescue />
       <Sitting />
       <Check />
       <OnOpen />
-    </>
+      {/* Focus mode hides the bars, but help stays in reach. */}
+      <HelpButton className="focus-help" />
+    </Dock>
+  );
+}
+
+/** Reading help: always on screen, in both looks and in focus mode. */
+export function HelpButton({ className = "", label = false }: { className?: string; label?: boolean }) {
+  const { run, sheet } = useReader();
+  return (
+    <button type="button" className={`help-btn ${className}`} title="Reading help (R)" aria-label="Reading help" aria-haspopup="dialog" aria-expanded={sheet === "rescue"} onClick={() => run("rescue")}>
+      <Icon name="help" />{label && <span className="rl">Help</span>}
+    </button>
   );
 }
 

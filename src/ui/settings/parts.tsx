@@ -26,7 +26,7 @@ export function Switch({ name, on, onChange }: { name: string; on: boolean; onCh
 }
 
 /** A few choices side by side, one of them picked. */
-export function Choice<T extends string | number>({ name, value, options, onPick }: { name: string; value: T; options: readonly (readonly [T, string])[]; onPick(v: T): void }) {
+export function Choice<T extends string | number>({ name, value, options, onPick }: { name: string; value: T; options: readonly (readonly [T, string])[]; onPick(v: NoInfer<T>): void }) {
   return (
     <div className="seg" role="group" aria-label={name}>
       {options.map(([v, label]) => <button key={v} type="button" aria-pressed={value === v} onClick={() => onPick(v)}>{label}</button>)}

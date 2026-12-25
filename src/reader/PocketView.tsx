@@ -4,8 +4,8 @@ import type { Highlight, Settings } from "../lib/types";
 import type { NarrationState } from "./kit";
 import { Icon, docDate, docGoal, kindLabel, layoutOf, searchWeb, useEngine, useProgress, type ViewProps } from "./shared";
 import { usePanel } from "./panel";
-import { ReaderProvider, useCommands, useReaderCore, type Reader } from "./reader";
-import { Extras } from "./extras";
+import { ReaderProvider, useCommands, useReaderCore, useReaderValue, type Reader } from "./reader";
+import { Extras, HelpButton } from "./extras";
 import { HighlightPicker, ToneCards } from "../ui/ColourChoices";
 import { LayoutSheet } from "./LayoutSheet";
 import { ReaderMenu } from "./ReaderMenu";
@@ -103,10 +103,10 @@ export function PocketView(props: ViewProps) {
     listen: (arg) => { if (arg.offset !== undefined) n?.playAt(arg.offset); else n?.toggle(); },
     done: toggleDone,
   });
-  const reader: Reader = {
+  const reader = useReaderValue(core, {
     doc, api, root: rootRef.current, list, settings, onSettings, visit: props.visit ?? null, setVisit: (v) => props.onVisit?.(v), start: props.start ?? null,
-    narr, progress, panel, look: "pocket", size: screen, toast, run: (id, arg) => (api ? api.run(id, arg) : core.dispatch(id, arg)), handle: core.handle, sheet: core.sheet, setSheet: core.setSheet,
-  };
+    narr, progress, panel, look: "pocket", size: screen, toast,
+  });
 
   return (
     <ReaderProvider value={reader}>
@@ -122,10 +122,13 @@ export function PocketView(props: ViewProps) {
               toast={toast}
               onClose={() => setMenuOpen(false)}
               items={[
+                { label: "Contents", icon: "list", run: () => reader.run("contents") },
                 { label: "Ways to read", icon: "ways", run: () => reader.run("ways") },
                 { label: "Notes and highlights", icon: "notepad", run: () => panel.openPanel("notepad") },
                 { label: "Ask AI", icon: "sparkles", run: () => panel.openPanel("ask") },
                 { label: "Search", icon: "search", run: () => panel.openPanel("search") },
+                { label: "Short session", icon: "clock", run: () => reader.run("session") },
+                { label: "Check what you remember", icon: "cards", run: () => reader.run("check") },
                 { label: "Focus mode", icon: "focus", run: () => setFocus(true) },
                 { label: doc.done ? "Mark as not finished" : "Mark as read", icon: "check", run: toggleDone },
                 { label: "Reading settings", icon: "type", run: () => openSheet("settings") },
@@ -188,6 +191,7 @@ export function PocketView(props: ViewProps) {
           <button className="ctl" aria-label={narr?.playing ? "Pause" : "Play"} onClick={() => n?.toggle()}><Icon name={narr?.playing ? "pause" : "play"} /></button>
           <span className="track" style={{ width: narr && narr.total ? `${(narr.index / narr.total) * 100}%` : 0 }} />
         </div>
+        <div className="bars">
         <nav className="tabbar" aria-label="Paperdesk actions">
           {bar.map((b) => {
             if (b === "listen") return <button key={b} className="ibtn" aria-label={narr?.playing ? "Pause listening" : "Listen"} onClick={() => n?.toggle()}><Icon name={narr?.playing ? "pause" : "headphones"} /></button>;
@@ -205,6 +209,8 @@ export function PocketView(props: ViewProps) {
           })}
           {!bar.length && <button className="ibtn" aria-label="More" onClick={() => setMenuOpen(true)}><Icon name="more" /></button>}
         </nav>
+        <HelpButton className="p-help" />
+        </div>
       </div>
 
       <button className="focus-exit" type="button" aria-label="Exit focus mode" onClick={() => setFocus(false)}><Icon name="x" />Exit focus</button>

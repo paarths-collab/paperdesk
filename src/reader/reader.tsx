@@ -6,8 +6,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import type { CommandArg, CommandId } from "../lib/commands";
 import type { Visit } from "../lib/presets";
 import type { Doc, Highlight, ScreenSize, Settings } from "../lib/types";
-import type { KitApi, NarrationState } from "./kit";
+import type { KitApi, NarrationState, PassageAction } from "./kit";
 import type { Panel } from "./panel";
+import type { Offer } from "./dock";
+import { makeAttention, type Attention } from "./attention";
 
 export type { CommandArg };
 export type CommandHandler = (arg: CommandArg) => boolean | void;
@@ -43,6 +45,27 @@ export interface Reader {
   handle(id: CommandId, fn: CommandHandler): () => void;
   sheet: SheetId | null;
   setSheet(s: SheetId | null): void;
+  /** Time, words, pace and the last place read steadily (attention.ts). Null until the text is on the page. */
+  attention: Attention | null;
+  /** Offers something at the bottom of the page (dock.tsx). One is shown at a time. */
+  offer(o: Offer): void;
+  withdraw(id: string): void;
+  offers: Offer[];
+  /** Tells the other parts that something happened (useReaderEvent). */
+  emit<K extends keyof ReaderEvents>(name: K, data: ReaderEvents[K]): void;
+  follow<K extends keyof ReaderEvents>(name: K, fn: (data: ReaderEvents[K]) => void): () => void;
+  /** Adds a button for selected words and open highlights (use usePassageAction). */
+  addAction(a: PassageAction, order: number): () => void;
+}
+
+/** What parts tell each other about, besides commands. */
+export interface ReaderEvents {
+  /** A question about the text was answered. */
+  answered: { right: boolean; section?: string };
+  /** How well someone says they followed (0 not at all – 5 completely). */
+  understood: { level: number };
+  /** Help was asked for: which kind ("focus", "confused"…). */
+  helped: { kind: string };
 }
 
 /** `n` changes each time something is asked for. */
@@ -82,10 +105,67 @@ export function useKitEvent<K extends keyof import("./kit").KitEvents>(name: K, 
   useEffect(() => api?.on(name, (data) => latest.current(data)), [api, name]);
 }
 
-/** The commands and the open sheet, made by each view before the engine is there. */
+/** Runs when another part says something happened. */
+export function useReaderEvent<K extends keyof ReaderEvents>(name: K, fn: (data: ReaderEvents[K]) => void): void {
+  const { follow } = useReader();
+  const latest = useRef(fn);
+  latest.current = fn;
+  useEffect(() => follow(name, (data) => latest.current(data)), [follow, name]);
+}
+
+/** A button for selected words and for an open highlight; its id is also a command (`e` for "explain"). Lower orders come first. */
+export function usePassageAction(a: PassageAction | null, order = 5): void {
+  const { addAction } = useReader();
+  const latest = useRef(a);
+  latest.current = a;
+  const key = a && [a.id, a.label, a.icon, a.title, a.more].join("\n");
+  useEffect(() => (latest.current ? addAction({ ...latest.current, run: (anchor, h) => latest.current?.run(anchor, h) }, order) : undefined), [addAction, key, order]);
+}
+
+/** The attention tracker, for as long as the engine lives. */
+function useAttention(api: KitApi | null): Attention | null {
+  const [attention, set] = useState<Attention | null>(null);
+  useEffect(() => {
+    if (!api) return;
+    const a = makeAttention(api);
+    set(a);
+    return () => { a.stop(); set(null); };
+  }, [api]);
+  return attention;
+}
+
+type Core = ReturnType<typeof useReaderCore>;
+/** What a view hands to its parts: its own state, plus what all parts share. */
+export function useReaderValue(core: Core, view: Pick<Reader, "doc" | "api" | "root" | "list" | "settings" | "onSettings" | "visit" | "setVisit" | "start" | "narr" | "progress" | "panel" | "look" | "size" | "toast">): Reader {
+  const { api } = view, attention = useAttention(api), { actions, dispatch } = core;
+  useEffect(() => { api?.setActions([...actions].sort((a, b) => a.order - b.order).map((a) => a.action)); }, [api, actions]);
+  return {
+    ...view, attention, run: (id, arg) => (api ? api.run(id, arg) : dispatch(id, arg)),
+    handle: core.handle, sheet: core.sheet, setSheet: core.setSheet, offers: core.offers, offer: core.offer, withdraw: core.withdraw,
+    emit: core.emit, follow: core.follow, addAction: core.addAction,
+  };
+}
+
+/** The commands, offers, events and the open sheet, made by each view before the engine is there. */
 export function useReaderCore() {
   const handlers = useRef(new Map<CommandId, CommandHandler[]>());
+  const listeners = useRef(new Map<keyof ReaderEvents, Set<(data: never) => void>>());
   const [sheet, setSheet] = useState<SheetId | null>(null);
+  const [offers, setOffers] = useState<Offer[]>([]);
+  const [actions, setActions] = useState<{ action: PassageAction; order: number }[]>([]);
+  const offer = useCallback((o: Offer) => setOffers((list) => [...list.filter((x) => x.id !== o.id), o]), []);
+  const withdraw = useCallback((id: string) => setOffers((list) => (list.some((x) => x.id === id) ? list.filter((x) => x.id !== id) : list)), []);
+  const addAction = useCallback((action: PassageAction, order: number) => {
+    const mine = { action, order };
+    setActions((list) => [...list, mine]);
+    return () => setActions((list) => list.filter((x) => x !== mine));
+  }, []);
+  const follow: Reader["follow"] = useCallback((name, fn) => {
+    const set = listeners.current.get(name) ?? new Set();
+    listeners.current.set(name, set.add(fn as (data: never) => void));
+    return () => { set.delete(fn as (data: never) => void); };
+  }, []);
+  const emit: Reader["emit"] = useCallback((name, data) => { listeners.current.get(name)?.forEach((fn) => fn(data as never)); }, []);
   const handle = useCallback((id: CommandId, fn: CommandHandler) => {
     handlers.current.set(id, [...(handlers.current.get(id) ?? []), fn]);
     return () => { handlers.current.set(id, (handlers.current.get(id) ?? []).filter((f) => f !== fn)); };
@@ -95,5 +175,6 @@ export function useReaderCore() {
     for (const fn of [...(handlers.current.get(id) ?? [])].reverse()) if (fn(arg) !== false) return true;
     return false;
   }, []);
-  return useMemo(() => ({ handle, dispatch, sheet, setSheet }), [handle, dispatch, sheet]);
+  return useMemo(() => ({ handle, dispatch, sheet, setSheet, offers, offer, withdraw, actions, addAction, emit, follow }),
+    [handle, dispatch, sheet, offers, offer, withdraw, actions, addAction, emit, follow]);
 }

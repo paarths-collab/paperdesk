@@ -5,8 +5,8 @@ import type { Highlight, Settings } from "../lib/types";
 import { short, type NarrationState } from "./kit";
 import { Icon, docGoal, kindLabel, layoutOf, searchWeb, useEngine, useProgress, type ViewProps } from "./shared";
 import { usePanel } from "./panel";
-import { ReaderProvider, useCommands, useReaderCore, type Reader } from "./reader";
-import { Extras } from "./extras";
+import { ReaderProvider, useCommands, useReaderCore, useReaderValue, type Reader } from "./reader";
+import { Extras, HelpButton } from "./extras";
 import { HighlightPicker, ToneCards } from "../ui/ColourChoices";
 import { LayoutSheet } from "./LayoutSheet";
 import { ReaderMenu } from "./ReaderMenu";
@@ -158,10 +158,10 @@ export function StudioView(props: ViewProps) {
     listen: (arg) => { if (arg.offset !== undefined) n?.playAt(arg.offset); else n?.toggle(); },
     done: toggleDone,
   });
-  const reader: Reader = {
+  const reader = useReaderValue(core, {
     doc, api, root: rootRef.current, list, settings, onSettings, visit: props.visit ?? null, setVisit: (v) => props.onVisit?.(v), start: props.start ?? null,
-    narr, progress, panel, look: "studio", size: screen, toast, run: (id, arg) => (api ? api.run(id, arg) : core.dispatch(id, arg)), handle: core.handle, sheet: core.sheet, setSheet: core.setSheet,
-  };
+    narr, progress, panel, look: "studio", size: screen, toast,
+  });
 
   return (
     <ReaderProvider value={reader}>
@@ -174,6 +174,7 @@ export function StudioView(props: ViewProps) {
         <button className="rbtn r-ways" title="Ways to read (W)" aria-label="Ways to read" aria-expanded={core.sheet === "ways"} onClick={() => reader.run("ways")}>
           <Icon name="ways" /><span className="rl">Ways to read</span>
         </button>
+        <HelpButton className="rbtn" label />
         <button className="rbtn" title="Focus mode (F)" aria-label="Focus mode" onClick={() => setFocus(htmlEl.dataset.focus !== "on")}>
           <Icon name="focus" /><span className="rl">Focus</span>
         </button>
@@ -239,8 +240,11 @@ export function StudioView(props: ViewProps) {
                   { label: "Focus mode", icon: "focus", run: () => setFocus(true) },
                   { label: "Notes and highlights", icon: "notepad", run: () => panel.openPanel("notepad") },
                   { label: "Search", icon: "search", run: () => panel.openPanel("search") },
+                  { label: "Short session", icon: "clock", run: () => reader.run("session") },
+                  { label: "Check what you remember", icon: "cards", run: () => reader.run("check") },
                   { label: doc.done ? "Mark as not finished" : "Mark as read", icon: "check", run: toggleDone },
                   { label: "Layout…", icon: "layout", run: () => setLayoutOpen(true) },
+                  { label: "Keyboard shortcuts", icon: "keyboard", run: () => reader.run("shortcuts") },
                 ]}
               />
             )}
