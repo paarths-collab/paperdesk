@@ -26,8 +26,13 @@
   },
   "dependencies": {
     "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.0",
+    "@fontsource-variable/fraunces": "^6.0.0",
+    "@fontsource-variable/inter": "^6.0.0",
     "@fontsource-variable/lexend": "^6.0.0",
+    "@fontsource-variable/literata": "^6.0.0",
     "@fontsource-variable/lora": "^5.3.1",
+    "@fontsource-variable/source-serif-4": "^6.0.0",
+    "@fontsource/ibm-plex-mono": "^6.0.0",
     "@fontsource/opendyslexic": "^6.0.0",
     "@fontsource/spectral": "^5.3.1",
     "@mozilla/readability": "0.6.0",
