@@ -118,8 +118,8 @@
 .rd-pocket .sheet.is-open{transform:none}
 @media (prefers-reduced-motion:reduce){.rd-pocket .sheet{transition:none}}
 .rd-pocket .sheet :is(button,input):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.rd-pocket .handle{position:relative;z-index:1;display:block;width:40px;height:5px;border-radius:9px;background:var(--rule);margin:8px auto 4px;border:0;padding:0;cursor:pointer}
-.rd-pocket .handle::after{content:"";position:absolute;inset:-8px -30px -22px}
+.rd-pocket .sheet > .handle{position:relative;z-index:1;display:block;width:40px;height:5px;border-radius:9px;background:var(--rule);margin:8px auto 4px;border:0;padding:0;cursor:pointer}
+.rd-pocket .sheet > .handle::after{content:"";position:absolute;inset:-8px -30px -22px}
 .rd-pocket .pages{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
 .rd-pocket .pages::-webkit-scrollbar{display:none}
 .rd-pocket .spage{flex:0 0 100%;scroll-snap-align:start;padding:14px 22px 6px}

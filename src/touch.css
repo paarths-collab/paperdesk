@@ -1,0 +1,32 @@
+/* Touch screens: what can be pressed reaches 44 px, the size a thumb hits without aiming. What stands alone grows.
+   What sits in a row (tabs, chips, a choice of one, round buttons) keeps its look and gets the missing pixels as room
+   around it, which counts as part of the button. :root makes this win over the style sheets that load later. */
+@media (pointer: coarse) {
+  /* The app's screens */
+  :root .ui :is(.btn, .kit-btn, .note-tag-new, .d-back, .workspace-status, .note-views a, .d-marks a, details > summary) { min-height: 44px; }
+  :root .ui :is(.d-back, .d-marks a, details > summary) { display: flex; align-items: center; }
+  :root .ui .btn:has(> .i:only-child), :root .ui .hl-pick { min-width: 44px; }
+  :root .ui :is(input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select) { min-height: 44px; }
+
+  :root .ui :is(.seg button, .seg a, .inbox-tabs button, .chip, .rail-profile, .rail-create > button, .hl-src a, .note-tag button) { position: relative; }
+  :root .ui :is(.seg button, .seg a, .inbox-tabs button, .chip, .rail-profile, .rail-create > button, .hl-src a, .note-tag button)::after { content: ""; position: absolute; inset: -7px -4px; }
+  :root .ui :is(.rail-profile, .note-tag button)::after { inset: -10px; }
+  :root .ui .seg { row-gap: 14px; }
+  :root .ui .seg.tabs { row-gap: 8px; }
+  :root .ui .seg.tabs :is(button, a)::after { inset: -4px 0; }
+
+  /* The reader */
+  :root .rp .kit-btn, :root .lay :is(.kit-btn, .lay-seg button) { min-width: 44px; min-height: 44px; }
+  :root .rp .rp-chip { min-height: 44px; }
+  :root .rp-grip .handle::after { content: ""; position: absolute; inset: -12px -24px; }
+  :root .rp .rp-link { min-height: 44px; }
+  :root .rp .chat-input textarea { min-height: 44px; padding-block: 11px; }
+  :root .rd-pocket .pocket-goal summary { margin-block: 4px -12px; padding-block: 12px; }
+  :root .rd-pocket .ibtn, :root .rd-pocket .mini :is(.x, .ctl), :root .rp :is(.rp-iconbtn, .rp-link) { position: relative; }
+  :root .rd-pocket .ibtn::after, :root .rd-pocket .mini :is(.x, .ctl)::after, :root .rp :is(.rp-iconbtn, .rp-link)::after { content: ""; position: absolute; inset: -5px -4px; }
+  :root .rd-pocket .ibtn.ring::after, :root .rd-pocket .mini .x::after, :root .rp .rp-link::after { inset: -11px; }
+  :root .rd-pocket .mini .rate::after { inset: -4px -8px; }
+  :root .chat-tools .chat-round { min-width: 44px; min-height: 44px; }
+}
+/* Where all four tabs and two whole buttons fit beside each other. */
+@media (pointer: coarse) and (min-width: 360px) { :root .rp-tabs .rp-iconbtn { width: 44px; } }

@@ -3,6 +3,7 @@ import { createRoot } from "react-dom/client";
 import "./styles.css";
 import "./ui/dashboard.css";
 import "./ui/feed.css";
+import "./touch.css";
 import { App } from "./App";
 import { highlightVarsCss } from "./lib/palette";
 import { registerServiceWorker } from "./ui/pwa";
