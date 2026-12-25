@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { daysLater } from "../../lib/recall";
 import type { Card, Session, Settings, Task } from "../../lib/types";
-import { DEFAULT_SETTINGS, getSettings, listSessions, rowsBesideLibrary, useLive } from "../deps";
+import { DEFAULT_SETTINGS, getSettings, listCards, listSessions, listTasks, useLive } from "../deps";
 
 export interface TodayData {
   /** The time, to the minute. */
@@ -32,7 +32,7 @@ export function useToday(): TodayData | null {
   const settings = useLive<Settings | null>(() => getSettings().catch(() => DEFAULT_SETTINGS), [], null);
   // Two months say enough about a pace and a habit, and cost the same after years of reading.
   const sessions = useLive<Session[] | null>(() => listSessions(daysLater(Date.now(), -60)).catch(() => []), [], null);
-  const tasks = useLive<Task[] | null>(() => rowsBesideLibrary("tasks").catch(() => []), [], null);
-  const cards = useLive<Card[] | null>(() => rowsBesideLibrary("cards").catch(() => []), [], null);
+  const tasks = useLive<Task[] | null>(() => listTasks().catch(() => []), [], null);
+  const cards = useLive<Card[] | null>(() => listCards().catch(() => []), [], null);
   return settings && sessions && tasks && cards ? { now, settings, sessions, tasks, cards } : null;
 }

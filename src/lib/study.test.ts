@@ -1,14 +1,15 @@
 // Flashcards, actions, sessions, bookmarks, presets and kept results.
 import "fake-indexeddb/auto";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, setCurrentUser } from "./db";
 import { exportAll, importAll } from "./exporter";
 import { daysLater } from "./recall";
-import { removeDoc, saveDoc, setSettings, getSettings } from "./repo";
+import { docFolders, removeDoc, saveDoc, setSettings, getSettings } from "./repo";
 import { restoreSnapshot, snapshotLibrary } from "./recovery";
+import { restoreFromTrash } from "./trash";
 import {
   addBookmark, addCard, addCards, addFeed, addTask, cardsFor, dueCards, filesSize, getFile, getKept, gradeCard, keep, listBookmarks, listCards, listFeeds, listKept, listPresets, listSessions, listTasks,
-  putFile, removeCard, removeFeed, removeFile, removeKept, removePreset, savePreset, saveSession, rowsBesideLibrary, undoGrade, updateCard, updateTask,
+  putFile, removeCard, removeFeed, removeFile, removeKept, removePreset, savePreset, saveSession, undoGrade, updateCard, updateTask,
 } from "./study";
 
 beforeEach(() => setCurrentUser(`study-${crypto.randomUUID()}`));
@@ -51,21 +52,37 @@ describe("flashcards", () => {
     expect(await gradeCard("nothing", "good")).toBeUndefined();
   });
 
-  it("gives the same rows to a screen that shows the library, also those of an item too large to sync", async () => {
+  it("hides the cards and actions of an item in Trash, and keeps those of an item too large to sync", async () => {
     await book("here"); await book("binned");
     await addCards(["here", "binned", "elsewhere", ""].map((docId) => ({ front: docId || "loose", back: "", docId })));
     await removeCard((await addCard({ front: "removed", back: "", docId: "here" })).id);
     for (const docId of ["here", "binned", "elsewhere", ""]) await addTask({ text: docId || "loose", docId });
-    const same = async () => {
-      const cards = (await rowsBesideLibrary("cards")).map((c) => c.front).sort(), tasks = (await rowsBesideLibrary("tasks")).map((t) => t.text).sort();
-      expect(cards).toEqual((await listCards()).map((c) => c.front).sort());
-      expect(tasks).toEqual((await listTasks()).map((t) => t.text).sort());
-      expect(tasks).toEqual(cards);
+    const shown = async () => {
+      const cards = (await listCards()).map((c) => c.front).sort();
+      expect((await listTasks()).map((t) => t.text).sort()).toEqual(cards);
       return cards;
     };
-    expect(await same()).toEqual(["binned", "elsewhere", "here", "loose"]);
+    expect(await shown()).toEqual(["binned", "elsewhere", "here", "loose"]);
     await removeDoc("binned");
-    expect(await same()).toEqual(["elsewhere", "here", "loose"]);
+    expect(await shown()).toEqual(["elsewhere", "here", "loose"]);
+    await restoreFromTrash("docs", "binned");
+    expect(await shown()).toEqual(["binned", "elsewhere", "here", "loose"]);
+  });
+
+  it("looks through the library once for many lists, and again when an item has changed", async () => {
+    await book("one"); await book("two");
+    await addCards([{ front: "a", back: "", docId: "one" }, { front: "b", back: "", docId: "two" }]);
+    await addTask({ text: "t", docId: "one" });
+    const each = vi.spyOn(db().docs, "each");
+    await Promise.all([listCards(), listTasks(), listBookmarks(), dueCards(), docFolders()]);
+    expect(each.mock.calls.length).toBeLessThanOrEqual(1);
+    await listCards();
+    expect(each.mock.calls.length).toBeLessThanOrEqual(1);
+    await removeDoc("two");
+    expect((await listCards()).map((c) => c.front)).toEqual(["a"]);
+    expect((await docFolders()).map((x) => x.id)).not.toContain("two");
+    expect(each.mock.calls.length).toBeLessThanOrEqual(2);
+    each.mockRestore();
   });
 
   it("cleans what it is given", async () => {

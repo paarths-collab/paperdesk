@@ -35,7 +35,6 @@ export {
   listCards, cardsFor, dueCards, addCards, addCard, updateCard, removeCard, gradeCard, undoGrade,
   listTasks, addTask, updateTask, removeTask, listSessions, saveSession, removeSession,
   listBookmarks, listPresets, savePreset, removePreset, getKept, listKept, keep, removeKept, putFile, getFile, removeFile, filesSize,
-  rowsBesideLibrary,
 } from "../lib/study";
 export { useLive } from "../lib/useLive";
 export { exportAll, exportNotesMarkdown, importAll, importPrototype } from "../lib/exporter";

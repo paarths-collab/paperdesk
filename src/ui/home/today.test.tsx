@@ -5,7 +5,7 @@ import { normalizeCard, normalizeSession, normalizeTask } from "../../lib/studyR
 import type { Doc, Session, Settings, Task } from "../../lib/types";
 
 vi.mock("../deps", async () => (await import("../test-utils")).makeDeps());
-import { getSettings, listDocs, listSessions, rowsBesideLibrary, setSettings, updateTask } from "../deps";
+import { getSettings, listCards, listDocs, listSessions, listTasks, setSettings, updateTask } from "../deps";
 import { Home } from "../Home";
 import { byText, cleanup, click, flush, makeDoc, render, SETTINGS } from "../test-utils";
 import { Toaster } from "../toast";
@@ -22,7 +22,8 @@ async function home({ docs = [], sessions = [], cards = 0, tasks = [], settings 
     cards: Array.from({ length: cards }, (_, i) => normalizeCard({ id: `c${i}`, front: "Q", back: "A", due: at(16), last: at(10) })),
     tasks: tasks.map((t) => normalizeTask({ id: t.text, created: at(1), updatedAt: at(1), ...t })),
   };
-  vi.mocked(rowsBesideLibrary).mockImplementation(async (name) => rows[name] as never);
+  vi.mocked(listCards).mockImplementation(async () => rows.cards as never);
+  vi.mocked(listTasks).mockImplementation(async () => rows.tasks as never);
   vi.mocked(getSettings).mockResolvedValue({ ...SETTINGS, ...settings });
   return render(<><Home /><Toaster /></>);
 }

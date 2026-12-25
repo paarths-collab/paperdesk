@@ -126,7 +126,6 @@ function studyDeps() {
   return {
     listCards: none(), cardsFor: none(), dueCards: none(), addCards: vi.fn(async (cards: object[]) => cards.map((c, i) => ({ id: `card${i}`, ...c }))), addCard: saved("card0"), updateCard: changed(), removeCard: gone(),
     gradeCard: vi.fn(async () => undefined as unknown), undoGrade: vi.fn(async (c: object) => [c]),
-    rowsBesideLibrary: none(),
     listTasks: none(), addTask: saved("task0"), updateTask: changed(), removeTask: gone(),
     listSessions: none(), saveSession: saved("session0"), removeSession: gone(),
     listBookmarks: none(), listPresets: none(), savePreset: saved("preset0"), removePreset: gone(),

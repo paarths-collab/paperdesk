@@ -252,12 +252,22 @@ export async function listDocs(): Promise<Doc[]> {
   return all.filter((d) => !d.deleted);
 }
 
-/** Which folder each item is in, for the counts in the sidebar. Reads one row at a time, so no article text is kept. */
-export async function docFolders(): Promise<Pick<Doc, "id" | "folderId">[]> {
-  const out: Pick<Doc, "id" | "folderId">[] = [];
-  await db().docs.each((d) => { if (!d.deleted) out.push({ id: d.id, folderId: d.folderId }); });
-  return out;
+type Place = Pick<Doc, "id" | "folderId" | "deleted">;
+let places: { db: ReaderDB; rev: unknown; all: Promise<Place[]> } | null = null;
+/** The folder of every item and whether it is in Trash. Reading each row takes a quarter of a second with 2,000 items, so one
+ *  look serves every count and list that needs no more than this, until an item changes in any tab (see bumpDocsRev).
+ *  It reads one row at a time, so no article text is kept. */
+export async function docPlaces(): Promise<Place[]> {
+  const d = db(), rev = (await d.meta.get("docsRev"))?.value ?? 0;
+  if (!places || places.db !== d || places.rev !== rev) {
+    const out: Place[] = [], look = { db: d, rev, all: Promise.resolve(d.docs.each((x) => { out.push({ id: x.id, folderId: x.folderId, deleted: x.deleted }); })).then(() => out) };
+    places = look;
+    look.all.catch(() => { if (places === look) places = null; });
+  }
+  return places.all;
 }
+/** Which folder each item is in, for the counts in the sidebar. */
+export const docFolders = async (): Promise<Pick<Doc, "id" | "folderId">[]> => (await docPlaces()).filter((x) => !x.deleted).map(({ id, folderId }) => ({ id, folderId }));
 
 export async function getDoc(id: string): Promise<Doc | undefined> {
   const d = await db().docs.get(id);
