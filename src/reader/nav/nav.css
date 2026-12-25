@@ -82,8 +82,6 @@
 .nv-back .nv-x .i{width:16px;height:16px}
 
 /* Shortcuts and gestures */
-/* The sheet itself has the focus when it opens: there is nothing in it to press first. */
-.rx-scrim .nv-keys:focus-visible{outline:none}
 .nv-keys dl{margin:0}
 .nv-keys dl > div{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:38px;padding:5px 0;border-bottom:1px solid var(--rule)}
 .nv-keys dl > div:last-child{border-bottom:0}
