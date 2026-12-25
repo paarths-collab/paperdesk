@@ -85,13 +85,15 @@ textarea.rx-field{min-height:110px;resize:vertical}
 .rx-dock{position:fixed;z-index:41;left:calc(var(--rd-rail,0px) + var(--toc,0px) + var(--pl,0px));right:var(--pr,0px);bottom:calc(var(--pb,0px) + var(--rx-dock,16px));display:flex;flex-direction:column;align-items:center;gap:8px;padding:0 12px;pointer-events:none;font:15px/1.4 var(--ui-font)}
 .rx-dock-item{pointer-events:auto;max-width:100%}
 [data-focus="on"] .rx-dock{left:var(--pl,0px)}
+/* In focus mode, help and notes sit in the bottom corners. Where there is no room beside them, bars and offers stay above them, or their × can't be pressed. */
+@media (max-width:700px){[data-focus="on"] .rx-dock{bottom:max(var(--rx-dock,16px),68px + env(safe-area-inset-bottom,0px))}}
 /* A bar of small round buttons and a word or two. */
 .rx-bar{display:flex;align-items:center;gap:2px;min-height:48px;padding:2px 6px;border:1px solid var(--rule);border-radius:99px;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:var(--lift-2);color:var(--ink)}
 .rx-bar button{all:unset;box-sizing:border-box;cursor:pointer;min-width:44px;height:44px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:99px;font-weight:600;font-size:14px}
 .rx-bar button:hover{background:var(--chip)}
 .rx-bar button[aria-pressed="true"]{color:var(--accent)}
 .rx-bar .rx-say{padding:0 8px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
-.rx-offer{display:flex;align-items:center;gap:12px;width:min(560px,100%);padding:12px 8px 12px 18px;border:1px solid var(--rule);border-radius:16px;background:var(--surface);box-shadow:var(--lift-2);animation:rx-in .2s ease-out}
+.rx-offer{display:flex;align-items:center;gap:12px;width:min(560px,100%);margin:0 auto;text-wrap:balance;padding:12px 8px 12px 18px;border:1px solid var(--rule);border-radius:16px;background:var(--surface);box-shadow:var(--lift-2);animation:rx-in .2s ease-out}
 .rx-offer > .i{color:var(--accent)}
 .rx-offer-acts{display:flex;align-items:center;gap:2px;flex:none}
 .rx-offer-acts button{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;padding:0 13px;display:inline-grid;place-items:center;border-radius:11px;font-weight:600;font-size:14px;white-space:nowrap}

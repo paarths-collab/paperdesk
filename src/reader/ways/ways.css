@@ -65,3 +65,5 @@
   .wy-now b::after{content:none}
   .wy-now > span:last-child{grid-column:2;font-size:12px}
 }
+/* The two buttons say as much, and there is no room for a line cut in half. */
+@media (max-width:359px){.wy-now > span:last-child{display:none}.wy-now > span[aria-hidden]{grid-row:auto}}

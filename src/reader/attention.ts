@@ -18,6 +18,12 @@ const LOW = 60, HIGH = 600;
 const STEADY_MS = 15_000;
 const TICK = 1000;
 
+/** Words that begin between two places. The line at the top can begin in the middle of a word: that one belongs to the stretch before. */
+const wordsBetween = (text: string, from: number, to = text.length) => {
+  const part = text.slice(from, to), cut = from > 0 && /\S/.test(text[from - 1]) && /^\S/.test(part);
+  return countWords(part) - (cut ? 1 : 0);
+};
+
 export interface Amount { ms: number; words: number }
 export interface Attention {
   /** Read by eye since the item was opened. */
@@ -60,7 +66,7 @@ export function makeAttention(api: Pick<KitApi, "position" | "text" | "narrator"
 
   /** The place moved on from `from` to `to`: does that stretch count? */
   function settle(to: number) {
-    const words = to > from ? countWords(api.text().slice(from, to)) : 0, wpm = words / Math.max(1 / 60, ms / 60_000), total = ear ? heard : read;
+    const words = to > from ? wordsBetween(api.text(), from, to) : 0, wpm = words / Math.max(1 / 60, ms / 60_000), total = ear ? heard : read;
     if (wpm <= MAX_WPM) {
       total.ms += ms; total.words += words;
       if (words && wpm >= LOW && wpm <= HIGH) {
@@ -76,7 +82,7 @@ export function makeAttention(api: Pick<KitApi, "position" | "text" | "narrator"
   function tail(): number {
     const tall = doc.documentElement.scrollHeight, atEnd = api.progress >= 0.995 || (tall > 0 && win.innerHeight >= tall - 2);
     if (ear || !atEnd || exact() !== null) return 0;
-    return Math.min(countWords(api.text().slice(from)), Math.floor((ms / 60_000) * (pace() || WPM)));
+    return Math.min(wordsBetween(api.text(), from), Math.floor((ms / 60_000) * (pace() || WPM)));
   }
   const pace = () => { const t = recent.reduce((a, x) => a + x.ms, 0), w = recent.reduce((a, x) => a + x.words, 0); return t >= 60_000 ? Math.round(w / (t / 60_000)) : 0; };
 

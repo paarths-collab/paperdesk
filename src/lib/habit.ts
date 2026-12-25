@@ -24,7 +24,8 @@ export function lastDays(sessions: readonly Session[], n: number, now: number): 
   return Array.from({ length: n }, (_, i) => { const k = dayKey(daysLater(now, i - n + 1) + 1); return all.get(k) ?? none(k); });
 }
 export const minutes = (ms: number) => (ms > 0 ? Math.max(1, Math.round(ms / 60_000)) : 0);
-export const minutesToday = (sessions: readonly Session[], now: number) => minutes(byDay(sessions).get(dayKey(now))?.ms ?? 0);
+export const msToday = (sessions: readonly Session[], now: number) => byDay(sessions).get(dayKey(now))?.ms ?? 0;
+export const minutesToday = (sessions: readonly Session[], now: number) => minutes(msToday(sessions, now));
 
 /** At least this much reading before the speed says anything. */
 const PACE_MS = 8 * 60_000;

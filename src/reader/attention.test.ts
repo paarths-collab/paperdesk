@@ -25,6 +25,11 @@ describe("how the reading is going", () => {
     expect(a.heard).toEqual({ ms: 0, words: 0 });
   });
 
+  it("counts a word that a line cuts in half once", () => {
+    for (let s = 1; s <= 30; s++) { offset = word(s * 10) + 3; window.dispatchEvent(new Event("scroll")); vi.advanceTimersByTime(3000); }
+    expect(a.read.words).toBe(301); // words 0 to 300
+  });
+
   it("doesn't count skimming, and remembers where steady reading ended", () => {
     readThen(60, 250);
     expect(a.steady()).toBe(word(250));

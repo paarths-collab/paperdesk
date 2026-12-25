@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { byDay, finishDate, habit, lastDays, minutesToday, ownPace } from "./habit";
+import { byDay, finishDate, habit, lastDays, minutesToday, msToday, ownPace } from "./habit";
 import { daysLater } from "./recall";
 import type { Session } from "./types";
 
@@ -22,6 +22,12 @@ describe("days", () => {
     const late = at(1, { start: new Date(2026, 5, 20, 1, 30).getTime() });
     expect(lastDays([late], 3, NOW).map((d) => [d.day, d.ms])).toEqual([["2026-06-18", 0], ["2026-06-19", 10 * MIN], ["2026-06-20", 0]]);
     expect(minutesToday([], NOW)).toBe(0);
+  });
+  it("knows today exactly, so that half a minute short of a goal isn't the goal", () => {
+    const today = [at(0, { ms: 14.5 * MIN }), at(1), at(0, { deleted: true })];
+    expect(msToday(today, NOW)).toBe(14.5 * MIN);
+    expect(minutesToday(today, NOW)).toBe(15);
+    expect(msToday([], NOW)).toBe(0);
   });
 });
 
