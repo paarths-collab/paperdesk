@@ -34,6 +34,15 @@ describe("parseHash", () => {
     expect(parseHash("#/settings/").name).toBe("settings");
     expect(parseHash("#/read/%E0%A4%A").id).toBe("%E0%A4%A"); // a broken escape stays as it is
   });
+  it("leads older links to the search of everything", () => {
+    for (const hash of ["#/?search=1&q=deep+work&folder=p", "#/library?search=1&q=deep+work&folder=p", "#/inbox?search=&q=deep+work&folder=p"]) {
+      const r = parseHash(hash);
+      expect([r.name, r.params.toString()]).toEqual(["explore", "q=deep+work&folder=p"]);
+    }
+    expect(parseHash("#/library?doubles=1")).toMatchObject({ name: "library" });
+    expect(parseHash("#/library?doubles=1").params.get("doubles")).toBe("1");
+    expect(parseHash("#/notes?search=1").name).toBe("notes");
+  });
   it("builds links that parse back", () => {
     expect(parseHash(hrefFor.read("a/b?c")).id).toBe("a/b?c");
     expect(parseHash("#/notes/n%201")).toMatchObject({ name: "notes", id: "n 1" });
@@ -83,7 +92,7 @@ describe("App routing", () => {
     vi.mocked(deps.listDocs).mockResolvedValue([]);
     const el = await render(<App />);
     await go("#/?search=1");
-    const field = el.querySelector('input[type="search"]');
+    const field = await vi.waitFor(() => { const x = el.querySelector('.xp input[type="search"]'); expect(x).not.toBeNull(); return x; }, { timeout: 15_000 }); // Explore is loaded on demand
     expect(document.activeElement).toBe(field);
     await type(field, "afternoon");
     await go("#/inbox");

@@ -13,6 +13,7 @@ export interface Route {
 const SIMPLE: Record<string, RouteName> = {
   "": "home",
   inbox: "library",
+  library: "library",
   add: "add",
   notes: "notes",
   settings: "settings",
@@ -32,7 +33,12 @@ export function parseHash(hash: string): Route {
   const params = new URLSearchParams(q >= 0 ? h.slice(q + 1) : "");
   if (q >= 0) h = h.slice(0, q);
   const path = h.replace(/^\/+/, "").replace(/\/+$/, "");
-  // Preserve folder, search and post-import links from older installations.
+  // Searching everything used to be a mode of the library ("#/?search=1&q=…"): those links lead to Explore.
+  if (params.has("search") && (!path || SIMPLE[path] === "library")) {
+    params.delete("search");
+    return { name: "explore", params };
+  }
+  // Preserve folder and post-import links from older installations.
   if (!path && params.size) return { name: "library", params };
   if (path in SIMPLE) return { name: SIMPLE[path], params };
   const m = /^(read|item|notes)\/([^/]+)$/.exec(path);

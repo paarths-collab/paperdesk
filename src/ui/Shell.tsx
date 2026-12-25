@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactN
 import { ago, backupDue, downloadBackup, useLastExport } from "./backup";
 import { docFolders, getSettings, listCards, useLive } from "./deps";
 import { messageFor } from "./errors";
+import { JUMP_KEY, openJump } from "./explore/QuickKey";
 import { countItems, FolderSide, UNFILED, useFolderActions, useFolders } from "./Folders";
 import { Icon } from "./icons";
 import { countToday } from "./practice/sitting";
@@ -119,6 +120,7 @@ function Sidebar({ route, tab, onFold }: { route: Route; tab: (t: Tab) => ReactN
           <a className="brand" href={hrefFor.home()}><Mark /><span>Paperdesk</span></a>
           <button className="btn ghost icon nav-fold" type="button" aria-label="Fold the sidebar" title="Fold the sidebar" onClick={onFold}><Icon name="arrow" /></button>
         </div>
+        <button className="nav-jump" type="button" onClick={openJump}><span>Jump to…</span><kbd>{JUMP_KEY}</kbd></button>
         <div className="nav-scroll">
           <div className="nav-group">
             {tab(FEED)}

@@ -44,6 +44,7 @@ function Keys({ own, fingers }: { own: OwnKeys; fingers: boolean }) {
         </section>
       ))}
       <AllUsual what="All keys are" own={own} save={saveKeys} />
+      <p className="lead-s muted">On every screen, <kbd>{keyLabel("mod+k")}</kbd> opens a small window to jump to an item, note or screen.</p>
     </div>
   );
 }

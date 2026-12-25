@@ -1,5 +1,5 @@
 import { around, fold, findPlaces, itemWords, searchWords } from "../lib/search";
-import type { Doc, Highlight, Note } from "../lib/types";
+import type { Doc, Highlight } from "../lib/types";
 
 export type Status = "unread" | "reading" | "finished";
 export const statusOf = (d: Pick<Doc, "done" | "progress">): Status =>
@@ -80,28 +80,6 @@ export function sortDocs(rows: Doc[], sort: Filters["sort"]): Doc[] {
     length: (a, b) => b.words - a.words,
   };
   return [...rows].sort(by[sort]);
-}
-
-/** A short window of `text` around the first matching term (for note and highlight results). */
-export function aroundMatch(text: string, terms: string[], width = 160): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  const lower = fold(flat);
-  const at = Math.min(...terms.map((t) => lower.indexOf(t)).filter((i) => i >= 0), Infinity);
-  if (!Number.isFinite(at) || flat.length <= width) return flat.slice(0, width) + (flat.length > width ? "…" : "");
-  const from = Math.max(0, at - Math.floor(width / 3));
-  return (from > 0 ? "…" : "") + flat.slice(from, from + width) + (from + width < flat.length ? "…" : "");
-}
-
-/** Notes and highlights matching every search word (case-insensitive), newest first, at most `max` each. */
-export function matchExtras(q: string, notes: Note[], highlights: Highlight[], max = 5) {
-  const terms = searchWords(q);
-  if (!terms.length) return { terms, notes: [] as Note[], highlights: [] as Highlight[] };
-  const has = (s: string) => { const l = fold(s); return terms.every((t) => l.includes(t)); };
-  return {
-    terms,
-    notes: notes.filter((n) => has(`${n.title}\n${n.text}\n${n.tags.join(" ")}`)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, max),
-    highlights: highlights.filter((h) => !h.deleted && has(`${h.text}\n${h.note}`)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, max),
-  };
 }
 
 export interface HlCount { highlights: number; notes: number }

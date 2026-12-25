@@ -12,9 +12,9 @@ import { Capture } from "./ui/Capture";
 import { Continue } from "./ui/Continue";
 import { NotFound } from "./ui/Pages";
 import { Recovery } from "./ui/Recovery";
-import { Explore } from "./ui/Explore";
 import { Toaster } from "./ui/toast";
 import { InstallHint, UpdateToast } from "./ui/pwa";
+import { QuickKey } from "./ui/explore/QuickKey";
 import { retryableLazy, WorkspaceBoundary } from "./ui/WorkspaceBoundary";
 
 // The notes screen brings the editor with it, so it is loaded only when it is opened.
@@ -28,6 +28,11 @@ function PracticeRoute({ route }: { route: Route }) {
   const Practice = practiceScreen.get();
   return <Suspense fallback={<main className="wrap page" aria-busy="true"><h1>Practice</h1></main>}><Practice route={route} /></Suspense>;
 }
+const exploreScreen = retryableLazy(() => import("./ui/explore/Explore"));
+function ExploreRoute({ route }: { route: Route }) {
+  const Explore = exploreScreen.get();
+  return <Suspense fallback={<main className="wrap page" aria-busy="true"><h1>Explore</h1></main>}><Explore route={route} /></Suspense>;
+}
 const setupScreen = retryableLazy(() => import("./ui/setup/Setup"));
 function SetupRoute() {
   const Setup = setupScreen.get();
@@ -38,7 +43,7 @@ function ReadRoute({ docId }: { docId: string }) {
   return <Suspense fallback={<div className="rd rd-loading" aria-busy="true"><p>Opening your reading…</p></div>}><ReaderScreen key={docId} docId={docId} /></Suspense>;
 }
 /** Loads a screen that couldn't be loaded once more. */
-const RESET: Partial<Record<RouteName, () => void>> = { notes: notesScreen.reset, practice: practiceScreen.reset, setup: setupScreen.reset };
+const RESET: Partial<Record<RouteName, () => void>> = { notes: notesScreen.reset, practice: practiceScreen.reset, explore: exploreScreen.reset, setup: setupScreen.reset };
 const NotesLoading = (
   <main className="wrap page" aria-busy="true">
     <h1>Notes</h1>
@@ -67,10 +72,10 @@ export function App() {
     try { applyAppearance(settings, "app"); } catch { /* keep the colours from first paint */ }
   }, [settings, reading]);
 
-  // A new screen starts at its top. (The reader finds its own place; the library goes back to where it was left.)
+  // A new screen starts at its top. (The reader finds its own place; the library and Explore go back to where they were left.)
   const tab = route.name === "item" ? route.params.get("tab") : "";
   useLayoutEffect(() => {
-    if (route.name !== "library" && route.name !== "read") document.documentElement.scrollTop = 0;
+    if (route.name !== "library" && route.name !== "read" && route.name !== "explore") document.documentElement.scrollTop = 0;
   }, [route.name, route.id, tab]);
 
   useEffect(() => {
@@ -92,7 +97,7 @@ export function App() {
     let screen: ReactNode;
     switch (route.name) {
       case "home": screen = <Home />; break;
-      case "library": screen = <Library key={route.params.has("search") ? "explore" : "inbox"} route={route} />; break;
+      case "library": screen = <Library route={route} />; break;
       case "item": screen = <Details key={route.id} route={route} />; break;
       case "add": screen = <Add key={route.params.toString()} route={route} />; break;
       case "settings": screen = <Settings route={route} />; break;
@@ -101,7 +106,7 @@ export function App() {
       case "login": screen = <Library route={route} />; break;
       case "recovery": screen = <Recovery />; break;
       case "practice": screen = <PracticeRoute route={route} />; break;
-      case "explore": screen = <Explore route={route} />; break;
+      case "explore": screen = <ExploreRoute route={route} />; break;
       case "setup": screen = <SetupRoute />; break;
       case "continue": screen = <Continue />; break;
       default: screen = <NotFound />;
@@ -120,6 +125,7 @@ export function App() {
     <>
       {reading ? body : <div className="ui">{body}</div>}
       <div className="ui">
+        <QuickKey reading={reading} />
         <UpdateToast />
         <Toaster />
       </div>

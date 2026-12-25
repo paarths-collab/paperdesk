@@ -65,6 +65,11 @@
   /* The full sidebar */
   .ui .nav-top { flex: none; display: flex; align-items: center; justify-content: space-between; padding: 20px 14px 14px 20px; }
   .ui .nav-fold { color: var(--muted); }
+  .ui .nav-jump { all: unset; flex: none; display: flex; align-items: center; justify-content: space-between; height: 36px; margin: 14px 12px 2px; padding: 0 10px; border: 1px solid var(--nav-rule); border-radius: 9px; font-size: 14px; color: var(--muted); cursor: pointer; }
+  .ui .nav-jump:hover { color: var(--ink); }
+  .ui .nav-jump:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .ui .nav-jump kbd { font: 400 13px/1 var(--ui-font); }
+  @media (pointer: coarse) { .ui .nav-jump { height: 44px; } }
   .ui .nav-scroll { flex: 1; min-height: 0; overflow-y: auto; padding: 0 12px 12px; scrollbar-width: thin; scrollbar-color: var(--nav-rule) transparent; }
   .ui .nav-group { padding: 8px 0; }
   .ui .nav-group + .nav-group { border-top: 1px solid var(--nav-rule); }
@@ -228,7 +233,7 @@
 .ui .meta { display: flex; flex-wrap: wrap; gap: 2px 0; margin: 0; font-size: 13px; color: var(--muted); }
 .ui .meta > span:not(:last-child)::after { content: ""; display: inline-block; width: 1px; height: 11px; margin: 0 9px; background: var(--line); vertical-align: -1px; }
 .ui .snippet { margin: 4px 0 0; font-size: 13.5px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 1; -webkit-box-orient: vertical; overflow: hidden; }
-.ui .snippet:has(mark), .ui .extras .snippet { -webkit-line-clamp: 2; }
+.ui .snippet:has(mark) { -webkit-line-clamp: 2; }
 .ui .snippet mark { background: var(--note-mark); color: var(--ink); border-radius: 3px; padding: 0 .12em; }
 .ui .cells { display: contents; }
 .ui .cell { font-size: 13.5px; color: var(--muted); min-width: 0; }
@@ -581,17 +586,10 @@ body:has(.rd-undo) .ui .update { bottom: calc(96px + 64px + env(safe-area-inset-
 }
 @media (max-width: 640px) { .ui .frow { flex-wrap: wrap; gap: 6px 10px; } .ui .flabel { width: 100%; } }
 
-/* Library search: matches in notes and highlights */
-.ui .extras { display: grid; gap: 14px; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); margin: 0 0 16px; }
-.ui .extras-h { margin: 0 0 8px; font: 600 14px/1.2 var(--ui-font); }
-.ui .extras ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
-.ui .extras li { padding: 10px 12px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
-.ui .extras li a { display: flex; align-items: center; gap: 8px; color: var(--ink); text-decoration: none; min-width: 0; }
-.ui .extras li a b { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ui .extras li a .i { width: 16px; height: 16px; color: var(--accent); flex: none; }
-.ui .extras .muted { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.ui .extras .hl-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
-.ui .extras .snippet { margin-top: 4px; }
+/* Library search: the way on to the search of everything */
+.ui .everywhere { margin: 0 0 14px; }
+.ui .everywhere a { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; color: var(--ink); overflow-wrap: anywhere; text-underline-offset: 3px; text-decoration-color: var(--line); }
+.ui .everywhere .i { flex: none; width: 16px; height: 16px; color: var(--muted); }
 .ui .freecopy { margin-top: 10px; gap: 8px 12px; }
 .ui .freecopy .muted { flex: 1; min-width: 220px; font-size: 13px; color: var(--muted); }
 

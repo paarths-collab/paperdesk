@@ -36,7 +36,7 @@ function KeyList() {
   const { can, settings } = useReader(), colours = settings.colors.length;
   const extra: Partial<Record<CommandGroup, [string, string][]>> = {
     Marking: colours > 1 ? [["Highlight in one of your colours", `1 – ${colours}`]] : [],
-    Page: [["Close what is open", "Esc"]],
+    Page: [["Close what is open", "Esc"], ["Jump to another item, note or screen", keyLabel("mod+k")]],
   };
   return (
     <div className="nv-keysets">

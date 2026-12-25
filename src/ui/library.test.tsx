@@ -8,7 +8,7 @@ import { NameDialog } from "./Folders";
 import { menuKeyDown } from "./focusTrap";
 import { parseHash } from "./router";
 import { act } from "react";
-import { byText, cleanup, click, flush, makeDoc, makeFolder, makeNote, render, type } from "./test-utils";
+import { byText, cleanup, click, flush, makeDoc, makeFolder, render, type } from "./test-utils";
 
 const F: Filters = { type: "all", status: "any", genre: "all", q: "", sort: "recent" };
 
@@ -147,28 +147,16 @@ describe("Library screen", () => {
     expect([...el.querySelectorAll(".item h3")].map((h) => h.textContent)).toEqual(["Old empires"]);
   });
 
-  it("also finds notes and highlights when searching the whole library", async () => {
-    vi.mocked(deps.listNotes).mockResolvedValue([
-      makeNote({ id: "n1", title: "Lunar ideas", text: "Lunar ideas\nThe moon pulls the tides.", tags: ["space"] }),
-      makeNote({ id: "n2", title: "Shopping", text: "Shopping\nbread" }),
-      makeNote({ id: "n3", title: "Notepad", text: "Notepad\nmoon phases", docId: "a" }),
-    ]);
+  it("filters the list, and leads to Explore for passages, highlights and notes with the same words", async () => {
     const el = await show();
+    expect(el.querySelector(".everywhere")).toBeNull();
     await type(el.querySelector('input[type="search"]'), "moon");
     await flush(200);
-    const extras = el.querySelector(".extras")!;
-    expect([...extras.querySelectorAll("li b")].map((b) => b.textContent)).toEqual(["Lunar ideas", "Notepad", "Moon notes"]);
-    expect(extras.querySelector('a[href="#/notes/n1"]')).toBeTruthy();
-    expect(extras.textContent).toContain("notepad for Moon notes");
-    expect(extras.querySelector('a[href="#/read/a?h=h2"]')).toBeTruthy();
-    expect(extras.querySelector("mark")?.textContent?.toLowerCase()).toBe("moon");
-    await type(el.querySelector('input[type="search"]'), "bread");
+    expect(el.querySelector(".everywhere a")!.getAttribute("href")).toBe("#/explore?q=moon");
+    await type(el.querySelector('input[type="search"]'), "zebra crossing");
     await flush(200);
-    expect(el.querySelector(".extras")?.textContent).toContain("Shopping");
-    expect(el.textContent).not.toContain("Nothing matches");
-    await type(el.querySelector('input[type="search"]'), "zebra");
-    await flush(200);
-    expect(el.querySelector(".extras")).toBeNull();
+    expect(el.textContent).toContain("Nothing matches");
+    expect(el.querySelector(".everywhere a")!.getAttribute("href")).toBe("#/explore?q=zebra+crossing");
   });
 
   it("changes a genre from the ⋯ menu and marks it as the person's choice", async () => {

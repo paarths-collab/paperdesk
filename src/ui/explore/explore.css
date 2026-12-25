@@ -1,0 +1,120 @@
+/* Explore: one field, and quiet lists below it. A result is a link; the words that were looked for are marked. */
+.ui .xp.page { max-width: 784px; container-type: inline-size; }
+.ui .xp ul { list-style: none; margin: 0; padding: 0; }
+.ui .xp a { color: inherit; }
+
+.ui .xp-field { position: relative; margin: 14px 0 0; }
+.ui .xp-field > .i { position: absolute; left: 16px; top: 16px; width: 20px; height: 20px; color: var(--muted); pointer-events: none; }
+.ui .xp-field input {
+  width: 100%; height: 52px; box-sizing: border-box; padding: 0 52px 0 47px; appearance: none;
+  font: 400 18px/1.3 var(--ui-font); color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 12px;
+}
+.ui .xp-field input::placeholder { color: var(--muted); opacity: 1; }
+.ui .xp-field input::-webkit-search-cancel-button { display: none; }
+.ui .xp-field input:focus-visible { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+.ui .xp-field button { position: absolute; right: 4px; top: 4px; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 9px; color: var(--muted); cursor: pointer; }
+.ui .xp-field button:hover { color: var(--ink); background: var(--nav-on); }
+
+/* What to look at. The row is there before there is anything in it, and stays one row when more is found: nothing moves. */
+.ui .xp .xp-chips { display: flex; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.ui .xp .xp-kinds { position: relative; gap: 5px; min-height: 36px; margin-top: 12px; }
+.ui .xp .chip { box-sizing: border-box; min-height: 36px; max-width: 100%; padding: 6px 12px; font-size: 14px; line-height: 1.3; white-space: normal; overflow-wrap: anywhere; }
+.ui .xp .chip .n { font-size: 13px; opacity: 1; color: var(--muted); }
+.ui .xp .xp-kinds .chip { padding: 6px 10px; }
+@container (max-width: 690px) { .ui .xp .xp-kinds .n { display: none; } }
+.ui .xp .chip .i { width: 14px; height: 14px; flex: none; color: var(--muted); }
+.ui .xp .chip[aria-current] { background: var(--ink); border-color: var(--ink); color: var(--bg); font-weight: 600; }
+.ui .xp .chip[aria-current] .n { color: inherit; }
+.ui .xp-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--c); }
+.ui .xp-folder { min-height: 36px; max-width: 100%; padding: 0 32px 0 13px; border: 1px solid var(--line); border-radius: 99px; font: 400 14px/1.3 var(--ui-font); color: var(--ink); background: var(--chevron) no-repeat right 11px center / 14px var(--surface); appearance: none; cursor: pointer; }
+
+/* How far it is, and where it looks. */
+.ui .xp-state { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 12px; min-height: 36px; margin-top: 10px; }
+.ui .xp-state p { margin: 0; font-size: 14px; line-height: 1.4; color: var(--muted); font-variant-numeric: tabular-nums; }
+.ui .xp-state > :last-child:not(p) { margin-left: auto; }
+.ui .xp .xp-part { background: var(--chip); font-weight: 600; }
+.ui .xp-wait { margin: 20px 0 0; }
+
+.ui .xp-group { margin-top: 30px; }
+.ui .xp-results > .xp-group:first-child { margin-top: 12px; }
+.ui .xp-group > h2 { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; margin: 0 0 8px; font: 600 17px/1.35 var(--ui-font); }
+/* Reading goes on from a heading when what had the focus is gone. It isn't a thing to press. */
+.ui .xp h2[tabindex]:focus { outline: none; }
+
+/* One result. */
+.ui .xp :is(.xp-row, .xp-passage) { display: flex; gap: 14px; margin: 0 -12px; padding: 10px 12px; border-radius: 10px; text-decoration: none; color: var(--ink); }
+.ui .xp .xp-passage { display: block; }
+.ui .xp :is(.xp-row, .xp-passage):hover { background: var(--nav-on); }
+.ui .xp :is(.xp-row, .xp-passage, .xp-more):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; border-radius: 10px; }
+.ui .xp-body { flex: 1; min-width: 0; display: grid; gap: 3px; align-content: center; }
+.ui .xp-body b { font: 600 16px/1.4 var(--ui-font); overflow-wrap: anywhere; }
+.ui .xp small { font: 400 13px/1.45 var(--ui-font); color: var(--muted); overflow-wrap: anywhere; }
+.ui .xp-text { font: 400 16px/1.55 var(--read-font); overflow-wrap: anywhere; }
+.ui .xp mark { background: var(--note-mark); color: var(--ink); border-radius: 3px; padding: 0 .06em; margin: 0 -.06em; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.ui .xp-icon { flex: none; display: grid; place-items: center; width: 36px; height: 36px; border-radius: 9px; background: var(--chip); color: var(--muted); }
+.ui .xp-icon .i { width: 18px; height: 18px; }
+.ui .xp-thumb { flex: none; }
+.ui .xp-thumb .thumb { --w: 36px; border-radius: 5px; }
+.ui .xp-thumb .thumb :is(.tk, .ta) { display: none; }
+.ui .xp-thumb .thumb .tt { font-size: 5.5px; -webkit-line-clamp: 6; }
+.ui .xp-label { display: inline-flex; align-items: center; gap: 4px; margin-left: 8px; vertical-align: bottom; }
+.ui .xp-label .i { width: 13px; height: 13px; }
+
+/* Passages stand under the item they are from. */
+.ui .xp-of { display: flex; align-items: center; gap: 10px; margin: 16px 0 4px; font: 600 15px/1.4 var(--ui-font); overflow-wrap: anywhere; }
+.ui li:first-child > .xp-of { margin-top: 4px; }
+.ui .xp-of .thumb { --w: 24px; border-radius: 4px; }
+.ui .xp-of .thumb .tt { visibility: hidden; }
+.ui .xp-places { margin-left: 11px; border-left: 2px solid var(--rule); }
+.ui .xp-places .xp-passage { margin: 0 -12px 0 4px; }
+.ui .xp-passage small { display: block; margin-bottom: 2px; }
+.ui .xp-section { margin: 18px 0 2px; font: 600 14px/1.4 var(--ui-font); color: var(--muted); overflow-wrap: anywhere; }
+.ui .xp-rank { margin: 20px 0 4px; font: 600 15px/1.4 var(--ui-font); }
+.ui .xp li:first-child > :is(.xp-section, .xp-rank) { margin-top: 4px; }
+
+.ui .xp .is-hl { position: relative; padding-left: 24px; }
+.ui .xp .is-hl::before { content: ""; position: absolute; left: 12px; top: 13px; bottom: 13px; width: 4px; border-radius: 2px; background: var(--c); }
+.ui .xp-meaning { font-weight: 600; color: var(--ink); }
+.ui .xp-note { display: flex; gap: 8px; margin-top: 6px; font: 400 14px/1.5 var(--ui-font); color: var(--muted); }
+.ui .xp-note .i { flex: none; width: 14px; height: 14px; margin-top: 4px; }
+
+.ui .xp .xp-more { display: inline-flex; align-items: center; min-height: 44px; padding: 0 12px; margin-left: -12px; font: 600 14px/1.3 var(--ui-font); color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; cursor: pointer; }
+.ui .xp .xp-places + .xp-more { margin-left: 5px; }
+.ui .xp .xp-more:hover { text-decoration-color: currentColor; }
+
+/* Recent searches: the words, and a way to forget them. */
+.ui .xp-clear { margin-left: auto; min-height: 32px; font: 400 13px/1.3 var(--ui-font); color: var(--muted); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ui .xp-clear:hover { color: var(--ink); }
+.ui .xp-recent { display: inline-flex; max-width: 100%; }
+.ui .xp-recent .chip span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui .xp .xp-recent .chip { min-width: 0; border-radius: 99px 0 0 99px; border-right: 0; padding-right: 6px; }
+.ui .xp-recent button { flex: none; display: grid; place-items: center; width: 34px; border: 1px solid var(--line); border-left: 0; border-radius: 0 99px 99px 0; background: var(--surface); color: var(--muted); cursor: pointer; }
+.ui .xp-recent button .i { width: 14px; height: 14px; }
+.ui .xp-recent button:hover { color: var(--ink); }
+.ui .xp .xp-rest { border-style: dashed; color: var(--muted); }
+
+/* About a key, so it isn't shown where there are only fingers. */
+.ui .xp-tip { margin: 36px 0 0; font-size: 14px; color: var(--muted); }
+.ui .xp-tip button { all: unset; cursor: pointer; color: var(--ink); text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
+.ui .xp-tip button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+@media (pointer: coarse) { .ui .xp-tip { display: none; } }
+
+.ui .xp-nothing { padding: 26px 0; }
+.ui .xp-nothing h2 { margin: 0 0 12px; font: 600 18px/1.4 var(--ui-font); overflow-wrap: anywhere; }
+.ui .xp-nothing ul { display: grid; gap: 10px; }
+.ui .xp-nothing li { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ui .xp-nothing :is(p, li > span) { color: var(--muted); }
+.ui .xp-nothing .chip { font-weight: 600; }
+
+@media (max-width: 639.98px) {
+  .ui .xp .chip, .ui .xp-folder { min-height: 44px; }
+  .ui .xp-folder { font-size: 16px; } /* with smaller letters an iPhone zooms in on it */
+  /* One row that can be pushed sideways, instead of three that push the results off the screen. */
+  .ui .xp .xp-kinds { flex-wrap: nowrap; min-height: 44px; margin: 12px -20px 0; padding: 0 20px; overflow-x: auto; scrollbar-width: none; }
+  .ui .xp .xp-kinds::-webkit-scrollbar { display: none; }
+  .ui .xp .xp-kinds .chip { flex: none; justify-content: center; min-width: 44px; white-space: nowrap; }
+  .ui .xp .xp-kinds .n { display: inline; }
+  .ui .xp-recent button { width: 44px; }
+  .ui .xp-clear { min-height: 44px; }
+  .ui .xp-places { margin-left: 4px; }
+}

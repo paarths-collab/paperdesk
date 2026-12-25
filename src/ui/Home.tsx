@@ -76,7 +76,7 @@ function Search() {
   return <form className="search feed-search" role="search" onSubmit={e => {
     e.preventDefault();
     const q = String(new FormData(e.currentTarget).get("q") || "").trim();
-    navigate(hrefFor.library({ search: "1", q }));
+    navigate(hrefFor.explore(q ? { q } : undefined));
   }}>
     <Icon name="search" /><input type="search" name="q" placeholder="Search Paperdesk" aria-label="Search Paperdesk" />
   </form>;

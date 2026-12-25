@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Doc } from "../lib/types";
-import { canonColor, genreColor } from "../lib/palette";
+import { genreColor } from "../lib/palette";
 import { folderOfDoc, NO_FOLDER, pathLabel, subtree } from "../lib/folders";
 import { allHighlights, classify, GENRES, getDoc, listDocs, listNotes, longMatches, removeDoc, updateDoc, useLive } from "./deps";
 import { imageFor } from "./editions";
@@ -15,46 +15,11 @@ import { prefs, KEYS } from "./prefs";
 import { countItems, Crumbs, DRAG_TYPE, FolderMenu, FolderTiles, MOVED, UNFILED, useFolderActions, useFolders } from "./Folders";
 import { Cover, StatusPill } from "./Cover";
 import {
-  aroundMatch, countHighlights, kindLabel, lengthLabel, matchDoc, matchExtras, markPieces, removeQuestion, sortDocs, statusOf,
+  countHighlights, kindLabel, lengthLabel, matchDoc, removeQuestion, sortDocs, statusOf,
   type Filters, type HlCount, type Piece,
 } from "./library-logic";
 
 const SORTS: Filters["sort"][] = ["recent", "opened", "title", "progress", "length"];
-
-/** Search results from notes and highlights, above the matching items (whole library only). */
-function Extras({ m, docs }: { m: ReturnType<typeof matchExtras>; docs: Doc[] }) {
-  const titleOf = (id: string) => docs.find((d) => d.id === id)?.title || "";
-  return (
-    <section className="extras" aria-label="Matches in notes and highlights">
-      {m.notes.length > 0 && (
-        <div>
-          <h2 className="extras-h">In your notes</h2>
-          <ul>
-            {m.notes.map((n) => (
-              <li key={n.id}>
-                <a href={hrefFor.notes(n.id)}><Icon name="note" /><b>{n.title || "Untitled note"}</b>{n.docId && titleOf(n.docId) && <span className="muted"> · notepad for {titleOf(n.docId)}</span>}</a>
-                <Snippet pieces={markPieces(aroundMatch(n.text, m.terms), m.terms)} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {m.highlights.length > 0 && (
-        <div>
-          <h2 className="extras-h">In your highlights</h2>
-          <ul>
-            {m.highlights.map((h) => (
-              <li key={h.id} style={{ "--c": `var(--sw-${canonColor(h.color)})` } as CSSProperties}>
-                <a href={`${hrefFor.read(h.docId)}?h=${encodeURIComponent(h.id)}`}><span className="hl-dot" /><b>{titleOf(h.docId) || "An item"}</b></a>
-                <Snippet pieces={markPieces(aroundMatch(`${h.text}${h.note ? ` — ${h.note}` : ""}`, m.terms), m.terms)} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </section>
-  );
-}
 
 export function Snippet({ pieces }: { pieces: Piece[] }) {
   if (!pieces.length) return null;
@@ -106,9 +71,6 @@ export function Library({ route }: { route: Route }) {
   const [resorting, setResorting] = useState(false);
   const [fresh, setFresh] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-
-  const explore = route.params.has("search");
-  useEffect(() => { if (explore) searchRef.current?.focus(); }, [explore]);
 
   // Typing settles for a moment before the list filters.
   useEffect(() => {
@@ -172,8 +134,6 @@ export function Library({ route }: { route: Route }) {
   // The items in view: everything, items in no folder, or one folder (with or without its subfolders;
   // a search always looks inside subfolders too).
   const searching = filters.q.trim() !== "";
-  const extras = useMemo(() => matchExtras(scope ? "" : filters.q, notes, highlights), [scope, filters.q, notes, highlights]);
-  const hasExtras = extras.notes.length > 0 || extras.highlights.length > 0;
   const scoped = useMemo(() => {
     if (!scope) return docs;
     if (scope === UNFILED) return docs.filter((d) => folderOfDoc(tree, d) === NO_FOLDER);
@@ -257,7 +217,6 @@ export function Library({ route }: { route: Route }) {
   } else if (!rows.length) {
     const addHref = hrefFor.add(undefined, folder?.id);
     if (looking) list = <p className="muted loading" role="status">Looking inside your books…</p>;
-    else if (hasExtras) list = null;
     else if (scoped.length || searching) list = <Empty title="Nothing matches">Try other words or clear the filters.</Empty>;
     else if (folder) {
       const sub = (tree.children.get(folder.id) || []).length;
@@ -376,7 +335,7 @@ export function Library({ route }: { route: Route }) {
         </div>
       )}
 
-      {hasExtras && <Extras m={extras} docs={docs} />}
+      {searching && <p className="everywhere"><a href={hrefFor.explore({ q: filters.q.trim() })}><Icon name="search" /><span>Search everywhere for “{filters.q.trim()}”</span></a></p>}
 
       <div className={`list${rows.length ? " is-table" : ""}`}>
         {rows.length > 0 && <div className="lhead" aria-hidden="true"><span>Title</span><span>Genre</span><span>Length</span><span>Status</span></div>}
@@ -390,7 +349,7 @@ export function Library({ route }: { route: Route }) {
       <Crumbs tree={tree} current={scope} />
       <div className="hero">
         <div>
-          <h1>{explore ? "Explore" : title}</h1>
+          <h1>{title}</h1>
           {scoped.length > 0 && <p className="count">{scoped.length} {scoped.length === 1 ? "item" : "items"}</p>}
         </div>
         <div className="hero-actions">
