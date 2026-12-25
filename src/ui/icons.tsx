@@ -66,6 +66,7 @@ const ICONS: Record<string, string> = {
   // Practice, ways to read, explore.
   cards: '<rect x="3" y="7" width="13" height="14" rx="2"/><path d="M8 7V5a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-3"/>',
   task: '<rect x="3" y="3" width="18" height="18" rx="4"/><path d="m8 12 3 3 5-6"/>',
+  chart: '<path d="M4 20h16"/><path d="M7 16v-4M12 16V6M17 16V9"/>',
   target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1"/>',
   clock: '<circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/>',
   bell: '<path d="M6 10a6 6 0 0 1 12 0c0 5.5 2.5 6.5 2.5 6.5h-17S6 15.5 6 10z"/><path d="M10 20a2.2 2.2 0 0 0 4 0"/>',

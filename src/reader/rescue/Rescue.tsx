@@ -114,7 +114,7 @@ function Help({ moment, onNext, onGo, onLeave }: { moment: Moment; onNext(id: Mi
           <Tile first icon="cards" name="Answer a few questions" note="About this part of the text." onPick={() => start("check")} />
           <Tile icon="line" name="One sentence at a time" note="Just one sentence on the screen." onPick={() => start("sentence")} />
           <Tile icon="gauge" name="Speed reading" note="A few words at a time, at your pace." onPick={() => start("speed")} />
-          {r.can("teach") && <Tile icon="person" name="Teach it back" note="Say it in your own words." onPick={() => start("teach")} />}
+          {r.can("teach") && <Tile icon="person" name="Explain it back" note="Say it in your own words." onPick={() => start("teach")} />}
         </div>
       ) : (
         <div ref={tiles} className="rx-tiles rescue-tiles" key="six">

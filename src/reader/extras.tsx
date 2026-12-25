@@ -17,6 +17,9 @@ import { AfterHighlight } from "./after/AfterHighlight";
 import { Rescue } from "./rescue/Rescue";
 import { Sitting } from "./session/Sitting";
 import { Check } from "./check/Check";
+import { Digest } from "./digest/Digest";
+import { ReaderActions } from "./actions/ReaderActions";
+import { VoiceNote } from "./voiceNote/VoiceNote";
 
 export function Extras() {
   return (
@@ -30,6 +33,9 @@ export function Extras() {
       <Rescue />
       <Sitting />
       <Check />
+      <Digest />
+      <ReaderActions />
+      <VoiceNote />
       <OnOpen />
       {/* Focus mode hides the bars, but help stays in reach. */}
       <HelpButton className="focus-help" />

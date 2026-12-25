@@ -89,7 +89,7 @@ export function makeSitting(reader: () => Reader, changed: () => void): Sitting 
       changed();
     }
     // Someone choosing a time, or looking at the end card, isn't reading.
-    const doing = r.sheet === "session" ? null : r.window === "check" || r.window === "teach" ? "recall" : "read";
+    const doing = r.sheet === "session" ? null : r.window === "check" ? "recall" : "read";
     // (Asked for once: under a sheet, finding the top line takes the browser a while in a long book.)
     const top = attention.here(), at = attention.exact() ?? (atEnd(api) ? api.text().length : top);
     still = at !== seen.at ? 0 : doing === "read" ? still + ms : still;

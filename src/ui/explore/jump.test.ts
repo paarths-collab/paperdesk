@@ -28,14 +28,14 @@ describe("what the quick switch lists", () => {
     const { recent, screens, found } = jumps("", places);
     expect(recent.map(name)).toEqual(["Lamplight in winter", "The lamp room", "A history of lamps"]);
     expect(recent[1]).toMatchObject({ href: "#/read/lamp", icon: "book", about: "Ann Writer · Book" });
-    expect(screens.map(name)).toEqual(["Home", "Library", "Notes", "Highlights", "Practice", "Explore", "Add", "Settings"]);
+    expect(screens.map(name)).toEqual(["Home", "Library", "Notes", "Highlights", "Practice", "Actions", "Insights", "Explore", "Add", "Settings"]);
     expect(found).toEqual([]);
   });
   it("leaves out the item that is on the screen", () => {
     expect(jumps("", placesOf(NAMES, "light", NOW)).recent.map(name)).toEqual(["The lamp room", "A history of lamps"]);
   });
   it("has the screens before the library has been read", () => {
-    expect(jumps("", null).screens).toHaveLength(8);
+    expect(jumps("", null).screens).toHaveLength(10);
     expect(jumps("prac", null).found.map(name)).toEqual(["Practice"]);
   });
   it("finds a name by the beginnings of its words, in any order, whatever the accents", () => {

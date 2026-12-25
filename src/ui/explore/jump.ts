@@ -23,6 +23,8 @@ const SCREENS: Place[] = [
   place(hrefFor.notes(), "note", "Notes", "", "write notepad", 2),
   place(hrefFor.notes() + "?view=highlights", "marker", "Highlights", "", "marked", 2),
   place(hrefFor.practice(), "cards", "Practice", "", "flashcards remember review quiz", 2),
+  place(hrefFor.actions(), "target", "Actions", "", "tasks to do habits reminders", 2),
+  place(hrefFor.insights(), "chart", "Insights", "", "statistics progress minutes calendar", 2),
   place(hrefFor.explore(), "search", "Explore", "", "search find", 2),
   place(hrefFor.add(), "plus", "Add", "", "save link paste upload pdf new import", 2),
   place(hrefFor.settings(), "settings", "Settings", "", "options preferences", 2),
@@ -33,7 +35,7 @@ const SECTIONS: Place[] = ([
   ["learning", "Learning", "flashcards quiz recall"], ["shortcuts", "Keyboard shortcuts", "keys gestures"], ["ai", "AI", "artificial intelligence model"], ["privacy", "Privacy", "data"],
   ["voice", "Voice dictation", "microphone speech"], ["backup", "Back up and restore", "backup export file"], ["storage", "Storage", "space device"],
   ["capture", "Capture from my browser", "bookmarklet extension"], ["devices", "Sync", "devices"],
-] as const).map(([id, name, words]) => place(hrefFor.settings(id), "settings", name, "Settings", words)).concat(place(hrefFor.recovery(), "history", "Recovery", "", "undo versions trash restore"));
+] as const).map(([id, name, words]) => place(hrefFor.settings(id), "settings", name, "Settings", words)).concat(place(hrefFor.recovery(), "history", "Recovery", "", "undo versions trash restore"), place(hrefFor.bring(), "book", "From another reader", "", "kindle kobo google play books apple readwise import highlights"));
 
 /** Everything with a name, ready to be looked through. */
 export interface Places { recent: Place[]; all: Place[] }

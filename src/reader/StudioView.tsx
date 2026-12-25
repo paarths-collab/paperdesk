@@ -224,6 +224,7 @@ export function StudioView(props: ViewProps) {
                   ],
                   [
                     reader.can("session") && { label: "Short session", icon: "clock", run: () => reader.run("session") },
+                    reader.can("digest") && { label: "Main points", icon: "points", run: () => reader.run("digest") },
                     reader.can("check") && { label: "Check what you remember", icon: "cards", run: () => reader.run("check") },
                     { label: doc.done ? "Mark as not finished" : "Mark as finished", icon: "check", run: toggleDone },
                   ],

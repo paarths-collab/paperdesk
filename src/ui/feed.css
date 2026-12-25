@@ -53,7 +53,7 @@
   .ui .slim .nav .rail-profile { margin-block: auto 0; }
 }
 @media (max-width:639.98px) {
-  .ui .slim .nav .brand, .ui .slim .nav .tab-history, .ui .slim .nav .tab-marker, .ui .slim .nav .tab-cards { display: none; }
+  .ui .slim .nav .brand, .ui .slim .nav .tab-history, .ui .slim .nav :is(.tab-marker, .tab-cards, .tab-target, .tab-chart) { display: none; }
   .ui .slim .nav { padding-block: 4px calc(4px + env(safe-area-inset-bottom)); }
   .ui .slim .nav .rail-profile { margin: 0 10px; order: 5; }
   .ui .slim .nav .tab-note { order: 3; }

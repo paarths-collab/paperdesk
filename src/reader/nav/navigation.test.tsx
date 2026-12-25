@@ -394,7 +394,7 @@ describe("the list of shortcuts", () => {
     expect(lines()).toContain("Next sentence or phrase: J");
     expect(lines()).toContain("Highlight in one of your colours: 1 – 6");
     // No key, and nothing that does it.
-    expect(lines().join()).not.toMatch(/Contents|Speed reading|Teach it back/);
+    expect(lines().join()).not.toMatch(/Contents|Speed reading|Explain it back/);
     expect(part.button("Change these in Settings")!.getAttribute("href")).toBe("#/settings?section=shortcuts");
   });
   it("starts with the gestures on a phone", async () => {

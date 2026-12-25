@@ -16,6 +16,8 @@ type Tab = { name: RouteName; href: string; label: string; icon: string };
 const FEED: Tab = { name: "home", href: hrefFor.home(), label: "Home", icon: "home" };
 const LIBRARY: Tab = { name: "library", href: hrefFor.library(), label: "Library", icon: "inbox" };
 const PRACTICE: Tab = { name: "practice", href: hrefFor.practice(), label: "Practice", icon: "cards" };
+const ACTIONS: Tab = { name: "actions", href: hrefFor.actions(), label: "Actions", icon: "target" };
+const INSIGHTS: Tab = { name: "insights", href: hrefFor.insights(), label: "Insights", icon: "chart" };
 const SEARCH: Tab = { name: "explore", href: hrefFor.explore(), label: "Explore", icon: "search" };
 const ADD: Tab = { name: "add", href: hrefFor.add(), label: "Add", icon: "plus" };
 const NOTES: Tab = { name: "notes", href: hrefFor.notes(), label: "Notes", icon: "note" };
@@ -24,7 +26,7 @@ const SETTINGS: Tab = { name: "settings", href: hrefFor.settings(), label: "Sett
 const RECOVERY: Tab = { name: "recovery", href: hrefFor.recovery(), label: "Recovery", icon: "history" };
 
 /** Which tab a screen belongs to: Capture is a way to add, and an item's page is part of the library. */
-const HOME: Partial<Record<RouteName, RouteName>> = { capture: "add", item: "library", login: "library", setup: "settings" };
+const HOME: Partial<Record<RouteName, RouteName>> = { capture: "add", bring: "add", item: "library", login: "library", setup: "settings" };
 
 const wideQuery = typeof matchMedia === "function" ? matchMedia("(min-width: 1000px)") : null;
 const watchWide = (on: () => void) => { wideQuery?.addEventListener("change", on); return () => wideQuery?.removeEventListener("change", on); };
@@ -56,7 +58,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
       {slim ? (
         <nav className="nav" aria-label="Main">
           <a className="brand" href={hrefFor.home()} aria-label="Paperdesk"><Mark /></a>
-          {[FEED, LIBRARY, NOTES, HIGHLIGHTS, PRACTICE, SEARCH].map(tab)}
+          {[FEED, LIBRARY, SEARCH, NOTES, HIGHLIGHTS, PRACTICE, ACTIONS, INSIGHTS].map(tab)}
           <CreateMenu />
           <a className="rail-profile" href={hrefFor.settings()} aria-label="Settings" title="Settings" aria-current={active === "settings" ? "page" : undefined}>P</a>
           {wide && <button className="rail-expand" type="button" aria-label="Show the sidebar" title="Show the sidebar" onClick={() => fold(false)}><Icon name="lines" /></button>}
@@ -131,7 +133,8 @@ function Sidebar({ route, tab, onFold }: { route: Route; tab: (t: Tab) => ReactN
             {!hidden && <FolderSide tree={tree} counts={counts} total={places.length} current={current} onAction={actions.act}
               onNew={() => actions.open({ kind: "new", parentId: NO_FOLDER })} onDropDocs={actions.drop} />}
           </div>
-          <div className="nav-group">{tab(NOTES)}{tab(HIGHLIGHTS)}{tab(PRACTICE)}{tab(SEARCH)}{tab(ADD)}</div>
+          <div className="nav-group">{tab(SEARCH)}{tab(ADD)}</div>
+          <div className="nav-group">{tab(NOTES)}{tab(HIGHLIGHTS)}{tab(PRACTICE)}{tab(ACTIONS)}{tab(INSIGHTS)}</div>
           <div className="nav-group">{tab(SETTINGS)}{tab(RECOVERY)}</div>
         </div>
         <BackupCard />

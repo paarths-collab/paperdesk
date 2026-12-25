@@ -67,7 +67,7 @@ describe("the sidebar", () => {
     expect(el.querySelector(".fside")).toBeNull();
     await click(el.querySelector('[aria-label="Fold the sidebar"]'));
     expect(el.querySelector(".shell")!.classList.contains("slim")).toBe(true);
-    expect([...el.querySelectorAll(".nav .tab")].map((t) => t.textContent)).toEqual(["Home", "Library", "Notes", "Highlights", "Practice", "Explore"]);
+    expect([...el.querySelectorAll(".nav .tab")].map((t) => t.textContent)).toEqual(["Home", "Library", "Explore", "Notes", "Highlights", "Practice", "Actions", "Insights"]);
     cleanup();
     const again = await show();
     expect(again.querySelector(".shell")!.classList.contains("slim")).toBe(true);

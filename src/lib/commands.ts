@@ -14,7 +14,7 @@ export type CommandId =
   // Listening
   | "listen" | "faster" | "slower"
   // Help and memory
-  | "rescue" | "check" | "teach" | "session" | "recap" | "visual"
+  | "rescue" | "check" | "teach" | "session" | "recap" | "digest" | "overview" | "actions" | "visual"
   // The page
   | "focus" | "text" | "panel" | "shortcuts" | "done";
 
@@ -79,7 +79,10 @@ export const COMMANDS: readonly Command[] = [
   { id: "rescue", label: "Reading help", group: "Help and memory", key: "r", touch: true },
   { id: "recap", label: "What happened so far", group: "Help and memory", key: "", touch: true },
   { id: "check", label: "Check what you remember", group: "Help and memory", key: "q", touch: true },
-  { id: "teach", label: "Teach it back", group: "Help and memory", key: "" },
+  { id: "teach", label: "Explain it back", group: "Help and memory", key: "" },
+  { id: "digest", label: "Main points of this part", group: "Help and memory", key: "p", touch: true },
+  { id: "actions", label: "What can I do with this?", group: "Help and memory", key: "" },
+  { id: "overview", label: "What is this about?", group: "Help and memory", key: "" },
   { id: "visual", label: "Show this part as a picture", group: "Help and memory", key: "" },
   { id: "session", label: "Start a short session", group: "Help and memory", key: "" },
 

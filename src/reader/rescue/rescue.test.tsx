@@ -179,7 +179,7 @@ describe("“I’m bored”", () => {
     await show({ teach: true });
     await s!.run("rescue");
     await s!.press("I’m bored");
-    await s!.press("Teach it back");
+    await s!.press("Explain it back");
     await s!.run("rescue");
     await s!.press("I’m bored");
     await s!.press("Answer a few questions");

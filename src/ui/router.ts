@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-export type RouteName = "home" | "library" | "add" | "read" | "item" | "notes" | "settings" | "login" | "capture" | "recovery" | "practice" | "explore" | "setup" | "continue" | "not-found";
+export type RouteName = "home" | "library" | "add" | "read" | "item" | "notes" | "settings" | "login" | "capture" | "recovery" | "practice" | "explore" | "actions" | "insights" | "bring" | "setup" | "continue" | "not-found";
 
 export interface Route {
   name: RouteName;
@@ -22,6 +22,9 @@ const SIMPLE: Record<string, RouteName> = {
   recovery: "recovery",
   practice: "practice",
   explore: "explore",
+  actions: "actions",
+  insights: "insights",
+  bring: "bring",
   setup: "setup",
   continue: "continue",
 };
@@ -72,6 +75,12 @@ export const hrefFor = {
   practice: (params?: Record<string, string>) => "#/practice" + (params && Object.keys(params).length ? "?" + new URLSearchParams(params) : ""),
   /** Search in everything. */
   explore: (params?: Record<string, string>) => "#/explore" + (params && Object.keys(params).length ? "?" + new URLSearchParams(params) : ""),
+  /** Actions, habits and reminders. */
+  actions: () => "#/actions",
+  /** How reading is going and what helps; with a day ("2026-12-25"), what that day held. */
+  insights: (params?: Record<string, string>) => "#/insights" + (params && Object.keys(params).length ? "?" + new URLSearchParams(params) : ""),
+  /** Books and highlights from Kindle, Kobo, Google Play Books and others. */
+  bring: () => "#/bring",
   /** The setup questions, asked once and again whenever the person wants. */
   setup: () => "#/setup",
   /** The item being read, wherever that is now (a shortcut on the phone's home screen). */
