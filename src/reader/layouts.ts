@@ -17,12 +17,12 @@ export const TAB_LABEL: Record<PanelTabId | "chart", string> = { notepad: "Notep
 
 /** Bar buttons that can be shown, per size. Aa, the panel button and the ⋯ menu always stay. */
 export const BAR_CHOICES: Record<ScreenSize, string[]> = {
-  phone: ["listen", "ask", "notes", "aa", "search"],
+  phone: ["listen", "ways", "ask", "notes", "aa", "search"],
   middle: ["listen", "progress", "ask", "search"],
   wide: ["listen", "progress", "ask", "search"],
 };
-export const BAR_LABEL: Record<string, string> = { listen: "Listen", ask: "Ask AI", notes: "Notes", aa: "Reading settings (Aa)", search: "Search", progress: "Progress" };
-export const PHONE_BAR_MAX = 4;
+export const BAR_LABEL: Record<string, string> = { listen: "Listen", ways: "Ways to read", ask: "Ask AI", notes: "Notes", aa: "Reading settings (Aa)", search: "Search", progress: "Progress" };
+export const PHONE_BAR_MAX = 5;
 
 export const PANEL_CHOICES: Record<ScreenSize, ScreenLayout["panel"][]> = { phone: ["sheet"], middle: ["below", "over"], wide: ["right", "left", "over"] };
 export const PANEL_LABEL: Record<ScreenLayout["panel"], string> = { sheet: "Sheet", below: "Below", over: "Overlay", right: "Right", left: "Left" };
@@ -33,7 +33,7 @@ export const PRESET_LABEL: Record<ScreenLayout["preset"], string> = { default: "
 
 const TABS = (...t: PanelTabId[]) => t;
 const BASE: Record<ScreenSize, ScreenLayout> = {
-  phone: { preset: "default", look: "auto", panel: "sheet", side: 0.3, below: 0.4, sheet: "half", onOpen: "closed", textWidth: "", tabs: TABS("notepad", "highlights", "ask", "search"), bar: ["listen", "ask", "notes", "aa"], hideBars: true, contents: false, minimap: false },
+  phone: { preset: "default", look: "auto", panel: "sheet", side: 0.3, below: 0.4, sheet: "half", onOpen: "closed", textWidth: "", tabs: TABS("notepad", "highlights", "ask", "search"), bar: ["listen", "ways", "ask", "notes", "aa"], hideBars: true, contents: false, minimap: false },
   middle: { preset: "default", look: "auto", panel: "below", side: 0.3, below: 0.4, sheet: "half", onOpen: "closed", textWidth: "", tabs: TABS("notepad", "highlights", "ask", "search"), bar: ["listen", "progress"], hideBars: false, contents: false, minimap: false },
   wide: { preset: "default", look: "auto", panel: "right", side: 0.3, below: 0.4, sheet: "half", onOpen: "last", textWidth: "", tabs: TABS("notepad", "highlights", "ask", "search"), bar: ["listen", "progress"], hideBars: false, contents: false, minimap: true },
 };

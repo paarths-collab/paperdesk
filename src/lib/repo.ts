@@ -1,11 +1,17 @@
 // The library, local-first: every read and write goes to this device's database (db.ts) for the
 // personal library. Every write stamps updatedAt; the outbox makes offline changes durable.
 // Deletes are soft (deleted: true) for recovery; the list functions hide deleted rows.
-import { DEFAULT_COLORS, HL_COLORS, canonColor } from "./palette";
+import { DEFAULT_COLORS, HL_COLORS, MAX_COLORS, canonColor } from "./palette";
+import { validMeanings } from "./meanings";
+import { DEFAULT_READING, mergeComfort, mergeGoal, mergeModes, mergeRecall, mergeVoice, validNames, validNeeds } from "./reading";
+import { normalizeStudy, type StudyRows } from "./studyRows";
+import { bool, num, obj, str } from "./values";
+import { putDoc, wholeDoc } from "./content";
+import { fold, searchWords } from "./search";
 import type { Doc, Folder, Highlight, Note, Position, Settings } from "./types";
 import { buildTree, checkFolderName, compareNames, subtree } from "./folders";
-import { defaultLayouts, BAR_CHOICES, PANEL_CHOICES, SIZES, TAB_IDS, PHONE_BAR_MAX } from "../reader/layouts";
-import { assertCurrentVersion, db, mapStorageError, notifyLocalWrite, outboxVersion, type ReaderDB, type SyncTable, type Revision } from "./db";
+import { defaultLayouts, presetLayout, BAR_CHOICES, PANEL_CHOICES, SIZES, TAB_IDS, PHONE_BAR_MAX } from "../reader/layouts";
+import { assertCurrentVersion, db, mapStorageError, notifyLocalWrite, outboxVersion, STUDY_TABLES, type ReaderDB, type StudyTable, type SyncTable, type Revision } from "./db";
 import { keepRevision } from "./recovery";
 
 export type NewDoc = Omit<Doc, "id" | "folderId" | "addedAt" | "openedAt" | "progress" | "done" | "updatedAt" | "deleted"> & Partial<Pick<Doc, "id" | "folderId">>;
@@ -25,7 +31,8 @@ export const DEFAULT_SETTINGS: Settings = {
   font: { pocket: "spectral", studio: "spectral" },
   dim: 0,
   colors: [...DEFAULT_COLORS],
-  ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "" },
+  ...DEFAULT_READING,
+  ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all" },
   layouts: defaultLayouts(),
   updatedAt: 0,
 };
@@ -40,12 +47,8 @@ export const safeColor = (id: unknown) => {
 };
 
 // ── Helpers ───────────────────────────────────────────────────────────
-const str = (v: unknown, d = "") => (typeof v === "string" ? v : d);
-const num = (v: unknown, d = 0) => (typeof v === "number" && Number.isFinite(v) ? v : d);
-const bool = (v: unknown, d = false) => (typeof v === "boolean" ? v : d);
-const obj = (v: unknown): Record<string, any> => (v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, any>) : {});
 /** A timestamp newer than both now and the row's last one, so an edit always wins over what it replaces. */
-const stamp = (prev?: number) => Math.max(Date.now(), (prev || 0) + 1);
+export const stamp = (prev?: number) => Math.max(Date.now(), (prev || 0) + 1);
 
 /** Every field of a Doc, with safe defaults for anything missing or the wrong type. */
 export function normalizeDoc(x: unknown): Doc {
@@ -81,6 +84,8 @@ export function normalizeDoc(x: unknown): Doc {
   };
   // The reading goal (Studio's goal card). Not in types.ts yet, so it rides along as an optional extra.
   if (typeof d.goal === "string") (doc as Doc & { goal?: string }).goal = d.goal;
+  if (typeof d.lang === "string" && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/.test(d.lang)) doc.lang = d.lang;
+  if (d.apart === true) doc.apart = true;
   return doc;
 }
 
@@ -113,12 +118,20 @@ export function normalizeHighlight(x: unknown): Highlight {
     deleted: bool(h.deleted),
   };
   if (typeof h.section === "string") out.section = h.section;
+  const tags = Array.isArray(h.tags) ? [...new Set(h.tags.filter((t: unknown): t is string => typeof t === "string").map((t) => t.trim()).filter(Boolean))] as string[] : [];
+  if (tags.length) out.tags = tags;
   return out;
 }
 
 export function normalizePosition(x: unknown): Position {
   const p = obj(x);
-  return { docId: str(p.docId), offset: Math.max(0, Math.round(num(p.offset))), snippet: str(p.snippet), updatedAt: num(p.updatedAt) };
+  return {
+    docId: str(p.docId), offset: Math.max(0, Math.round(num(p.offset))), snippet: str(p.snippet),
+    ...(typeof p.progress === "number" && Number.isFinite(p.progress) ? { progress: Math.max(0, Math.min(1, p.progress)) } : {}),
+    ...(num(p.openedAt) > 0 ? { openedAt: num(p.openedAt) } : {}),
+    ...(str(p.by) ? { by: str(p.by).slice(0, 40) } : {}),
+    updatedAt: num(p.updatedAt),
+  };
 }
 
 /** Saved settings over the defaults (nested page colours and fonts merged field by field). */
@@ -131,7 +144,7 @@ export function mergeSettings(base: Settings, patch: unknown): Settings {
     return { light: str(t.light, b.light) || b.light, dark: str(t.dark, b.dark) || b.dark, eyesafe: str(t.eyesafe, b.eyesafe) || b.eyesafe };
   };
   const f = obj(p.font);
-  const colors = Array.isArray(p.colors) ? [...new Set(p.colors.filter((c: unknown) => typeof c === "string").map(canonColor))].filter((c) => COLOR_IDS.includes(c as string)).slice(0, 5) as string[] : null;
+  const colors = Array.isArray(p.colors) ? [...new Set(p.colors.filter((c: unknown) => typeof c === "string").map(canonColor))].filter((c) => COLOR_IDS.includes(c as string)).slice(0, MAX_COLORS) as string[] : null;
   return {
     mode: pick(p.mode, (v) => ["light", "dark", "eyesafe", "auto"].includes(v), base.mode),
     size: pick(p.size, (v) => typeof v === "number" && v >= 10 && v <= 40, base.size),
@@ -143,6 +156,17 @@ export function mergeSettings(base: Settings, patch: unknown): Settings {
     font: { pocket: str(f.pocket, base.font.pocket) || base.font.pocket, studio: str(f.studio, base.font.studio) || base.font.studio },
     dim: pick(p.dim, (v) => typeof v === "number" && v >= 0 && v <= 1, base.dim),
     colors: colors && colors.length ? colors : [...base.colors],
+    meanings: validMeanings(p.meanings) ?? base.meanings,
+    modes: mergeModes(base.modes, p.modes),
+    preset: str(p.preset, base.preset).slice(0, 80),
+    comfort: mergeComfort(base.comfort, p.comfort),
+    voice: mergeVoice(base.voice, p.voice),
+    goal: mergeGoal(base.goal, p.goal),
+    recall: mergeRecall(base.recall, p.recall),
+    needs: validNeeds(p.needs) ?? base.needs,
+    setupAt: pick(p.setupAt, (v) => typeof v === "number" && v >= 0, base.setupAt),
+    keys: validNames(p.keys) ?? base.keys,
+    gestures: validNames(p.gestures) ?? base.gestures,
     ai: mergeAi(base.ai, p.ai),
     layouts: mergeLayouts(base.layouts ?? defaultLayouts(), p.layouts),
     updatedAt: pick(p.updatedAt, (v) => typeof v === "number" && Number.isFinite(v), base.updatedAt),
@@ -161,8 +185,9 @@ export function mergeLayouts(base: NonNullable<Settings["layouts"]>, patch: unkn
     const list = (v: unknown, ok: readonly string[], d: string[], max = ok.length) =>
       Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && ok.includes(x)))].slice(0, max) : [...d];
     const tabs = list(l.tabs, TAB_IDS, b.tabs) as typeof b.tabs;
+    const preset = one(l.preset, ["default", "focus", "research", "notes", "custom"] as const, b.preset);
     out[size] = {
-      preset: one(l.preset, ["default", "focus", "research", "notes", "custom"] as const, b.preset),
+      preset,
       look: size === "phone" ? "auto" : one(l.look, ["auto", "pocket", "studio"] as const, b.look),
       panel: one(l.panel, PANEL_CHOICES[size], b.panel),
       side: frac(l.side, 0.2, 0.45, b.side),
@@ -171,7 +196,8 @@ export function mergeLayouts(base: NonNullable<Settings["layouts"]>, patch: unkn
       onOpen: one(l.onOpen, size === "phone" ? (["closed"] as const) : (["closed", "open", "last"] as const), b.onOpen),
       textWidth: one(l.textWidth, ["", "narrow", "normal", "wide"] as const, b.textWidth),
       tabs: tabs.length ? tabs : [...b.tabs],
-      bar: list(l.bar, BAR_CHOICES[size], b.bar, size === "phone" ? PHONE_BAR_MAX : undefined),
+      // A saved layout nobody changed by hand gets the buttons its preset has now, new ones included.
+      bar: preset !== "custom" && l.preset === preset ? presetLayout(size, preset).bar : list(l.bar, BAR_CHOICES[size], b.bar, size === "phone" ? PHONE_BAR_MAX : undefined),
       hideBars: typeof l.hideBars === "boolean" ? l.hideBars : b.hideBars,
       contents: typeof l.contents === "boolean" ? l.contents : b.contents,
       minimap: typeof l.minimap === "boolean" ? l.minimap : b.minimap,
@@ -189,11 +215,12 @@ function mergeAi(base: Settings["ai"], patch: unknown): Settings["ai"] {
     model: one(a.model, ["quick", "deeper"] as const, base.model),
     effort: one(a.effort, ["auto", "none", "low", "medium", "high"] as const, base.effort),
     country: typeof a.country === "string" && /^([A-Za-z]{2})?$/.test(a.country) ? a.country.toUpperCase() : base.country,
+    share: one(a.share, ["passage", "part", "all"] as const, base.share),
   };
 }
 
 /** Runs a write: maps a full disk to ReaderError("quota") and tells sync there's something to push. */
-async function write<T>(fn: (d: ReaderDB) => Promise<T>): Promise<T> {
+export async function write<T>(fn: (d: ReaderDB) => Promise<T>): Promise<T> {
   let out: T;
   try {
     const d = db();
@@ -216,6 +243,7 @@ export async function bumpDocsRev(d: ReaderDB) {
 }
 
 // ── Docs ──────────────────────────────────────────────────────────────
+/** Every live item, newest first. A long item has only the start of its text here: use getDoc for all of it. */
 export async function listDocs(): Promise<Doc[]> {
   const all = await db().docs.orderBy("addedAt").reverse().toArray();
   return all.filter((d) => !d.deleted);
@@ -230,7 +258,7 @@ export async function docFolders(): Promise<Pick<Doc, "id" | "folderId">[]> {
 
 export async function getDoc(id: string): Promise<Doc | undefined> {
   const d = await db().docs.get(id);
-  return d && !d.deleted ? d : undefined;
+  return d && !d.deleted ? wholeDoc(db(), d) : undefined;
 }
 
 export async function findBySource(sourceKey: string): Promise<Doc | undefined> {
@@ -247,7 +275,7 @@ export async function findBySource(sourceKey: string): Promise<Doc | undefined> 
  */
 export function saveDoc(input: NewDoc): Promise<Doc> {
   return write((d) =>
-    d.transaction("rw", d.docs, d.outbox, d.meta, async () => {
+    d.transaction("rw", [d.docs, d.contents, d.outbox, d.meta], async () => {
       let old: Doc | undefined = input.id ? await d.docs.get(input.id) : undefined;
       if (!old && input.sourceKey) {
         const gone = (await d.docs.where("sourceKey").equals(input.sourceKey).toArray()).filter((x) => x.deleted);
@@ -265,8 +293,9 @@ export function saveDoc(input: NewDoc): Promise<Doc> {
         done: old?.done ?? false,
         updatedAt: stamp(old?.updatedAt),
         deleted: false,
+        apart: undefined, // what is saved here is a whole item
       });
-      await d.docs.put(doc);
+      await putDoc(d, doc);
       await queue(d, "docs", doc.id);
       await bumpDocsRev(d);
       return doc;
@@ -276,13 +305,21 @@ export function saveDoc(input: NewDoc): Promise<Doc> {
 
 export function updateDoc(id: string, patch: Partial<Doc>): Promise<Doc> {
   return write((d) =>
-    d.transaction("rw", d.docs, d.outbox, d.meta, async () => {
-      const old = await d.docs.get(id);
-      if (!old || old.deleted) throw new Error("That item isn't in your library any more.");
-      const doc = normalizeDoc({ ...old, ...patch, id, updatedAt: stamp(old.updatedAt) });
-      await d.docs.put(doc);
+    d.transaction("rw", [d.docs, d.contents, d.positions, d.outbox, d.meta], async () => {
+      const row = await d.docs.get(id);
+      if (!row || row.deleted) throw new Error("That item isn't in your library any more.");
+      // Only a change to the text itself needs the whole text.
+      const old = patch.html !== undefined || patch.text !== undefined ? await wholeDoc(d, row) : row;
+      const doc = normalizeDoc({ ...old, ...patch, id, apart: old.apart, updatedAt: stamp(old.updatedAt) });
+      await putDoc(d, doc);
       await queue(d, "docs", id);
       await bumpDocsRev(d);
+      // The place carries the progress to the other devices: keep it in step.
+      const place = patch.progress === undefined ? undefined : await d.positions.get(id);
+      if (place?.progress !== undefined && place.progress !== doc.progress) {
+        await d.positions.put({ ...place, progress: doc.progress, updatedAt: stamp(place.updatedAt) });
+        await queue(d, "positions", id);
+      }
       return doc;
     }),
   );
@@ -467,27 +504,83 @@ export function getPosition(docId: string): Promise<Position | undefined> {
   return db().positions.get(docId);
 }
 
+/**
+ * Shows on the item what its place says about the reading (how far, and when it was opened). Only on this
+ * device: the item isn't queued for sync, because the place goes to the other devices and says the same there.
+ * Call inside a transaction with d.docs and d.meta. True when the item changed.
+ */
+export async function showReading(d: ReaderDB, p: Position): Promise<boolean> {
+  if (p.progress === undefined && p.openedAt === undefined) return false;
+  const doc = await d.docs.get(p.docId);
+  if (!doc) return false;
+  const progress = p.progress ?? doc.progress, openedAt = Math.max(doc.openedAt, p.openedAt ?? 0);
+  if (progress === doc.progress && openedAt === doc.openedAt) return false;
+  await d.docs.put({ ...doc, progress, openedAt });
+  await bumpDocsRev(d);
+  return true;
+}
+/** An item from another device or a file, with the reading state that is already known for it here. */
+export function withReading(doc: Doc, p: Position | undefined): Doc {
+  return p ? { ...doc, progress: p.progress ?? doc.progress, openedAt: Math.max(doc.openedAt, p.openedAt ?? 0) } : doc;
+}
+/** Progress is worth saving in steps of 1%, and when the end is reached. */
+const movedOn = (from: number | undefined, to: number) => from === undefined || Math.abs(to - from) >= 0.01 || (to >= 0.98 && from < 0.98);
+
+/** A name for this browser, to tell its own places from another device's. Random, and says nothing about you. */
+export function deviceName(): string {
+  try {
+    let id = localStorage.getItem("reader:device");
+    if (!id) localStorage.setItem("reader:device", (id = crypto.randomUUID().slice(0, 8)));
+    return id;
+  } catch { return ""; }
+}
+
+/** Saves where the person is, and with `progress` how far that is. */
 export function setPosition(p: Position): Promise<void> {
   return write((d) =>
-    d.transaction("rw", d.positions, d.outbox, async () => {
+    d.transaction("rw", [d.positions, d.docs, d.outbox, d.meta], async () => {
       const old = await d.positions.get(p.docId);
-      await d.positions.put(normalizePosition({ ...p, updatedAt: stamp(old?.updatedAt) }));
+      const moved = p.progress !== undefined && movedOn(old?.progress, p.progress);
+      const row = normalizePosition({ openedAt: old?.openedAt, ...p, progress: moved ? p.progress : old?.progress, by: p.by ?? deviceName(), updatedAt: stamp(old?.updatedAt) });
+      await d.positions.put(row);
       await queue(d, "positions", p.docId);
+      if (moved) await showReading(d, row);
+    }),
+  );
+}
+
+/**
+ * The item was opened now. The place keeps its own time (when you were last there), so opening something
+ * here never beats a newer place that another device is still sending.
+ */
+export function markOpened(docId: string, at = Date.now()): Promise<void> {
+  return write((d) =>
+    d.transaction("rw", [d.positions, d.docs, d.outbox, d.meta], async () => {
+      const row = normalizePosition({ docId, offset: 0, snippet: "", updatedAt: 0, ...(await d.positions.get(docId)), openedAt: at });
+      await d.positions.put(row);
+      await queue(d, "positions", docId);
+      await showReading(d, row);
     }),
   );
 }
 
 // ── Settings ──────────────────────────────────────────────────────────
-export async function getSettings(): Promise<Settings> {
-  const row = await db().settings.get("me");
-  return mergeSettings(DEFAULT_SETTINGS, row);
-}
+// Most settings belong to one device. What you decided about your reading (what the colours mean, your goal,
+// how you revise, what you find hard) goes with the library instead, in one row of the `kept` table.
+const SHARED = ["meanings", "goal", "recall", "needs", "setupAt"] as const satisfies readonly (keyof Settings)[];
+const SHARED_ID = "library:settings:";
+const readSettings = async (d: ReaderDB): Promise<Settings> => {
+  const own = mergeSettings(DEFAULT_SETTINGS, await d.settings.get("me"));
+  const shared = obj((await d.kept.get(SHARED_ID))?.data);
+  return mergeSettings(own, Object.fromEntries(SHARED.filter((k) => k in shared).map((k) => [k, shared[k]])));
+};
+export const getSettings = (): Promise<Settings> => readSettings(db());
 
 export function setSettings(patch: Partial<Settings>): Promise<Settings> {
   return write((d) =>
-    d.transaction("rw", d.settings, d.outbox, async () => {
+    d.transaction("rw", d.settings, d.kept, d.outbox, async () => {
       const row = await d.settings.get("me");
-      const cur = mergeSettings(DEFAULT_SETTINGS, row);
+      const cur = await readSettings(d);
       const p = obj(patch);
       // Page colours and fonts can be patched one view at a time.
       const merged = mergeSettings(cur, {
@@ -501,13 +594,21 @@ export function setSettings(patch: Partial<Settings>): Promise<Settings> {
       });
       await d.settings.put({ ...merged, key: "me" });
       await queue(d, "settings", "me");
+      if (SHARED.some((k) => k in p)) {
+        const old = await d.kept.get(SHARED_ID);
+        await d.kept.put({
+          id: SHARED_ID, docId: "", kind: "settings", key: "", data: Object.fromEntries(SHARED.map((k) => [k, merged[k]])), by: "",
+          created: old?.created || Date.now(), updatedAt: stamp(old?.updatedAt), deleted: false,
+        });
+        await queue(d, "kept", SHARED_ID);
+      }
       return merged;
     }),
   );
 }
 
 // ── Search ────────────────────────────────────────────────────────────
-// The docs' lower-cased text is kept in memory between searches and rebuilt only when a doc changed
+// The docs' folded text is kept in memory between searches and rebuilt only when a doc changed
 // (meta "docsRev", bumped by every doc write in any tab), so typing in the search box stays quick.
 let cache: { db: ReaderDB; rev: unknown; rows: { doc: Doc; hay: string }[] } | null = null;
 async function searchRows(): Promise<{ doc: Doc; hay: string }[]> {
@@ -519,32 +620,39 @@ async function searchRows(): Promise<{ doc: Doc; hay: string }[]> {
     if (doc.deleted) return;
     // Keep the doc without its html/text in memory; only the search text is needed.
     const { html: _h, text: _t, ...rest } = doc;
-    rows.push({ doc: { ...rest, html: "", text: "" } as Doc, hay: `${doc.title}\n${doc.author}\n${doc.text}`.toLowerCase() });
+    // A long text isn't kept in memory either: searchAll reads it when the words aren't in the title or author.
+    rows.push({ doc: { ...rest, html: "", text: "" } as Doc, hay: fold(`${doc.title}\n${doc.author}\n${doc.apart ? "" : doc.text}`) });
   });
   cache = { db: d, rev, rows };
   return rows;
 }
 
 /**
- * Case-insensitive search. Every word must appear (in a doc's title, author or text; in a highlight's
- * text or note). Docs whose title matches come first, then newest added. Returned docs carry empty
- * html/text (load the full one with getDoc). Highlights are newest first.
+ * Search that ignores case and accents. Every word must appear (in a doc's title, author or text; in a
+ * highlight's text or note); words in "double quotes" stay together. Docs whose title matches come first, then
+ * newest added. Returned docs carry empty html/text (load the full one with getDoc). Highlights are newest first.
+ * (searchTexts in search.ts also says where in each text the words are.)
  */
 export async function searchAll(q: string): Promise<{ docs: Doc[]; highlights: Highlight[]; notes: Note[] }> {
-  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!terms.length) return { docs: [], highlights: [], notes: [] };
-  const has = (s: string) => terms.every((t) => s.includes(t));
-  const docs = (await searchRows())
-    .filter((r) => has(r.hay))
-    .map((r) => r.doc)
-    .sort((a, b) => Number(has(b.title.toLowerCase())) - Number(has(a.title.toLowerCase())) || b.addedAt - a.addedAt);
-  const highlights = (await allHighlights()).filter((h) => has(`${h.text}\n${h.note}`.toLowerCase()));
-  const notes = (await listNotes()).filter((n) => has(`${n.title}\n${n.text}\n${n.tags.join(" ")}`.toLowerCase()));
+  const words = searchWords(q);
+  if (!words.length) return { docs: [], highlights: [], notes: [] };
+  const has = (folded: string) => words.every((t) => folded.includes(t));
+  const found: Doc[] = [];
+  for (const r of await searchRows()) {
+    if (has(r.hay)) found.push(r.doc);
+    else if (r.doc.apart) {
+      const c = await db().contents.get(r.doc.id);
+      if (c && has(`${r.hay}\n${fold(c.text)}`)) found.push(r.doc);
+    }
+  }
+  const docs = found
+    .sort((a, b) => Number(has(fold(b.title))) - Number(has(fold(a.title))) || b.addedAt - a.addedAt);
+  const highlights = (await allHighlights()).filter((h) => has(fold(`${h.text}\n${h.note}`)));
+  const notes = (await listNotes()).filter((n) => has(fold(`${n.title}\n${n.text}\n${n.tags.join(" ")}`)));
   return { docs, highlights, notes };
 }
 
-// ── Notes ─────────────────────────────────────────────────────────────
-// ── Notes (the Notes tab) ──
+// ── Notes (the Notes tab) ─────────────────────────────────────────────
 /** An empty editor document. */
 export const EMPTY_NOTE_DOC = { type: "doc", content: [{ type: "paragraph" }] };
 
@@ -666,9 +774,9 @@ export const restoreNote = (id: string) => patchNote(id, { deleted: false }, { d
  * Merges rows into the current database: a row is written when it is new or its updatedAt is newer.
  * Written rows keep their updatedAt and are queued for sync. Used by the importers. Counts only live rows.
  */
-export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positions: Position[]; settings: Settings | null; folders?: Folder[]; notes?: Note[]; revisions?: Revision[] }): Promise<{ docs: number; highlights: number; notes: number }> {
+export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positions: Position[]; settings: Settings | null; folders?: Folder[]; notes?: Note[]; revisions?: Revision[] } & { [T in StudyTable]?: StudyRows[T][] }): Promise<{ docs: number; highlights: number; notes: number }> {
   return write((d) =>
-    d.transaction("rw", [d.docs, d.folders, d.highlights, d.positions, d.settings, d.notes, d.outbox, d.meta, d.revisions], async () => {
+    d.transaction("rw", [d.docs, d.contents, d.folders, d.highlights, d.positions, d.settings, d.notes, d.outbox, d.meta, d.revisions, ...STUDY_TABLES.map((t) => d[t])], async () => {
       let docs = 0, highlights = 0, notes = 0, docChanged = false;
       for (const raw of input.folders || []) {
         const x = normalizeFolder(raw);
@@ -680,10 +788,11 @@ export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positio
       }
       for (const raw of input.docs) {
         const x = normalizeDoc(raw);
+        delete x.apart; // a file holds whole items; only this device's own rows point to a text kept apart
         if (!x.id) continue;
         const old = await d.docs.get(x.id);
         if (old && old.updatedAt >= x.updatedAt) continue;
-        await d.docs.put(x);
+        await putDoc(d, withReading(x, await d.positions.get(x.id)));
         await queue(d, "docs", x.id);
         docChanged = true;
         if (!x.deleted) docs++;
@@ -705,6 +814,7 @@ export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positio
         if (old && old.updatedAt >= x.updatedAt) continue;
         await d.positions.put(x);
         await queue(d, "positions", x.docId);
+        await showReading(d, x);
       }
       if (input.settings) {
         const x = mergeSettings(DEFAULT_SETTINGS, input.settings);
@@ -723,6 +833,16 @@ export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positio
         await d.notes.put(x);
         await queue(d, "notes", x.id);
         if (!x.deleted) notes++;
+      }
+      for (const table of STUDY_TABLES) {
+        for (const raw of input[table] || []) {
+          const x = normalizeStudy(table, raw) as { id: string; updatedAt: number };
+          if (!x.id) continue;
+          const old = await d[table].get(x.id);
+          if (old && old.updatedAt >= x.updatedAt) continue;
+          await (d[table] as { put(row: unknown): Promise<unknown> }).put(x);
+          await queue(d, table, x.id);
+        }
       }
       for (const revision of input.revisions || []) if (!await d.revisions.get(revision.id)) await d.revisions.put(revision);
       return { docs, highlights, notes };

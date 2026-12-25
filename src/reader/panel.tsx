@@ -26,12 +26,14 @@ export interface Panel {
   openPanel(tab?: TabId): void;
   close(): void;
   toggle(): void;
+  /** Opens the search tab with the cursor in it. */
+  search(): void;
   /** Ask a question from elsewhere (goal card): opens Ask AI and sends it. */
   ask(prompt: string, task?: AiTask, passage?: Passage | null): void;
   /** Esc: closes the picker, or a panel that covers the text. True if something closed. */
   escape(): boolean;
   handlers: {
-    onAsk(s: { text: string; section?: string }): void;
+    onAsk(s: { text: string; section?: string; start?: number }): void;
     onToNotepad(h: Highlight): void;
     onSendToNote(h: Highlight): void;
     onChart(data: TableData, table: HTMLTableElement): void;
@@ -99,7 +101,7 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
   }, [openPanel]);
 
   const handlers: Panel["handlers"] = {
-    onAsk: (s) => { setPassage({ text: s.text, section: s.section }); openPanel("ask"); },
+    onAsk: (s) => { setPassage({ text: s.text, section: s.section, start: s.start }); openPanel("ask"); },
     onToNotepad: (h) => {
       openPanel("notepad");
       const go = () => notepadRef.current ? notepadRef.current.quote(h).then(() => toast("Added to your notepad"), () => toast("Couldn’t add it to the notepad")) : setTimeout(go, 50);
@@ -145,7 +147,7 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
   // "In notes" markers in the article.
   useEffect(() => { api?.setMarked(props.quoted ?? EMPTY); }, [api, props.quoted]);
 
-  // #/read/<id>?h=<highlight>: once the page has settled, scroll there and flash it.
+  // A link to a highlight or a passage: once the page has settled, scroll there and flash it.
   useEffect(() => {
     const j = props.jump;
     if (!j || !api) return;
@@ -153,6 +155,13 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
     const fonts = (document as Document & { fonts?: { ready?: Promise<unknown> } }).fonts?.ready ?? Promise.resolve();
     fonts.then(() => setTimeout(() => {
       if (!live || api.isDestroyed()) return;
+      if (j.place) {
+        const at = api.findSpot(j.place);
+        onJump();
+        api.revealRange(at, at + Math.max(1, j.place.snippet.length));
+        return;
+      }
+      if (!j.id) return;
       if (!api.get(j.id)) { toast("That highlight isn’t in this article any more"); return; }
       onJump();
       api.scrollTo(j.id);
@@ -160,18 +169,8 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
     return () => { live = false; };
   }, [props.jump?.n, api]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Keys: backslash toggles the panel, "/" searches.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target instanceof Element ? e.target : null;
-      if (t && t.closest("input, textarea, select, [contenteditable=true], [contenteditable=''], .ProseMirror")) return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "\\") { e.preventDefault(); toggle(); }
-      if (e.key === "/") { e.preventDefault(); openPanel("search"); setTimeout(() => searchRef.current?.focus(), 60); }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [toggle, openPanel]);
+  // (Keys for the panel and for search are commands: see lib/commands.ts and the views.)
+  const search = useCallback(() => { openPanel("search"); setTimeout(() => searchRef.current?.focus(), 60); }, [openPanel]);
 
   // Phones: typing in the notepad takes the sheet to full height, kept above the keyboard.
   useEffect(() => {
@@ -247,7 +246,7 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
     </>
   );
 
-  return { open, tab, placement, openPanel, close, toggle, ask, escape, handlers, element };
+  return { open, tab, placement, openPanel, close, toggle, search, ask, escape, handlers, element };
 }
 
 /** Drag the top of the sheet up for full height, down for half height or to close. */

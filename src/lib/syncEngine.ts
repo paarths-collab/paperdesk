@@ -1,40 +1,70 @@
 import { type ReaderDB, type OutboxEntry, outboxVersion } from "./db";
 import { keepRevision } from "./recovery";
-import { bumpDocsRev, queue } from "./repo";
+import { bumpDocsRev, queue, showReading, withReading } from "./repo";
+import { APART_FROM, lightDoc, putDoc, wholeDoc } from "./content";
 import { normalizeRow } from "./normalizeRow";
+import { joinRows, quiet } from "./joinRows";
 import { packRow, unpackRow } from "./wire";
-import { COLLECTIONS, MAX_BATCH, MAX_PAYLOAD, validItem, validNumber, type Change, type Page, type Receipt, type Write, type SyncRequest } from "./syncProtocol";
+import { BASE_COLLECTIONS, COLLECTIONS, MAX_BATCH, MAX_PAYLOAD, tablesIn, validItem, validNumber, type Change, type Collection, type Page, type Receipt, type Write, type SyncRequest } from "./syncProtocol";
+import type { Doc } from "./types";
 
 export type Transport = (request: SyncRequest) => Promise<unknown>;
 const CURSOR = "sync:v1:cursor";
 const versionKey = (key: string) => "sync:v1:row:" + key;
-type Cursor = { library: string; after: number };
+/**
+ * How far this device has read. `has` lists the tables it has read up to `after`; a cursor from an older
+ * version has no list and means the first five. When the server starts keeping more tables, `catchUp` reads
+ * just those from the beginning, and then they join the list.
+ */
+type Cursor = { library: string; after: number; has?: Collection[]; catchUp?: { tables: Collection[]; after: number } };
 type Version = { rev: number; sending?: string };
 const cursor = async (d: ReaderDB): Promise<Cursor> => (await d.meta.get(CURSOR))?.value as Cursor ?? { library: "", after: 0 };
+const hasTables = (c: Cursor): Collection[] => c.has ?? [...BASE_COLLECTIONS];
 const version = async (d: ReaderDB, key: string): Promise<Version> => (await d.meta.get(versionKey(key)))?.value as Version ?? { rev: 0 };
-const tables = (d: ReaderDB) => [d.meta, d.outbox, d.revisions, ...COLLECTIONS.map(name => d[name])];
+const tables = (d: ReaderDB) => [d.meta, d.outbox, d.revisions, d.contents, ...COLLECTIONS.map(name => d[name])];
 const invalid = () => new Error("Invalid sync response. Local changes are safe. Check your Paperdesk deployment.");
 
 // Older installations may have rows with no pending write. Enrol every item
 // once, in the same transaction as pinning the server's persistent library ID.
-async function enroll(d: ReaderDB, library: string) {
+async function enroll(d: ReaderDB) {
   for (const table of COLLECTIONS) {
     const ids = await d[table].toCollection().primaryKeys();
     const existing = new Set(await d.outbox.where("table").equals(table).primaryKeys());
     await d.outbox.bulkPut(ids.filter(id => !existing.has(table + ":" + id)).map(id =>
       ({ key: table + ":" + id, table, id, v: outboxVersion() })));
   }
-  await d.meta.put({ key: CURSOR, value: { library, after: 0 } });
 }
+
+/** Where to read from next, after a page. */
+function advance(start: Cursor, page: Page, after: number): Cursor {
+  const keeps = tablesIn(page.collections);
+  const { library } = page, had = hasTables(start);
+  if (start.catchUp) {
+    const { tables } = start.catchUp;
+    // The server went back to an older version: leave the rest for when it keeps these tables again.
+    if (!tables.every(t => keeps.includes(t))) return { library, after: start.after, has: had };
+    return page.more ? { ...start, has: had, catchUp: { tables, after } } : { library, after: start.after, has: [...had, ...tables] };
+  }
+  const has = start.library ? had : keeps;
+  const missing = page.more ? [] : keeps.filter(t => !has.includes(t));
+  return { library, after, has, ...(missing.length ? { catchUp: { tables: missing, after: 0 } } : {}) };
+}
+
+/** Edits to an item on two devices only clash when more than the reading state differs: that comes with the place. */
+const content = (table: Collection, row: object) =>
+  JSON.stringify(table === "docs" ? { ...row, progress: 0, openedAt: 0, updatedAt: 0 } : row);
 
 async function pull(d: ReaderDB, send: Transport) {
   const start = await cursor(d);
-  const page = await send({ action: "pull", ...start }) as Page;
+  const page = await send({
+    action: "pull", library: start.library, after: start.catchUp ? start.catchUp.after : start.after,
+    collections: start.catchUp ? start.catchUp.tables : start.library ? hasTables(start) : [...COLLECTIONS],
+  }) as Page;
   if (!page || typeof page.library !== "string" || !page.library || (start.library && start.library !== page.library) ||
       !Array.isArray(page.changes) || page.changes.length > MAX_BATCH || typeof page.more !== "boolean" || (page.more && !page.changes.length)) throw invalid();
 
   // Never run compression, network or other non-IndexedDB work inside a Dexie transaction.
-  let after = start.after;
+  let after = start.catchUp ? start.catchUp.after : start.after;
   const incoming: { change: Change; row: ReturnType<typeof normalizeRow> }[] = [];
   for (const change of page.changes) {
     if (!validItem(change) || !validNumber(change.rev) || change.rev <= after) throw invalid();
@@ -42,13 +72,16 @@ async function pull(d: ReaderDB, send: Transport) {
     const raw = await unpackRow(change);
     const row = normalizeRow(change.table, raw);
     if ((change.table === "positions" ? row.docId : row.id) !== change.id || !validNumber(raw.updatedAt)) throw invalid();
+    if (change.table === "docs") delete row.apart; // only this device's own rows point to a text kept apart
     incoming.push({ change, row });
   }
-  if (start.library && !incoming.length) return { more: false, conflicts: 0 };
+  const next = advance(start, page, after);
+  const more = page.more || !!next.catchUp;
+  if (start.library && !incoming.length && JSON.stringify(next) === JSON.stringify(start)) return { more: false, conflicts: 0 };
   return d.transaction("rw", tables(d), async () => {
     const current = await cursor(d);
-    if (current.library !== start.library || current.after !== start.after) return { more: true, conflicts: 0 };
-    if (!current.library) await enroll(d, page.library);
+    if (JSON.stringify(current) !== JSON.stringify(start)) return { more: true, conflicts: 0 };
+    if (!current.library) await enroll(d);
     let conflicts = 0, docsChanged = false;
     for (const { change, row } of incoming) {
       const { table, id, rev, v } = change;
@@ -56,12 +89,28 @@ async function pull(d: ReaderDB, send: Transport) {
       const base = await version(d, key);
       if (base.rev >= rev) continue;
       const pending = await d.outbox.get(key);
-      const previous = await d[table].get(id);
+      const stored = await d[table].get(id);
       // A push may have reached the server even though its response never arrived.
       // Recognize our own write and leave any newer typing queued.
       const ours = pending && (pending.v === v || base.sending === v);
-      if (!ours && previous && pending && JSON.stringify(previous) !== JSON.stringify(row)) {
-        await keepRevision(d, table, previous, "sync-conflict");
+      await d.meta.put({ key: versionKey(key), value: { rev } });
+      if (ours) {
+        if (pending.v === v) await d.outbox.delete(key);
+        continue;
+      }
+      if (quiet(table)) {
+        // Places, answers and ticks: the later one counts, and what was collected on both sides is kept.
+        const joined = stored && pending ? joinRows(table, stored, row) : row;
+        await (d[table] as { put(row: unknown): Promise<unknown> }).put(joined);
+        if (table === "positions") await showReading(d, joined);
+        if (pending && JSON.stringify(joined) === JSON.stringify(row)) await d.outbox.delete(key);
+        continue;
+      }
+      const previous = table === "docs" && stored && pending ? await wholeDoc(d, stored as Doc) : stored;
+      if (previous && pending && content(table, previous) !== content(table, row)) {
+        // The same long text on both sides needn't be stored again with the earlier version.
+        const same = table === "docs" && (previous as Doc).html === row.html && (previous as Doc).text === row.text && row.html.length + row.text.length >= APART_FROM;
+        await keepRevision(d, table, same ? lightDoc(previous as Doc) : previous, "sync-conflict");
         conflicts++;
         // A conflicting note is also a visible, independent copy on both devices.
         if (table === "notes" && "doc" in previous && !previous.deleted && JSON.stringify(previous.doc) !== JSON.stringify(row.doc)) {
@@ -70,17 +119,16 @@ async function pull(d: ReaderDB, send: Transport) {
           await queue(d, "notes", copy.id);
         }
       }
-      if (!ours) {
-        if (!pending && table === "notes" && previous) await keepRevision(d, table, previous, "edit");
-        await d[table].put(row);
-        if (table === "docs") docsChanged = true;
-      }
-      if (pending && (!ours || pending.v === v)) await d.outbox.delete(key);
-      await d.meta.put({ key: versionKey(key), value: { rev } });
+      if (!pending && table === "notes" && previous) await keepRevision(d, table, previous, "edit");
+      if (table === "docs") {
+        await putDoc(d, withReading(row, await d.positions.get(id)));
+        docsChanged = true;
+      } else await (d[table] as { put(row: unknown): Promise<unknown> }).put(row);
+      if (pending) await d.outbox.delete(key);
     }
     if (docsChanged) await bumpDocsRev(d);
-    await d.meta.put({ key: CURSOR, value: { library: page.library, after } });
-    return { more: page.more, conflicts };
+    await d.meta.put({ key: CURSOR, value: next });
+    return { more, conflicts };
   });
 }
 
@@ -91,9 +139,10 @@ async function push(d: ReaderDB, send: Transport, entries: OutboxEntry[], skippe
   let size = 0;
   for (const { key, table, id, v } of entries) {
     if (table === "settings") continue;
-    const snapshot = await d.transaction("r", [d[table], d.meta, d.outbox], async () => {
+    const snapshot = await d.transaction("r", [d[table], d.contents, d.meta, d.outbox], async () => {
       if ((await d.outbox.get(key))?.v !== v) return;
-      return { row: await d[table].get(id), base: (await version(d, key)).rev };
+      const row = await d[table].get(id);
+      return { row: row && table === "docs" ? await wholeDoc(d, row as Doc) : row, base: (await version(d, key)).rev };
     });
     if (!snapshot) continue;
     if (!snapshot.row || !validNumber(snapshot.row.updatedAt)) { skipped.add(key); continue; }
@@ -138,7 +187,9 @@ export async function synchronize(d: ReaderDB, send: Transport) {
     const page = await pull(d, send);
     conflicts += page.conflicts;
     if (page.more) continue;
-    const entries = await d.outbox.where("table").anyOf([...COLLECTIONS]).filter(e => !skipped.has(e.key)).limit(MAX_BATCH).toArray();
+    // Rows of a table the server doesn't keep yet wait in the outbox until it does.
+    const keeps = hasTables(await cursor(d));
+    const entries = await d.outbox.where("table").anyOf(keeps).filter(e => !skipped.has(e.key)).limit(MAX_BATCH).toArray();
     if (!entries.length) return { conflicts, skipped: skipped.size };
     const stale = await push(d, send, entries, skipped);
     // A restored or incompatible backend must not cause an unbounded request loop.

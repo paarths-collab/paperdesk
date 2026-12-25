@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-export type RouteName = "home" | "library" | "add" | "read" | "item" | "notes" | "settings" | "login" | "capture" | "recovery" | "not-found";
+export type RouteName = "home" | "library" | "add" | "read" | "item" | "notes" | "settings" | "login" | "capture" | "recovery" | "practice" | "explore" | "setup" | "not-found";
 
 export interface Route {
   name: RouteName;
@@ -19,6 +19,9 @@ const SIMPLE: Record<string, RouteName> = {
   login: "login",
   capture: "capture",
   recovery: "recovery",
+  practice: "practice",
+  explore: "explore",
+  setup: "setup",
 };
 
 /** "#/read/abc?x=1" → { name: "read", id: "abc", params }. Unknown paths are "not-found". */
@@ -50,11 +53,20 @@ export const hrefFor = {
     const q = p.toString();
     return "#/add" + (q ? "?" + q : "");
   },
-  read: (id: string) => "#/read/" + encodeURIComponent(id),
+  read: (id: string, params?: { preset?: string; do?: string }) => "#/read/" + encodeURIComponent(id) + (params?.preset || params?.do ? "?" + new URLSearchParams(Object.entries(params).filter((x): x is [string, string] => !!x[1])) : ""),
+  /** A place in an item's text; its first words find it again if the text changes. */
+  passage: (id: string, at: { offset: number; snippet: string }) => "#/read/" + encodeURIComponent(id) + "?" + new URLSearchParams({ at: String(at.offset), x: at.snippet.replace(/\s+/g, " ").trim().slice(0, 60) }),
+  highlight: (docId: string, id: string) => "#/read/" + encodeURIComponent(docId) + "?h=" + encodeURIComponent(id),
   /** An item's own page: details, highlights and editing. */
   item: (id: string, params?: Record<string, string>) => "#/item/" + encodeURIComponent(id) + (params && Object.keys(params).length ? "?" + new URLSearchParams(params) : ""),
   notes: (id?: string) => "#/notes" + (id ? "/" + encodeURIComponent(id) : ""),
-  settings: () => "#/settings",
+  settings: (section?: string) => "#/settings" + (section ? "?section=" + encodeURIComponent(section) : ""),
+  /** Flashcards that are due. With an item: only its cards. */
+  practice: (params?: Record<string, string>) => "#/practice" + (params && Object.keys(params).length ? "?" + new URLSearchParams(params) : ""),
+  /** Search in everything. */
+  explore: (params?: Record<string, string>) => "#/explore" + (params && Object.keys(params).length ? "?" + new URLSearchParams(params) : ""),
+  /** The setup questions, asked once and again whenever the person wants. */
+  setup: () => "#/setup",
   capture: () => "#/capture",
   recovery: () => "#/recovery",
 };

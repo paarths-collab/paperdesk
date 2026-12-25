@@ -2,12 +2,16 @@
 // importing a backup (merge, newer wins), and importing the prototype's export (library.html's
 // "Export for the new app" button).
 import type { Doc, Folder, Highlight, Note, Position, Settings } from "./types";
-import { db, type Revision } from "./db";
+import { db, STUDY_TABLES, type ReaderDB, type Revision, type StudyTable } from "./db";
+import { wholeDoc } from "./content";
+import type { StudyRows } from "./studyRows";
 import { buildTree, pathLabel } from "./folders";
-import { DEFAULT_SETTINGS, getSettings, mergeRows, mergeSettings, safeColor } from "./repo";
+import { DEFAULT_SETTINGS, mergeRows, mergeSettings, safeColor } from "./repo";
 import { docToMarkdown } from "./notesMarkdown";
 
-export interface Backup {
+/** Learning and habits, each a list of its own; older backups don't have them. */
+type StudyLists = { [T in StudyTable]?: StudyRows[T][] };
+export interface Backup extends StudyLists {
   app: "paperdesk" | "reader";
   version: 1;
   exportedAt: number;
@@ -27,13 +31,26 @@ async function checksum(value: unknown): Promise<string> {
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(value))))].map((n) => n.toString(16).padStart(2, "0")).join("");
 }
 
+/** Every row of a library as it is at one moment. Items come whole, or with `light` as their rows are stored (long texts left out). */
+export function readLibrary(d: ReaderDB, light = false) {
+  const study = STUDY_TABLES.map((t) => d[t]);
+  return d.transaction("r", [d.docs, d.contents, d.highlights, d.positions, d.settings, d.folders, d.notes, d.revisions, ...study], async () => {
+    const [rows, highlights, positions, settings, folders, notes, revisions, ...lists] = await Promise.all([
+      d.docs.toArray(), d.highlights.toArray(), d.positions.toArray(), d.settings.get("me"), d.folders.toArray(), d.notes.toArray(), d.revisions.toArray(),
+      ...study.map((t) => (t as { toArray(): Promise<unknown[]> }).toArray()),
+    ]);
+    const docs = light ? rows : await Promise.all(rows.map((x) => wholeDoc(d, x)));
+    return { docs, highlights, positions, settings, folders, notes, revisions, study: Object.fromEntries(STUDY_TABLES.map((t, i) => [t, lists[i]])) as StudyLists };
+  });
+}
+
 /**
  * Library content, complete Trash rows and local history as a consistent JSON file.
- * Credentials and raw voice recordings are excluded.
+ * Credentials, raw voice recordings and the original PDF and EPUB files are excluded.
+ * `light` is for snapshots kept on this device: the text of long items stays out, because it is still here.
  */
-export async function exportAll(): Promise<Blob> {
-  const d = db();
-  const [docs, highlights, positions, rawSettings, folders, notes, revisions] = await d.transaction("r", [d.docs, d.highlights, d.positions, d.settings, d.folders, d.notes, d.revisions], () => Promise.all([d.docs.toArray(), d.highlights.toArray(), d.positions.toArray(), d.settings.get("me"), d.folders.toArray(), d.notes.toArray(), d.revisions.toArray()]));
+export async function exportAll(opts: { light?: boolean } = {}): Promise<Blob> {
+  const { docs, highlights, positions, settings: rawSettings, folders, notes, revisions, study } = await readLibrary(db(), opts.light);
   const settings = mergeSettings(DEFAULT_SETTINGS, rawSettings);
   const backup: Backup = {
     app: "paperdesk",
@@ -46,9 +63,19 @@ export async function exportAll(): Promise<Blob> {
     positions,
     settings,
     revisions,
+    ...study,
   };
   backup.integrity = { algorithm: "SHA-256", checksum: await checksum(backup) };
   return new Blob([JSON.stringify(backup)], { type: "application/json" });
+}
+
+/** A snapshot as a complete backup file: the text of long items put back in. */
+export async function snapshotFile(json: string): Promise<Blob> {
+  const { integrity: _, ...backup } = JSON.parse(json) as Backup;
+  const docs = await Promise.all(backup.docs.map((x) => wholeDoc(db(), x)));
+  const whole: Backup = { ...backup, docs };
+  whole.integrity = { algorithm: "SHA-256", checksum: await checksum(whole) };
+  return new Blob([JSON.stringify(whole)], { type: "application/json" });
 }
 
 const quoteLines = (s: string) => s.trim().split(/\r?\n/).map((l) => `> ${l}`).join("\n");
@@ -132,8 +159,8 @@ export async function checkBackup(data: any): Promise<void> {
     if (!integrity || typeof integrity !== "object" || Array.isArray(integrity)) throw new Error("The backup's integrity section is not valid, so it can't be checked. The existing library has not been changed.");
     if (integrity.algorithm !== "SHA-256" || integrity.checksum !== await checksum(content)) throw new Error("The backup failed its integrity check. It may be damaged; the existing library has not been changed.");
   }
-  for (const table of ["docs", "highlights", "positions", "folders", "notes"]) {
-    if (data[table] === undefined && (table === "folders" || table === "notes")) continue;
+  for (const table of ["docs", "highlights", "positions", "folders", "notes", ...STUDY_TABLES]) {
+    if (data[table] === undefined && !["docs", "highlights", "positions"].includes(table)) continue;
     if (!Array.isArray(data[table]) || data[table].some((r: any) => !r || typeof r !== "object" || typeof r[table === "positions" ? "docId" : "id"] !== "string" || !r[table === "positions" ? "docId" : "id"])) throw new Error(`The backup contains invalid ${table}. The existing library has not been changed.`);
   }
 }
@@ -149,7 +176,8 @@ export async function importAll(file: File): Promise<ImportResult> {
   const now = Date.now();
   const revisions = trimRevisions(clampTimes(arr(data.revisions).filter((r) => r && typeof r.id === "string" && typeof r.rowId === "string" && ["docs", "folders", "notes", "highlights", "positions", "settings"].includes(r.table) && Number.isFinite(r.savedAt) && r.row && typeof r.row === "object"), now, "savedAt"));
   const settings = data.settings && typeof data.settings === "object" ? clampTimes([data.settings], now)[0] : null;
-  const merged = await mergeRows({ docs: clampTimes(arr(data.docs), now), folders: clampTimes(arr(data.folders), now), highlights: clampTimes(arr(data.highlights), now), notes: clampTimes(arr(data.notes), now), positions: clampTimes(arr(data.positions), now), settings, revisions });
+  const study = Object.fromEntries(STUDY_TABLES.map((t) => [t, clampTimes(arr(data[t]), now)])) as StudyLists;
+  const merged = await mergeRows({ docs: clampTimes(arr(data.docs), now), folders: clampTimes(arr(data.folders), now), highlights: clampTimes(arr(data.highlights), now), notes: clampTimes(arr(data.notes), now), positions: clampTimes(arr(data.positions), now), settings, revisions, ...study });
   return snap.warning ? { ...merged, warning: snap.warning } : merged;
 }
 

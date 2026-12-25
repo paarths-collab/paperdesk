@@ -1,12 +1,17 @@
 // Paperdesk opens one personal IndexedDB library, reader-local. Legacy named stores remain readable
 // for migration and isolated tests; they never activate an account or sign-in flow.
 import Dexie, { type Table } from "dexie";
-import type { Doc, Folder, Highlight, Note, Position, Settings } from "./types";
+import type { Bookmark, Card, Doc, Feed, Folder, Highlight, Kept, LocalFile, Note, Position, Preset, Session, Settings, Task } from "./types";
 import { ReaderError } from "./types";
+import { DEFAULT_COLORS } from "./palette";
 
+/** Learning and habits: flashcards, actions, reading sessions, bookmarks, followed sources, reading presets
+ *  and results worth keeping (digests, translations…). */
+export type StudyTable = "cards" | "tasks" | "sessions" | "bookmarks" | "feeds" | "presets" | "kept";
+export const STUDY_TABLES: StudyTable[] = ["cards", "tasks", "sessions", "bookmarks", "feeds", "presets", "kept"];
 /** Versioned local tables. Settings stay device-specific. */
-export type SyncTable = "folders" | "docs" | "highlights" | "positions" | "settings" | "notes";
-export const SYNC_TABLES: SyncTable[] = ["folders", "docs", "highlights", "positions", "settings", "notes"];
+export type SyncTable = "folders" | "docs" | "highlights" | "positions" | "settings" | "notes" | StudyTable;
+export const SYNC_TABLES: SyncTable[] = ["folders", "docs", "highlights", "positions", "settings", "notes", ...STUDY_TABLES];
 
 /** A row waiting to be pushed. `v` changes on every write, so a push only clears entries it really sent. */
 export interface OutboxEntry {
@@ -43,6 +48,17 @@ export class ReaderDB extends Dexie {
   revisions!: Table<Revision, string>;
   snapshots!: Table<RecoverySnapshot, string>;
   dictations!: Table<DictationDraft, string>;
+  cards!: Table<Card, string>;
+  tasks!: Table<Task, string>;
+  sessions!: Table<Session, string>;
+  bookmarks!: Table<Bookmark, string>;
+  feeds!: Table<Feed, string>;
+  presets!: Table<Preset, string>;
+  kept!: Table<Kept, string>;
+  /** Original PDF and EPUB files, on this device only. */
+  files!: Table<LocalFile, string>;
+  /** The HTML and text of long items, apart from their rows in `docs` (see content.ts). */
+  contents!: Table<{ docId: string; html: string; text: string }, string>;
   /** Set when another tab upgraded the database past this tab's code: writes would fail with a VersionError. */
   outdated = false;
 
@@ -72,6 +88,28 @@ export class ReaderDB extends Dexie {
       .upgrade((tx) => tx.table("notes").toCollection().modify((n: any) => { n.docId ??= ""; n.tags ??= []; n.quotes ??= []; }));
     this.version(5).stores({ revisions: "id, [table+rowId], savedAt", snapshots: "id, createdAt" });
     this.version(6).stores({ dictations: "id, noteId, createdAt" });
+    // Version 7: flashcards, actions, reading sessions, bookmarks, followed sources, presets, kept results,
+    // original files, and the text of long items on its own. Items, highlights and notes stay as they are:
+    // a long item saved earlier moves its text over the next time it is changed.
+    // Highlight colours gained meanings, and one more place in the menu: someone who never changed the
+    // old five gets the six that have a meaning; a list they picked themselves stays as it is.
+    this.version(7)
+      .stores({
+        cards: "id, docId, highlightId, due, updatedAt",
+        tasks: "id, docId, highlightId, updatedAt",
+        sessions: "id, docId, start, updatedAt",
+        bookmarks: "id, docId, updatedAt",
+        feeds: "id, url, updatedAt",
+        presets: "id, updatedAt",
+        kept: "id, docId, updatedAt",
+        files: "docId",
+        contents: "docId",
+      })
+      .upgrade((tx) =>
+        tx.table("settings").toCollection().modify((x: { colors?: unknown }) => {
+          if (JSON.stringify(x.colors) === JSON.stringify(["yellow", "mint", "blue", "pink", "purple"])) x.colors = [...DEFAULT_COLORS];
+        }),
+      );
     // Another tab (running newer code) wants to upgrade this database. Dexie's own handler, which runs
     // after this one, closes the connection so the upgrade can go ahead and reopens it on the next
     // read or write, so this tab keeps working. It is still running the old code though, so reload it once.

@@ -4,7 +4,8 @@ import type { Doc, Note } from "../lib/types";
 import { docToText, markdownToDoc, titleFromText } from "../lib/notesMarkdown";
 import { Answer } from "./Answer";
 import { ChatInput, useChatOptions } from "./ChatInput";
-import { askAi, newNote, saveNote, useAiSettings } from "./deps";
+import { askAi, getDoc, newNote, saveNote, useAiSettings } from "./deps";
+import { articleContext } from "../lib/aiContext";
 import { Icon } from "./icons";
 import { aiProblem } from "./notesAi";
 import { toast } from "./toast";
@@ -110,9 +111,12 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
       { role: "assistant" as const, text: t.text.slice(0, 8000) },
     ]);
     try {
+      // Only the start of a long book is in the list: the rest is read from the library.
+      const text = item ? ("apart" in item && item.apart ? (await getDoc(item.id))?.text : item.text) || "" : "";
       const result = await askAi({
         task: source.startsWith("note:") ? "ask-note" : "ask", prompt: question, history,
-        context: item ? [{ label: source.startsWith("note:") ? "Note" : "Article", title: sourceTitle, text: item.text.slice(0, 60000) }] : [],
+        context: !item ? [] : source.startsWith("note:") ? [{ label: "Note", title: sourceTitle, text: text.slice(0, 60000) }]
+          : articleContext(ai.share, { title: sourceTitle ?? "", text, at: "progress" in item ? Math.round(item.progress * text.length) : 0 }),
         ...options, web, signal: controller.signal,
       }, text => patch({ text }));
       patch({ result, text: result.text });
@@ -183,7 +187,10 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
           placeholder="Message Paperdesk AI…" busy={busy} stop={() => request.current?.abort()} web={web} toggleWeb={() => setWeb(!web)} />
         <small>{!ai.enabled ? <a href="#/settings?section=ai">Turn on AI in Settings</a> :
           !ai.available ? <a href="#/settings?section=ai">Check OpenAI setup in Settings</a> :
-          item ? "Your chat and selected text are sent to OpenAI." : "Only this conversation is sent to OpenAI."}</small>
+          !item ? "Only this conversation is sent to OpenAI."
+          : source.startsWith("doc:") && ai.share === "passage" ? <>Your settings send only words you select while reading, so this article isn’t sent. <a href="#/settings?section=privacy">Change this</a></>
+          : source.startsWith("doc:") && ai.share === "part" ? "Your chat and about two pages of this article are sent to OpenAI."
+          : "Your chat and selected text are sent to OpenAI."}</small>
       </form>
     </>}
   </div>;

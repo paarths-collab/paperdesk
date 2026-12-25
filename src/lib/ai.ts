@@ -8,10 +8,11 @@ import { classify, GENRES } from "./extract/classify";
 import { DEFAULT_SETTINGS, getSettings } from "./repo";
 import { useLive } from "./useLive";
 import type { AiPreferences } from "./aiCatalog";
+import { DATA_TASKS, type AiTask, type DataOf, type DataTask } from "./aiTasks";
+import { readShape } from "./shape";
 import type { AiEngine, AiModel, AiSettings, AiEffort, Doc } from "./types";
 
-export type AiTask = "ask" | "goal" | "note-action" | "ask-note" | "classify" | "web" | "free-copy";
-export type { AiEngine, AiModel };
+export type { AiEngine, AiModel, AiTask };
 
 /** Quoted, untrusted material (article, selection, note). */
 export interface AiContext {
@@ -205,6 +206,15 @@ export async function askAi(req: AiRequest, onText?: (soFar: string) => void): P
   } finally {
     refreshUsage();
   }
+}
+
+/** Ask for data (a quiz, cards, a drawing…). The answer is checked against the task's shape; one that doesn't fit is an error, never half a result. */
+export async function askData<K extends DataTask>(task: K, req: Omit<AiRequest, "task">): Promise<{ data: DataOf<K>; by: string }> {
+  const out = await askAi({ ...req, task });
+  let data: DataOf<K> | undefined;
+  try { data = readShape(DATA_TASKS[task], JSON.parse(out.text)) as DataOf<K> | undefined; } catch { /* cut short, or not JSON */ }
+  if (!data) throw new AiError("server", out.incomplete ? "The answer was too long and got cut off. Try a shorter part." : "The AI sent an answer Paperdesk couldn’t read. Try again.");
+  return { data, by: out.modelName };
 }
 
 // ── Usage and availability ────────────────────────────────────────────

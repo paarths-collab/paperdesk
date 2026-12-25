@@ -2,6 +2,7 @@ import { useState } from "react";
 import { db, type Revision } from "../lib/db";
 import { useLive } from "../lib/useLive";
 import { listRevisions, restoreRevision, restoreSnapshot, safetySnapshot, snapshotLibrary } from "../lib/recovery";
+import { snapshotFile } from "../lib/exporter";
 import { listTrash, restoreFromTrash } from "../lib/trash";
 import { downloadBlob, stamp } from "./download";
 import { useRoute } from "./router";
@@ -62,7 +63,7 @@ export function Recovery() {
       <ul className="recovery-list">{snapshots.map((snapshot) => <li key={snapshot.id}><div><b>{new Date(snapshot.createdAt).toLocaleString()}</b></div>
         <div className="recovery-actions">
           <button className="btn" disabled={busy} onClick={() => void run(() => restoreLibrary(snapshot.id, snapshot.createdAt))}>Restore this snapshot</button>
-          <button className="btn ghost" onClick={() => downloadBlob(new Blob([snapshot.json], { type: "application/json" }), `paperdesk-snapshot-${stamp(new Date(snapshot.createdAt))}.json`)}>Download</button>
+          <button className="btn ghost" onClick={() => void run(async () => downloadBlob(await snapshotFile(snapshot.json), `paperdesk-snapshot-${stamp(new Date(snapshot.createdAt))}.json`))}>Download</button>
         </div></li>)}</ul>
     </section>
   </main>;

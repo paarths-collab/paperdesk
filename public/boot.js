@@ -1,7 +1,7 @@
 /* First paint: put the saved look on <html> before any CSS loads, so the page never flashes the wrong
    colours. Reads the copy that mirrorAppearance() keeps in localStorage["reader:appearance"]:
-   { mode, look, tones: { pocket, studio, app }, size, leading, width, justify, font, dim }. The app then
-   applies the real settings (applyAppearance). Keep in step with src/reader/appearance.ts. Never throws. */
+   { mode, look, tones: { pocket, studio, app }, size, leading, width, justify, font, dim,
+     comfort: { letter, word, para, contrast } }. The app then applies the real settings (applyAppearance). Keep in step with src/reader/appearance.ts. Never throws. */
 (function () {
   try {
     var html = document.documentElement;
@@ -34,6 +34,11 @@
       if (typeof s.justify === "boolean") html.setAttribute("data-justify", s.justify ? "on" : "off");
       if (typeof s.size === "number") html.style.setProperty("--fs", s.size + "px");
       if (typeof s.dim === "number") html.style.setProperty("--dim", String(s.dim));
+      var comfort = obj(s.comfort);
+      if (typeof comfort.para === "string") html.setAttribute("data-para", comfort.para);
+      if (typeof comfort.contrast === "string") html.setAttribute("data-contrast", comfort.contrast);
+      if (typeof comfort.letter === "number" && comfort.letter > 0) html.style.setProperty("--letter", comfort.letter + "em");
+      if (typeof comfort.word === "number" && comfort.word > 0) html.style.setProperty("--word", comfort.word + "em");
     }
   } catch (e) { /* the app applies the settings again once it loads */ }
 })();

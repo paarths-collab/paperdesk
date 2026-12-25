@@ -16,6 +16,11 @@ import { HighlightPicker, ToneCards } from "./ColourChoices";
 import { VIEW_TONES, themeFor, type ResolvedMode } from "../reader/appearance";
 import { bookmarkletCode } from "./capture-logic";
 import type { Route } from "./router";
+import { Section } from "./settings/parts";
+import { ReadingSection } from "./settings/ReadingSection";
+import { LearningSection } from "./settings/LearningSection";
+import { ShortcutsSection } from "./settings/ShortcutsSection";
+import { PrivacySection } from "./settings/PrivacySection";
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 /** "2 items, 3 highlights and 1 note" (notes left out when there are none). */
@@ -27,7 +32,8 @@ export function counted(r: { docs: number; highlights: number; notes?: number })
 /** The tabs, and the sections each one holds. "#/settings?section=<id>" opens the tab that section is on. */
 const TABS: { label: string; sections: string[] }[] = [
   { label: "Appearance", sections: ["appearance", "colours"] },
-  { label: "AI and voice", sections: ["ai", "voice"] },
+  { label: "Reading", sections: ["reading", "learning", "shortcuts"] },
+  { label: "AI and privacy", sections: ["ai", "privacy", "voice"] },
   { label: "Backup and storage", sections: ["backup", "storage"] },
   { label: "Capture", sections: ["capture"] },
   { label: "Sync", sections: ["devices"] },
@@ -55,8 +61,14 @@ export function Settings({ route }: { route: Route }) {
       <Appearance settings={settings} />
       <Colours settings={settings} />
       </>)}
+      {group("reading", <>
+      <ReadingSection settings={settings} />
+      <LearningSection settings={settings} />
+      <ShortcutsSection settings={settings} />
+      </>)}
       {group("ai", <>
       <AiSection settings={settings} active={tab.sections.includes("ai")} />
+      <PrivacySection settings={settings} />
       <Section id="voice" title="Voice dictation" lead="Choose the microphone in a note or article notepad, then Dictate. Stop to transcribe and insert your words.">
         <p className="muted">Voice uses OpenAI independently of the text AI switch. Each recording stops at two minutes or 1 MB. You can also upload audio of up to two minutes. Recordings and transcript copies stay in Recovery on this device; saved notes can sync across devices.</p>
         <p><a href="#/recovery">Open saved voice recordings</a></p>
@@ -136,16 +148,6 @@ function AiSection({ settings, active }: { settings: SettingsT; active: boolean 
   );
 }
 
-function Section({ id, title, children, lead }: { id?: string; title: string; lead?: string; children: ReactNode }) {
-  return (
-    <section className="set" id={id} aria-labelledby={id ? `${id}-h` : undefined}>
-      <h2 id={id ? `${id}-h` : undefined}>{title}</h2>
-      {lead && <p className="muted lead-s">{lead}</p>}
-      {children}
-    </section>
-  );
-}
-
 function Appearance({ settings }: { settings: SettingsT }) {
   const app = settings.tones?.app || { light: "white", dark: "night", eyesafe: "amber" };
   const setTone = (mode: ResolvedMode, tone: string) =>
@@ -185,7 +187,7 @@ function Appearance({ settings }: { settings: SettingsT }) {
 
 function Colours({ settings }: { settings: SettingsT }) {
   return (
-    <Section id="colours" title="Highlight colours" lead="Pick up to 5 of the 10 for your highlight menu. Each one is mixed for the page colour you read on, so the words stay easy to read.">
+    <Section id="colours" title="Highlight colours" lead="Pick up to 6 of the 10 for your highlight menu. Each one is mixed for the page colour you read on, so the words stay easy to read.">
       <HighlightPicker colors={settings.colors} onColors={(colors) => saveSettings({ colors })} toast={toast} />
     </Section>
   );

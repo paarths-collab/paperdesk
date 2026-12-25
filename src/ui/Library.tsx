@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { Doc } from "../lib/types";
 import { canonColor, genreColor } from "../lib/palette";
 import { folderOfDoc, NO_FOLDER, pathLabel, subtree } from "../lib/folders";
-import { allHighlights, classify, GENRES, listDocs, listNotes, removeDoc, updateDoc, useLive } from "./deps";
+import { allHighlights, classify, GENRES, getDoc, listDocs, listNotes, longMatches, removeDoc, updateDoc, useLive } from "./deps";
 import { imageFor } from "./editions";
 import { Icon } from "./icons";
 import { toast } from "./toast";
@@ -188,11 +188,22 @@ export function Library({ route }: { route: Route }) {
     return Object.entries(c).sort((a, b) => b[1] - a[1]);
   }, [scoped]);
 
+  // The words of a long book aren't in the list: they are looked up while the other results already show.
+  const [inside, setInside] = useState<{ q: string; found: Map<string, string> }>({ q: "", found: new Map() });
+  const looking = searching && inside.q !== filters.q && docs.some((d) => d.apart);
+  useEffect(() => {
+    if (!searching || !docs.some((d) => d.apart)) return;
+    const stop = new AbortController(), q = filters.q;
+    longMatches(q, docs, stop.signal).catch(() => new Map<string, string>())
+      .then((found) => { if (!stop.signal.aborted) setInside({ q, found }); });
+    return () => stop.abort();
+  }, [searching, filters.q, docs]);
+
   const rows = useMemo(() => {
-    const matched = scoped.map((d) => ({ d, m: matchDoc(d, filters) })).filter((r) => r.m);
+    const matched = scoped.map((d) => ({ d, m: matchDoc(d, filters, inside.q === filters.q ? inside.found.get(d.id) : undefined) })).filter((r) => r.m);
     const order = new Map(sortDocs(matched.map((r) => r.d), filters.sort).map((d, i) => [d.id, i]));
     return matched.sort((a, b) => order.get(a.d.id)! - order.get(b.d.id)!);
-  }, [scoped, filters]);
+  }, [scoped, filters, inside]);
 
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
   const activeFilters = (filters.type !== "all" ? 1 : 0) + (filters.status !== "any" ? 1 : 0) + (filters.genre !== "all" ? 1 : 0);
@@ -223,7 +234,8 @@ export function Library({ route }: { route: Route }) {
     let kept = 0, changed = 0;
     try {
       for (const d of docs) {
-        const ai = classify({ title: d.title, text: d.text });
+        // A long text isn't in the list: it is read here.
+        const ai = classify({ title: d.title, text: (d.apart ? (await getDoc(d.id))?.text : d.text) || "" });
         const mine = d.userSet || {};
         const patch: Partial<Doc> = {};
         if (!mine.genre && ai.genre !== d.genre) patch.genre = ai.genre;
@@ -244,7 +256,8 @@ export function Library({ route }: { route: Route }) {
     list = <Empty title="Couldn’t open your library">This browser’s storage is blocked or unavailable, so your saved items can’t be shown. Allow site data for this page, then reload.</Empty>;
   } else if (!rows.length) {
     const addHref = hrefFor.add(undefined, folder?.id);
-    if (hasExtras) list = null;
+    if (looking) list = <p className="muted loading" role="status">Looking inside your books…</p>;
+    else if (hasExtras) list = null;
     else if (scoped.length || searching) list = <Empty title="Nothing matches">Try other words or clear the filters.</Empty>;
     else if (folder) {
       const sub = (tree.children.get(folder.id) || []).length;

@@ -2,14 +2,18 @@
 // progress and "finished" through the repo. Changes from other tabs and devices arrive through useLive.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Doc, Highlight, Layouts, Position, Settings } from "../lib/types";
-import { getDoc, getPosition, getSettings, listHighlights, putHighlight, quotedHighlightIds, removeHighlight, setPosition, setSettings, updateDoc } from "../lib/repo";
+import { deviceName, getDoc, getPosition, getSettings, listHighlights, markOpened, putHighlight, quotedHighlightIds, removeHighlight, setPosition, setSettings, updateDoc } from "../lib/repo";
 import { useLive } from "../lib/useLive";
 import { sanitizeArticle } from "../lib/extract/index";
 import { applyAppearance, mirrorAppearance, pickLook } from "./appearance";
 import { esc, type HighlightOp, type KitApi, type SavedSpot } from "./kit";
 import { PocketView } from "./PocketView";
 import { StudioView } from "./StudioView";
-import type { ViewProps } from "./shared";
+import type { Jump, ViewProps } from "./shared";
+import type { Start } from "./reader";
+import { inParts } from "./parts";
+import { isCommand } from "../lib/commands";
+import type { Visit } from "../lib/presets";
 import { layoutsOf, sizeFor } from "./layouts";
 import "./reader.css";
 
@@ -35,10 +39,16 @@ function useStableViewport() {
   return vp;
 }
 
-/** The highlight asked for in #/read/<id>?h=<highlightId>. */
-function hashHighlight(): string | null {
-  const h = location.hash, q = h.indexOf("?");
-  return q >= 0 ? new URLSearchParams(h.slice(q + 1)).get("h") : null;
+/** What the address asks for: a highlight (?h=<id>), a passage (?at=<offset>&x=<its first words>), and how to
+ *  begin (?preset=tired, ?do=listen). */
+const ASKED = ["h", "at", "x", "preset", "do"];
+function asked(): { jump: Omit<Jump, "n"> | null; start: Omit<Start, "n"> | null } {
+  const h = location.hash, q = h.indexOf("?"), p = new URLSearchParams(q >= 0 ? h.slice(q + 1) : "");
+  const id = p.get("h"), at = Number(p.get("at") ?? NaN), cmd = p.get("do"), preset = p.get("preset") || undefined;
+  return {
+    jump: id ? { id } : Number.isFinite(at) ? { place: { offset: Math.max(0, at), snippet: (p.get("x") || "").slice(0, 80) } } : null,
+    start: preset || isCommand(cmd) ? { preset, do: isCommand(cmd) ? cmd : undefined } : null,
+  };
 }
 
 const LIBRARY = "#/inbox";
@@ -64,37 +74,41 @@ export function ReaderScreen({ docId }: { docId: string }) {
   const [position, setPos] = useState<Position | null | undefined>(undefined);
   const positionRef = useRef<Position | null>(null);
   const apiRef = useRef<KitApi | null>(null);
-  const lastProgress = useRef<number | null>(null);
+  const [engine, setEngine] = useState<KitApi | null>(null);
   const viewport = useStableViewport();
   const width = viewport.width;
   const [goalHere, setGoalHere] = useState<string | null>(null);
   const quoted = useLive<Set<string>>(() => quotedHighlightIds(), [], NO_QUOTES);
   const [undo, setUndo] = useState<{ prev: Layouts; label: string; n: number } | null>(null);
-  // #/read/<id>?h=<highlight>: jump there (on opening, and when a ↗ link to this article is followed).
-  const firstJump = useRef(hashHighlight());
-  const [jump, setJump] = useState<{ id: string; n: number } | null>(() => (firstJump.current ? { id: firstJump.current, n: 1 } : null));
+  // A link to a place in this item: go there (on opening, and when a ↗ link to this article is followed).
+  const first = useRef(asked());
+  const [jump, setJump] = useState<Jump | null>(() => (first.current.jump ? { ...first.current.jump, n: 1 } : null));
+  const [start, setStart] = useState<Start | null>(() => (first.current.start ? { ...first.current.start, n: 1 } : null));
+  // Settings a preset or mood put on for this visit only.
+  const [visit, setVisit] = useState<Visit | null>(null);
   useEffect(() => {
     const onHash = () => {
-      const id = hashHighlight();
-      if (!id || !location.hash.startsWith(`#/read/${encodeURIComponent(docId)}`)) return;
-      setJump((j) => ({ id, n: (j?.n ?? 0) + 1 }));
+      if (!location.hash.startsWith(`#/read/${encodeURIComponent(docId)}`)) return;
+      const a = asked();
+      if (a.jump) setJump((j) => ({ ...a.jump, n: (j?.n ?? 0) + 1 }));
+      if (a.start) setStart((s) => ({ ...a.start, n: (s?.n ?? 0) + 1 }));
     };
     window.addEventListener("hashchange", onHash);
     return () => window.removeEventListener("hashchange", onHash);
   }, [docId]);
-  // Once handled, the ?h= is dropped from the address, so the same link works again and a reload keeps your place.
+  // Once handled, that is dropped from the address, so the same link works again and a reload keeps your place.
   useEffect(() => {
-    if (!jump) return;
+    if (!jump && !start) return;
     const t = setTimeout(() => {
       const h = location.hash, q = h.indexOf("?");
       if (q < 0) return;
       const params = new URLSearchParams(h.slice(q + 1));
-      params.delete("h");
+      ASKED.forEach((k) => params.delete(k));
       const rest = params.toString();
       try { history.replaceState(history.state, "", location.pathname + location.search + h.slice(0, q) + (rest ? `?${rest}` : "")); } catch { /* keep it */ }
     }, 1500);
     return () => clearTimeout(t);
-  }, [jump]);
+  }, [jump, start]);
   useEffect(() => {
     if (!undo) return;
     const t = setTimeout(() => setUndo(null), UNDO_MS);
@@ -107,8 +121,8 @@ export function ReaderScreen({ docId }: { docId: string }) {
     let live = true;
     setPos(undefined);
     getPosition(docId).then(
-      // Opening at a highlight (?h=) goes there instead of where you stopped.
-      (p) => { if (!live) return; positionRef.current = firstJump.current ? null : p ?? null; setPos(p ?? null); },
+      // Opening at a highlight or a passage goes there instead of where you stopped.
+      (p) => { if (!live) return; positionRef.current = first.current.jump ? null : p ?? null; setPos(p ?? null); },
       () => { if (live) setPos(null); },
     );
     return () => { live = false; };
@@ -123,7 +137,7 @@ export function ReaderScreen({ docId }: { docId: string }) {
       return Object.keys(left).length === Object.keys(p).length ? p : left;
     });
   }, [liveSettings]);
-  const merged = useMemo(() => (liveSettings ? { ...liveSettings, ...pending } : null), [liveSettings, pending]);
+  const merged = useMemo(() => (liveSettings ? { ...liveSettings, ...pending, ...visit?.patch } : null), [liveSettings, pending, visit]);
   const size = sizeFor(width);
   const layouts = layoutsOf(merged);
   const layout = layouts[size];
@@ -133,7 +147,10 @@ export function ReaderScreen({ docId }: { docId: string }) {
 
   useLayoutEffect(() => {
     if (!settings || !look) return;
+    // The page changes shape: the line being read stays where it is.
+    const back = apiRef.current?.holdPlace();
     applyAppearance(settings, look);
+    back?.();
     try { mirrorAppearance(settings); } catch { /* first-paint copy only */ }
   }, [settings, look]);
   useEffect(() => () => {
@@ -148,8 +165,7 @@ export function ReaderScreen({ docId }: { docId: string }) {
   useEffect(() => {
     if (!loaded || opened.current === docId) return;
     opened.current = docId;
-    lastProgress.current = loaded.progress;
-    updateDoc(docId, { openedAt: Date.now() }).catch(() => {});
+    markOpened(docId).catch(() => {});
   }, [loaded, docId]);
   useEffect(() => { if (loaded) document.title = `${loaded.title || "Untitled"} · Paperdesk`; }, [loaded?.title]); // eslint-disable-line react-hooks/exhaustive-deps
   // Footnote and same-page links ("#rd-…") would change the app's hash route, so scroll to them instead.
@@ -170,7 +186,8 @@ export function ReaderScreen({ docId }: { docId: string }) {
 
   const rawHtml = loaded ? loaded.html : "";
   const rawText = loaded && !loaded.html ? loaded.text : "";
-  const html = useMemo(() => (rawHtml ? sanitizeArticle(rawHtml) : rawText ? textToHtml(rawText) : ""), [rawHtml, rawText]);
+  const html = useMemo(() => inParts(rawHtml ? sanitizeArticle(rawHtml) : rawText ? textToHtml(rawText) : ""), [rawHtml, rawText]);
+  const elsewhere = useElsewhere(docId, engine, positionRef);
 
   const warn = (e: unknown) => {
     const msg = e instanceof Error && e.message ? e.message : "Couldn't save on this device.";
@@ -184,7 +201,12 @@ export function ReaderScreen({ docId }: { docId: string }) {
   }
 
   const doc2: Doc = goalHere !== null ? ({ ...loaded, goal: goalHere } as Doc) : ({ ...loaded, goal: readGoal(loaded) } as Doc);
-  const saveSettings = (patch: Partial<Settings>) => {
+  const saveSettings = (change: Partial<Settings>) => {
+    // What a preset set for this visit is changed for this visit; everything else is saved.
+    const now = Object.fromEntries(Object.entries(change).filter(([k]) => visit && k in visit.patch));
+    const patch = Object.fromEntries(Object.entries(change).filter(([k]) => !(k in now))) as Partial<Settings>;
+    if (visit && Object.keys(now).length) setVisit({ ...visit, patch: { ...visit.patch, ...now } });
+    if (!Object.keys(patch).length) return;
     setPending((p) => ({ ...p, ...patch }));
     setSettings(patch).catch((e) => {
       warn(e);
@@ -207,21 +229,19 @@ export function ReaderScreen({ docId }: { docId: string }) {
     position: positionRef.current,
     settings,
     libraryHref: LIBRARY,
-    onReady: (api) => { apiRef.current = api; },
+    onReady: (api) => { apiRef.current = api; setEngine(api); },
     onSettings: saveSettings,
+    visit,
+    onVisit: setVisit,
+    start,
     onHighlightsChange: (_list: Highlight[], op: HighlightOp) => {
       const h = { ...op.highlight, docId };
       (op.type === "remove" ? removeHighlight(h.id) : putHighlight(h)).catch(warn);
     },
     onPosition: (p: SavedSpot & { progress: number }) => {
-      const pos: Position = { docId, offset: p.offset, snippet: p.snippet, updatedAt: Date.now() };
+      const pos: Position = { docId, offset: p.offset, snippet: p.snippet, progress: p.progress, updatedAt: Date.now() };
       positionRef.current = pos;
       setPosition(pos).catch(warn);
-      const last = lastProgress.current;
-      if (last == null || Math.abs(p.progress - last) >= 0.01 || (p.progress >= 0.98 && last < 0.98)) {
-        lastProgress.current = p.progress;
-        updateDoc(docId, { progress: p.progress }).catch(() => {}); // the item may have been removed meanwhile
-      }
     },
     onDone: (done) => { updateDoc(docId, { done }).catch(warn); },
     onGoal: (goal) => {
@@ -234,6 +254,7 @@ export function ReaderScreen({ docId }: { docId: string }) {
   return (
     <>
       <View key={look} {...props} />
+      {elsewhere}
       {undo && (
         <div className="rd-undo" role="status" key={undo.n}>
           <span>{undo.label}.</span>
@@ -242,6 +263,46 @@ export function ReaderScreen({ docId }: { docId: string }) {
         </div>
       )}
     </>
+  );
+}
+
+/** After this long, or once the page was touched, a place from another device is offered instead of gone to. */
+const FRESH_MS = 8000;
+/**
+ * You read on somewhere else: when a newer place arrives from another device while this item is open. Just after
+ * opening (or coming back to) the page it goes there by itself, with a way back; later it asks.
+ */
+function useElsewhere(docId: string, api: KitApi | null, saved: React.RefObject<Position | null>) {
+  const live = useLive<Position | null>(async () => (await getPosition(docId)) ?? null, [docId], null);
+  const [offer, setOffer] = useState<Position | null>(null);
+  const fresh = useRef({ since: Date.now(), touched: false });
+  useEffect(() => {
+    const touch = () => { fresh.current.touched = true; };
+    const back = () => { if (!document.hidden) fresh.current = { since: Date.now(), touched: false }; };
+    const kinds = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    kinds.forEach((k) => window.addEventListener(k, touch, { passive: true, capture: true }));
+    document.addEventListener("visibilitychange", back);
+    return () => { kinds.forEach((k) => window.removeEventListener(k, touch, { capture: true })); document.removeEventListener("visibilitychange", back); };
+  }, []);
+  useEffect(() => {
+    if (!live || !api || api.isDestroyed() || !live.by || live.by === deviceName()) return;
+    if (live.updatedAt <= (saved.current?.updatedAt ?? 0)) return;
+    saved.current = live;
+    const to = api.findSpot(live);
+    if (Math.abs(to - api.position().offset) < 400) return; // already there
+    if (!fresh.current.touched && Date.now() - fresh.current.since < FRESH_MS) {
+      api.leave();
+      api.goTo(to, { remember: false });
+      api.toast("Moved to where you stopped on your other device", false, { label: "Go back", run: () => { api.back(); } });
+    } else setOffer(live);
+  }, [live, api, saved]);
+  if (!offer) return null;
+  return (
+    <div className="rd-undo" role="status">
+      <span>{offer.progress !== undefined ? `You’re at ${Math.round(offer.progress * 100)}% on your other device.` : "You read on with your other device."}</span>
+      <button type="button" onClick={() => { if (api && !api.isDestroyed()) { api.leave(); api.goTo(api.findSpot(offer), { remember: false }); } setOffer(null); }}>Go there</button>
+      <button type="button" aria-label="Stay here" onClick={() => setOffer(null)}>×</button>
+    </div>
   );
 }
 

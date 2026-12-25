@@ -285,7 +285,7 @@ describe("tags, article notepads and the Highlights view", () => {
   });
 
   it("hides AI when it is switched off", async () => {
-    vi.mocked(deps.useAiSettings).mockReturnValue({ enabled: false, engine: "openai", model: "quick", effort: "auto", country: "", available: true });
+    vi.mocked(deps.useAiSettings).mockReturnValue({ enabled: false, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", available: true });
     await store("q2", "Plain", "note");
     const el = await render(<Screen />);
     await go("#/notes/q2");

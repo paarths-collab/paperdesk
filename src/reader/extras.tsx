@@ -1,0 +1,59 @@
+// Everything around the text that isn't the page itself: ways to read, listening, help, short sessions, questions,
+// what happens after highlighting. Each part has its own folder and works through commands (reader.tsx), so any of
+// them can be left out without the others noticing. Both looks (Studio and Pocket) show the same parts.
+import { useEffect } from "react";
+import { findPreset, visitFor } from "../lib/presets";
+import type { CommandId } from "../lib/commands";
+import type { Preset, StartView } from "../lib/types";
+import { useReader, type Reader } from "./reader";
+import { Modes } from "./modes/Modes";
+import { Ways } from "./ways/Ways";
+import { Listening } from "./listen/Listening";
+import { AfterHighlight } from "./after/AfterHighlight";
+import { Rescue } from "./rescue/Rescue";
+import { Sitting } from "./session/Sitting";
+import { Check } from "./check/Check";
+
+export function Extras() {
+  return (
+    <>
+      <Modes />
+      <Ways />
+      <Listening />
+      <AfterHighlight />
+      <Rescue />
+      <Sitting />
+      <Check />
+      <OnOpen />
+    </>
+  );
+}
+
+const FIRST: Record<StartView, CommandId | null> = { page: null, sentence: "sentence", speed: "speed", listen: "listen", recall: "check" };
+/** Uses a preset for this visit: its modes, then what it starts with. */
+export function beginPreset(r: Reader, p: Preset): void {
+  r.setVisit(visitFor(p));
+  // On a phone the panel would cover the text.
+  if (p.panel && r.size !== "phone") r.panel.openPanel(p.panel);
+  const first = FIRST[p.start];
+  if (first) r.run(first);
+  if (p.minutes) r.run("session", { minutes: p.minutes });
+}
+
+/** Does what the link asked for, once the text is on the page. */
+function OnOpen() {
+  const r = useReader();
+  const { api, start } = r;
+  useEffect(() => {
+    if (!api || !start) return;
+    let live = true;
+    void (async () => {
+      const preset = start.preset ? await findPreset(start.preset).catch(() => undefined) : undefined;
+      if (!live) return;
+      if (preset) beginPreset(r, preset);
+      if (start.do) r.run(start.do);
+    })();
+    return () => { live = false; };
+  }, [api, start?.n]); // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}

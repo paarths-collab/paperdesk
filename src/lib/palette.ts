@@ -49,8 +49,9 @@ const HUES: Hue[] = [
 ];
 
 export const HL_COLORS: { id: string; name: string }[] = HUES.map(({ id, name }) => ({ id, name }));
-export const DEFAULT_COLORS = ["yellow", "mint", "blue", "pink", "purple"];
-export const MAX_COLORS = 5;
+/** The six that start with a meaning (meanings.ts), in the order of the highlight menu. */
+export const DEFAULT_COLORS = ["yellow", "blue", "coral", "mint", "purple", "orange"];
+export const MAX_COLORS = 6;
 export const HL_ALIAS: Record<string, string> = { green: "mint" };
 export const canonColor = (id: string) => HL_ALIAS[id] || id;
 
@@ -86,17 +87,17 @@ export function highlightVarsCss(): string {
   return `:root{${marks};${vars("paper")}}\n` + Object.keys(HL_PAGES).map((t) => `:root[data-theme="${t}"]{${vars(t)}}`).join("\n");
 }
 
-/** The saved colour list, cleaned: known ids only, at most 5, the default five when empty. */
+/** The saved colour list, cleaned: known ids only, at most 6, the default six when empty. */
 export function validColors(list: unknown): string[] {
   const known = Array.isArray(list) ? [...new Set(list.map(canonColor))].filter((id) => HUES.some((x) => x.id === id)) : [];
   return known.length ? known.slice(0, MAX_COLORS) : [...DEFAULT_COLORS];
 }
 
-/** Tap a colour: add it to the menu or take it out, keeping between 1 and 5. The new list, or the reason not. */
+/** Tap a colour: add it to the menu or take it out, keeping between 1 and 6. The new list, or the reason not. */
 export function toggleColor(list: unknown, id: string): { colors: string[]; error?: undefined } | { error: string; colors?: undefined } {
   const c = validColors(list);
   if (c.includes(id)) return c.length > 1 ? { colors: c.filter((x) => x !== id) } : { error: "Keep at least one colour" };
-  return c.length < MAX_COLORS ? { colors: [...c, id] } : { error: "Pick up to 5 colours. Remove one first." };
+  return c.length < MAX_COLORS ? { colors: [...c, id] } : { error: `Pick up to ${MAX_COLORS} colours. Remove one first.` };
 }
 
 // ── Genre covers ──────────────────────────────────────────────────────

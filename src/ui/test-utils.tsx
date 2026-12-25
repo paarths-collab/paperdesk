@@ -4,6 +4,7 @@ import "fake-indexeddb/auto";
 import { vi } from "vitest";
 import { act, useEffect, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { DEFAULT_READING } from "../lib/reading";
 import type { Doc, Folder, Note, Settings } from "../lib/types";
 
 export const SETTINGS: Settings = {
@@ -14,7 +15,7 @@ export const SETTINGS: Settings = {
     app: { light: "white", dark: "night", eyesafe: "amber" },
   },
   font: { pocket: "sourceserif", studio: "literata" }, dim: 0,
-  colors: ["yellow", "mint", "blue", "pink", "purple"], ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "" }, updatedAt: 0,
+  colors: ["yellow", "mint", "blue", "pink", "purple"], ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all" }, updatedAt: 0, ...DEFAULT_READING, setupAt: 1,
 };
 
 export function makeDoc(over: Partial<Doc> = {}): Doc {
@@ -72,6 +73,10 @@ export function makeDeps() {
     moveFolder: vi.fn(async (id: string, parentId: string) => makeFolder({ id, parentId })),
     removeFolder: vi.fn(async () => ({ items: 0, folders: 0 })),
     moveDocs: vi.fn(async (ids: string[]) => ids.length),
+    longMatches: vi.fn(async () => new Map<string, unknown>()),
+    searchTexts: vi.fn(async function* () { /* nothing found */ }),
+    ...studyDeps(),
+    askData: vi.fn(async (): Promise<{ data: unknown; by: string }> => { throw new TestAiError("not-set-up", "AI isn’t set up yet."); }),
     listNotes: vi.fn(async () => [] as Note[]),
     getNote: vi.fn(async (_id: string): Promise<Note | undefined> => undefined),
     newNote: vi.fn(() => makeNote({ id: "n-new", title: "", text: "", created: 0, updatedAt: 0 })),
@@ -112,6 +117,20 @@ export function makeDeps() {
     copyForChatGpt: vi.fn(async () => {}),
     useHelperStatus: vi.fn((_active: boolean): null | { state: "local" | "unknown" | "never" | "online" | "offline"; lastSeen: number | null; claude: "ready" | "missing" | "error"; codex: "ready" | "missing" | "error"; claudeNote: string; codexNote: string } => ({ state: "local", lastSeen: null, claude: "missing", codex: "missing", claudeNote: "", codexNote: "" })),
     seenAgo: vi.fn((t: number | null) => (t === null ? "never" : "just now")),
+  };
+}
+
+/** An empty study shelf: lists give nothing, saving gives back what was saved. */
+function studyDeps() {
+  const none = () => vi.fn(async () => [] as unknown[]), saved = (id: string) => vi.fn(async (x: object) => ({ id, ...x })), changed = () => vi.fn(async (id: string, x: object) => ({ id, ...x })), gone = () => vi.fn(async (_id: string) => {});
+  return {
+    listCards: none(), cardsFor: none(), dueCards: none(), addCards: vi.fn(async (cards: object[]) => cards.map((c, i) => ({ id: `card${i}`, ...c }))), addCard: saved("card0"), updateCard: changed(), removeCard: gone(),
+    gradeCard: vi.fn(async () => undefined as unknown), undoGrade: vi.fn(async (c: object) => [c]),
+    listTasks: none(), addTask: saved("task0"), updateTask: changed(), removeTask: gone(),
+    listSessions: none(), saveSession: saved("session0"), removeSession: gone(),
+    listBookmarks: none(), listPresets: none(), savePreset: saved("preset0"), removePreset: gone(),
+    getKept: vi.fn(async () => undefined as unknown), listKept: none(), keep: vi.fn(async (docId: string, kind: string, key: string, data: unknown, by = "") => ({ id: "kept0", docId, kind, key, data, by })), removeKept: gone(),
+    putFile: vi.fn(async () => {}), getFile: vi.fn(async () => undefined as unknown), removeFile: gone(), filesSize: vi.fn(async () => ({ files: 0, bytes: 0 })),
   };
 }
 

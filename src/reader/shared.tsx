@@ -1,7 +1,9 @@
 // Pieces both reading views share: icons, the engine hook, the colour picker and the props a view gets.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { Doc, Highlight, Layouts, Position, ScreenLayout, ScreenSize, Settings } from "../lib/types";
+import type { Visit } from "../lib/presets";
 import { defaultLayouts } from "./layouts";
+import type { Start } from "./reader";
 import { create, ICONS, FILLED_ICONS, type KitApi, type CreateOptions, type HighlightOp, type SavedSpot } from "./kit";
 
 export function Icon({ name, className = "" }: { name: string; className?: string }) {
@@ -20,6 +22,9 @@ export function Icon({ name, className = "" }: { name: string; className?: strin
     />
   );
 }
+
+/** A highlight, or a passage by its offset and first words, to go to (`n` changes for each request). */
+export interface Jump { n: number; id?: string; place?: SavedSpot }
 
 /** What ReaderScreen hands to PocketView and StudioView. */
 export interface ViewProps {
@@ -47,8 +52,15 @@ export interface ViewProps {
   onLayouts?(next: Layouts, undo?: string): void;
   /** Highlight ids quoted in notes ("In notes" marker). */
   quoted?: Set<string>;
-  /** #/read/<id>?h=<highlight>: scroll to that highlight and flash it (n changes for each request). */
-  jump?: { id: string; n: number } | null;
+  /** A link to a place: scroll there and flash it. */
+  jump?: Jump | null;
+  /** A preset used for this visit only (its settings are already in `settings`). */
+  visit?: Visit | null;
+  onVisit?(v: Visit | null): void;
+  /** What the link asked for: a preset or a command, once the text is on the page. */
+  start?: Start | null;
+  /** What to say on going back to `position`, when it isn't simply where you stopped. */
+  positionNote?: string;
 }
 
 /** The layout for this view's screen size, with defaults when none were passed (tests). */
@@ -67,7 +79,7 @@ export const docDate = (doc: Doc) => {
 /** The reading goal isn't in the shared Doc type yet (see the report): read it if it's there. */
 export const docGoal = (doc: Doc) => String((doc as Doc & { goal?: unknown }).goal || "");
 
-type Handlers = Omit<CreateOptions, "root" | "highlights" | "position" | "settings" | "docId" | "article">;
+type Handlers = Omit<CreateOptions, "root" | "highlights" | "position" | "settings" | "docId" | "article" | "positionNote">;
 
 /**
  * Creates the engine on the article element once its HTML is in, and destroys it on unmount (or when
@@ -105,6 +117,8 @@ export function useEngine(rootRef: RefObject<HTMLElement | null>, props: ViewPro
       onToggleFocus: latest.current.handlers.onToggleFocus ? call("onToggleFocus") : undefined,
       onLayout: call("onLayout"),
       line: latest.current.handlers.line,
+      onCommand: call("onCommand"),
+      positionNote: p.positionNote,
     });
     setApi(a);
     return () => { a.destroy(); setApi(null); };

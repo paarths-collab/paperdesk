@@ -5,6 +5,8 @@ import type { Highlight, Settings } from "../lib/types";
 import { short, type NarrationState } from "./kit";
 import { Icon, docGoal, kindLabel, layoutOf, searchWeb, useEngine, useProgress, type ViewProps } from "./shared";
 import { usePanel } from "./panel";
+import { ReaderProvider, useCommands, useReaderCore, type Reader } from "./reader";
+import { Extras } from "./extras";
 import { HighlightPicker, ToneCards } from "../ui/ColourChoices";
 import { LayoutSheet } from "./LayoutSheet";
 import { ReaderMenu } from "./ReaderMenu";
@@ -41,7 +43,8 @@ export function StudioView(props: ViewProps) {
   const now = useRef({ tocOpen, setOpen, menuOpen, layoutOpen });
   now.current = { tocOpen, setOpen, menuOpen, layoutOpen };
 
-  const toast = (m: string) => apiRef.current?.toast(m);
+  const toast: Reader["toast"] = (m, warn, action) => apiRef.current?.toast(m, warn, action);
+  const core = useReaderCore();
   const apiRef = useRef<ReturnType<typeof useEngine>>(null);
   const panelApi = useRef<ReturnType<typeof usePanel> | null>(null);
   // Focus mode hides the rail and strip; the Exit button, Esc and F bring them back.
@@ -59,15 +62,16 @@ export function StudioView(props: ViewProps) {
     const top = art.getBoundingClientRect().top + window.scrollY, h = art.offsetHeight;
     const pos = (y: number) => Math.max(0, Math.min(100, ((y - top) / h) * 100));
     setMap({
-      secs: [...art.querySelectorAll("h2")].map((x) => pos(x.getBoundingClientRect().top + window.scrollY)),
-      dots: a.highlights.flatMap((x) => { const r = a.rectOf(x.id); return r ? [{ id: x.id, color: x.color, top: pos(r.top), title: short(x.text, 80) }] : []; }),
+      secs: a.sections().flatMap((x) => { const y = x.el ? a.yOf(x.start) : null; return y == null ? [] : [pos(y)]; }),
+      dots: a.highlights.flatMap((x) => { const y = x._pos ? a.yOf(x._pos[0]) : null; return y == null ? [] : [{ id: x.id, color: x.color, top: pos(y), title: short(x.text, 80) }]; }),
     });
   }, []);
   const drawTocState = () => {
-    const y = window.innerHeight * 0.4;
-    const hs = headsRef.current;
+    const a = apiRef.current;
+    if (!a) return;
+    const at = a.position().offset, starts = a.sections().filter((x) => x.el).map((x) => x.start);
     let k = 0;
-    while (k < hs.length && hs[k].getBoundingClientRect().top < y) k++;
+    while (k < starts.length && starts[k] <= at + 200) k++;
     setReadUpTo(k);
   };
 
@@ -85,24 +89,23 @@ export function StudioView(props: ViewProps) {
     onEscape: () => {
       const { tocOpen: t, setOpen: s, menuOpen: m, layoutOpen: lo } = now.current;
       if (lo) { setLayoutOpen(false); return; }
+      if (core.sheet) { core.setSheet(null); return; }
       const closed = panelApi.current?.escape() ?? false;
       const open = closed || t || s || m;
       setTocOpen(false); setSetOpen(false); setMenuOpen(false);
       if (!open && htmlEl.dataset.focus === "on") setFocus(false);
     },
     onToggleFocus: () => setFocus(htmlEl.dataset.focus !== "on"),
+    onCommand: core.dispatch,
   });
   apiRef.current = api;
   const panel = usePanel({ props, api, apiRef, list, toast: (m) => toast(m), onLayoutSheet: () => setLayoutOpen(true) });
   panelApi.current = panel;
   const tocDocked = layout.contents && screen === "wide" && (props.viewport?.width ?? window.innerWidth) >= 1280;
-  const headsRef = useRef<HTMLElement[]>([]);
 
   // The article's sections, once its HTML is in.
   useEffect(() => {
-    const hs = rootRef.current ? [...rootRef.current.querySelectorAll<HTMLElement>("h2")] : [];
-    headsRef.current = hs;
-    setHeads(hs);
+    setHeads(rootRef.current ? [...rootRef.current.querySelectorAll<HTMLElement>("h2")] : []);
   }, [api, html]);
 
   // The map moves once the panel has slid; the contents pane and map follow the layout.
@@ -145,13 +148,31 @@ export function StudioView(props: ViewProps) {
   const toggleDone = () => { const v = !doc.done; props.onDone(v); toast(v ? "Marked as finished" : "Marked as not finished"); };
   const setLayout = (patch: Parameters<typeof editLayout>[1]) => props.onLayouts?.({ ...layouts, [screen]: editLayout(layout, patch) });
   const bar = (id: string) => layout.bar.includes(id);
+  useCommands(core.handle, {
+    contents: () => { if (!tocDocked) setTocOpen((o) => !o); },
+    text: () => { setTocOpen(false); setSetOpen((o) => !o); },
+    panel: () => panel.toggle(),
+    search: () => panel.search(),
+    ask: () => panel.openPanel("ask"),
+    note: () => panel.openPanel("notepad"),
+    listen: (arg) => { if (arg.offset !== undefined) n?.playAt(arg.offset); else n?.toggle(); },
+    done: toggleDone,
+  });
+  const reader: Reader = {
+    doc, api, root: rootRef.current, list, settings, onSettings, visit: props.visit ?? null, setVisit: (v) => props.onVisit?.(v), start: props.start ?? null,
+    narr, progress, panel, look: "studio", size: screen, toast, run: (id, arg) => (api ? api.run(id, arg) : core.dispatch(id, arg)), handle: core.handle, sheet: core.sheet, setSheet: core.setSheet,
+  };
 
   return (
+    <ReaderProvider value={reader}>
     <div className="rd rd-studio">
       <nav className="rail" aria-label="Main">
         <a className="rbtn" href={libraryHref} title="Library" aria-label="Back to the library"><Icon name="book" /><span className="rl">Library</span></a>
         <button className="rbtn r-toc" title="Contents" aria-label="Contents" aria-expanded={tocOpen} onClick={() => { setTocOpen((o) => !o); setSetOpen(false); }}>
           <Icon name="list" /><span className="rl">Contents</span>
+        </button>
+        <button className="rbtn r-ways" title="Ways to read (W)" aria-label="Ways to read" aria-expanded={core.sheet === "ways"} onClick={() => reader.run("ways")}>
+          <Icon name="ways" /><span className="rl">Ways to read</span>
         </button>
         <button className="rbtn" title="Focus mode (F)" aria-label="Focus mode" onClick={() => setFocus(htmlEl.dataset.focus !== "on")}>
           <Icon name="focus" /><span className="rl">Focus</span>
@@ -174,7 +195,7 @@ export function StudioView(props: ViewProps) {
               <button
                 key={i}
                 className={i === 0 || i <= readUpTo ? "read" : ""}
-                onClick={() => { (s.el || rootRef.current)?.scrollIntoView({ behavior: "smooth", block: "start" }); if (!tocDocked) setTocOpen(false); }}
+                onClick={() => { if (s.el && api) api.goTo(api.offsetOf(s.el, 0)); else { api?.leave(); window.scrollTo({ top: 0 }); } if (!tocDocked) setTocOpen(false); }}
               >
                 <span className="n">{String(i).padStart(2, "0")}</span>
                 <span>{s.title}</span>
@@ -214,6 +235,7 @@ export function StudioView(props: ViewProps) {
                 onClose={() => setMenuOpen(false)}
                 items={[
                   { label: "Contents", icon: "list", run: () => setTocOpen(true) },
+                  { label: "Ways to read", icon: "ways", run: () => reader.run("ways") },
                   { label: "Focus mode", icon: "focus", run: () => setFocus(true) },
                   { label: "Notes and highlights", icon: "notepad", run: () => panel.openPanel("notepad") },
                   { label: "Search", icon: "search", run: () => panel.openPanel("search") },
@@ -336,6 +358,8 @@ export function StudioView(props: ViewProps) {
         </div>
         <div className="grp" style={{ margin: "18px 0 0" }}><h3 className="mono">Highlight colours</h3><HighlightPicker colors={settings.colors} onColors={(colors) => onSettings({ colors })} toast={toast} /></div>
       </div>
+      <Extras />
     </div>
+    </ReaderProvider>
   );
 }

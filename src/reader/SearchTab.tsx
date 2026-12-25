@@ -3,17 +3,14 @@
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { Doc, Highlight, Note } from "../lib/types";
 import { getDoc, searchAll } from "../lib/repo";
+import { fold } from "../lib/search";
 import { short, type KitApi } from "./kit";
 import { Icon } from "./shared";
 
 export interface SearchApi { focus(): void }
 const MAX_MATCHES = 300;
 
-/** Lower case, one character at a time and never changing the length, so offsets still point into the original text
- *  (a plain toLowerCase turns "İ" into two characters and shifts every match after it). */
-const fold = (s: string) => Array.from(s, (c) => { const l = c.toLowerCase(); return l.length === c.length ? l : c; }).join("");
-
-/** Every case-insensitive match of q in text, as [start, end] offsets into text. */
+/** Every match of q in text (whatever the case or accents), as [start, end] offsets into text. */
 export function findAll(text: string, q: string, max = MAX_MATCHES): [number, number][] {
   const needle = fold(q.trim());
   if (!needle) return [];

@@ -46,6 +46,14 @@ describe("search marks", () => {
     expect(m.snippet.filter((p) => p.mark).map((p) => p.text)).toEqual(["moon"]);
   });
 
+  it("shows the passage found inside a long book, whose text isn't in the list", () => {
+    const book = makeDoc({ title: "A long book", text: "Only its beginning is here.", apart: true });
+    expect(matchDoc(book, { ...F, q: "lighthouse" })).toBeNull();
+    const m = matchDoc(book, { ...F, q: "lighthouse" }, "…they reached the lighthouse at dusk…")!;
+    expect(m.snippet.filter((p) => p.mark).map((p) => p.text)).toEqual(["lighthouse"]);
+    expect(matchDoc(book, { ...F, q: "lighthouse", status: "finished" }, "the lighthouse")).toBeNull();
+  });
+
   it("works out status and remove questions like the prototype", () => {
     expect(statusOf({ done: false, progress: 0 })).toBe("unread");
     expect(statusOf({ done: false, progress: 0.4 })).toBe("reading");

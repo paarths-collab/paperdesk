@@ -4,6 +4,8 @@ import type { Highlight, Settings } from "../lib/types";
 import type { NarrationState } from "./kit";
 import { Icon, docDate, docGoal, kindLabel, layoutOf, searchWeb, useEngine, useProgress, type ViewProps } from "./shared";
 import { usePanel } from "./panel";
+import { ReaderProvider, useCommands, useReaderCore, type Reader } from "./reader";
+import { Extras } from "./extras";
 import { HighlightPicker, ToneCards } from "../ui/ColourChoices";
 import { LayoutSheet } from "./LayoutSheet";
 import { ReaderMenu } from "./ReaderMenu";
@@ -38,7 +40,8 @@ export function PocketView(props: ViewProps) {
 
   const openSheet = (name: Sheet) => setSheet(name);
   const closeSheets = () => setSheet(null);
-  const toast = (m: string) => apiRef.current?.toast(m);
+  const toast: Reader["toast"] = (m, warn, action) => apiRef.current?.toast(m, warn, action);
+  const core = useReaderCore();
   // Focus mode (F key) hides the bars; the Exit button and Esc bring them back
   const setFocus = (on: boolean) => { htmlEl.dataset.focus = on ? "on" : "off"; toast(on ? "Focus mode on (F to exit)" : "Focus mode off"); };
 
@@ -54,11 +57,13 @@ export function PocketView(props: ViewProps) {
     onEscape: () => {
       const { sheet: sh, menuOpen: m, layoutOpen: lo } = sheetRef.current;
       if (lo) { setLayoutOpen(false); return; }
+      if (core.sheet) { core.setSheet(null); return; }
       if (sh || m) { closeSheets(); setMenuOpen(false); return; }
       if (panelApi.current?.escape()) return;
       if (htmlEl.dataset.focus === "on") setFocus(false);
     },
     onToggleFocus: () => setFocus(htmlEl.dataset.focus !== "on"),
+    onCommand: core.dispatch,
   });
   const apiRef = useRef(api);
   apiRef.current = api;
@@ -89,8 +94,22 @@ export function PocketView(props: ViewProps) {
   const font = fontFor(settings, "pocket");
   const size = clampSize(settings.size);
   const n = api?.narrator;
+  useCommands(core.handle, {
+    text: () => setSheet((s) => (s ? null : "settings")),
+    panel: () => panel.toggle(),
+    search: () => panel.search(),
+    ask: () => panel.openPanel("ask"),
+    note: () => panel.openPanel("notepad"),
+    listen: (arg) => { if (arg.offset !== undefined) n?.playAt(arg.offset); else n?.toggle(); },
+    done: toggleDone,
+  });
+  const reader: Reader = {
+    doc, api, root: rootRef.current, list, settings, onSettings, visit: props.visit ?? null, setVisit: (v) => props.onVisit?.(v), start: props.start ?? null,
+    narr, progress, panel, look: "pocket", size: screen, toast, run: (id, arg) => (api ? api.run(id, arg) : core.dispatch(id, arg)), handle: core.handle, sheet: core.sheet, setSheet: core.setSheet,
+  };
 
   return (
+    <ReaderProvider value={reader}>
     <div className="rd rd-pocket">
       <header className="top">
         <a className="ibtn" href={libraryHref} aria-label="Back to library"><Icon name="back" /></a>
@@ -103,6 +122,7 @@ export function PocketView(props: ViewProps) {
               toast={toast}
               onClose={() => setMenuOpen(false)}
               items={[
+                { label: "Ways to read", icon: "ways", run: () => reader.run("ways") },
                 { label: "Notes and highlights", icon: "notepad", run: () => panel.openPanel("notepad") },
                 { label: "Ask AI", icon: "sparkles", run: () => panel.openPanel("ask") },
                 { label: "Search", icon: "search", run: () => panel.openPanel("search") },
@@ -171,6 +191,7 @@ export function PocketView(props: ViewProps) {
         <nav className="tabbar" aria-label="Paperdesk actions">
           {bar.map((b) => {
             if (b === "listen") return <button key={b} className="ibtn" aria-label={narr?.playing ? "Pause listening" : "Listen"} onClick={() => n?.toggle()}><Icon name={narr?.playing ? "pause" : "headphones"} /></button>;
+            if (b === "ways") return <button key={b} className="ibtn" aria-label="Ways to read" aria-expanded={core.sheet === "ways"} onClick={() => reader.run("ways")}><Icon name="ways" /></button>;
             if (b === "ask") return <button key={b} className="ibtn" aria-label="Ask AI" onClick={() => panel.openPanel("ask")}><Icon name="sparkles" /></button>;
             if (b === "search") return <button key={b} className="ibtn" aria-label="Search" onClick={() => panel.openPanel("search")}><Icon name="search" /></button>;
             if (b === "notes") return (
@@ -270,6 +291,8 @@ export function PocketView(props: ViewProps) {
 
       {panel.element}
       <LayoutSheet open={layoutOpen} size={screen} layouts={layouts} onLayouts={(next, label) => props.onLayouts?.(next, label)} onClose={() => setLayoutOpen(false)} toast={toast} />
+      <Extras />
     </div>
+    </ReaderProvider>
   );
 }

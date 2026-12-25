@@ -9,7 +9,7 @@ export async function listTrash(): Promise<TrashItem[]> {
     for (const row of await d[table].toArray()) {
       if (!row.deleted) continue;
       const r = row as any;
-      result.push({ table, id: r.id, title: r.title || r.text?.slice(0, 100) || "Untitled", deletedAt: r.updatedAt, canRestore: table !== "docs" || !!(r.html || r.text) });
+      result.push({ table, id: r.id, title: r.title || r.text?.slice(0, 100) || "Untitled", deletedAt: r.updatedAt, canRestore: table !== "docs" || !!(r.apart || r.html || r.text) });
     }
   }
   return result.sort((a, b) => b.deletedAt - a.deletedAt);

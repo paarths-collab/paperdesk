@@ -1,6 +1,7 @@
 // Appearance: puts the person's settings on <html> as data attributes and CSS variables, for the
 // reader views (Pocket, Studio) and the rest of the app. Ported from makeSettings()/apply() and
 // boot.js in the prototypes. Each view has page colours of its own for each mode.
+import { DEFAULT_COMFORT, mergeComfort } from "../lib/reading";
 import type { Settings } from "../lib/types";
 
 export type View = "pocket" | "studio" | "app";
@@ -29,10 +30,12 @@ export const VIEW_TONES: Record<View, Record<ResolvedMode, Tone[]>> = {
   app: { light: pages("white", "cream"), dark: pages("night", "dusk"), eyesafe: pages("amber", "ember") },
 };
 
+/** Typefaces whose letters are easy to tell apart, in both views. */
+export const EASY_FONTS: [string, string][] = [["atkinson", "Atkinson Hyperlegible"], ["lexend", "Lexend"], ["dyslexic", "OpenDyslexic"]];
 /** [id, label] — the first is the view's default. */
 export const VIEW_FONTS: Record<"pocket" | "studio", [string, string][]> = {
-  pocket: [["spectral", "Spectral"], ["sourceserif", "Source Serif"], ["literata", "Literata"], ["sans", "Inter"]],
-  studio: [["spectral", "Spectral"], ["literata", "Literata"], ["fraunces", "Fraunces"], ["sans", "Inter"]],
+  pocket: [["spectral", "Spectral"], ["sourceserif", "Source Serif"], ["literata", "Literata"], ["sans", "Inter"], ...EASY_FONTS],
+  studio: [["spectral", "Spectral"], ["literata", "Literata"], ["fraunces", "Fraunces"], ["sans", "Inter"], ...EASY_FONTS],
 };
 
 export const MODE_HINTS: Record<View, Record<Settings["mode"], string>> = {
@@ -57,7 +60,7 @@ export const MODE_HINTS: Record<View, Record<Settings["mode"], string>> = {
 };
 
 export const SIZE_MIN = 15;
-export const SIZE_MAX = 28;
+export const SIZE_MAX = 36;
 
 const systemDark = () => {
   try { return typeof matchMedia === "function" && matchMedia("(prefers-color-scheme: dark)").matches; } catch { return false; }
@@ -93,7 +96,8 @@ let watching = false;
 /**
  * Sets on <html>: data-view ("reader" | "app"), data-look ("pocket" | "studio", removed for the app),
  * data-mode (auto resolved), data-mode-pref, data-theme, data-font (reader only), data-leading,
- * data-width, data-justify, and the --fs / --dim variables. Also the theme-color meta.
+ * data-width, data-justify, data-para, data-contrast, and the --fs / --dim / --letter / --word variables.
+ * Also the theme-color meta.
  */
 export function applyAppearance(settings: Settings, view: View): void {
   if (typeof document === "undefined") return;
@@ -115,6 +119,11 @@ export function applyAppearance(settings: Settings, view: View): void {
   html.dataset.justify = settings.justify ? "on" : "off";
   html.style.setProperty("--fs", clampSize(settings.size) + "px");
   html.style.setProperty("--dim", String(Math.max(0, Math.min(0.6, Number(settings.dim) || 0))));
+  const { letter, word, para, contrast } = mergeComfort(DEFAULT_COMFORT, settings.comfort);
+  html.dataset.para = para;
+  html.dataset.contrast = contrast;
+  // Without extra space they are left out, so the typeface's own joined letters (fi, fl) stay.
+  for (const [name, em] of [["--letter", letter], ["--word", word]] as const) em ? html.style.setProperty(name, em + "em") : html.style.removeProperty(name);
   // The browser's own bars (iOS status bar, Android toolbar) take the page colour.
   const bg = VIEW_TONES[view][mode].find((t) => t[0] === theme)?.[1];
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
@@ -147,6 +156,7 @@ export interface MirroredAppearance {
   tones: Settings["tones"];
   font: Settings["font"];
   dim: number;
+  comfort: Settings["comfort"];
 }
 
 /** Writes localStorage "reader:appearance" so the next page load paints in the right colours. */
@@ -163,6 +173,7 @@ export function mirrorAppearance(settings: Settings): void {
     tones: { ...settings.tones, app: { light: themeFor(settings, "app", "light"), dark: themeFor(settings, "app", "dark"), eyesafe: themeFor(settings, "app", "eyesafe") } },
     font: settings.font,
     dim: Number(settings.dim) || 0,
+    comfort: mergeComfort(DEFAULT_COMFORT, settings.comfort),
   };
   try { localStorage.setItem(APPEARANCE_KEY, JSON.stringify(m)); } catch { /* private mode or full: first paint uses defaults */ }
 }

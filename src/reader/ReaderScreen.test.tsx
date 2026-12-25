@@ -14,6 +14,7 @@ const repo = vi.hoisted(() => ({
   setSettings: vi.fn(),
   getPosition: vi.fn(),
   setPosition: vi.fn(),
+  markOpened: vi.fn(),
   putHighlight: vi.fn(),
   removeHighlight: vi.fn(),
   updateDoc: vi.fn(),
@@ -25,6 +26,7 @@ const repo = vi.hoisted(() => ({
   newNote: vi.fn(),
   saveNote: vi.fn(),
   searchAll: vi.fn(),
+  deviceName: () => "this-device",
 }));
 vi.mock("../lib/repo", () => repo);
 // The Notes editor (builder H) is replaced by a stand-in that exposes the same handle.
@@ -82,11 +84,12 @@ const sanitize = vi.hoisted(() => vi.fn((html: string) => html.replace(/<script[
 vi.mock("../lib/extract/index", () => ({ sanitizeArticle: sanitize }));
 
 import { ReaderScreen, STABLE_MS } from "./ReaderScreen";
+import { DEFAULT_READING } from "../lib/reading";
 
 const SETTINGS: Settings = {
   mode: "light", size: 19, leading: "normal", width: "normal", justify: false, look: "auto",
   tones: { pocket: { light: "white", dark: "black", eyesafe: "amber" }, studio: { light: "paper", dark: "night", eyesafe: "ember" }, app: { light: "paper", dark: "night", eyesafe: "amber" } },
-  font: { pocket: "sourceserif", studio: "literata" }, dim: 0, colors: ["yellow", "mint", "blue", "pink", "purple"], ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "" }, updatedAt: 0,
+  font: { pocket: "sourceserif", studio: "literata" }, dim: 0, colors: ["yellow", "mint", "blue", "pink", "purple"], ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all" }, updatedAt: 0, ...DEFAULT_READING, setupAt: 1,
 };
 const DOC: Doc = {
   id: "d1", folderId: "", kind: "article", title: "The Long Way Through a Sentence", author: "Mara Ellison", siteName: "Sample", url: "https://example.com/a",
@@ -156,13 +159,14 @@ beforeEach(() => {
   container = document.createElement("div");
   document.body.append(container);
   for (const k of Object.keys(document.documentElement.dataset)) delete document.documentElement.dataset[k];
-  Object.values(repo).forEach((f) => f.mockReset());
+  Object.values(repo).forEach((f) => { if (vi.isMockFunction(f)) f.mockReset(); });
   repo.getDoc.mockResolvedValue(DOC);
   repo.listHighlights.mockResolvedValue([HL]);
   repo.getSettings.mockResolvedValue(SETTINGS);
   repo.setSettings.mockImplementation(async (p: Partial<Settings>) => ({ ...SETTINGS, ...p }));
   repo.getPosition.mockResolvedValue(undefined);
   repo.setPosition.mockResolvedValue(undefined);
+  repo.markOpened.mockResolvedValue(undefined);
   repo.putHighlight.mockResolvedValue(undefined);
   repo.removeHighlight.mockResolvedValue(undefined);
   repo.updateDoc.mockImplementation(async (_id: string, p: Partial<Doc>) => ({ ...DOC, ...p }));
@@ -177,7 +181,7 @@ beforeEach(() => {
   Object.values(editor).forEach((f) => (f as ReturnType<typeof vi.fn>).mockClear());
   ai.askAi.mockReset();
   ai.copyForChatGpt.mockReset().mockResolvedValue(undefined);
-  ai.useAiSettings.mockReturnValue({ enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", available: true });
+  ai.useAiSettings.mockReturnValue({ enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", available: true });
   ai.useAiUsage.mockReturnValue({ quick: { used: 3, limit: 80 }, deeper: { used: 0, limit: 5 }, web: { used: 4, limit: 4 }, day: "2026-11-10" });
   try { localStorage.clear(); } catch { /* none */ }
   history.replaceState(null, "", "#/read/d1");
@@ -206,7 +210,9 @@ describe("ReaderScreen", () => {
     expect(sanitize).toHaveBeenCalledWith(DOC.html);
     expect(q(".article-body")!.innerHTML).not.toContain("<script");
     expect(q(".article-body")!.textContent).toContain("small sound");
-    expect(repo.updateDoc).toHaveBeenCalledWith("d1", { openedAt: expect.any(Number) });
+    expect(repo.markOpened).toHaveBeenCalledTimes(1);
+    expect(repo.markOpened).toHaveBeenCalledWith("d1");
+    expect(repo.updateDoc).not.toHaveBeenCalled();
     expect(document.documentElement.dataset).toMatchObject({ view: "reader", look: "studio", theme: "paper" });
     expect(q<HTMLAnchorElement>(".rail a")!.getAttribute("href")).toBe("#/inbox");
   });
@@ -270,6 +276,64 @@ describe("ReaderScreen", () => {
     expect(document.documentElement.dataset.look).toBeUndefined();
     expect(document.documentElement.dataset.panel).toBeUndefined();
     expect(document.documentElement.style.getPropertyValue("--pr")).toBe("");
+  });
+});
+
+describe("Links into the reader", () => {
+  it("#/read/<id>?at=<place> opens there instead of where you stopped, then forgets the address", async () => {
+    history.replaceState(null, "", "#/read/d1?at=48&x=Scribes%20left");
+    repo.getPosition.mockResolvedValue({ docId: "d1", offset: 5, snippet: "is a small", updatedAt: 5 });
+    await render(<ReaderScreen docId="d1" />);
+    await act(async () => { await settle(500); });
+    expect(window.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: "smooth" }));
+    await act(async () => { await settle(1200); });
+    expect(location.hash).toBe("#/read/d1");
+  });
+
+  it("?preset= puts a mood's ways to read on for this visit only", async () => {
+    history.replaceState(null, "", "#/read/d1?preset=focused");
+    await render(<ReaderScreen docId="d1" />);
+    await act(async () => { await settle(50); });
+    expect(repo.setSettings).not.toHaveBeenCalled(); // the saved settings stay as they were
+    expect(tab("Notepad")!.getAttribute("aria-selected")).toBe("true"); // Focused opens the notes beside the text
+  });
+
+  it("?do= starts with a command", async () => {
+    history.replaceState(null, "", "#/read/d1?do=focus");
+    await render(<ReaderScreen docId="d1" />);
+    await act(async () => { await settle(50); });
+    expect(document.documentElement.dataset.focus).toBe("on");
+  });
+});
+
+describe("Reading on another device", () => {
+  const there = { docId: "d1", offset: 700, snippet: "word seven hundred", progress: 0.6, updatedAt: 900, by: "phone" };
+  const LONG = { ...DOC, html: Array.from({ length: 60 }, (_, i) => `<p>Paragraph ${i} has quite a few words in it so that there is somewhere to go.</p>`).join("") };
+
+  it("goes to a newer place from another device just after opening, with a way back", async () => {
+    repo.getDoc.mockResolvedValue(LONG);
+    repo.getPosition.mockResolvedValueOnce(undefined).mockResolvedValue(there);
+    await render(<ReaderScreen docId="d1" />);
+    await act(async () => { await settle(50); });
+    expect(toastText()).toContain("Moved to where you stopped on your other device");
+    expect(toastText()).toContain("Go back");
+  });
+
+  it("asks first once you have started reading here, and never about its own place", async () => {
+    repo.getDoc.mockResolvedValue(LONG);
+    let answer: (p: unknown) => void = () => {};
+    repo.getPosition.mockResolvedValueOnce(undefined).mockImplementation(() => new Promise((ok) => { answer = ok; }));
+    await render(<ReaderScreen docId="d1" />);
+    window.dispatchEvent(new Event("wheel"));
+    await act(async () => { answer(there); await settle(20); });
+    expect(byText(".rd-undo", "You’re at 60% on your other device.")).not.toBeNull();
+    await click(byText(".rd-undo button", "Go there"));
+    expect(byText(".rd-undo", "other device")).toBeNull();
+    await unmount();
+    repo.getPosition.mockReset().mockResolvedValueOnce(undefined).mockResolvedValue({ ...there, by: "this-device" });
+    await render(<ReaderScreen docId="d1" />);
+    await act(async () => { await settle(30); });
+    expect(container.textContent + toastText()).not.toContain("other device");
   });
 });
 
@@ -525,7 +589,7 @@ describe("Ask AI", () => {
   });
 
   it("with AI off it says so up front, linking to Settings; goal helpers ask with task “goal”", async () => {
-    ai.useAiSettings.mockReturnValue({ enabled: false, engine: "openai", model: "quick", effort: "auto", country: "", available: true });
+    ai.useAiSettings.mockReturnValue({ enabled: false, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", available: true });
     repo.getDoc.mockResolvedValue({ ...DOC, goal: "Learn about pencils" });
     ai.askAi.mockResolvedValue({ text: "Yes.", sources: [], engine: "openai", modelName: "GPT-6 Luna" });
     await render(<ReaderScreen docId="d1" />);

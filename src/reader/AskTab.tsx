@@ -4,13 +4,14 @@
 // what the AI really sent (nothing canned, nothing made up).
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { Doc } from "../lib/types";
+import { articleContext, sharedNote } from "../lib/aiContext";
 import { askAi, AiError, copyForChatGpt, engineName, useAiSettings, useAiUsage, type AiErrorCode, type AiModel, type AiResult, type AiTask } from "../lib/ai";
 import { Answer } from "../ui/Answer";
 import { ChatInput, useChatOptions, type ChatOptions } from "../ui/ChatInput";
 import { short } from "./kit";
 import { Icon } from "./shared";
 
-export interface Passage { text: string; section?: string }
+export interface Passage { text: string; section?: string; /** Where it starts in the text. */ start?: number }
 /** A question sent from elsewhere (goal card, highlight popover): asked as soon as it arrives. */
 export interface AskRequest { n: number; prompt: string; task: AiTask; passage?: Passage | null }
 
@@ -28,13 +29,13 @@ interface Turn {
   error?: { code: AiErrorCode; message: string };
 }
 
-/** The article text sent as context (the server trims further if it must). */
-const ARTICLE_MAX = 100_000;
 const SETTINGS_HREF = "#/settings";
 
 interface Props {
   doc: Doc;
   articleText(): string;
+  /** The place being read (a text offset): for a long book, the part around it is sent. */
+  place(): number;
   passage: Passage | null;
   onClearPassage(): void;
   request: AskRequest | null;
@@ -44,7 +45,7 @@ interface Props {
   clipText(input: { question: string; quote?: string; answer: string; sources: { title: string; url: string }[]; modelName: string }): string;
 }
 
-export function AskTab({ doc, articleText, passage, onClearPassage, request, clip, toast, clipText }: Props) {
+export function AskTab({ doc, articleText, place, passage, onClearPassage, request, clip, toast, clipText }: Props) {
   const ai = useAiSettings();
   const usage = useAiUsage();
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -84,8 +85,7 @@ export function AskTab({ doc, articleText, passage, onClearPassage, request, cli
     if (quote && opts.passage === undefined) onClearPassage();
     const ctl = new AbortController();
     running.current = ctl;
-    const context = [{ label: "Article", title: doc.title || "Untitled", text: articleText().slice(0, ARTICLE_MAX) }];
-    if (quote) context.push({ label: "Selected passage", title: quote.section || "", text: quote.text });
+    const context = articleContext(ai.share, { title: doc.title, text: articleText(), at: place(), passage: quote });
     if (task === "goal" && doc.goal) context.push({ label: "My reading goal", title: "", text: doc.goal });
     try {
       const result = await askAi({ task, prompt: q, context, history, ...choice, web: w, signal: ctl.signal, ...(opts.engine ? { engine: opts.engine } : {}) }, (soFar) => {
@@ -139,7 +139,7 @@ export function AskTab({ doc, articleText, passage, onClearPassage, request, cli
       {turns.length === 0 && (
         <>
           <p className="rp-label">Ask about this article</p>
-          <p className="rp-empty">Answers use this article{passage ? " and the passage you picked" : ""}{web ? " and web search" : ""}. Sources are linked when available.</p>
+          <p className="rp-empty">{sharedNote(ai.share, !!passage)}{web ? " Web search is on." : ""} {ai.share !== "all" && <a href="#/settings?section=privacy">Change this</a>}</p>
         </>
       )}
 

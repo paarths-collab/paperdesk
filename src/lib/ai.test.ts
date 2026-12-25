@@ -2,16 +2,16 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiSettings } from "./types";
 
 const state = vi.hoisted(() => ({
-  ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "GB" } as AiSettings,
+  ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "GB", share: "all" } as AiSettings,
 }));
 
 vi.mock("./repo", async () => {
-  const DEFAULT_SETTINGS = { ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "" } };
+  const DEFAULT_SETTINGS = { ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all" } };
   return { DEFAULT_SETTINGS, getSettings: async () => ({ ...DEFAULT_SETTINGS, ai: state.ai }) };
 });
 vi.mock("./useLive", () => ({ useLive: () => ({ ai: state.ai }) }));
 
-import { AiError, askAi, chatGptText, CHATGPT_MAX_CHARS, classifyDoc, copyForChatGpt, findFreeCopy, refreshUsage, resetAiUsageCache } from "./ai";
+import { AiError, askAi, askData, chatGptText, CHATGPT_MAX_CHARS, classifyDoc, copyForChatGpt, findFreeCopy, refreshUsage, resetAiUsageCache } from "./ai";
 
 const sse = (events: unknown[]) =>
   new Response(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
@@ -31,7 +31,7 @@ function mockFetch(handler: (url: string, init: RequestInit) => Response | Promi
 const usageReply = () => json({ quick: { used: 1, limit: 80 }, deeper: { used: 0, limit: 5 }, web: { used: 0, limit: 4 }, day: "2026-11-10", available: true });
 
 beforeEach(() => {
-  state.ai = { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "GB" };
+  state.ai = { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "GB", share: "all" };
   resetAiUsageCache();
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -216,4 +216,22 @@ it("sends the selected chat model and effort without replacing the defaults", as
   const body = JSON.parse(String(calls.find(c => c.url === "/api/ai")!.init.body));
   expect(body).toMatchObject({ model: "quick", modelId: "gpt-6.2-sol", effort: "high" });
   expect(state.ai.effort).toBe("auto");
+});
+
+describe("askData", () => {
+  const answer = (text: string, more = {}) => mockFetch((url) => (url === "/api/ai/usage" ? usageReply() : sse([{ t: text }, { done: true, sources: [], model: "GPT-6 Luna", ...more }])));
+  const card = { front: "Why?", back: "Because.", quote: "because it was there" };
+
+  it("gives the checked data and who made it", async () => {
+    answer(JSON.stringify({ cards: [card, { front: "No back" }], extra: true }));
+    expect(await askData("cards", { prompt: "Make cards." })).toEqual({ data: { cards: [card] }, by: "GPT-6 Luna" });
+    expect(JSON.parse(String(calls.find((c) => c.url === "/api/ai")!.init.body)).task).toBe("cards");
+  });
+
+  it("is an error, never half a result, when the answer is cut off or isn't what was asked for", async () => {
+    answer(JSON.stringify({ cards: [card] }).slice(0, 40), { incomplete: true });
+    await expect(askData("cards", { prompt: "Make cards." })).rejects.toMatchObject({ code: "server", message: expect.stringMatching(/cut off/) });
+    answer('{"questions":[]}');
+    await expect(askData("cards", { prompt: "Make cards." })).rejects.toMatchObject({ code: "server", message: expect.stringMatching(/couldn’t read/) });
+  });
 });

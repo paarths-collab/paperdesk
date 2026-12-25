@@ -1,5 +1,7 @@
 import Dexie from "dexie";
-import { assertCurrentVersion, db, mapStorageError, openUserDB, readStoredSession, onLocalWrite, type ReaderDB, type Revision, type SyncTable } from "./db";
+import { assertCurrentVersion, db, mapStorageError, openUserDB, readStoredSession, onLocalWrite, STUDY_TABLES, type ReaderDB, type Revision, type SyncTable } from "./db";
+import { putDoc, wholeDoc } from "./content";
+import type { Doc } from "./types";
 
 export async function keepRevision(d: ReaderDB, table: SyncTable, row: Record<string, any>, reason: Revision["reason"]): Promise<void> {
   const rowId = table === "positions" ? row.docId : table === "settings" ? "me" : row.id;
@@ -23,11 +25,14 @@ export async function restoreRevision(id: string): Promise<void> {
   const { queue, bumpDocsRev } = await import("./repo");
   const table = d[revision.table] as any;
   try {
-    await d.transaction("rw", [table, d.revisions, d.outbox, d.meta], async () => {
+    await d.transaction("rw", [table, d.contents, d.revisions, d.outbox, d.meta], async () => {
       const current = await table.get(revision.rowId);
-      if (current) await keepRevision(d, revision.table, current, "restore");
       const row = normalizeRow(revision.table, { ...revision.row, deleted: false, updatedAt: Math.max(Date.now(), (current?.updatedAt || 0) + 1) });
-      await table.put(row); await queue(d, revision.table, revision.rowId);
+      // An earlier version without its long text goes with the text that is still here; one that brings its own replaces it.
+      if (current) await keepRevision(d, revision.table, revision.table === "docs" && !row.apart ? await wholeDoc(d, current) : current, "restore");
+      if (revision.table === "docs") await putDoc(d, row);
+      else await table.put(row);
+      await queue(d, revision.table, revision.rowId);
       if (revision.table === "docs") await bumpDocsRev(d);
     });
   } catch (e) { throw mapStorageError(e); }
@@ -53,8 +58,9 @@ async function contentHash(json: string): Promise<string> {
 }
 
 /**
- * A cheap lower-bound guess of the export's size: the text of items, notes and versions, without
- * serialising anything. Only used to skip the expensive export when the library is clearly too big.
+ * A cheap lower-bound guess of a snapshot's size: the text of items, notes and versions, without
+ * serialising anything (long texts are kept apart and left out of snapshots, so books don't count). Only
+ * used to skip the expensive export when the library is clearly too big.
  */
 async function estimateLibraryBytes(d: ReaderDB): Promise<number> {
   let n = 0;
@@ -91,7 +97,7 @@ async function takeSnapshot(force: boolean): Promise<SnapshotResult> {
   const tooLarge: SnapshotResult = { saved: false, skipped: "too-large", warning: SNAPSHOT_TOO_LARGE };
   if (await estimateLibraryBytes(d) > SNAPSHOT_LIMIT_BYTES) return tooLarge;
   const { exportAll } = await import("./exporter");
-  const blob = await exportAll();
+  const blob = await exportAll({ light: true });
   if (blob.size > SNAPSHOT_LIMIT_BYTES) return tooLarge;
   const json = await blob.text();
   const hash = await contentHash(json);
@@ -140,7 +146,7 @@ export async function safetySnapshot(): Promise<SnapshotResult> {
  * Makes the library what it was in a snapshot. The library as it is now is saved as a snapshot first (if that
  * can't be done, nothing is changed). Everything happens in one step: items go back to how they were, notes
  * that get replaced keep their current text in version history, and anything added since moves to Trash.
- * Settings stay as they are.
+ * Settings and your reading history stay as they are.
  */
 export async function restoreSnapshot(id: string): Promise<{ restored: number; trashed: number }> {
   const d = db(); assertCurrentVersion(d);
@@ -157,20 +163,28 @@ export async function restoreSnapshot(id: string): Promise<{ restored: number; t
   const content = (row: any) => JSON.stringify({ ...row, updatedAt: 0 });
   let restored = 0, trashed = 0;
   try {
-    await d.transaction("rw", [d.docs, d.folders, d.notes, d.highlights, d.positions, d.revisions, d.outbox, d.meta], async () => {
-      for (const table of ["folders", "docs", "notes", "highlights", "positions"] as const) {
+    await d.transaction("rw", [d.docs, d.contents, d.folders, d.notes, d.highlights, d.positions, d.revisions, d.outbox, d.meta, ...STUDY_TABLES.map((t) => d[t])], async () => {
+      // A snapshot from before flashcards and actions says nothing about them, so it leaves them alone.
+      const learning = (["cards", "tasks", "bookmarks", "feeds", "presets"] as const).filter((t) => Array.isArray(data[t]));
+      for (const table of ["folders", "docs", "notes", "highlights", "positions", ...learning] as const) {
         const target = d[table] as any; const key = table === "positions" ? "docId" : "id";
+        const counted = table === "docs" || table === "notes" || table === "highlights";
         const wanted = new Map<string, any>((data[table] || []).map((raw: any) => { const row = normalizeRow(table, raw); return [row[key], row]; }));
         const write = async (row: any, current: any) => {
           if (current && table === "notes" && !current.deleted) await keepRevision(d, "notes", current, "restore");
-          await target.put({ ...row, updatedAt: Math.max(Date.now(), (current?.updatedAt || 0) + 1) });
+          const next = { ...row, updatedAt: Math.max(Date.now(), (current?.updatedAt || 0) + 1) };
+          if (table === "docs") await putDoc(d, next);
+          else await target.put(next);
           await queue(d, table, row[key]);
         };
         for (const [rowId, row] of wanted) {
-          const current = await target.get(rowId);
+          const stored = await target.get(rowId);
+          const current = table === "docs" && stored && !row.apart ? await wholeDoc(d, stored) : stored;
+          // The text of this item was replaced by a shorter one since: that text is all there is.
+          if (row.apart && !await d.contents.get(rowId)) Object.assign(row, { html: (current as Doc)?.html ?? "", text: (current as Doc)?.text ?? row.text, apart: undefined });
           if (current && content(normalizeRow(table, current)) === content(row)) continue;
           await write(row, current);
-          if (table !== "positions" && table !== "folders" && !row.deleted) restored++;
+          if (counted && !row.deleted) restored++;
         }
         if (table === "positions") continue;
         for (const rowId of await target.toCollection().primaryKeys()) {
@@ -178,7 +192,7 @@ export async function restoreSnapshot(id: string): Promise<{ restored: number; t
           const current = await target.get(rowId);
           if (current.deleted) continue;
           await write({ ...current, deleted: true }, current);
-          if (table !== "folders") trashed++;
+          if (counted) trashed++;
         }
       }
       await bumpDocsRev(d);
@@ -200,10 +214,11 @@ export async function migratePreviousLibrary(): Promise<{ warning?: string } | v
   if (!await Dexie.exists(name)) return;
   const old = openUserDB(previous.userId);
   try {
-    const [docs, notes, highlights, folders, positions, settings] = await Promise.all([old.docs.toArray(), old.notes.toArray(), old.highlights.toArray(), old.folders.toArray(), old.positions.toArray(), old.settings.get("me")]);
+    const { readLibrary } = await import("./exporter");
+    const { docs, notes, highlights, folders, positions, settings, study } = await readLibrary(old);
     const snap = await safetySnapshot();
     const { mergeRows } = await import("./repo");
-    await mergeRows({ docs, notes, highlights, folders, positions, settings: settings || null });
+    await mergeRows({ docs, notes, highlights, folders, positions, settings: settings || null, ...study });
     await d.meta.put({ key: marker, value: true });
     return snap.warning ? { warning: snap.warning } : undefined;
   } finally { old.close(); }

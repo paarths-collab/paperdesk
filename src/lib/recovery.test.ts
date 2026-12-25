@@ -1,7 +1,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db, openUserDB, setCurrentUser } from "./db";
-import { createFolder, getDoc, getNote, getSettings, listDocs, listFolders, listHighlights, listNotes, putHighlight, removeDoc, removeHighlight, saveDoc, saveNote, setSettings, updateDoc } from "./repo";
+import { createFolder, getDoc, getNote, getSettings, listDocs, listFolders, listHighlights, listNotes, putHighlight, removeDoc, removeHighlight, saveDoc, saveNote, setSettings, updateDoc, type NewDoc } from "./repo";
 import { SNAPSHOT_LIMIT_BYTES, createRecoverySnapshot, listRevisions, migratePreviousLibrary, pickSnapshots, requestPersistentStorage, restoreRevision, restoreSnapshot, safetySnapshot, snapshotLibrary, startRecovery } from "./recovery";
 import { restoreFromTrash } from "./trash";
 import { ReaderError } from "./types";
@@ -9,6 +9,9 @@ import { ReaderError } from "./types";
 const docOf = (text: string) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
 const note = (text: string) => ({ id: "note", title: text, text, doc: docOf(text) });
 const texts = async () => (await db().snapshots.orderBy("createdAt").toArray()).map((s) => JSON.parse(s.json).notes[0].text);
+/** More than a snapshot can hold. (Long books don't count: their text is kept apart and stays out of snapshots.) */
+const hugeNote = () => saveNote({ id: "huge", title: "Huge", text: "x".repeat(SNAPSHOT_LIMIT_BYTES / 2 + 1), doc: docOf("huge") });
+const article = (title: string, over: Partial<NewDoc> = {}): NewDoc => ({ kind: "article", title, author: "", siteName: "", url: "", sourceKey: `test:${title}`, html: `<p>${title}</p>`, text: title, words: 1, leadImage: "", published: "", summary: "", genre: "Other", tags: [], userSet: {}, previewOnly: false, extractor: "test", ...over });
 beforeEach(() => setCurrentUser(`recovery-${crypto.randomUUID()}`));
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
@@ -68,7 +71,7 @@ describe("snapshots", () => {
   });
 
   it("estimates size before serialising, skips a too-large library with a warning and never throws", async () => {
-    await saveDoc({ kind: "article", title: "Huge", html: "", text: "x".repeat(SNAPSHOT_LIMIT_BYTES + 1), words: 1, author: "", siteName: "", url: "", sourceKey: "", leadImage: "", published: "", summary: "", genre: "", tags: [], userSet: {}, previewOnly: false, extractor: "test" });
+    await hugeNote();
     const exporter = await import("./exporter");
     const exportAll = vi.spyOn(exporter, "exportAll");
     expect(await snapshotLibrary(true)).toMatchObject({ saved: false, skipped: "too-large", warning: expect.stringMatching(/32 MB/) });
@@ -80,7 +83,7 @@ describe("snapshots", () => {
 
   it("restoring a version is not blocked by a library too big to snapshot", async () => {
     await saveNote(note("First")); await saveNote(note("Second"));
-    await saveDoc({ kind: "article", title: "Huge", html: "", text: "x".repeat(SNAPSHOT_LIMIT_BYTES + 1), words: 1, author: "", siteName: "", url: "", sourceKey: "", leadImage: "", published: "", summary: "", genre: "", tags: [], userSet: {}, previewOnly: false, extractor: "test" });
+    await hugeNote();
     const [version] = await listRevisions("notes", "note");
     // What Recovery does: a forced snapshot, then the restore.
     await createRecoverySnapshot(true);
@@ -109,7 +112,6 @@ describe("snapshots", () => {
 });
 
 describe("restoring a snapshot", () => {
-  const article = (title: string) => ({ kind: "article" as const, title, author: "", siteName: "", url: "", sourceKey: `test:${title}`, html: `<p>${title}</p>`, text: title, words: 1, leadImage: "", published: "", summary: "", genre: "Other", tags: [], userSet: {}, previewOnly: false, extractor: "test" });
   const mark = (docId: string, id: string) => ({ id, docId, color: "yellow" as const, note: "", start: 0, end: 3, text: "abc", prefix: "", suffix: "", created: 1, updatedAt: 0, deleted: false });
 
   it("puts everything back, keeps what it replaces and moves newer items to Trash", async () => {
@@ -164,7 +166,7 @@ describe("startRecovery", () => {
   it("tells the person about a library too large for snapshots once, not on every try", async () => {
     vi.useFakeTimers({ toFake: ["setInterval"] });
     try {
-      await saveDoc({ kind: "article", title: "Huge", html: "", text: "x".repeat(SNAPSHOT_LIMIT_BYTES + 1), words: 1, author: "", siteName: "", url: "", sourceKey: "", leadImage: "", published: "", summary: "", genre: "", tags: [], userSet: {}, previewOnly: false, extractor: "test" });
+      await hugeNote();
       const onError = vi.fn();
       startRecovery(onError);
       await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
@@ -221,7 +223,7 @@ describe("migratePreviousLibrary", () => {
     await legacy.docs.put({ id: "legacy-doc", kind: "article", title: "From the old library", html: "", text: "old", addedAt: 1, updatedAt: 2, deleted: false } as any);
     legacy.close();
     vi.stubGlobal("localStorage", { getItem: (k: string) => (k === "reader-auth" ? JSON.stringify({ user: { id: legacyId } }) : null) });
-    await saveDoc({ kind: "article", title: "Huge", html: "", text: "x".repeat(SNAPSHOT_LIMIT_BYTES + 1), words: 1, author: "", siteName: "", url: "", sourceKey: "", leadImage: "", published: "", summary: "", genre: "", tags: [], userSet: {}, previewOnly: false, extractor: "test" });
+    await hugeNote();
     expect(await migratePreviousLibrary()).toMatchObject({ warning: expect.stringMatching(/32 MB/) });
     expect((await db().docs.get("legacy-doc"))?.title).toBe("From the old library");
   }, 60_000);

@@ -66,7 +66,7 @@ describe("the sidebar", () => {
     expect(el.querySelector(".fside")).toBeNull();
     await click(el.querySelector('[aria-label="Fold the sidebar"]'));
     expect(el.querySelector(".shell")!.classList.contains("slim")).toBe(true);
-    expect([...el.querySelectorAll(".nav .tab")].map((t) => t.textContent)).toEqual(["Home", "Library", "Notes", "Highlights", "Recovery", "Explore"]);
+    expect([...el.querySelectorAll(".nav .tab")].map((t) => t.textContent)).toEqual(["Home", "Library", "Notes", "Highlights", "Practice", "Explore"]);
     cleanup();
     const again = await show();
     expect(again.querySelector(".shell")!.classList.contains("slim")).toBe(true);
@@ -74,6 +74,15 @@ describe("the sidebar", () => {
     expect(again.querySelector(".fside")).toBeNull();
     await click(again.querySelector('[aria-label="Show folders"]'));
     expect(again.querySelector(".fside")).not.toBeNull();
+  });
+
+  it("shows how many flashcards are due, and nothing when none are", async () => {
+    expect((await show()).querySelector(".tab-due")).toBeNull();
+    cleanup();
+    vi.mocked(deps.dueCards).mockResolvedValue([{ id: "1" }, { id: "2" }] as never);
+    const el = await show("#/practice");
+    expect(byText(el, ".tab", "Practice")!.querySelector(".tab-due")!.getAttribute("aria-label")).toBe("2 due");
+    expect(current(el)).toEqual(["Practice2"].map((t) => t.replace(/\d+$/, "")));
   });
 
   it("says when the last backup was, and makes one", async () => {

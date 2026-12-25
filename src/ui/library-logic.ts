@@ -1,3 +1,4 @@
+import { around, fold, findPlaces, itemWords, searchWords } from "../lib/search";
 import type { Doc, Highlight, Note } from "../lib/types";
 
 export type Status = "unread" | "reading" | "finished";
@@ -18,21 +19,19 @@ export function lengthLabel(d: Pick<Doc, "kind" | "words">) {
 /** A piece of snippet text, marked or not. Rendered as React text, so nothing is ever parsed as HTML. */
 export type Piece = { text: string; mark: boolean };
 
-const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** Split plain text into marked and unmarked pieces. Each piece is escaped on its own when rendered,
- *  so a mark can never land inside an entity such as &amp; (the prototype's audited bug). */
-export function markPieces(text: string, terms: string[]): Piece[] {
-  const ts = terms.filter(Boolean).sort((a, b) => b.length - a.length);
-  if (!ts.length) return text ? [{ text, mark: false }] : [];
-  const re = new RegExp(ts.map(escapeRe).join("|"), "gi");
+/** Split plain text into marked and unmarked pieces, whatever the case or accents of the words (which come from
+ *  searchWords). Each piece is escaped on its own when rendered, so a mark can never land inside an entity such
+ *  as &amp; (the prototype's audited bug). */
+export function markPieces(text: string, words: string[]): Piece[] {
+  const folded = fold(text), spots: [number, number][] = [];
+  for (const w of words.filter(Boolean)) for (let i = folded.indexOf(w); i !== -1; i = folded.indexOf(w, i + w.length)) spots.push([i, i + w.length]);
   const out: Piece[] = [];
   let last = 0;
-  for (const m of text.matchAll(re)) {
-    const at = m.index ?? 0;
-    if (at > last) out.push({ text: text.slice(last, at), mark: false });
-    out.push({ text: m[0], mark: true });
-    last = at + m[0].length;
+  for (const [a, b] of spots.sort((x, y) => x[0] - y[0] || y[1] - x[1])) {
+    if (a < last) continue; // inside the one before
+    if (a > last) out.push({ text: text.slice(last, a), mark: false });
+    out.push({ text: text.slice(a, b), mark: true });
+    last = b;
   }
   if (last < text.length) out.push({ text: text.slice(last), mark: false });
   return out;
@@ -51,30 +50,25 @@ export interface Match {
   snippet: Piece[];
 }
 
-/** Does this item pass the filters? Returns what to show for it, or null. */
-export function matchDoc(d: Doc, f: Filters): Match | null {
+/**
+ * Does this item pass the filters? Returns what to show for it, or null. The text of a long item isn't in the
+ * list: `inside` is the passage found in it (longMatches in lib/librarySearch.ts), undefined when there is none.
+ */
+export function matchDoc(d: Doc, f: Filters, inside?: string): Match | null {
   if (f.type !== "all" && d.kind !== f.type) return null;
   if (f.status !== "any" && statusOf(d) !== f.status) return null;
   if (f.genre !== "all" && d.genre !== f.genre) return null;
-  const q = f.q.trim().toLowerCase();
+  const words = searchWords(f.q);
   const summary = d.summary ? [{ text: d.summary, mark: false }] : [];
-  if (!q) return { snippet: summary };
-  const fields = [d.title, d.author, d.genre, d.siteName, ...(d.tags || []), d.summary].join(" ").toLowerCase();
-  const terms = q.split(/\s+/).filter(Boolean);
-  const body = (d.text || "").replace(/\s+/g, " ");
-  const lower = body.toLowerCase();
-  if (!terms.every((t) => fields.includes(t) || lower.includes(t))) return null;
+  if (!words.length) return { snippet: summary };
+  const about = itemWords(d);
+  const body = (d.text || "").replace(/\s+/g, " "), folded = fold(body);
+  if (!words.every((w) => about.includes(w) || folded.includes(w))) return inside === undefined ? null : { snippet: markPieces(inside, words) };
   // Show where the words appear in the text.
-  const at = lower.indexOf(terms[0]);
-  if (at >= 0 && !fields.includes(terms[0])) {
-    const s = Math.max(0, at - 70);
-    const end = at + 140;
-    const pieces = markPieces(body.slice(s, end), terms);
-    if (s) pieces.unshift({ text: "…", mark: false });
-    if (end < body.length) pieces.push({ text: "…", mark: false });
-    return { snippet: pieces };
-  }
-  return { snippet: summary.length ? markPieces(d.summary, terms) : [] };
+  const here = words.filter((w) => folded.includes(w) && !about.includes(w));
+  const [at] = here.length ? findPlaces(folded, here, 1) : [];
+  if (at) { const x = around(body, at, 70, 140); return { snippet: markPieces(x.before + x.match + x.after, words) }; }
+  return { snippet: summary.length ? markPieces(d.summary, words) : [] };
 }
 
 export function sortDocs(rows: Doc[], sort: Filters["sort"]): Doc[] {
@@ -91,7 +85,7 @@ export function sortDocs(rows: Doc[], sort: Filters["sort"]): Doc[] {
 /** A short window of `text` around the first matching term (for note and highlight results). */
 export function aroundMatch(text: string, terms: string[], width = 160): string {
   const flat = text.replace(/\s+/g, " ").trim();
-  const lower = flat.toLowerCase();
+  const lower = fold(flat);
   const at = Math.min(...terms.map((t) => lower.indexOf(t)).filter((i) => i >= 0), Infinity);
   if (!Number.isFinite(at) || flat.length <= width) return flat.slice(0, width) + (flat.length > width ? "…" : "");
   const from = Math.max(0, at - Math.floor(width / 3));
@@ -100,9 +94,9 @@ export function aroundMatch(text: string, terms: string[], width = 160): string 
 
 /** Notes and highlights matching every search word (case-insensitive), newest first, at most `max` each. */
 export function matchExtras(q: string, notes: Note[], highlights: Highlight[], max = 5) {
-  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
+  const terms = searchWords(q);
   if (!terms.length) return { terms, notes: [] as Note[], highlights: [] as Highlight[] };
-  const has = (s: string) => { const l = s.toLowerCase(); return terms.every((t) => l.includes(t)); };
+  const has = (s: string) => { const l = fold(s); return terms.every((t) => l.includes(t)); };
   return {
     terms,
     notes: notes.filter((n) => has(`${n.title}\n${n.text}\n${n.tags.join(" ")}`)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, max),

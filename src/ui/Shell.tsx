@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ago, backupDue, downloadBackup, useLastExport } from "./backup";
-import { docFolders, useLive } from "./deps";
+import { docFolders, dueCards, useLive } from "./deps";
 import { messageFor } from "./errors";
 import { countItems, FolderSide, UNFILED, useFolderActions, useFolders } from "./Folders";
 import { Icon } from "./icons";
@@ -13,7 +13,8 @@ import { NO_FOLDER } from "../lib/folders";
 type Tab = { name: RouteName; href: string; label: string; icon: string };
 const FEED: Tab = { name: "home", href: hrefFor.home(), label: "Home", icon: "home" };
 const LIBRARY: Tab = { name: "library", href: hrefFor.library(), label: "Library", icon: "inbox" };
-const SEARCH: Tab = { name: "library", href: hrefFor.library({ search: "1" }), label: "Explore", icon: "search" };
+const PRACTICE: Tab = { name: "practice", href: hrefFor.practice(), label: "Practice", icon: "cards" };
+const SEARCH: Tab = { name: "explore", href: hrefFor.explore(), label: "Explore", icon: "search" };
 const ADD: Tab = { name: "add", href: hrefFor.add(), label: "Add", icon: "plus" };
 const NOTES: Tab = { name: "notes", href: hrefFor.notes(), label: "Notes", icon: "note" };
 const HIGHLIGHTS: Tab = { name: "notes", href: hrefFor.notes() + "?view=highlights", label: "Highlights", icon: "marker" };
@@ -21,7 +22,7 @@ const SETTINGS: Tab = { name: "settings", href: hrefFor.settings(), label: "Sett
 const RECOVERY: Tab = { name: "recovery", href: hrefFor.recovery(), label: "Recovery", icon: "history" };
 
 /** Which tab a screen belongs to: Capture is a way to add, and an item's page is part of the library. */
-const HOME: Partial<Record<RouteName, RouteName>> = { capture: "add", item: "library", login: "library" };
+const HOME: Partial<Record<RouteName, RouteName>> = { capture: "add", item: "library", login: "library", setup: "settings" };
 
 const wideQuery = typeof matchMedia === "function" ? matchMedia("(min-width: 1000px)") : null;
 const watchWide = (on: () => void) => { wideQuery?.addEventListener("change", on); return () => wideQuery?.removeEventListener("change", on); };
@@ -37,19 +38,23 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   const fold = (v: boolean) => { setFolded(v); prefs.set(KEYS.sideFolded, v ? "1" : "0"); };
   const active = HOME[route.name] || route.name;
   const highlights = active === "notes" && !route.id && route.params.get("view") === "highlights";
-  const search = active === "library" && route.params.has("search");
-  const tab = (t: Tab) => (
-    <a key={t.href} className={`tab tab-${t.icon}`} href={t.href} title={t.label} aria-current={active === t.name && highlights === (t === HIGHLIGHTS) && search === (t === SEARCH) ? "page" : undefined}>
-      <Icon name={t.icon} />
-      <span>{t.label}</span>
-    </a>
-  );
+  const due = useLive(() => dueCards().then((c) => c.length, () => 0), [], 0);
+  const tab = (t: Tab) => {
+    const waiting = t === PRACTICE && due > 0 ? due : 0;
+    return (
+      <a key={t.href} className={`tab tab-${t.icon}`} href={t.href} title={waiting ? `${t.label}: ${waiting} due` : t.label} aria-current={active === t.name && highlights === (t === HIGHLIGHTS) ? "page" : undefined}>
+        <Icon name={t.icon} />
+        <span>{t.label}</span>
+        {waiting > 0 && <i className="tab-due" aria-label={`${waiting} due`}>{waiting > 99 ? "99+" : waiting}</i>}
+      </a>
+    );
+  };
   return (
     <div className={`shell${slim ? " slim" : ""}`}>
       {slim ? (
         <nav className="nav" aria-label="Main">
           <a className="brand" href={hrefFor.home()} aria-label="Paperdesk"><Mark /></a>
-          {[FEED, LIBRARY, NOTES, HIGHLIGHTS, RECOVERY, SEARCH].map(tab)}
+          {[FEED, LIBRARY, NOTES, HIGHLIGHTS, PRACTICE, SEARCH].map(tab)}
           <CreateMenu />
           <a className="rail-profile" href={hrefFor.settings()} aria-label="Settings" title="Settings" aria-current={active === "settings" ? "page" : undefined}>P</a>
           {wide && <button className="rail-expand" type="button" aria-label="Show the sidebar" title="Show the sidebar" onClick={() => fold(false)}><Icon name="lines" /></button>}
@@ -123,7 +128,7 @@ function Sidebar({ route, tab, onFold }: { route: Route; tab: (t: Tab) => ReactN
             {!hidden && <FolderSide tree={tree} counts={counts} total={places.length} current={current} onAction={actions.act}
               onNew={() => actions.open({ kind: "new", parentId: NO_FOLDER })} onDropDocs={actions.drop} />}
           </div>
-          <div className="nav-group">{tab(NOTES)}{tab(HIGHLIGHTS)}{tab(SEARCH)}{tab(ADD)}</div>
+          <div className="nav-group">{tab(NOTES)}{tab(HIGHLIGHTS)}{tab(PRACTICE)}{tab(SEARCH)}{tab(ADD)}</div>
           <div className="nav-group">{tab(SETTINGS)}{tab(RECOVERY)}</div>
         </div>
         <BackupCard />

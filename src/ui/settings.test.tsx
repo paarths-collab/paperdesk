@@ -54,8 +54,8 @@ describe("Settings", () => {
     expect(el.querySelector('.tabs [aria-current="page"]')!.textContent).toBe("Appearance");
     cleanup();
     const voice = await render(<Settings route={parseHash("#/settings?section=voice")} />);
-    expect(shown(voice)).toEqual(["ai", "voice"]);
-    expect(voice.querySelector('.tabs [aria-current="page"]')!.textContent).toBe("AI and voice");
+    expect(shown(voice)).toEqual(["ai", "privacy", "voice"]);
+    expect(voice.querySelector('.tabs [aria-current="page"]')!.textContent).toBe("AI and privacy");
     cleanup();
     for (const a of voice.querySelectorAll(".tabs a")) {
       const one = await render(<Settings route={parseHash(a.getAttribute("href")!)} />);
@@ -63,6 +63,14 @@ describe("Settings", () => {
       expect(one.querySelector('.tabs [aria-current="page"]')!.textContent).toBe(a.textContent);
       cleanup();
     }
+  });
+
+  it("lets the person decide how much of an article the AI may see", async () => {
+    const el = await render(<Settings route={parseHash("#/settings?section=privacy")} />);
+    const choices = el.querySelector('[role="group"][aria-label="What the AI may see"]')!;
+    expect(choices.querySelector('[aria-pressed="true"]')!.textContent).toBe("The article");
+    await click(byText(choices, "button", "My selection"));
+    expect(deps.setSettings).toHaveBeenCalledWith({ ai: expect.objectContaining({ share: "passage", enabled: true }) });
   });
 
   it("says counts in plain English", () => {
@@ -79,8 +87,8 @@ describe("Settings", () => {
     await click(el.querySelector('.pick[aria-label="Lavender"]')); // remove one of the five
     expect(deps.setSettings).toHaveBeenCalledWith({ colors: ["yellow", "mint", "blue", "pink"] });
     vi.mocked(deps.setSettings).mockClear();
-    await click(el.querySelector('.pick[aria-label="Coral"]')); // a sixth is refused
-    expect(deps.setSettings).not.toHaveBeenCalled();
+    await click(el.querySelector('.pick[aria-label="Coral"]')); // there is room for a sixth
+    expect(deps.setSettings).toHaveBeenCalledWith({ colors: ["yellow", "mint", "blue", "pink", "purple", "coral"] });
   });
 
   it("shows the bookmarklet and explains local-only access", async () => {
@@ -200,9 +208,9 @@ describe("AI settings", () => {
 });
 
 describe("colour rules", () => {
-  it("keeps between 1 and 5 highlight colours", () => {
+  it("keeps between 1 and 6 highlight colours", () => {
     expect(toggleColor(["yellow"], "yellow")).toEqual({ error: "Keep at least one colour" });
-    expect(toggleColor(["yellow", "mint", "blue", "pink", "purple"], "coral")).toHaveProperty("error");
+    expect(toggleColor(["yellow", "mint", "blue", "pink", "purple", "coral"], "lime")).toHaveProperty("error");
     expect(toggleColor(["green"], "blue")).toEqual({ colors: ["mint", "blue"] });
   });
 });

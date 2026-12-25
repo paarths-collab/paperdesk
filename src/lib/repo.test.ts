@@ -152,8 +152,10 @@ describe("settings", () => {
     expect(await getSettings()).toEqual(DEFAULT_SETTINGS);
   });
 
-  it("preserves the original highlight colours and their menu order", async () => {
-    expect((await getSettings()).colors).toEqual(["yellow", "mint", "blue", "pink", "purple"]);
+  it("starts with the six highlight colours that have a meaning", async () => {
+    const s = await getSettings();
+    expect(s.colors).toEqual(["yellow", "blue", "coral", "mint", "purple", "orange"]);
+    expect(s.colors.map((c) => s.meanings[c].does)).toEqual(["important", "new", "confusing", "action", "idea", "word"]);
   });
 
   it("merges patches, nested page colours and fonts one field at a time", async () => {
@@ -170,10 +172,10 @@ describe("settings", () => {
   });
 
   it("rejects bad values and cleans the colour list", async () => {
-    const s = await setSettings({ mode: "neon" as any, size: 400, colors: ["green", "mint", "bogus", "coral", "yellow", "blue", "pink"] });
+    const s = await setSettings({ mode: "neon" as any, size: 400, colors: ["green", "mint", "bogus", "coral", "yellow", "blue", "pink", "lime", "teal"] });
     expect(s.mode).toBe("light");
     expect(s.size).toBe(19);
-    expect(s.colors).toEqual(["mint", "coral", "yellow", "blue", "pink"]);
+    expect(s.colors).toEqual(["mint", "coral", "yellow", "blue", "pink", "lime"]);
   });
 });
 

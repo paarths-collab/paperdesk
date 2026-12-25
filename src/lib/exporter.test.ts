@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach } from "vitest";
 import { db, setCurrentUser, type Revision } from "./db";
 import {
-  DEFAULT_SETTINGS, getDoc, getPosition, getSettings, listDocs, listHighlights, putHighlight, removeDoc, saveDoc, setPosition, setSettings, updateDoc, type NewDoc,
+  DEFAULT_SETTINGS, getDoc, getPosition, getSettings, listDocs, listHighlights, putHighlight, removeDoc, saveDoc, saveNote, setPosition, setSettings, updateDoc, type NewDoc,
 } from "./repo";
 import { exportAll, exportNotesMarkdown, htmlToText, importAll, importPrototype, prototypeSettings } from "./exporter";
 
@@ -332,8 +332,7 @@ describe("safety snapshot before an import", () => {
 
   it("does not block an import on a library too big to snapshot (and says so)", async () => {
     const small = JSON.parse(await (await exportAll()).text());
-    const big = await saveDoc(newDoc({ title: "Huge", sourceKey: "url:huge", html: "", text: "x".repeat(33 * 1024 * 1024) }));
-    expect(big.id).toBeTruthy();
+    await saveNote({ id: "huge", title: "Huge", text: "x".repeat(17 * 1024 * 1024), doc: { type: "doc", content: [] } });
     const incoming = { ...small, docs: [{ ...newDoc({ title: "Incoming", sourceKey: "url:in" }), id: "incoming", addedAt: 1, openedAt: 0, progress: 0, done: false, updatedAt: 5, deleted: false }] };
     delete incoming.integrity;
     const res = await importAll(fileOf(incoming));

@@ -25,7 +25,10 @@
     "setup:hosted": "node scripts/hosted-setup.mjs"
   },
   "dependencies": {
+    "@fontsource-variable/atkinson-hyperlegible-next": "^6.0.0",
+    "@fontsource-variable/lexend": "^6.0.0",
     "@fontsource-variable/lora": "^5.3.1",
+    "@fontsource/opendyslexic": "^6.0.0",
     "@fontsource/spectral": "^5.3.1",
     "@mozilla/readability": "0.6.0",
     "@tiptap/core": "3.33.0",

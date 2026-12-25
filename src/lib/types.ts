@@ -31,8 +31,13 @@ export interface Doc {
   folderId: string;
   /** The person's reading goal for this item ("Reading for …"), optional. */
   goal?: string;
-  /** Which extractor produced the text, e.g. "defuddle@0.19.6", "readability@0.6.0", "paste", "pdf". */
+  /** Which extractor produced the text, e.g. "defuddle@0.19.6", "readability@0.6.0", "paste", "pdf", "epub", "kindle". */
   extractor: string;
+  /** The language of the text as a BCP 47 tag ("en", "hi"), when the file says. Read-aloud picks its voice by it. */
+  lang?: string;
+  /** Set on rows from listDocs whose long text is kept apart: `html` is empty and `text` is only the start
+   *  (src/lib/content.ts). getDoc always gives the whole item, without this. */
+  apart?: true;
   addedAt: number;
   openedAt: number;
   progress: number; // 0..1
@@ -82,9 +87,182 @@ export interface Highlight {
   prefix: string;
   suffix: string;
   section?: string;
+  tags?: string[];
   created: number;
   updatedAt: number;
   deleted: boolean;
+}
+
+/** What happens to a passage after it is highlighted (src/lib/meanings.ts). */
+export type MeaningId = "important" | "new" | "confusing" | "action" | "idea" | "word";
+/** What one highlight colour stands for: its name ("" = the usual one) and what follows ("none" = just the colour). */
+export interface HighlightMeaning { label: string; does: MeaningId | "none" }
+
+/** How well a card was remembered. */
+export type Grade = "again" | "hard" | "good" | "easy";
+
+/** Something to recall later: a question and its answer, a sentence with a gap, a new word, or a quiz question. */
+export interface Card {
+  id: string;
+  kind: "basic" | "cloze" | "word" | "quiz";
+  /** The item it came from ("" = typed by hand). */
+  docId: string;
+  /** The highlight it was made from ("" = none). */
+  highlightId: string;
+  /** The question. In a cloze card the hidden words are written {{like this}} and `back` repeats them. */
+  front: string;
+  back: string;
+  /** The sentence around it, shown with the answer. */
+  context: string;
+  /** Who wrote it: the person, the AI (always labelled), or a rule of ours. */
+  source: "me" | "ai" | "auto";
+  /** Place in the schedule (index into REVIEW_DAYS in src/lib/recall.ts); -1 = not recalled yet. */
+  step: number;
+  /** When to ask next. */
+  due: number;
+  /** When it was last asked (0 = never). */
+  last: number;
+  reviews: number;
+  /** Answers graded hard, good or easy. */
+  right: number;
+  /** Times it was forgotten after being remembered. */
+  lapses: number;
+  /** Paused: kept, but never asked. */
+  suspended: boolean;
+  /** The latest answers (up to 20), oldest first. */
+  history: { at: number; grade: Grade }[];
+  created: number;
+  updatedAt: number;
+  deleted: boolean;
+}
+
+/** An action taken from reading ("Actionable" highlights), or typed by hand. */
+export interface Task {
+  id: string;
+  docId: string;
+  highlightId: string;
+  text: string;
+  done: boolean;
+  /** When it was ticked (0 = not done). */
+  doneAt: number;
+  /** When it should be done (0 = no date). */
+  due: number;
+  /** A habit: how often it comes back ("" = a single action). */
+  repeat: "" | "daily" | "weekdays" | "weekly";
+  /** The time of day to be reminded, as "18:30" ("" = no reminder). */
+  remind: string;
+  /** When a habit was ticked (the latest 120 times). */
+  log: number[];
+  created: number;
+  updatedAt: number;
+  deleted: boolean;
+}
+
+/** One sitting: reading, listening or recalling. Only time spent actively counts. */
+export interface Session {
+  id: string;
+  kind: "read" | "listen" | "recall";
+  docId: string;
+  start: number;
+  /** The last moment anything happened. */
+  end: number;
+  /** Active milliseconds (pauses, hidden tabs and idle time are left out). */
+  ms: number;
+  words: number;
+  /** Text offsets where the sitting began and ended. */
+  from: number;
+  to: number;
+  /** Reading modes that were on, e.g. ["sentence","spotlight"]. */
+  modes: string[];
+  /** The answer to "How are you feeling?" ("" = not asked). */
+  mood: string;
+  /** Minutes chosen for a short session (0 = open-ended). */
+  goalMinutes: number;
+  /** Recall questions asked and answered right during it. */
+  asked: number;
+  right: number;
+  /** "How well did you follow that?" 1 (lost) to 5 (all of it); 0 = not answered. */
+  understood: number;
+  updatedAt: number;
+  deleted: boolean;
+}
+
+/** A marked place in an item. */
+export interface Bookmark {
+  id: string;
+  docId: string;
+  offset: number;
+  /** The words at the place, to find it again and to show in lists. */
+  snippet: string;
+  section: string;
+  note: string;
+  created: number;
+  updatedAt: number;
+  deleted: boolean;
+}
+
+/** A followed source on the Discover screen: a news feed or a book catalogue. */
+export interface Feed {
+  id: string;
+  kind: "rss" | "opds";
+  url: string;
+  title: string;
+  siteUrl: string;
+  created: number;
+  updatedAt: number;
+  deleted: boolean;
+}
+
+/** Where a reading preset starts: the page, one sentence at a time, speed reading, read-aloud, or recall questions. */
+export type StartView = "page" | "sentence" | "speed" | "listen" | "recall";
+
+/** A combination of reading modes, picked with one tap (the built-in ones are in src/lib/presets.ts). */
+export interface Preset {
+  id: string;
+  name: string;
+  /** When to use it, in a few words. */
+  note: string;
+  start: StartView;
+  modes: ReadingModes;
+  /** Spacing and contrast, or null to leave them as they are. */
+  comfort: Comfort | null;
+  /** Length of the sitting in minutes (0 = open-ended). */
+  minutes: number;
+  /** Ask a short question after each section. */
+  questions: boolean;
+  /** The side panel tab to open ("" = none). */
+  panel: "" | "notepad" | "highlights" | "ask";
+  created: number;
+  updatedAt: number;
+  deleted: boolean;
+}
+
+/** Something worked out about an item and worth keeping, so it is not asked (or paid) for twice: a chapter
+ *  digest, a character list, a translation, a drawing… `data` has a shape of its own for each kind. */
+export interface Kept {
+  /** keptId(docId, kind, key) in src/lib/study.ts, so two devices that work out the same thing share one row. */
+  id: string;
+  /** "" = about the whole library. */
+  docId: string;
+  kind: string;
+  /** Which part of the item ("" = all of it), e.g. a section's offset. */
+  key: string;
+  data: unknown;
+  /** Who wrote it: a model's name, or "" for the person or a rule of ours. */
+  by: string;
+  created: number;
+  updatedAt: number;
+  deleted: boolean;
+}
+
+/** The original file of a PDF or EPUB, kept on this device only (never synced or put in backups). */
+export interface LocalFile {
+  docId: string;
+  name: string;
+  type: string;
+  size: number;
+  blob: Blob;
+  addedAt: number;
 }
 
 /** Where the person stopped, as a character offset into the article text (same idea as the prototype's :anchor). */
@@ -92,6 +270,12 @@ export interface Position {
   docId: string;
   offset: number;
   snippet: string; // the next ~40 characters, to find the spot again
+  /** How far the reading got (0..1) and when the item was last opened. They travel with the place, so reading
+   *  on doesn't send the whole text of a book to the other devices again. */
+  progress?: number;
+  openedAt?: number;
+  /** Which browser saved it (a random name kept on that device), to offer a place from another one. */
+  by?: string;
   updatedAt: number;
 }
 
@@ -113,14 +297,83 @@ export interface Settings {
   };
   font: { pocket: string; studio: string };
   dim: number;
-  /** The highlight colours shown in the toolbar (5 of 10). */
+  /** The highlight colours shown in the toolbar (up to 6 of 10). */
   colors: string[];
+  /** What each highlight colour stands for; a colour that isn't listed is a plain highlight. */
+  meanings: Record<string, HighlightMeaning>;
+  /** Optional ways to read (dynamic highlighting, spotlight, ruler…), as last left. */
+  modes: ReadingModes;
+  /** The reading preset in use ("" = none, or its modes were changed by hand). */
+  preset: string;
+  /** Comfort: spacing and contrast on top of size, leading and width. */
+  comfort: Comfort;
+  /** Read-aloud: which voice and how fast. */
+  voice: VoiceSettings;
+  /** Daily reading goal. */
+  goal: ReadingGoal;
+  /** Flashcards and questions while reading. */
+  recall: RecallSettings;
+  /** What makes reading hard, from the setup questions (src/lib/profile.ts). */
+  needs: ReadingNeed[];
+  /** When the setup questions were answered or skipped (0 = not yet). */
+  setupAt: number;
+  /** Keyboard shortcuts the person changed: action id → key ("" = none). */
+  keys: Record<string, string>;
+  /** Touch gestures in the reader: gesture id → action id ("" = nothing). */
+  gestures: Record<string, string>;
   /** AI: on/off, which engine and model, thinking effort (Advanced), and the country web search assumes. */
   ai: AiSettings;
   /** The reader's layout for each screen size (phone < 640px, middle 640–1023px, wide ≥ 1024px). getSettings always fills it. */
   layouts?: Layouts;
   updatedAt: number;
 }
+
+/** The optional ways to read. Everything starts off, so the page is plain until the person asks for help. */
+export interface ReadingModes {
+  /** Dynamic highlighting: what is marked as you read (sentence, a phrase of a few words, or the paragraph). */
+  guide: "off" | "sentence" | "phrase" | "paragraph";
+  /** Words in a phrase (3 to 5). */
+  phrase: number;
+  /** Spotlight: everything but the current paragraph is dimmed. */
+  spotlight: boolean;
+  /** Bionic reading: the start of each word stands out. */
+  bionic: boolean;
+  /** A ruler that follows the line. */
+  ruler: boolean;
+  /** Text is marked under your finger or pointer. */
+  finger: boolean;
+  /** Words per minute for phrases, speed reading and automatic scrolling (80 to 900). */
+  wpm: number;
+  /** Speed reading: words shown at a time (1 to 3). */
+  chunk: number;
+}
+export interface Comfort {
+  /** Extra space between letters and between words, in em. */
+  letter: number;
+  word: number;
+  /** Space between paragraphs. */
+  para: "tight" | "normal" | "loose";
+  contrast: "soft" | "normal" | "strong";
+}
+export interface VoiceSettings {
+  /** The browser voice's name ("" = the best one for the text's language). */
+  name: string;
+  rate: number;
+}
+export interface ReadingGoal {
+  /** Minutes of reading a day (0 = no goal). */
+  minutes: number;
+}
+export interface RecallSettings {
+  /** Fixed: after 1, 3, 7 and 30 days. Adaptive: the wait grows or shrinks with how each card goes. */
+  plan: "fixed" | "adaptive";
+  /** Offer a short question after a section. */
+  questions: boolean;
+  /** Most cards to ask in one go. */
+  perDay: number;
+}
+/** What the person finds hard about reading. */
+export type ReadingNeed = "focus" | "letters" | "tired" | "meaning" | "memory" | "habit" | "language" | "slow";
 
 export type ScreenSize = "phone" | "middle" | "wide";
 /** The side panel's tabs (a Charts tab is added by itself once a table is charted). */
@@ -169,6 +422,8 @@ export interface AiSettings {
   effort: AiEffort;
   /** ISO 3166 two-letter country for web search ("" = not set). */
   country: string;
+  /** How much of an item may be sent with a question: the passage only, the part around it, or all of it. */
+  share: "passage" | "part" | "all";
 }
 
 /** What extraction returns before it becomes a Doc. */
@@ -184,6 +439,7 @@ export interface ExtractResult {
   leadImage: string;
   previewOnly: boolean;
   extractor: string;
+  lang?: string;
   /** Plain-English warnings to show, e.g. "Some images couldn't be kept." */
   notes: string[];
 }

@@ -1,5 +1,7 @@
 // Types for the reader engine (kit.js).
 import type { Highlight, Settings } from "../lib/types";
+import type { CommandArg, CommandId } from "../lib/commands";
+import type { Place } from "../lib/search";
 
 export interface Anchor {
   start: number;
@@ -46,14 +48,24 @@ export interface ArticleMeta {
 }
 
 export interface Narrator {
-  blocks: Element[];
+  readonly blocks: Element[];
   play(): void;
   pause(): void;
   toggle(): void;
   stop(): void;
   next(): void;
   prev(): void;
+  /** One sentence on or back (next and prev are paragraphs). */
+  skip(by: 1 | -1): void;
   playFrom(index: number): void;
+  /** Starts at the sentence holding this place in the text. */
+  playAt(offset: number): void;
+  /** The word (or sentence) being read, as text offsets; null when nothing is. */
+  at(): Place | null;
+  /** "" = the best voice for the text's language. */
+  setVoice(name: string): void;
+  /** The voices on this device for the text's language, best first. */
+  voices(): { name: string; lang: string; local: boolean }[];
   setRate(rate: number): void;
   cycleRate(): void;
   indexAt(node: Node): number;
@@ -95,6 +107,49 @@ export interface CreateOptions {
   onLayout?(): void;
   /** The sticky header's height: the line whose text is saved as the position (default 72). */
   line?: number;
+  /** A keyboard command the engine doesn't do itself. Return false when nothing took it. */
+  onCommand?(id: CommandId, arg?: CommandArg): boolean | void;
+  /** What to say on going back to `position` ("Picked up where you left off"). */
+  positionNote?: string;
+}
+
+/** A button for a selected passage or an open highlight, from another part of the reader (api.setActions). */
+export interface PassageAction {
+  /** Also the keyboard command that runs it. */
+  id: CommandId;
+  label: string;
+  icon: string;
+  title?: string;
+  /** In the second row, behind the ⋯ button. */
+  more?: boolean;
+  /** `highlight` is the saved highlight on exactly these words, if there is one. */
+  run(anchor: Anchor, highlight: Highlight | null): void;
+}
+
+/** A part of the text under one heading. */
+export interface Section {
+  title: string;
+  start: number;
+  end: number;
+  /** The heading (null for what comes before the first one). */
+  el: HTMLElement | null;
+}
+
+/** What api.on can follow. */
+export interface KitEvents {
+  /** Scrolling (at most once a frame), and once on opening. */
+  move: { pct: number; left: number };
+  narration: NarrationState;
+  /** The word being read aloud (null when it stops). */
+  word: Place | null;
+  /** A highlight changed here. `by` says whether the person made the change, or took one back. */
+  op: { type: HighlightOpType; highlight: Highlight; before: Highlight | null; by: "you" | "undo" | "redo" };
+  /** The highlights on screen changed, from here or from another device. */
+  list: Highlight[];
+  /** The page has a new shape: redraw anything placed by position. */
+  layout: undefined;
+  /** How many places Back and Forward can go to. */
+  trail: { back: number; forward: number };
 }
 
 export interface EngineHighlight extends Highlight {
@@ -112,6 +167,36 @@ export interface KitApi {
   narrator: Narrator;
   icon(name: string, cls?: string): string;
   toast(msg: string, warn?: boolean, action?: { label: string; run: () => void }): void;
+  /** Follow along with the reader. Returns a function that stops it. */
+  on<K extends keyof KitEvents>(name: K, fn: (data: KitEvents[K]) => void): () => void;
+  /** Does a command (keyboard, gesture, button). False when nothing could take it. */
+  run(id: CommandId, arg?: CommandArg): boolean;
+  setActions(list: PassageAction[]): void;
+  /** Takes back the last highlight change made here, and says what that did (null: nothing left). */
+  undo(): HighlightOpType | null;
+  redo(): HighlightOpType | null;
+  canUndo(): boolean;
+  canRedo(): boolean;
+  /** Puts a removed highlight back as it was. */
+  putBack(h: Highlight): void;
+  /** Remember this place before going somewhere else, so Back returns to it. */
+  leave(): void;
+  back(): boolean;
+  forward(): boolean;
+  canGoBack(): boolean;
+  /** Goes to a place in the text and puts it just under the header (or `share` of the way down the window). */
+  goTo(offset: number, opts?: { remember?: boolean; share?: number }): boolean;
+  /** Where a saved spot is in the text now (its words are looked for when the text has changed). */
+  findSpot(p: SavedSpot): number;
+  sections(): Section[];
+  /** The text offset at a point of the window, or -1 outside the article. */
+  offsetAt(x: number, y: number): number;
+  /** About where a place is on the page, without laying out parts of a long book that aren't on screen. */
+  yOf(offset: number): number | null;
+  /** Remembers the line being read; call what it returns after the page changed shape. */
+  holdPlace(): () => void;
+  /** The person's own reading speed (words a minute), for the minutes left. */
+  setPace(wpm: number): void;
   add(anchor: Anchor, patch?: Partial<Highlight>): EngineHighlight;
   update(id: string, patch: Partial<Highlight>): EngineHighlight | undefined;
   remove(id: string): void;

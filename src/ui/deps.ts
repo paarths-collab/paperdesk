@@ -29,6 +29,13 @@ export {
   removeNote,
   restoreNote,
 } from "../lib/repo";
+export { longMatches, searchTexts } from "../lib/librarySearch";
+// Study: flashcards, actions, sessions, presets and what was worked out about an item.
+export {
+  listCards, cardsFor, dueCards, addCards, addCard, updateCard, removeCard, gradeCard, undoGrade,
+  listTasks, addTask, updateTask, removeTask, listSessions, saveSession, removeSession,
+  listBookmarks, listPresets, savePreset, removePreset, getKept, listKept, keep, removeKept, putFile, getFile, removeFile, filesSize,
+} from "../lib/study";
 export { useLive } from "../lib/useLive";
 export { exportAll, exportNotesMarkdown, importAll, importPrototype } from "../lib/exporter";
 export {
@@ -43,4 +50,4 @@ export {
 } from "../lib/extract/index";
 export { readerScreen, applyAppearance, mirrorAppearance } from "../reader";
 // Step 2: AI (src/lib/ai.ts).
-export { askAi, AiError, useAiUsage, useAiSettings, classifyDoc, findFreeCopy, copyForChatGpt } from "../lib/ai";
+export { askAi, askData, AiError, useAiUsage, useAiSettings, classifyDoc, findFreeCopy, copyForChatGpt } from "../lib/ai";

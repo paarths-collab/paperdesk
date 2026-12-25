@@ -27,6 +27,10 @@
 .ui .slim .nav .tab[aria-current] { color: var(--ink); background: transparent; }
 .ui .slim .nav :is(.tab-home,.tab-inbox,.tab-search,.tab-note)[aria-current] .i { fill: currentColor; }
 .ui .slim .nav .tab-home[aria-current] .i path+path { stroke: var(--bg); }
+.ui .nav .tab { position: relative; }
+/* How many flashcards are due today. */
+.ui .tab-due { margin-left: auto; min-width: 18px; padding: 1px 5px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font: 700 11px/16px var(--ui-font); text-align: center; box-sizing: border-box; }
+.ui .slim .tab-due { position: absolute; top: 0; right: -2px; margin: 0; min-width: 16px; padding: 0 4px; }
 .ui .slim .rail-create { position: relative; margin-top: 12px; }
 .ui .rail-create > button {
   display: grid; place-items: center; width: 40px; height: 40px; background: var(--accent);
@@ -51,7 +55,7 @@
   .ui .slim .nav .rail-profile { margin-block: auto 0; }
 }
 @media (max-width:639.98px) {
-  .ui .slim .nav .brand, .ui .slim .nav .tab-history, .ui .slim .nav .tab-marker { display: none; }
+  .ui .slim .nav .brand, .ui .slim .nav .tab-history, .ui .slim .nav .tab-marker, .ui .slim .nav .tab-cards { display: none; }
   .ui .slim .nav { padding-block: 4px calc(4px + env(safe-area-inset-bottom)); }
   .ui .slim .nav .rail-profile { margin: 0 10px; order: 5; }
   .ui .slim .nav .tab-note { order: 3; }

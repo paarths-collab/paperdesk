@@ -187,8 +187,8 @@ describe("highlights", () => {
     expect(sel.isCollapsed).toBe(true);
 
     pick("printing press");
-    (document.querySelector('.kit-toolbar [data-color="pink"]') as HTMLButtonElement).click();
-    expect(onHighlightsChange.mock.calls[1][1]).toMatchObject({ type: "update", highlight: { color: "pink" } });
+    (document.querySelector('.kit-toolbar [data-color="purple"]') as HTMLButtonElement).click();
+    expect(onHighlightsChange.mock.calls[1][1]).toMatchObject({ type: "update", highlight: { color: "purple" } });
     expect(a.highlights).toHaveLength(1);
   });
 
@@ -344,11 +344,11 @@ describe("keys", () => {
 });
 
 describe("colours", () => {
-  it("keeps one to five known colours", () => {
-    expect(validColors(undefined)).toEqual(["yellow", "mint", "blue", "pink", "purple"]);
+  it("keeps one to six known colours", () => {
+    expect(validColors(undefined)).toEqual(["yellow", "blue", "coral", "mint", "purple", "orange"]);
     expect(validColors(["green", "nope", "blue"])).toEqual(["mint", "blue"]);
     expect(toggleColor(["yellow"], "yellow")).toEqual({ error: "Keep at least one colour" });
-    expect(toggleColor(["yellow", "mint", "blue", "pink", "purple"], "lime").error).toMatch(/up to 5/);
+    expect(toggleColor(["yellow", "mint", "blue", "pink", "purple", "coral"], "lime").error).toMatch(/up to 6/);
     expect(toggleColor(["yellow"], "lime")).toEqual({ colors: ["yellow", "lime"] });
   });
 });
@@ -377,5 +377,211 @@ describe("highlight popover", () => {
     ta.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
     expect(document.querySelector(".kit-pop")).toBeNull();
     expect(onHighlightsChange.mock.calls.at(-1)![1]).toMatchObject({ type: "update", highlight: { note: "Kept thought" } });
+  });
+});
+
+/** Selects the first place these words are at. */
+function select(text: string) {
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+  for (let n: Node | null; (n = w.nextNode());) {
+    const at = (n as Text).data.indexOf(text);
+    if (at < 0) continue;
+    const r = document.createRange();
+    r.setStart(n, at); r.setEnd(n, at + text.length);
+    const sel = window.getSelection()!;
+    sel.removeAllRanges(); sel.addRange(r);
+    return;
+  }
+  throw new Error("not in the article: " + text);
+}
+const press = (key: string, more: KeyboardEventInit = {}) => { const e = new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true, ...more }); document.body.dispatchEvent(e); return e; };
+
+describe("undo and redo", () => {
+  it("takes back an added, changed and removed highlight one by one, and makes the changes again", () => {
+    const onHighlightsChange = vi.fn();
+    const a = mount({ onHighlightsChange });
+    select("small sound");
+    const h = a.add(a.anchorFrom(window.getSelection()!.getRangeAt(0))!, { color: "blue" });
+    a.update(h.id, { note: "Listen" });
+    a.remove(h.id);
+    expect(a.highlights).toHaveLength(0);
+
+    expect(a.undo()).toBe("add"); // the removal
+    expect(a.highlights[0]).toMatchObject({ id: h.id, color: "blue", note: "Listen", deleted: false });
+    expect(a.undo()).toBe("update"); // the note
+    expect(a.highlights[0].note).toBe("");
+    expect(a.undo()).toBe("remove"); // the highlight itself
+    expect(a.highlights).toHaveLength(0);
+    expect(a.undo()).toBeNull();
+    expect([a.canUndo(), a.canRedo()]).toEqual([false, true]);
+
+    expect([a.redo(), a.redo(), a.redo(), a.redo()]).toEqual(["add", "update", "remove", null]);
+    expect(a.highlights).toHaveLength(0);
+    // Every step was handed over to be saved, one operation each.
+    expect(onHighlightsChange.mock.calls.map((c) => c[1].type)).toEqual(["add", "update", "remove", "add", "update", "remove", "add", "update", "remove"]);
+  });
+
+  it("a new change ends what could be made again, and a highlight gone on another device is skipped", () => {
+    const a = mount({ highlights: [hl("small sound"), hl("Medieval scribes")] });
+    const [one, two] = a.highlights.map((h) => h.id);
+    a.update(one, { color: "pink" });
+    a.update(two, { color: "blue" });
+    a.undo();
+    expect(a.canRedo()).toBe(true);
+    a.update(two, { color: "mint" });
+    expect(a.canRedo()).toBe(false);
+    a.setHighlights(a.highlights.filter((h) => h.id !== two).map((h) => ({ ...h })));
+    expect(a.undo()).toBe("update"); // skips the change to the one that's gone
+    expect(a.get(one)!.color).toBe("yellow");
+  });
+
+  it("works from the keyboard and says what it did", () => {
+    const a = mount({ highlights: [hl("small sound")] });
+    a.update(a.highlights[0].id, { color: "pink" });
+    press("z", { ctrlKey: true });
+    expect(a.highlights[0].color).toBe("yellow");
+    expect(document.querySelector(".kit-toast")!.textContent).toBe("Change undone");
+    press("z", { ctrlKey: true, shiftKey: true });
+    expect(a.highlights[0].color).toBe("pink");
+    press("z", { ctrlKey: true }); press("z", { ctrlKey: true });
+    expect(document.querySelector(".kit-toast")!.textContent).toBe("Nothing to undo");
+  });
+
+  it("tells the rest of the reader who made a change", () => {
+    const a = mount(), ops: string[] = [];
+    const off = a.on("op", (o) => ops.push(`${o.by} ${o.type}`));
+    select("small sound");
+    a.add(a.anchorFrom(window.getSelection()!.getRangeAt(0))!);
+    a.undo(); a.redo();
+    off();
+    a.undo();
+    expect(ops).toEqual(["you add", "undo remove", "redo add"]);
+  });
+});
+
+describe("the selection toolbar", () => {
+  const settings = { colors: ["yellow", "blue", "coral"], meanings: { blue: { label: "Quote this", does: "none" } } } as unknown as CreateOptions["settings"];
+
+  it("names every colour, in the person's own words where there are any", () => {
+    mount({ settings });
+    const chips = [...document.querySelectorAll<HTMLElement>(".kit-toolbar .kit-swatch")];
+    expect(chips.map((c) => c.textContent)).toEqual(["Yellow", "Quote this", "Coral"]);
+    expect(chips[1].getAttribute("aria-label")).toBe("Highlight Quote this (blue)");
+  });
+
+  it("runs buttons other parts of the reader added, from the toolbar, the popover and the keyboard", () => {
+    const run = vi.fn();
+    const a = mount({ highlights: [hl("small sound", { id: "one" })] });
+    a.setActions([{ id: "explain", label: "Explain", icon: "bulb", run }, { id: "card", label: "Flashcard", icon: "cards", more: true, run }]);
+    select("Medieval scribes");
+    document.dispatchEvent(new Event("selectionchange"));
+    expect(document.querySelector('.kit-toolbar [data-extra="main"] [data-act="explain"]')!.textContent).toBe("Explain");
+    expect(document.querySelector('.kit-toolbar [data-extra="more"] [data-act="card"]')).not.toBeNull();
+    press("e");
+    expect(run.mock.calls[0][0]).toMatchObject({ text: "Medieval scribes", section: "The margin was the first interface" });
+    expect(run.mock.calls[0][1]).toBeNull();
+    a.openHighlight("one");
+    (document.querySelector('.kit-pop [data-x="act:card"]') as HTMLButtonElement).click();
+    expect(run.mock.calls[1][1]).toMatchObject({ id: "one" });
+    expect(document.querySelector(".kit-pop")).toBeNull();
+  });
+
+  it("hands on the commands it doesn't do itself, and leaves the key alone when nothing takes it", () => {
+    const onCommand = vi.fn((id: string) => id === "guide");
+    mount({ onCommand: onCommand as unknown as CreateOptions["onCommand"] });
+    expect(press("g").defaultPrevented).toBe(true);
+    expect(press("s").defaultPrevented).toBe(false);
+    expect(onCommand.mock.calls.map((c) => c[0])).toEqual(["guide", "spotlight"]);
+    expect(press("x").defaultPrevented).toBe(false);
+    expect(onCommand).toHaveBeenCalledTimes(2);
+  });
+
+  it("follows the person's own keys", () => {
+    const onCommand = vi.fn(() => true);
+    const a = mount({ onCommand, settings: { keys: { guide: "x" } } as unknown as CreateOptions["settings"] });
+    press("x");
+    expect(onCommand).toHaveBeenLastCalledWith("guide", undefined);
+    a.setSettings({ keys: { guide: "y" } } as unknown as Parameters<KitApi["setSettings"]>[0]);
+    press("x");
+    expect(onCommand).toHaveBeenCalledTimes(1);
+  });
+
+  it("a number highlights the selected words in that colour", () => {
+    const a = mount({ settings });
+    select("small sound");
+    press("2");
+    expect(a.highlights.map((h) => [h.text, h.color])).toEqual([["small sound", "blue"]]);
+  });
+});
+
+describe("places", () => {
+  /** jsdom has no layout: 20px a character line by line, scrolled by scrollY. */
+  function layOut() {
+    let y = 0;
+    vi.spyOn(window, "scrollY", "get").mockImplementation(() => y);
+    vi.spyOn(window, "scrollTo").mockImplementation(((o: ScrollToOptions | number, top?: number) => { y = typeof o === "object" ? o.top ?? 0 : top ?? 0; }) as typeof window.scrollTo);
+    const at = (offset: number) => offset * 20 - y;
+    const box = (top: number, height = 18) => ({ top, bottom: top + height, height, left: 0, right: 300, width: 300, x: 0, y: top, toJSON() {} }) as DOMRect;
+    vi.spyOn(Range.prototype, "getBoundingClientRect").mockImplementation(function (this: Range) { return box(at(api!.offsetOf(this.startContainer, this.startOffset))); });
+    Range.prototype.getClientRects = function (this: Range) { return [this.getBoundingClientRect()] as unknown as DOMRectList; };
+    vi.spyOn(root, "getBoundingClientRect").mockImplementation(() => box(-y, (root.textContent || "").length * 20));
+    const doc = document as unknown as { caretPositionFromPoint?: unknown };
+    doc.caretPositionFromPoint = (_x: number, py: number) => {
+      const r = api!.rangeAt(Math.max(0, Math.round((py + y) / 20)), Math.max(1, Math.round((py + y) / 20) + 1));
+      return r && { offsetNode: r.startContainer, offset: r.startOffset };
+    };
+    return { y: () => y, off: () => { delete doc.caretPositionFromPoint; } };
+  }
+
+  it("lists the parts of the item, with what comes before the first heading", () => {
+    const a = mount();
+    expect(a.sections().map((x) => x.title)).toEqual(["Introduction", "The margin was the first interface", "Coming back"]);
+    const [intro, margin] = a.sections();
+    expect(a.text().slice(margin.start, margin.end)).toMatch(/^The margin was the first interface\s+Medieval/);
+    expect(intro.end).toBe(margin.start);
+  });
+
+  it("remembers where a jump started: Back returns there and Forward goes again", () => {
+    const page = layOut(), a = mount(), trails: number[][] = [];
+    a.on("trail", (t) => trails.push([t.back, t.forward]));
+    const far = a.sections()[2].start;
+    expect(a.canGoBack()).toBe(false);
+    expect(a.back()).toBe(false);
+    a.goTo(far);
+    const there = page.y();
+    expect(there).toBeGreaterThan(1000);
+    expect(a.back()).toBe(true);
+    expect(page.y()).toBeLessThan(200);
+    expect(a.forward()).toBe(true);
+    expect(Math.abs(page.y() - there)).toBeLessThan(60);
+    expect(trails).toEqual([[1, 0], [0, 1], [1, 0]]);
+    page.off();
+  });
+
+  it("a short hop needs no way back", () => {
+    const page = layOut(), a = mount();
+    a.goTo(5);
+    expect(a.canGoBack()).toBe(false);
+    page.off();
+  });
+
+  it("keeps the words being read where they were when the page changes shape", () => {
+    const page = layOut(), a = mount();
+    window.scrollTo(0, 2000);
+    const back = a.holdPlace();
+    root.insertAdjacentHTML("afterbegin", "<p>" + "Twenty letters here. ".repeat(4) + "</p>"); // everything moves down
+    back();
+    expect(page.y()).toBe(2000 + 84 * 20);
+    page.off();
+  });
+
+  it("measures the time left with the person's own speed", async () => {
+    root.innerHTML = `<p>${"word ".repeat(2300)}</p>`;
+    const onProgress = vi.fn(), a = mount({ onProgress });
+    expect(a.totalMinutes).toBe(10);
+    a.setPace(115);
+    await settle();
+    expect(a.totalMinutes).toBe(20);
+    expect(onProgress).toHaveBeenCalled();
   });
 });

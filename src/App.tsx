@@ -11,6 +11,7 @@ import { Settings } from "./ui/Settings";
 import { Capture } from "./ui/Capture";
 import { NotFound } from "./ui/Pages";
 import { Recovery } from "./ui/Recovery";
+import { Explore } from "./ui/Explore";
 import { Toaster } from "./ui/toast";
 import { InstallHint, UpdateToast } from "./ui/pwa";
 import { retryableLazy, WorkspaceBoundary } from "./ui/WorkspaceBoundary";
@@ -21,10 +22,22 @@ function NotesRoute({ route }: { route: Route }) {
   const Notes = notesScreen.get();
   return <Suspense fallback={NotesLoading}><Notes route={route} /></Suspense>;
 }
+const practiceScreen = retryableLazy(() => import("./ui/practice/Practice"));
+function PracticeRoute({ route }: { route: Route }) {
+  const Practice = practiceScreen.get();
+  return <Suspense fallback={<main className="wrap page" aria-busy="true"><h1>Practice</h1></main>}><Practice route={route} /></Suspense>;
+}
+const setupScreen = retryableLazy(() => import("./ui/setup/Setup"));
+function SetupRoute() {
+  const Setup = setupScreen.get();
+  return <Suspense fallback={<main className="wrap page" aria-busy="true" />}><Setup /></Suspense>;
+}
 function ReadRoute({ docId }: { docId: string }) {
   const ReaderScreen = readerScreen.get();
   return <Suspense fallback={<div className="rd rd-loading" aria-busy="true"><p>Opening your reading…</p></div>}><ReaderScreen key={docId} docId={docId} /></Suspense>;
 }
+/** Loads a screen that couldn't be loaded once more. */
+const RESET: Partial<Record<RouteName, () => void>> = { notes: notesScreen.reset, practice: practiceScreen.reset, setup: setupScreen.reset };
 const NotesLoading = (
   <main className="wrap page" aria-busy="true">
     <h1>Notes</h1>
@@ -33,7 +46,7 @@ const NotesLoading = (
 );
 
 const TITLES: Partial<Record<RouteName, string>> = {
-  home: "Home", library: "Library", item: "Details", add: "Add", notes: "Notes", settings: "Settings", capture: "Capture", recovery: "Recovery", "not-found": "Not found",
+  home: "Home", library: "Library", item: "Details", add: "Add", notes: "Notes", settings: "Settings", capture: "Capture", recovery: "Recovery", practice: "Practice", explore: "Explore", setup: "Set up", "not-found": "Not found",
 };
 
 export function App() {
@@ -86,13 +99,16 @@ export function App() {
       case "capture": screen = <Capture route={route} />; break;
       case "login": screen = <Library route={route} />; break;
       case "recovery": screen = <Recovery />; break;
+      case "practice": screen = <PracticeRoute route={route} />; break;
+      case "explore": screen = <Explore route={route} />; break;
+      case "setup": screen = <SetupRoute />; break;
       default: screen = <NotFound />;
     }
     body = (
       <Shell route={route}>
         <InstallHint />
         {/* Each screen has its own boundary, so a failing screen leaves the navigation usable. */}
-        <WorkspaceBoundary key={route.name} onReset={route.name === "notes" ? notesScreen.reset : undefined}>{screen}</WorkspaceBoundary>
+        <WorkspaceBoundary key={route.name} onReset={RESET[route.name]}>{screen}</WorkspaceBoundary>
       </Shell>
     );
   }

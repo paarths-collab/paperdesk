@@ -115,6 +115,7 @@ export function SidePanel(p: Props) {
             <AskTab
               doc={p.doc}
               articleText={() => api?.text() || p.doc.text || ""}
+              place={() => (api && !api.isDestroyed() ? api.position().offset : 0)}
               passage={p.passage}
               onClearPassage={p.onClearPassage}
               request={p.askRequest}
