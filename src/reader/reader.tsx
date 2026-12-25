@@ -14,8 +14,11 @@ import { makeAttention, type Attention } from "./attention";
 export type { CommandArg };
 export type CommandHandler = (arg: CommandArg) => boolean | void;
 
-/** Sheets and full-screen views of the reader. Only one is open at a time; Esc closes it. */
-export type SheetId = "ways" | "rescue" | "sentence" | "speed" | "check" | "shortcuts" | "contents" | "session" | "explain" | "voices" | "teach" | "visual" | "define";
+/** Views over the whole window. */
+export type WindowId = "sentence" | "speed" | "check" | "teach";
+/** Everything that opens over the page. One sheet at a time, which can lie over a window; Esc closes the top one. */
+export type SheetId = WindowId | "ways" | "rescue" | "shortcuts" | "contents" | "session" | "explain" | "recap" | "visual" | "voices" | "define" | "card" | "task";
+const WINDOWS: readonly SheetId[] = ["sentence", "speed", "check", "teach"] satisfies WindowId[];
 
 export interface Reader {
   doc: Doc;
@@ -43,7 +46,11 @@ export interface Reader {
   run(id: CommandId, arg?: CommandArg): boolean;
   /** Takes a command on until the function it returns is called (use useCommand). With `last`, it is asked after everyone else. */
   handle(id: CommandId, fn: CommandHandler, last?: boolean): () => void;
+  /** What is on top now: a sheet, else the window under it, else null. */
   sheet: SheetId | null;
+  /** The window that is open (perhaps under a sheet). */
+  window: WindowId | null;
+  /** Opens a sheet or a window. Null closes the top one, so a sheet opened from a window leads back to it. */
   setSheet(s: SheetId | null): void;
   /** Time, words, pace and the last place read steadily (attention.ts). Null until the text is on the page. */
   attention: Attention | null;
@@ -141,7 +148,7 @@ export function useReaderValue(core: Core, view: Pick<Reader, "doc" | "api" | "r
   useEffect(() => { api?.setActions([...actions].sort((a, b) => a.order - b.order).map((a) => a.action)); }, [api, actions]);
   return {
     ...view, attention, run: (id, arg) => (api ? api.run(id, arg) : dispatch(id, arg)),
-    handle: core.handle, sheet: core.sheet, setSheet: core.setSheet, offers: core.offers, offer: core.offer, withdraw: core.withdraw,
+    handle: core.handle, sheet: core.sheet, window: core.window, setSheet: core.setSheet, offers: core.offers, offer: core.offer, withdraw: core.withdraw,
     emit: core.emit, follow: core.follow, addAction: core.addAction,
   };
 }
@@ -150,7 +157,10 @@ export function useReaderValue(core: Core, view: Pick<Reader, "doc" | "api" | "r
 export function useReaderCore() {
   const handlers = useRef(new Map<CommandId, CommandHandler[]>());
   const listeners = useRef(new Map<keyof ReaderEvents, Set<(data: never) => void>>());
-  const [sheet, setSheet] = useState<SheetId | null>(null);
+  const [open, setOpen] = useState<{ window: WindowId | null; sheet: SheetId | null }>({ window: null, sheet: null });
+  const setSheet = useCallback((id: SheetId | null) => setOpen((o) =>
+    id === null ? (o.sheet ? { ...o, sheet: null } : { window: null, sheet: null }) : WINDOWS.includes(id) ? { window: id as WindowId, sheet: null } : { ...o, sheet: id }), []);
+  const sheet = open.sheet ?? open.window;
   const [offers, setOffers] = useState<Offer[]>([]);
   const [actions, setActions] = useState<{ action: PassageAction; order: number }[]>([]);
   const offer = useCallback((o: Offer) => setOffers((list) => [...list.filter((x) => x.id !== o.id), o]), []);
@@ -176,6 +186,6 @@ export function useReaderCore() {
     for (const fn of [...(handlers.current.get(id) ?? [])].reverse()) if (fn(arg) !== false) return true;
     return false;
   }, []);
-  return useMemo(() => ({ handle, dispatch, sheet, setSheet, offers, offer, withdraw, actions, addAction, emit, follow }),
-    [handle, dispatch, sheet, offers, offer, withdraw, actions, addAction, emit, follow]);
+  return useMemo(() => ({ handle, dispatch, sheet, window: open.window, setSheet, offers, offer, withdraw, actions, addAction, emit, follow }),
+    [handle, dispatch, sheet, open.window, setSheet, offers, offer, withdraw, actions, addAction, emit, follow]);
 }

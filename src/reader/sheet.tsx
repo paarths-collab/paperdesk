@@ -1,9 +1,9 @@
 // The reader's sheets, full-screen views and small controls, so every part looks and behaves the same: a sheet
 // from the bottom on phones, a card beside the rail (or in the middle) on bigger screens. Which one is open is
-// reader.sheet; only one is. Styles: sheet.css.
+// reader.sheet (a view over the whole window: reader.window). Styles: sheet.css.
 import { useEffect, useId, useRef, type ReactNode } from "react";
 import { trapTab } from "../ui/focusTrap";
-import { useReader, type SheetId } from "./reader";
+import { useReader, type SheetId, type WindowId } from "./reader";
 import { Icon } from "./shared";
 import "./sheet.css";
 
@@ -61,21 +61,22 @@ export function Sheet({ id, title, lead, at = "middle", footer, className = "", 
   );
 }
 
-/** A view over the whole window (one sentence at a time, speed reading, questions). `onKey` gets every key first;
- *  return true when it was used. */
+/** A view over the whole window (one sentence at a time, speed reading, questions). It stays while a sheet lies over
+ *  it. `onKey` gets every key first; return true when it was used. */
 export function Full({ id, title, tools, className = "", onClose, onKey, children }: {
-  id: SheetId; title: string; tools?: ReactNode; className?: string; onClose?(): void; onKey?(e: React.KeyboardEvent): boolean | void; children: ReactNode;
+  id: WindowId; title: string; tools?: ReactNode; className?: string; onClose?(): void; onKey?(e: React.KeyboardEvent): boolean | void; children: ReactNode;
 }) {
-  const { sheet, setSheet } = useReader();
-  const open = sheet === id, box = useFocusInside(open);
+  const { window: current, setSheet } = useReader();
+  const open = current === id, box = useFocusInside(open);
   if (!open) return null;
   const close = () => { onClose?.(); setSheet(null); };
   return (
     <div
       ref={box} className={`rx-full ${className}`} role="dialog" aria-modal="true" aria-label={title} tabIndex={-1}
       onKeyDown={(e) => {
-        if (onKey?.(e)) { e.preventDefault(); e.stopPropagation(); }
-        else if (e.key === "Escape") { e.stopPropagation(); close(); } else trapTab(box.current, e);
+        e.stopPropagation();
+        if (onKey?.(e)) e.preventDefault();
+        else if (e.key === "Escape") close(); else trapTab(box.current, e);
       }}
     >
       <header className="rx-full-top">

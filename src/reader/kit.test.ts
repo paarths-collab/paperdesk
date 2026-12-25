@@ -575,6 +575,20 @@ describe("places", () => {
     page.off();
   });
 
+  it("counts the very bottom of the page as all of it, however tall the window is", async () => {
+    const page = layOut(), a = mount(), tall = vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(3000);
+    window.scrollTo(0, 3000 - window.innerHeight - 40);
+    window.dispatchEvent(new Event("scroll"));
+    await settle(60);
+    expect(a.progress).toBeLessThan(1);
+    window.scrollTo(0, 3000 - window.innerHeight);
+    window.dispatchEvent(new Event("scroll"));
+    await settle(60);
+    expect(a.progress).toBe(1);
+    tall.mockRestore();
+    page.off();
+  });
+
   it("measures the time left with the person's own speed", async () => {
     root.innerHTML = `<p>${"word ".repeat(2300)}</p>`;
     const onProgress = vi.fn(), a = mount({ onProgress });

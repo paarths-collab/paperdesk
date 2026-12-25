@@ -1029,7 +1029,9 @@ export function create(opts) {
     frame(() => {
       ticking = false;
       const y = win.scrollY, r = root.getBoundingClientRect(), ih = win.innerHeight;
-      const pct = clamp((ih * 0.4 - r.top) / Math.max(1, r.height - ih * 0.2), 0, 1);
+      // Scrolled to the very bottom is all of it, also in a window so tall that the last lines never get to the reading line.
+      const tall = doc.documentElement.scrollHeight;
+      const pct = tall > ih && y + ih >= tall - 2 ? 1 : clamp((ih * 0.4 - r.top) / Math.max(1, r.height - ih * 0.2), 0, 1);
       html.dataset.scroll = y < 80 ? "top" : y > lastY + 4 ? "down" : y < lastY - 4 ? "up" : html.dataset.scroll || "top";
       lastY = y;
       api.progress = pct;

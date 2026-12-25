@@ -108,13 +108,24 @@ describe("a view over the whole window", () => {
     await s.act(() => key(box, "Escape"));
     expect(s.r.sheet).toBeNull();
   });
+  it("stays under a sheet opened from it, and is back when that closes", async () => {
+    s = await showPart(<><View /><Demo /></>);
+    await s.run("sentence");
+    await s.run("ways");
+    expect([s.r.window, s.r.sheet]).toEqual(["sentence", "ways"]);
+    expect(document.querySelectorAll("[role=dialog]")).toHaveLength(2);
+    await s.act(() => key(document.activeElement, "Escape"));
+    expect([s.r.window, s.r.sheet]).toEqual(["sentence", "sentence"]);
+    await s.act(() => key(document.querySelector("[role=dialog]"), "Escape"));
+    expect([s.r.window, s.r.sheet]).toEqual([null, null]);
+  });
 });
 
 describe("bars and offers", () => {
   it("stacks bars in one fixed order, whichever part comes first", async () => {
     s = await showPart(<><InDock place="guide"><i>guide</i></InDock><InDock place="back"><i>back</i></InDock></>);
     const items = [...document.querySelectorAll<HTMLElement>(".rx-dock-item")];
-    expect(items.map((x) => [x.textContent, x.style.order])).toEqual([["guide", "5"], ["back", "2"]]);
+    expect(items.map((x) => [x.textContent, x.style.order])).toEqual([["guide", "6"], ["back", "2"]]);
   });
   it("shows one offer at a time, the most important first, and never over a sheet", async () => {
     const run = vi.fn(), no = vi.fn();

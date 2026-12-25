@@ -48,6 +48,14 @@ describe("how the reading is going", () => {
     expect(a.read.words - before).toBe(100);
   });
 
+  it("does the same for a text that fits on one screen", () => {
+    const tall = vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(window.innerHeight);
+    vi.advanceTimersByTime(20_000);
+    expect(a.read.words).toBeGreaterThan(60);
+    expect(a.read.words).toBeLessThan(95);
+    tall.mockRestore();
+  });
+
   it("follows text that moves along by itself", () => {
     for (let s = 1; s <= 30; s++) { scrollTo(s * 4); vi.advanceTimersByTime(1000); }
     expect(a.read.words).toBeGreaterThan(100);

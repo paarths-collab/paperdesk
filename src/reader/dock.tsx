@@ -9,8 +9,8 @@ import "./sheet.css";
 
 const Host = createContext<HTMLElement | null>(null);
 /** From the top of the column down: the guide stays closest to the thumb. */
-export type DockPlace = "offer" | "back" | "visit" | "session" | "guide";
-const ORDER: Record<DockPlace, number> = { offer: 1, back: 2, visit: 3, session: 4, guide: 5 };
+export type DockPlace = "offer" | "back" | "voice" | "visit" | "session" | "guide";
+const ORDER: Record<DockPlace, number> = { offer: 1, back: 2, voice: 3, visit: 4, session: 5, guide: 6 };
 
 export function Dock({ children }: { children: ReactNode }) {
   const [host, setHost] = useState<HTMLElement | null>(null);

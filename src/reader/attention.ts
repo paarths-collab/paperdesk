@@ -72,9 +72,10 @@ export function makeAttention(api: Pick<KitApi, "position" | "text" | "narrator"
     from = to; ms = 0; movingFor = 0;
   }
 
-  /** On the last screen nothing moves any more, so its words count as time goes by, at the reader's own pace. */
+  /** On the last screen (or the only one) nothing moves any more, so its words count as time goes by, at the reader's own pace. */
   function tail(): number {
-    if (ear || !(api.progress >= 0.995) || exact() !== null) return 0;
+    const tall = doc.documentElement.scrollHeight, atEnd = api.progress >= 0.995 || (tall > 0 && win.innerHeight >= tall - 2);
+    if (ear || !atEnd || exact() !== null) return 0;
     return Math.min(countWords(api.text().slice(from)), Math.floor((ms / 60_000) * (pace() || WPM)));
   }
   const pace = () => { const t = recent.reduce((a, x) => a + x.ms, 0), w = recent.reduce((a, x) => a + x.words, 0); return t >= 60_000 ? Math.round(w / (t / 60_000)) : 0; };
