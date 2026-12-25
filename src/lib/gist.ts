@@ -21,10 +21,11 @@ const EMPTY = new Set((
 ).split(" "));
 
 // \p{M}: the vowel signs of Hindi and its like stand after their letter and belong to the word.
-const bare = (w: string) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "").replace(/[’']s$/u, "");
+export const bare = (w: string) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "").replace(/[’']s$/u, "");
 /** One form for a word and its plural, so "habits" and "habit" count together. */
 const stem = (w: string) => { const s = w.toLowerCase().replace(/’/g, "'"); return s.length > 4 && /[^su]s$/.test(s) ? (s.endsWith("ies") ? s.slice(0, -3) + "y" : s.slice(0, -1)) : s; };
-const full = (w: string) => w.length > 2 && !EMPTY.has(w.toLowerCase().replace(/’/g, "'")) && /\p{L}/u.test(w);
+/** A word that says something by itself. */
+export const full = (w: string) => w.length > 2 && !EMPTY.has(w.toLowerCase().replace(/’/g, "'")) && /\p{L}/u.test(w);
 
 export interface Term { text: string; score: number; key: string }
 interface Counted { terms: Term[]; scores: Map<string, number> }
