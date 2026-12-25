@@ -29,5 +29,5 @@ Validation for the prepared split deployment: test counts as of 5 December 2026:
 - The service worker no longer serves a new `index.html` with assets that only a waiting worker has, and never caches HTML as an asset.
 - CI runs `npm run check`, both integration checks, the Vercel build and `npm audit --omit=dev --audit-level=high`, once per push to `main` or pull request, with cancel-in-progress.
 - Removed the legacy `helper/`, `supabase/`, `scripts/check-db.mjs`, `tsconfig.tsbuildinfo` and the `allowScripts` field.
-- Third-party contact points are documented: archive.org and Unpaywall (`/api/free-copy`), OpenAI (optional), and Google Fonts (not self-hosted, not available offline). Self-hosting fonts is not done because it needs the font files downloaded.
+- Third-party contact points are documented: archive.org and Unpaywall (`/api/free-copy`), and OpenAI (optional). Typefaces come with the app. The server downloads the pictures of saved articles (`/api/picture`) and the app keeps them for reading offline; one that isn't kept loads from its own site.
 - Not verified here: a real Docker image build, a live Vercel deployment (route/header behaviour is covered by script tests only), and real OpenAI calls.

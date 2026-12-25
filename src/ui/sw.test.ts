@@ -5,7 +5,7 @@ import { ReaderError, type ReaderErrorCode } from "../lib/types";
 
 // public/sw.js is a plain script: load it without a service-worker global and take out its routing function.
 const { strategyFor } = new Function(`${src}; return { strategyFor };`)() as {
-  strategyFor: (req: { url: string; method: string; mode?: string }, origin: string) => string | null;
+  strategyFor: (req: { url: string; method: string; mode?: string; destination?: string }, origin: string) => string | null;
 };
 const O = "https://reader.example";
 const get = (path: string, mode = "cors") => strategyFor({ url: O + path, method: "GET", mode }, O);
@@ -62,6 +62,17 @@ describe("service worker routing", () => {
     expect(get("/assets/index-abc123.js")).toBe("asset");
     expect(get("/icons/icon-192.png")).toBe("static");
     expect(get("/manifest.webmanifest")).toBe("static");
+    expect(get("/covers/book.svg")).toBe("static");
+  });
+  it("looks for its own copy of a picture from another site, and only of a picture", () => {
+    const from = (url: string, destination: string, method = "GET") => strategyFor({ url, method, destination }, O);
+    expect(from("https://example.com/a.jpg", "image")).toBe("picture");
+    expect(from("https://example.com/a.jpg", "image", "POST")).toBeNull();
+    expect(from("http://example.com/a.jpg", "image")).toBeNull();
+    expect(from("https://example.com/a.js", "script")).toBeNull();
+    expect(from("https://example.com/a.woff2", "font")).toBeNull();
+    expect(from("https://example.com/feed", "")).toBeNull();
+    expect(from(O + "/api/picture?url=x", "image")).toBeNull();
   });
   it("leaves other sites, other methods and unknown files to the browser", () => {
     expect(strategyFor({ url: "https://fonts.gstatic.com/a.woff2", method: "GET" }, O)).toBeNull();

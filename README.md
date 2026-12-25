@@ -49,7 +49,7 @@ Notes need no article, account, network, API key or cloud database. Earlier note
 - In **Paperdesk AI**, **Ask AI** or **Ask this note**, focus the question field and open the model menu to use a preset or a specific OpenAI model for that chat. Tap the bars to cycle thinking effort. Named models use the selected preset’s request allowance. Web search uses the web allowance. Your defaults stay in Settings.
 - Recordings stop at two minutes or 1 MB, and uploaded audio must be two minutes or shorter. Audio and transcript copies remain in Recovery on this device for retry/download.
 - Only audio you submit for transcription and content you send to AI go to OpenAI; saving ordinary notes does not send them to OpenAI.
-- Cached articles and notes work offline. OpenAI and new article downloads need the server and internet.
+- Everything in your library works offline, pictures included. AI, saving a link, sync, and pictures that aren’t on the device yet need a connection.
 
 ## Protect your library
 
@@ -69,7 +69,8 @@ Paperdesk uses the following services depending on your settings.
 - **Find a free copy (`/api/free-copy`):** when saving a link fails, the server may send the link to **archive.org** (Wayback Machine availability lookup, then the archived page), and a DOI to **Unpaywall** (`api.unpaywall.org`) together with the contact email in `UNPAYWALL_EMAIL`. Without that variable Unpaywall is skipped. If you allow it, a last-resort OpenAI web search sends the title and link to OpenAI.
 - **OpenAI:** only content you send to AI and audio you submit for transcription. New articles are not sent for sorting unless you switch on **Settings → AI and privacy → Sort new items with AI** (libraries that sorted this way before keep doing so) or press **Suggest these with AI** for one item. The same page decides how much of an article a question may send: the article, the part around where you are, or only the words you select.
 - **Keep an item away from AI:** open the item’s page, choose **Edit** and switch on **Keep away from AI** (or use the link in its **Ask AI** panel). Its text, highlights and notepad are then never sent, whatever the other settings say. The choice syncs to your other devices.
-- **Google Fonts:** the page loads its typefaces from `fonts.googleapis.com` / `fonts.gstatic.com`, so Google sees a request each time fonts are fetched. These files are not cached for offline use (the service worker only handles this site's own files), so offline the app falls back to system fonts. Self-hosting the fonts would fix both, but needs the font files to be downloaded into `public/`; that has not been done.
+- **Pictures in articles:** the server downloads the pictures of what you save or open, and the app keeps them on your device (500 MB at most; see **Settings → Backup and storage**). Their sites then don’t see when you read. A picture that isn’t kept loads from its own site.
+- **Typefaces** come with the app, so no font service is contacted. Their licences are in [public/typefaces.txt](./public/typefaces.txt).
 
 ## Local API protection and usage limits
 
@@ -96,5 +97,7 @@ npm run test:hosted        # built Railway entry
 ```
 
 CI (`.github/workflows/ci.yml`) runs these, plus `npm run build:vercel` with a placeholder backend origin and `npm audit --omit=dev --audit-level=high`.
+
+`npm run test:offline` saves an article in a real browser, takes the connection and the server away, and checks that the library, pictures, highlights and notes still work. It needs Playwright (`npm install --global playwright`) and is skipped without it.
 
 The integration check exercises the actual built local server without a cloud database or a real OpenAI key. Transcription tests mock OpenAI; a real microphone/provider check requires your own key.

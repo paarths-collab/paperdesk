@@ -1,6 +1,7 @@
 // Waiting for the AI, showing what went wrong in plain words, and saying who wrote an answer: the same everywhere.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { AiErrorCode } from "../lib/ai";
+import { isOnline } from "../lib/online";
 import "./ai-task.css";
 
 export interface Problem { code: AiErrorCode; message: string }
@@ -68,6 +69,7 @@ const DETAIL: Partial<Record<AiErrorCode, string>> & { server: string } = {
 const SETTINGS_HREF = "#/settings?section=ai";
 /** What went wrong, what it means, and what can be done about it. */
 export function explainProblem(p: Problem): { title: string; detail: string; retry: boolean; link?: { href: string; label: string } } {
+  if (p.code === "network" && !isOnline()) return { title: "You’re offline", detail: "AI works again when you’re connected.", retry: true };
   const code: AiErrorCode = TITLE[p.code] ? p.code : "server", title = TITLE[code]!;
   return {
     title, detail: p.message && p.message !== title ? p.message : DETAIL[code] ?? DETAIL.server, retry: code === "network" || code === "server",

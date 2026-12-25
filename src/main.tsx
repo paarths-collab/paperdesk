@@ -9,13 +9,18 @@ import { registerServiceWorker } from "./ui/pwa";
 import { WorkspaceBoundary } from "./ui/WorkspaceBoundary";
 import { useEffect } from "react";
 import { AccessGate } from "./ui/SignIn";
+import { startTypefaces } from "./reader/typefaces";
+import { startMissingPictures } from "./reader/missingPictures";
 import { clearLegacyAccess } from "./lib/workspace";
 import { migratePreviousLibrary, requestPersistentStorage, startRecovery } from "./lib/recovery";
 import { recoverInterruptedRecordings } from "./lib/dictation";
 import { db } from "./lib/db";
 import { moveLongTexts } from "./lib/content";
+import { startPictures } from "./lib/pictureKeeper";
 import { toast } from "./ui/toast";
 
+startTypefaces();
+startMissingPictures();
 clearLegacyAccess();
 let started = false;
 function startWorkspace() {
@@ -26,7 +31,7 @@ function startWorkspace() {
   void migratePreviousLibrary()
     .then((r) => { if (r && r.warning) toast(r.warning, true); }, () => toast("The previous library couldn't be copied. It is still intact on this device.", true))
     // Once things have settled: ask to keep this library when storage runs low, and rescue a cut-off recording.
-    .finally(() => { startAutoSync(); void requestPersistentStorage(); setTimeout(() => void moveLongTexts(db()).catch(() => { /* tried again next time */ }), 15_000); void recoverInterruptedRecordings().then((n) => { if (n) toast("A voice recording that was cut off was recovered. Find it in Recovery.", false); }, () => {}); });
+    .finally(() => { startAutoSync(); startPictures(); void requestPersistentStorage(); setTimeout(() => void moveLongTexts(db()).catch(() => { /* tried again next time */ }), 15_000); void recoverInterruptedRecordings().then((n) => { if (n) toast("A voice recording that was cut off was recovered. Find it in Recovery.", false); }, () => {}); });
 }
 
 function Workspace() {

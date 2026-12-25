@@ -9,7 +9,7 @@ import { byText, cleanup, click, render } from "./test-utils";
 afterEach(() => {
   cleanup();
   window.dispatchEvent(new StorageEvent("storage", { key: "paperdesk:logout" }));
-  localStorage.clear();
+  localStorage.clear(); sessionStorage.clear();
   vi.unstubAllGlobals();
 });
 
@@ -43,6 +43,81 @@ it("offers retry instead of rendering private content without a server check", a
   expect(el.textContent).not.toContain("Saved reading");
   await click(byText(el, "button", "Try again"));
   expect(el.textContent).toContain("Saved reading");
+});
+
+describe("without a connection", () => {
+  const HOUR = 3_600_000, away = () => Promise.reject(new TypeError("Failed to fetch"));
+  const connection = (there: boolean) => { vi.stubGlobal("navigator", { onLine: there }); };
+  const opens = async () => { cleanup(); return (await render(<AccessGate>Saved reading</AccessGate>)).textContent!.includes("Saved reading"); };
+  /** A device where the library was open: signed in for so long, then closed and opened again. */
+  async function signedIn(hours: number) {
+    vi.stubGlobal("location", { hostname: "paperdesk.example" });
+    connection(true);
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ expires: Date.now() + hours * HOUR })));
+    expect(await opens()).toBe(true);
+    // What a new page load starts with: nothing but what is stored.
+    vi.resetModules();
+    const fresh = await import("./SignIn"), space = await import("../lib/workspace");
+    return { space, opens: async () => { cleanup(); return (await render(<fresh.AccessGate>Saved reading</fresh.AccessGate>)).textContent!.includes("Saved reading"); } };
+  }
+  const answer = (f: () => Promise<Response>) => { const spy = vi.fn(f); vi.stubGlobal("fetch", spy); return spy; };
+
+  it("opens until the session would have ended, and asks again as soon as it can", async () => {
+    const start = await signedIn(30 * 24);
+    connection(false); answer(away);
+    expect(await start.opens()).toBe(true);
+    // Back again: the server is asked, and what it says now counts.
+    connection(true);
+    const asked = answer(async () => new Response(null, { status: 401 }));
+    await act(async () => { window.dispatchEvent(new Event("online")); await new Promise((r) => setTimeout(r)); });
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect(start.space.canOpenWorkspace()).toBe(false);
+    connection(false); answer(away);
+    expect(await start.opens()).toBe(false);
+  });
+
+  it("does so when the server is there but broken, and never after a refusal", async () => {
+    const start = await signedIn(30 * 24);
+    answer(async () => new Response("Bad gateway", { status: 502 }));
+    expect(await start.opens()).toBe(true);
+    const next = await signedIn(30 * 24);
+    answer(async () => new Response(null, { status: 403 }));
+    expect(await next.opens()).toBe(false);
+  });
+
+  it("ends when the session does", async () => {
+    const start = await signedIn(30 * 24);
+    connection(false); answer(away);
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31 * 24 * HOUR);
+    expect(await start.opens()).toBe(false);
+    vi.restoreAllMocks();
+  });
+
+  it("goes with the browser's session on a device that isn't remembered", async () => {
+    const start = await signedIn(12);
+    connection(false); answer(away);
+    expect(localStorage.length).toBe(0);
+    expect(await start.opens()).toBe(true);
+    const again = await signedIn(12);
+    connection(false); answer(away);
+    sessionStorage.clear();
+    expect(await again.opens()).toBe(false);
+  });
+
+  it("closes at once on signing out, and the server hears of it later", async () => {
+    const { space, opens } = await signedIn(30 * 24);
+    connection(false); answer(away);
+    expect(await opens()).toBe(true);
+    await act(async () => { await space.signOut(); });
+    expect(await opens()).toBe(false);
+    connection(true);
+    const asked = answer(async () => Response.json({ expires: 0 }));
+    expect(await opens()).toBe(false);
+    expect((asked.mock.calls as unknown[][]).map(([path]) => path)).toEqual(["/api/logout"]);
+    // Told once. After that a start is an ordinary one.
+    answer(async () => new Response(null, { status: 401 }));
+    expect(await opens()).toBe(false);
+  });
 });
 
 describe("keeping a device in sync", () => {

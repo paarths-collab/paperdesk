@@ -4,7 +4,8 @@
 import { useId, useRef, type ReactNode } from "react";
 import { DEFAULT_COMFORT } from "../../lib/reading";
 import type { Comfort } from "../../lib/types";
-import { EASY_FONTS, FONT_STACKS } from "../appearance";
+import { EASY_FONTS } from "../appearance";
+import { FONT_STACKS } from "../typefaces";
 import { FOR_NOW } from "./aids";
 import { useUnhurried } from "./unhurried";
 import "./comfort.css";

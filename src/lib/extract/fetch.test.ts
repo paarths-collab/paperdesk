@@ -37,6 +37,14 @@ describe("fetchPage", () => {
     await expect(fetchPage("https://example.com")).rejects.toMatchObject({ code: "no-server" });
   });
 
+  it("says it is the connection when there is none", async () => {
+    fetchMock.mockRejectedValue(new TypeError("Failed to fetch"));
+    vi.stubGlobal("navigator", { onLine: false });
+    await expect(fetchPage("https://example.com")).rejects.toMatchObject({ code: "no-server", message: expect.stringContaining("You’re offline") });
+    vi.stubGlobal("navigator", { onLine: true });
+    await expect(fetchPage("https://example.com")).rejects.toMatchObject({ code: "no-server", message: expect.not.stringContaining("offline") });
+  });
+
   it("keeps the server's own error code and words", async () => {
     fetchMock.mockResolvedValueOnce(json({ error: "The site refused the request.", code: "blocked" }, 502));
     await expect(fetchPage("https://example.com")).rejects.toMatchObject({ code: "blocked", message: "The site refused the request." });

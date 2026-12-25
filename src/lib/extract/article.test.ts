@@ -3,7 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 
 
 import { ReaderError } from "../types";
-import { isPreviewOnly, measure, pickBetter, recall, type Candidate } from "./article";
+import { isPreviewOnly, measure, parsePage, pickBetter, recall, runReadability, type Candidate } from "./article";
 import { extractArticle, extractPasted, textToResult } from "./index";
 
 const sentence = (i: number) => `Sentence number ${i} tells the reader something new about the island and its growers, in plain words.`;
@@ -169,4 +169,16 @@ describe("extractPasted and textToResult", () => {
     expect(textToResult("Just one sentence here. And more.", "Given").title).toBe("Given");
     expect(r.siteName).toBe("Pasted");
   });
+});
+
+it("gives both extractors whole addresses, also where the app's policy lets no page set its own base", () => {
+  const own = Object.getOwnPropertyDescriptor(Node.prototype, "baseURI")!;
+  Object.defineProperty(Node.prototype, "baseURI", { configurable: true, get: () => "http://localhost:3000/" });
+  try {
+    const doc = parsePage(`<html><body><article><img src="/images/a.jpg">${body(6)}<p>${sentence(99)} <a href="next.html">Next</a> <a href="#top">Up</a></p></article></body></html>`, "https://news.example.com/2026/walk");
+    const { html } = runReadability(doc)!;
+    expect(html).toContain('src="https://news.example.com/images/a.jpg"');
+    expect(html).toContain('href="https://news.example.com/2026/next.html"');
+    expect(html).not.toContain("localhost:3000/images");
+  } finally { Object.defineProperty(Node.prototype, "baseURI", own); }
 });

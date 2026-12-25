@@ -3,6 +3,7 @@
 // boot.js in the prototypes. Each view has page colours of its own for each mode.
 import { DEFAULT_COMFORT, mergeComfort } from "../lib/reading";
 import type { Settings } from "../lib/types";
+import { readyTypefaces } from "./typefaces";
 
 export type View = "pocket" | "studio" | "app";
 export type ResolvedMode = "light" | "dark" | "eyesafe";
@@ -36,18 +37,6 @@ export const EASY_FONTS: [string, string][] = [["atkinson", "Atkinson Hyperlegib
 export const VIEW_FONTS: Record<"pocket" | "studio", [string, string][]> = {
   pocket: [["spectral", "Spectral"], ["sourceserif", "Source Serif"], ["literata", "Literata"], ["sans", "Inter"], ...EASY_FONTS],
   studio: [["spectral", "Spectral"], ["literata", "Literata"], ["fraunces", "Fraunces"], ["sans", "Inter"], ...EASY_FONTS],
-};
-/** Every typeface as CSS asks for it, to show its name in its own letters. The same families as in pocket.css, studio.css
- *  and reader.css, under both names a family can have: its own, and the one with "Variable" its package gives it. */
-export const FONT_STACKS: Record<string, string> = {
-  spectral: '"Spectral", Georgia, serif',
-  sourceserif: '"Source Serif 4 Variable", "Source Serif 4", Georgia, serif',
-  literata: '"Literata Variable", "Literata", Georgia, serif',
-  fraunces: '"Fraunces Variable", "Fraunces", Georgia, serif',
-  sans: '"Inter Variable", "Inter", system-ui, sans-serif',
-  atkinson: '"Atkinson Hyperlegible Next Variable", "Atkinson Hyperlegible", system-ui, sans-serif',
-  lexend: '"Lexend Variable", "Lexend", system-ui, sans-serif',
-  dyslexic: '"OpenDyslexic", "Comic Sans MS", system-ui, sans-serif',
 };
 
 export const MODE_HINTS: Record<View, Record<Settings["mode"], string>> = {
@@ -124,8 +113,10 @@ export function applyAppearance(settings: Settings, view: View): void {
   html.dataset.mode = mode;
   html.dataset.modePref = settings.mode || "auto";
   html.dataset.theme = theme;
+  const look = view === "app" ? pickLook(settings.look, window.innerWidth) : view, font = fontFor(settings, look);
   if (view === "app") delete html.dataset.font;
-  else html.dataset.font = fontFor(settings, view);
+  else html.dataset.font = font;
+  readyTypefaces(look, font, view === "app");
   html.dataset.leading = ["tight", "normal", "loose"].includes(settings.leading) ? settings.leading : "normal";
   html.dataset.width = ["narrow", "normal", "wide"].includes(settings.width) ? settings.width : "normal";
   html.dataset.justify = settings.justify ? "on" : "off";

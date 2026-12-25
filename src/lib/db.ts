@@ -224,10 +224,15 @@ export function assertCurrentVersion(d: ReaderDB): void {
   if (d.outdated) throw new Error(OUTDATED_MESSAGE);
 }
 
+const fullListeners = new Set<() => void>();
+/** Runs when something of the library couldn't be saved because the device is full: what can be fetched again may make room. */
+export const onStorageFull = (f: () => void) => { fullListeners.add(f); return () => { fullListeners.delete(f); }; };
+
 /** A full disk becomes ReaderError("quota"); anything else is returned unchanged. */
 export function mapStorageError(e: unknown): unknown {
-  if (e instanceof ReaderError) return e;
-  return isQuotaError(e) ? new ReaderError("quota", QUOTA_MESSAGE) : e;
+  if (e instanceof ReaderError || !isQuotaError(e)) return e;
+  fullListeners.forEach((f) => f());
+  return new ReaderError("quota", QUOTA_MESSAGE);
 }
 
 /** A fresh outbox version. */

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type FormEvent } from "react";
 import type { Doc } from "../lib/types";
+import { useOnline } from "../lib/online";
 import { extractArticle, extractPasted, fetchPage, findBySource, findFreeCopy, pdfToResult, sanitizeArticle, sourceKeyForUrl } from "./deps";
 import { Icon } from "./icons";
 import { errorCode, messageFor } from "./errors";
@@ -84,6 +85,7 @@ export function Add({ route }: { route: Route }) {
   const [tab, setTab] = useState<Tab>(initial === "paste" || initial === "pdf" ? initial : "link");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [draftKey, setDraftKey] = useState(0);
+  const online = useOnline();
 
   // From a link
   const [url, setUrl] = useState(route.params.get("url") || "");
@@ -280,7 +282,8 @@ export function Add({ route }: { route: Route }) {
           <input type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste a link here" aria-label="Article link" required />
           <button className="btn primary" type="submit" disabled={linkBusy}>{linkBusy ? "Opening…" : "Preview"}</button>
         </form>
-        <p className="note">If a site blocks the link, try <a href={hrefFor.settings() + "?section=capture"}>Capture from my browser</a>, or use Paste.</p>
+        <p className="note">{online ? <>If a site blocks the link, try <a href={hrefFor.settings() + "?section=capture"}>Capture from my browser</a>, or use Paste.</>
+          : "You’re offline. A link can be opened when you’re connected; pasting and files work now."}</p>
         <StatusLine status={linkStatus} />
         {failed && !linkBusy && (
           <div className="row freecopy">

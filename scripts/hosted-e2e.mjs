@@ -76,6 +76,9 @@ try {
   const headers = { authorization: `Bearer ${key}`, origin: 'https://reader.example.com' };
   assert.equal((await fetch(backend.url + '/api/access')).status, 401);
   assert.equal((await fetch(backend.url + '/api/ai/usage')).status, 401);
+  // Pictures: signed in, asked for by the app itself, and from a public address.
+  const picture = (headers = {}) => fetch(backend.url + '/api/picture?url=https%3A%2F%2F127.0.0.1%2Fa.png', { headers }).then(r => r.status);
+  assert.deepEqual([await picture(), await picture(headers), await picture({ ...headers, 'x-paperdesk': '1' })], [401, 403, 400]);
   const access = await fetch(backend.url + '/api/access', { headers });
   assert.equal(access.status, 200); assert.equal((await access.json()).mode, 'private');
   assert.equal(access.headers.get('cache-control'), 'no-store');

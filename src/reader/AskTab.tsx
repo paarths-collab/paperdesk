@@ -6,7 +6,8 @@ import { useEffect, useRef, useState } from "react";
 import type { Doc } from "../lib/types";
 import { articleContext, sharedNote } from "../lib/aiContext";
 import { updateDoc } from "../lib/repo";
-import { askAi, AiError, copyForChatGpt, engineName, useAiSettings, useAiUsage, type AiErrorCode, type AiModel, type AiResult, type AiTask } from "../lib/ai";
+import { askAi, AiError, copyForChatGpt, engineName, OFFLINE_MESSAGE, useAiSettings, useAiUsage, type AiErrorCode, type AiModel, type AiResult, type AiTask } from "../lib/ai";
+import { useOnline } from "../lib/online";
 import { Answer } from "../ui/Answer";
 import { explainProblem } from "../ui/AiTask";
 import { ChatInput, useChatOptions, type ChatOptions } from "../ui/ChatInput";
@@ -50,6 +51,7 @@ interface Props {
 export function AskTab({ doc, articleText, place, passage, onClearPassage, request, clip, toast, clipText }: Props) {
   const ai = useAiSettings();
   const usage = useAiUsage();
+  const online = useOnline();
   const [turns, setTurns] = useState<Turn[]>([]);
   const [draft, setDraft] = useState("");
   const [options, setOptions] = useChatOptions(ai);
@@ -146,7 +148,8 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
           Paperdesk won’t send anything to an AI while it’s off. <a href={SETTINGS_HREF}>Turn it on in Settings</a>, or use Copy for ChatGPT below.
         </div>
       )}
-      {ai.enabled && !doc.noAi && !ai.available && ai.engine === "openai" && !turns.length && (
+      {ai.enabled && !doc.noAi && !online && !turns.length && <p className="rp-hint">{OFFLINE_MESSAGE}</p>}
+      {ai.enabled && !doc.noAi && online && !ai.available && ai.engine === "openai" && !turns.length && (
         <p className="rp-hint">If AI isn’t set up on Paperdesk’s server yet, asking will say so. Copy for ChatGPT always works.</p>
       )}
 

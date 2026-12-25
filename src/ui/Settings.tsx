@@ -7,6 +7,7 @@ import { AiControls } from "./AiControls";
 import { Icon } from "./icons";
 import { toast } from "./toast";
 import { setAutoSync, syncNow, useSyncStatus } from "../lib/autoSync";
+import { useOnline } from "../lib/online";
 import { isLocalReader, signOut } from "../lib/workspace";
 import { messageFor } from "./errors";
 import { ModePicker, saveSettings, useSettings } from "./common";
@@ -21,6 +22,7 @@ import { ReadingSection } from "./settings/ReadingSection";
 import { LearningSection } from "./settings/LearningSection";
 import { ShortcutsSection } from "./settings/ShortcutsSection";
 import { PrivacySection } from "./settings/PrivacySection";
+import { StorageSection } from "./settings/StorageSection";
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 /** "2 items, 3 highlights and 1 note" (notes left out when there are none). */
@@ -74,7 +76,7 @@ export function Settings({ route }: { route: Route }) {
         <p><a href="#/recovery">Open saved voice recordings</a></p>
       </Section>
       </>)}
-      {group("backup", <><Backup /><Devices /></>)}
+      {group("backup", <><Backup /><StorageSection /></>)}
       {group("capture", <CaptureHelp />)}
       {group("devices", <SyncSettings />)}
     </main>
@@ -275,20 +277,10 @@ function CaptureHelp() {
   );
 }
 
-function Devices() {
-  const [protectedStorage, setProtectedStorage] = useState<boolean | null>(null);
-  useEffect(() => { void navigator.storage?.persisted?.().then(setProtectedStorage).catch(() => {}); }, []);
-  return <Section id="storage" title="Local storage" lead="This browser keeps an offline copy of your library. OpenAI is used only when you ask for AI assistance or transcription.">
-    <div className="set-row"><div><b>Offline storage</b><p className="muted">{protectedStorage ? "This browser has granted persistent storage. Independent backups still protect against device loss or browser data removal." : "Ask the browser to retain offline readings and notes. Keep a separate backup file as well."}</p></div>
-      {!protectedStorage && <button className="btn" onClick={async () => { const result = await navigator.storage?.persist?.(); setProtectedStorage(!!result); toast(result ? "Persistent offline storage enabled" : "The browser hasn't granted persistent storage. Your library is still saved here."); }}>Protect offline storage</button>}
-    </div>
-    {protectedStorage === false && <p className="status err" role="status">This browser hasn’t promised to keep your library. If storage runs low it may be cleared, snapshots included, so export a backup file regularly (Back up and restore, above).</p>}
-  </Section>;
-}
-
 function SyncSettings() {
   const local = isLocalReader();
   const { enabled, busy, error, warning, last } = useSyncStatus();
+  const online = useOnline();
   const [leaving, setLeaving] = useState(false);
   async function leave() {
     setLeaving(true);
@@ -298,7 +290,7 @@ function SyncSettings() {
   return <Section id="devices" title="Sync your library" lead="Use the same items, highlights, notes, flashcards and actions on all your devices, and read on where you stopped.">
     {local && <p className="muted">To sync from localhost, configure your deployed address with setup:hosted and restart the local server. Turn on sync here first, then sign in on your phone and turn it on there.</p>}
     <div className="set-row"><div><b>Automatic sync</b>
-      <p role="status" className="muted">{!enabled ? "Off · Saved in this browser" : busy ? "Syncing…" : error ? "Waiting to retry" : last ? "Last synced " + new Date(last).toLocaleString() : "Waiting for first sync"}</p></div>
+      <p role="status" className="muted">{!enabled ? "Off · Saved in this browser" : !online ? "Offline · Syncs when you’re connected" : busy ? "Syncing…" : error ? "Waiting to retry" : last ? "Last synced " + new Date(last).toLocaleString() : "Waiting for first sync"}</p></div>
       <button type="button" className={enabled ? "btn" : "btn primary"} onClick={() => setAutoSync(!enabled)}>{enabled ? "Turn off sync" : "Turn on sync"}</button>
     </div>
     <p className="muted">Turning this on joins the items here, Trash included, with the library on your server. Changes sync while Paperdesk is open and when you reconnect. Backups, settings, voice recordings and version history stay on this device.</p>

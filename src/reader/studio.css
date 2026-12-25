@@ -1,11 +1,11 @@
 /* Studio: serif headlines, reading goals and a docked research
    panel. Ported from prototypes/c-studio.html. Colours come from ../palette.css; page-level variables apply only while
    <html data-look="studio">; everything else is scoped under .rd-studio. */
-:root[data-look="studio"]{--mono:"IBM Plex Mono",ui-monospace,monospace;--display:"Fraunces",Georgia,serif;--read-font:"Literata",Georgia,serif;--fs:19px;--lh:1.72;--measure:728px;--panel:400px;--rail:60px;--kit-radius:10px}
+:root[data-look="studio"]{--mono:"IBM Plex Mono",ui-monospace,monospace;--display:"Fraunces Variable",Georgia,serif;--read-font:"Literata Variable",Georgia,serif;--fs:19px;--lh:1.72;--measure:728px;--panel:400px;--rail:60px;--kit-radius:10px}
 :root[data-look="studio"][data-font="spectral"]{--read-font:"Spectral",Georgia,serif}
-:root[data-look="studio"][data-font="literata"]{--read-font:"Literata",Georgia,serif}
-:root[data-look="studio"][data-font="fraunces"]{--read-font:"Fraunces",Georgia,serif}
-:root[data-look="studio"][data-font="sans"]{--read-font:"Inter",system-ui,sans-serif}
+:root[data-look="studio"][data-font="literata"]{--read-font:"Literata Variable",Georgia,serif}
+:root[data-look="studio"][data-font="fraunces"]{--read-font:"Fraunces Variable",Georgia,serif}
+:root[data-look="studio"][data-font="sans"]{--read-font:"Inter Variable",system-ui,sans-serif}
 :root[data-look="studio"][data-leading="tight"]{--lh:1.55}
 :root[data-look="studio"][data-leading="normal"]{--lh:1.6}
 :root[data-look="studio"][data-leading="loose"]{--lh:1.92}

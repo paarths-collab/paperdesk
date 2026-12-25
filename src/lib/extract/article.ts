@@ -125,7 +125,10 @@ export function runDefuddle(doc: Document, pageUrl: string): RawResult | null {
 
 export function runReadability(doc: Document): RawResult | null {
   try {
-    const r = new Readability(doc.cloneNode(true) as Document, { charThreshold: 300, keepClasses: false }).parse();
+    const copy = doc.cloneNode(true) as Document, base = baseOf(copy, "");
+    // Readability asks the document for its base, and in the app that is the app: its policy (base-uri 'self') lets no page set one.
+    if (base) absolutizeTree(copy.body, base);
+    const r = new Readability(copy, { charThreshold: 300, keepClasses: false }).parse();
     if (!r || !r.content) return null;
     return { name: "readability", html: r.content, title: s(r.title), author: s(r.byline), published: s(r.publishedTime), siteName: s(r.siteName), image: "" };
   } catch {

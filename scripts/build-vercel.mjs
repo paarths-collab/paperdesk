@@ -7,9 +7,9 @@ import { isIP } from 'node:net';
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https:",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'", // the typefaces come with the app (src/fonts.css)
+  "img-src 'self' data: blob: https:", // pictures in articles, at their own addresses
   "connect-src 'self'",
   "worker-src 'self' blob:",
   "media-src 'self' blob:", // saved voice recordings play from blob: URLs

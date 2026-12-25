@@ -1,8 +1,5 @@
 /* The typeface list and the spacing sliders (Comfort.tsx), in the cards of both looks and in Settings, and the example
-   there. The three easier typefaces are loaded here too, because Settings shows them without the reader. */
-@import "@fontsource-variable/atkinson-hyperlegible-next";
-@import "@fontsource-variable/lexend";
-@import "@fontsource/opendyslexic/latin-400.css";
+   there. */
 
 .wy-fonts .wy-names{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .wy-fonts .wy-names button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:8px;min-width:0;min-height:44px;padding:4px 12px;border:1px solid var(--line);border-radius:10px;font-size:15px;line-height:1.25}

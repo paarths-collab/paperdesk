@@ -1,7 +1,4 @@
 /* The setup questions: one column, large answers, the main button always in reach. */
-@import "@fontsource-variable/atkinson-hyperlegible-next";
-@import "@fontsource-variable/lexend";
-@import "@fontsource/opendyslexic/latin-400.css";
 
 .ui .shell .setup { box-sizing: border-box; max-width: 640px; margin: 0 auto; padding: 12px 16px 16px; }
 .ui .setup header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 44px; }

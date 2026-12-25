@@ -1,10 +1,12 @@
 // Fetching a page through the Paperdesk server (/api/fetch, contract section A).
+import { isOnline } from "../online";
 import { apiFetch } from "../workspace";
 import { ReaderError, type ReaderErrorCode } from "../types";
 import { parseWebUrl } from "./url";
 
 const CODES: ReaderErrorCode[] = ["blocked", "robots", "not-public", "not-html", "too-big", "timeout", "network", "no-article", "no-server", "quota", "bad-url"];
 const NO_SERVER = "Adding by link needs the Paperdesk server, and it isn’t reachable. Paste the article instead.";
+const OFFLINE = "You’re offline, so Paperdesk can’t open that link now. Try again when you’re connected, or paste the article instead.";
 
 const isAbort = (e: unknown) => !!e && typeof e === "object" && (e as { name?: string }).name === "AbortError";
 
@@ -19,7 +21,7 @@ export async function fetchPage(url: string, opts: { signal?: AbortSignal } = {}
     res = await apiFetch("/api/fetch?url=" + encodeURIComponent(target), { headers: { Accept: "application/json" }, signal: opts.signal });
   } catch (e) {
     if (isAbort(e)) throw e;
-    throw new ReaderError("no-server", NO_SERVER);
+    throw new ReaderError("no-server", isOnline() ? NO_SERVER : OFFLINE);
   }
   if (res.status === 404) throw new ReaderError("no-server", NO_SERVER);
   let j: unknown = null;

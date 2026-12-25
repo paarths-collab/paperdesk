@@ -1,10 +1,12 @@
 import { assertCurrentVersion, db, mapStorageError, type DictationDraft } from "./db";
+import { isOnline } from "./online";
 import { apiFetch } from "./workspace";
 
 /** Matches the server's limit: two minutes at the 64 kbps the recorder uses. */
 export const MAX_RECORDING_BYTES = 1024 * 1024;
 export const MAX_RECORDING_MS = 120_000;
-export const voiceProblem = (e: unknown) => e instanceof Error ? e.message : "Voice dictation failed. Your saved recordings are in Recovery.";
+export const voiceProblem = (e: unknown) => e instanceof TypeError && !isOnline() ? "You’re offline. Your recording is saved. Turn it into text when you’re connected."
+  : e instanceof Error ? e.message : "Voice dictation failed. Your saved recordings are in Recovery.";
 
 const inFlight = new Map<string, Promise<DictationDraft>>();
 /** One paid request per recording at a time: a second call while one is running (a double click on Retry) shares it. */

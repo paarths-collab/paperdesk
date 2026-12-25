@@ -12,6 +12,7 @@ import { allHighlights, GENRES, getDoc, listDocs, listNotes, moveDocs, removeDoc
 import { messageFor } from "./errors";
 import { folderHref, UNFILED, useFolders } from "./Folders";
 import { Icon } from "./icons";
+import { ItemOffline } from "./ItemOffline";
 import { kindLabel, lengthLabel, minutesLeft, relatedDocs, removeQuestion, statusOf } from "./library-logic";
 import { hrefFor, navigate, type Route } from "./router";
 import { toast } from "./toast";
@@ -99,6 +100,7 @@ function ReadingCard({ doc: d, marks, keep }: { doc: Doc; marks: number; keep: R
           <Fact label="Published">{publishedLabel(d.published)}</Fact>
           <Fact label="Added">{day(d.addedAt)}</Fact>
           <Fact label="Last opened">{day(d.openedAt)}</Fact>
+          <Fact label="Offline"><ItemOffline doc={d} /></Fact>
           <Fact label="Folder">{folder ? <a href={folderHref(folder)}>{pathLabel(tree, folder)}</a> : <a href={folderHref(UNFILED)}>Not in a folder</a>}</Fact>
           <Fact label="AI">{d.noAi && "Kept away"}</Fact>
           <Fact label="Source link">{link && <a href={link} target="_blank" rel="noopener noreferrer">{hostOf(link)}<Icon name="external" /></a>}</Fact>

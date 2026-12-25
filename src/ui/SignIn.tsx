@@ -1,20 +1,23 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { setAutoSync, syncChoice } from "../lib/autoSync";
-import { isLocalReader, restoreSession, signIn, useWorkspaceAccess } from "../lib/workspace";
+import { useOnline } from "../lib/online";
+import { isLocalReader, openWorkspace, signIn, useWorkspaceAccess } from "../lib/workspace";
 import "./sign-in.css";
 
 export function AccessGate({ children }: { children: ReactNode }) {
-  const allowed = useWorkspaceAccess();
+  const allowed = useWorkspaceAccess(), online = useOnline();
   const [checking, setChecking] = useState(!isLocalReader());
   const [unreachable, setUnreachable] = useState(false);
   async function check() {
     setChecking(true);
     setUnreachable(false);
-    try { await restoreSession(); }
+    try { await openWorkspace(); }
     catch { setUnreachable(true); }
     finally { setChecking(false); }
   }
   useEffect(() => { if (!isLocalReader()) void check(); }, []);
+  // The connection is back: no need to press "Try again".
+  useEffect(() => { if (online && unreachable) void check(); }, [online]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { if (!allowed) document.title = "Sign in · Paperdesk"; }, [allowed]);
   if (allowed) return children;
   return <div className="ui"><main className="login pd-login">
@@ -60,7 +63,7 @@ function PasswordForm() {
         <button type="button" onClick={() => setVisible(!visible)}>{visible ? "Hide" : "Show"}</button>
       </div>
     </div>
-    <label className="pd-remember"><input type="checkbox" name="remember" />Remember this device for 30 days</label>
+    <label className="pd-remember"><input type="checkbox" name="remember" /><span>Remember this device for 30 days<small>Then your library also opens offline.</small></span></label>
     {/* On by itself: whoever signs in expects to find their library, and to read on where the other device stopped. */}
     <label className="pd-remember"><input type="checkbox" name="sync" defaultChecked={syncChoice() !== false} />Keep this device in sync with my library</label>
     {error && <p role="alert" className="status err">{error}</p>}

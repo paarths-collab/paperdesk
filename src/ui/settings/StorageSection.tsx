@@ -1,0 +1,82 @@
+// What this browser keeps: the library itself, copies of its pictures, and the files it was made from.
+import { useEffect, useState } from "react";
+import { forgetPictures, keepWholeLibrary, MOST, setKeepsPictures, stopPictures, useKeepsPictures, usePicturePause, type Pause } from "../../lib/pictureKeeper";
+import { keptPictures, type Kept } from "../../lib/pictures";
+import { filesSize, useLive } from "../deps";
+import { messageFor } from "../errors";
+import { toast } from "../toast";
+import { Row, Section, Switch } from "./parts";
+
+const MB = 1024 * 1024;
+const size = (bytes: number) => (bytes < MB ? "less than 1 MB" : `${Math.round(bytes / MB).toLocaleString()} MB`);
+const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
+const NOTHING: Kept = { items: 0, pictures: 0, bytes: 0, todo: 0, asked: 0 };
+
+/** Why no pictures come in at the moment. */
+const WHY: Record<Exclude<Pause, "off">, string> = {
+  "": "",
+  unsupported: "This browser can’t keep pictures. You see them while you’re connected.",
+  "no-server": "Keeping pictures needs Paperdesk’s own server, and there is none here. You see them while you’re connected.",
+  "signed-out": "Pictures come when you’re signed in.",
+  offline: "More pictures come when you’re connected again.",
+  saving: "More pictures come when this device stops saving data.",
+};
+
+export function StorageSection() {
+  return (
+    <Section id="storage" title="Local storage" lead="Your library is kept in this browser, so you can read it without a connection.">
+      <Pictures />
+      <OriginalFiles />
+      <Protection />
+    </Section>
+  );
+}
+
+function Pictures() {
+  const keeps = useKeepsPictures();
+  const kept = useLive(() => keptPictures().catch(() => NOTHING), [], NOTHING);
+  const pause = usePicturePause(kept.asked > 0);
+  const never = pause === "unsupported" || pause === "no-server";
+  const run = (what: () => Promise<void>) => void what().catch((e) => toast(messageFor(e), true));
+  const here = kept.pictures ? `${count(kept.pictures, "picture")} from ${count(kept.items, "item")}. They take ${size(kept.bytes)}, and never more than ${size(MOST)}.` : "None yet.";
+  const coming = pause === "off" || !(kept.todo || never) ? "" : WHY[pause] || `Getting the pictures of ${count(kept.todo, kept.pictures ? "more item" : "item")}.`;
+  function remove() {
+    if (!confirm(`Remove ${count(kept.pictures, "picture")} from this device?\n\nYour articles stay as they are. You see their pictures while you’re connected.`)) return;
+    run(async () => { await forgetPictures(); toast("Pictures removed from this device"); });
+  }
+  return <>
+    <Row name="Keep pictures for offline reading" about="Pictures in what you save or open are copied to this device. You see them without a connection, and their websites don’t see when you read.">
+      <Switch name="Keep pictures for offline reading" on={keeps} onChange={setKeepsPictures} />
+    </Row>
+    {/* A screen reader says why they don't come, but doesn't count along. The second click of a double-click doesn't stop what the first began. */}
+    <Row name="Pictures on this device" about={<>{here} <span role="status" aria-busy={!pause}>{coming}</span></>}>
+      <div className="row">
+        {kept.asked > 0 ? <button type="button" className="btn" onClick={(e) => { if (e.detail < 2) run(stopPictures); }}>Stop</button>
+          : !never && <button type="button" className="btn" onClick={() => run(keepWholeLibrary)}>Get them for the whole library</button>}
+        {kept.pictures > 0 && <button type="button" className="btn" onClick={remove}>Remove them</button>}
+      </div>
+    </Row>
+  </>;
+}
+
+function OriginalFiles() {
+  const { files, bytes } = useLive(() => filesSize().catch(() => ({ files: 0, bytes: 0 })), [], { files: 0, bytes: 0 });
+  return files ? <Row name="Files you added" about={`${count(files, "original file")}, ${size(bytes)}. They stay on this device.`} /> : null;
+}
+
+/** Whether the browser may clear the library when the device runs out of room. */
+function Protection() {
+  const [promised, setPromised] = useState<boolean | null>(null);
+  useEffect(() => { void navigator.storage?.persisted?.().then(setPromised).catch(() => {}); }, []);
+  async function ask() {
+    const yes = !!await navigator.storage?.persist?.().catch(() => false);
+    setPromised(yes);
+    toast(yes ? "This browser will keep your library" : "This browser hasn’t promised it. Your library is still saved here.");
+  }
+  return <>
+    <Row name="Keep my library when space runs low" about={promised ? "This browser has promised to keep your library. A backup file still helps if you lose this device." : "Ask this browser for a promise. Keep a backup file as well."}>
+      {!promised && <button type="button" className="btn" onClick={() => void ask()}>Protect my library</button>}
+    </Row>
+    {promised === false && <p className="status err" role="status">This browser hasn’t promised to keep your library. If storage runs low it may be cleared, snapshots included, so export a backup file regularly (Back up and restore, above).</p>}
+  </>;
+}

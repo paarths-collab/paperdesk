@@ -8,6 +8,7 @@ import { classify, GENRES } from "./extract/classify";
 import { DEFAULT_SETTINGS, getSettings } from "./repo";
 import { useLive } from "./useLive";
 import { articleContext } from "./aiContext";
+import { isOnline, useOnline } from "./online";
 import type { AiPreferences } from "./aiCatalog";
 import { DATA_TASKS, type AiTask, type DataOf, type DataTask } from "./aiTasks";
 import { readShape } from "./shape";
@@ -63,6 +64,7 @@ export class AiError extends Error {
 
 const CODES: AiErrorCode[] = ["off", "not-set-up", "limit", "waiting-mac", "needs-account", "unauthorized", "network", "too-long", "server"];
 const NO_SERVER = "Couldn't reach Paperdesk's server for AI. Check your internet connection and try again.";
+export const OFFLINE_MESSAGE = "You’re offline. AI works again when you’re connected.";
 export const OFF_MESSAGE = "AI is turned off. Turn it on in Settings → AI.";
 
 const isAbort = (e: unknown) => !!e && typeof e === "object" && (e as { name?: string }).name === "AbortError";
@@ -166,7 +168,7 @@ async function post(path: string, body: unknown, signal?: AbortSignal): Promise<
     });
   } catch (e) {
     if (isAbort(e)) throw e;
-    throw new AiError("network", NO_SERVER);
+    throw new AiError("network", isOnline() ? NO_SERVER : OFFLINE_MESSAGE);
   }
   if (!res.ok) throw await errorFrom(res);
   return res;
@@ -281,9 +283,10 @@ export function resetAiUsageCache(): void {
 }
 
 function useUsageStore(): void {
+  const online = useOnline();
   useEffect(() => {
-    if (!isLocalReader() || Date.now() - loadedAt > 30_000) void refreshUsage();
-  }, []);
+    if (online && (!isLocalReader() || Date.now() - loadedAt > 30_000)) void refreshUsage();
+  }, [online]);
 }
 
 /** Today's AI use for the meter in Settings; null until known (or when the server can't be reached). */

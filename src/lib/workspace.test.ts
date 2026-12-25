@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { apiFetch, canOpenWorkspace, clearLegacyAccess, restoreSession, signIn, signOut } from "./workspace";
 
 const KEY = "synthetic-hosted-api-key-".padEnd(43, "x");
-beforeEach(() => { localStorage.clear(); history.replaceState(null, "", "/"); });
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); history.replaceState(null, "", "/"); });
 afterEach(() => {
   window.dispatchEvent(new StorageEvent("storage", { key: "paperdesk:logout" }));
   vi.useRealTimers();

@@ -12,6 +12,13 @@ describe("recoverable voice drafts", () => {
     vi.stubGlobal("fetch", vi.fn(async () => { expect((await db().dictations.get(draft.id))?.audio.size).toBeGreaterThan(0); throw new Error("Offline"); }));
     await expect(transcribeDraft(draft.id)).rejects.toThrow("Offline"); expect((await db().dictations.get(draft.id))?.error).toBe("Offline"); expect((await db().dictations.get(draft.id))?.noteId).toBe("original-note");
   });
+  it("says it is the connection when there is none, and that nothing is lost", async () => {
+    const draft = await saveAudioFile(file(), "note");
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    vi.stubGlobal("navigator", { onLine: false });
+    await expect(transcribeDraft(draft.id)).rejects.toThrow();
+    expect((await db().dictations.get(draft.id))?.error).toBe("You’re offline. Your recording is saved. Turn it into text when you’re connected.");
+  });
   it("stores the transcript before insertion and reuses it without another paid call", async () => {
     const draft = await saveAudioFile(file(), "note"); const f = vi.fn(async () => Response.json({ text: "Hello <script> stays literal." })); vi.stubGlobal("fetch", f);
     expect((await transcribeDraft(draft.id)).text).toBe("Hello <script> stays literal."); await transcribeDraft(draft.id); expect(f).toHaveBeenCalledTimes(1); expect((await db().dictations.get(draft.id))?.audio.size).toBeGreaterThan(0);

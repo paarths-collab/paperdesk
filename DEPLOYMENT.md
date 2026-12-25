@@ -97,9 +97,9 @@ npx --yes vercel deploy --prod
 
 The build copies only public frontend assets into `.vercel/output/static` and creates API proxy routes to Railway. It creates no Vercel backend functions. API responses are not cached, while hashed frontend assets are cached for a year (`immutable`) and `sw.js` is always revalidated.
 
-Headers are defined in `scripts/build-vercel.mjs`, which writes `.vercel/output/config.json`. Vercel uses that file as the routing configuration for the prebuilt output, so `vercel.json` deliberately holds only the build and install commands; add headers there and they will not take effect. Every response carries a Content-Security-Policy (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`), `X-Content-Type-Options`, `Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`. The build fails if `dist/index.html` contains an inline script (the first-paint script is the file `public/boot.js`). A missing `/assets/...` URL returns 404 rather than the app page.
+Headers are defined in `scripts/build-vercel.mjs`, which writes `.vercel/output/config.json`. Vercel uses that file as the routing configuration for the prebuilt output, so `vercel.json` deliberately holds only the build and install commands; add headers there and they will not take effect. Every response carries a Content-Security-Policy (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self'; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`), `X-Content-Type-Options`, `Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`. The build fails if `dist/index.html` contains an inline script (the first-paint script is the file `public/boot.js`). A missing `/assets/...` URL returns 404 rather than the app page.
 
-Google Fonts are loaded from Google's servers (third party). They are not cached for offline use, so offline Paperdesk shows system fonts. Self-hosting means downloading the font files into `public/`; this is not done and would need the CSP font/style sources adjusted.
+Typefaces are part of the build: no font service is contacted, and they work offline.
 
 Vercel proxies requests under the same frontend origin. The backend accepts a verified browser session or the private bearer key used by the local sync bridge.
 
@@ -109,9 +109,10 @@ Deploy Railway first and Vercel second. Keep the existing Neon project, branch a
 
 Open your production HTTPS address and enter **only the value** of Railway’s `READER_ACCESS_KEY`. Use that password on both devices. Keep the Neon and OpenAI credentials separate. Old setup URLs no longer sign you in. Update any installed copies of the app and close old tabs before using this version.
 
-- Sign-in needs a connection to check the session on every page load. An already open library can keep working offline until its session expires.
+- Signing in needs a connection, and every page load asks the server whether the session still holds. When the server can’t be reached, its last answer counts: the library opens without a connection until the session would have ended. It never opens after a refusal or after signing out, and it asks again as soon as there is a connection. A device you remember keeps that date for its 30 days; otherwise it is gone when the browser closes, like the session.
+- A session that was ended elsewhere, or by a new password, therefore stays open on a device without a connection until its date, and closes at the first contact.
 - The browser gets a Secure, HttpOnly, SameSite=Strict cookie. The default session lasts up to 12 hours. **Remember this device for 30 days** keeps a persistent cookie for that period. Only a keyed digest and expiry are stored in Neon.
-- **Settings → Sync → Sign out** revokes that browser session online. It leaves offline copies in browser storage, including unsynced work. Use only trusted devices. Anyone with access to your unlocked browser profile could inspect that storage.
+- **Settings → Sync → Sign out** revokes that browser session. Without a connection the library closes at once, and the server ends the session as soon as it can be reached. Signing out leaves offline copies in browser storage, including unsynced work. Use only trusted devices. Anyone with access to your unlocked browser profile could inspect that storage.
 - Public visitors can still see the sign-in screen, static assets and health check. This change does not hide GitHub deployment records.
 - The password also grants direct access to sync and paid APIs. Anyone with a previous setup link has the password. Rotate it if shared.
 
@@ -173,7 +174,7 @@ RAILWAY_API_ORIGIN=https://paperdesk-backend.example.com npm run build:vercel   
 
 CI runs the same steps plus `npm audit --omit=dev --audit-level=high`.
 
-`test:integration` checks the local server. `test:hosted` checks the built Railway entry, legacy import, concurrent edits and restarts without a real OpenAI key. Script tests check Vercel routing and that local secrets and backend files are excluded. For an optional Docker check, set `NEON_DATABASE_URL` in the shell to a disposable Neon database before running these commands.
+`test:integration` checks the local server. `test:hosted` checks the built Railway entry, legacy import, concurrent edits and restarts without a real OpenAI key. Script tests check Vercel routing and that local secrets and backend files are excluded. `npm run test:offline` checks reading without a connection in a real browser; it needs Playwright and is skipped without it. For an optional Docker check, set `NEON_DATABASE_URL` in the shell to a disposable Neon database before running these commands.
 
 ```sh
 docker build -t paperdesk-backend .

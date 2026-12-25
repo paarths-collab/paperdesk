@@ -1,11 +1,11 @@
 /* Pocket: quiet, phone-first. Ported from prototypes/b-pocket.html.
    Colours come from ../palette.css. The page-level variables here (type, spacing) apply only while <html data-look="pocket"> (set by applyAppearance);
    everything else is scoped under .rd-pocket, so nothing leaks into the library screens. */
-:root[data-look="pocket"]{--read-font:"Source Serif 4",Georgia,serif;--fs:19px;--lh:1.6;--measure:728px;--dim:0;--kit-radius:12px}
-:root[data-look="pocket"][data-font="sourceserif"]{--read-font:"Source Serif 4",Georgia,serif}
+:root[data-look="pocket"]{--read-font:"Source Serif 4 Variable",Georgia,serif;--fs:19px;--lh:1.6;--measure:728px;--dim:0;--kit-radius:12px}
+:root[data-look="pocket"][data-font="sourceserif"]{--read-font:"Source Serif 4 Variable",Georgia,serif}
 :root[data-look="pocket"][data-font="spectral"]{--read-font:"Spectral",Georgia,serif}
-:root[data-look="pocket"][data-font="literata"]{--read-font:"Literata",Georgia,serif}
-:root[data-look="pocket"][data-font="sans"]{--read-font:"Inter",system-ui,sans-serif}
+:root[data-look="pocket"][data-font="literata"]{--read-font:"Literata Variable",Georgia,serif}
+:root[data-look="pocket"][data-font="sans"]{--read-font:"Inter Variable",system-ui,sans-serif}
 :root[data-look="pocket"][data-leading="tight"]{--lh:1.45}
 :root[data-look="pocket"][data-leading="normal"]{--lh:1.6}
 :root[data-look="pocket"][data-leading="loose"]{--lh:1.85}

@@ -1,7 +1,8 @@
 // Settings → Reading: how every item opens. The same choices as in the reader's "Ways to read" and text settings
 // (the words and controls come from src/reader/ways), with a small example that shows comfort at once.
 import { useRef, useState, type CSSProperties } from "react";
-import { EASY_FONTS, FONT_STACKS, SIZE_MAX, SIZE_MIN, VIEW_FONTS, VIEW_TONES, clampSize, fontFor, pickLook, resolveMode, themeFor } from "../../reader/appearance";
+import { EASY_FONTS, SIZE_MAX, SIZE_MIN, VIEW_FONTS, VIEW_TONES, clampSize, fontFor, pickLook, resolveMode, themeFor } from "../../reader/appearance";
+import { FONT_STACKS } from "../../reader/typefaces";
 import { AIDS, GUIDE, GUIDES, PHRASE, SPEED, aMinute, holds, sameName, usualComfort } from "../../reader/ways/aids";
 import { FontChoice, Spacing, type Draw } from "../../reader/ways/Comfort";
 import { rowOf, useGoTo } from "../../reader/ways/goTo";

@@ -5,7 +5,8 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DEFAULT_COMFORT, mergeComfort } from "../../lib/reading";
 import type { Comfort } from "../../lib/types";
-import { FONT_STACKS, VIEW_FONTS } from "../appearance";
+import { VIEW_FONTS } from "../appearance";
+import { FONT_STACKS } from "../typefaces";
 import { FontChoice, Spacing, type Draw } from "./Comfort";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
