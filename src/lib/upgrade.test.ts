@@ -4,7 +4,7 @@ import "fake-indexeddb/auto";
 import Dexie from "dexie";
 import { afterEach, expect, it } from "vitest";
 import { db, setCurrentUser, STUDY_TABLES } from "./db";
-import { APART_FROM } from "./content";
+import { APART_FROM, moveLongTexts } from "./content";
 import { getDoc, getNote, getPosition, getSettings, listDocs, listHighlights, searchAll, setPosition, updateDoc } from "./repo";
 import { restoreSnapshot } from "./recovery";
 
@@ -68,4 +68,20 @@ it("keeps a colour menu that someone chose, moves a long text over when it is ch
   expect(await restoreSnapshot("s")).toEqual({ restored: 2, trashed: 0 });
   expect(await getDoc("short")).toMatchObject({ title: "Earlier" });
   expect(await getDoc("long")).toMatchObject({ title: "long", text });
+});
+
+it("moves the long texts out of the rows later, once, and changes nothing else", async () => {
+  await oldLibrary(`up-${crypto.randomUUID()}`, ["yellow"]);
+  const whole = async () => Promise.all(["short", "long"].map(getDoc)), before = await whole(), start = Date.now();
+  // The first start only notes the time: a tab with the older version may still be open, and it can't read them.
+  expect(await moveLongTexts(db(), start)).toBe(0);
+  expect(await moveLongTexts(db(), start + 60_000)).toBe(0);
+  expect((await db().docs.get("long"))!.apart).toBeUndefined();
+  expect(await moveLongTexts(db(), start + 2 * 3_600_000)).toBe(1);
+  expect((await db().docs.get("long"))!).toMatchObject({ apart: true, html: "", updatedAt: 7 });
+  expect((await db().docs.get("short"))!.apart).toBeUndefined();
+  expect(await whole()).toEqual(before);
+  expect((await db().outbox.toArray()).map((e) => e.key)).toEqual(["docs:long"]); // only what was waiting already
+  expect(await listHighlights("long")).toEqual([highlight]);
+  expect(await moveLongTexts(db(), start + 9 * 3_600_000)).toBe(0);
 });

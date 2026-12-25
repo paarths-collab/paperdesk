@@ -35,3 +35,30 @@ export async function wholeDoc(d: ReaderDB, row: Doc): Promise<Doc> {
   const c = await d.contents.get(row.id);
   return { ...doc, html: c?.html ?? "", text: c?.text ?? row.text };
 }
+
+const TIDIED = "long-texts-moved";
+/** Tabs still running the version from before this know only rows with their text inside: give them time to close. */
+const WAIT = 3_600_000;
+/**
+ * Moves the long texts of a library made by an older version out of their rows, once, so its lists get as light
+ * as those of a new one. Nothing about an item changes, not even its time, and nothing is queued to sync.
+ * Stopped halfway, it goes on the next time.
+ */
+export async function moveLongTexts(d: ReaderDB, now = Date.now()): Promise<number> {
+  const seen = (await d.meta.get(TIDIED))?.value;
+  if (seen === "done") return 0;
+  if (typeof seen !== "number") { await d.meta.put({ key: TIDIED, value: now }); return 0; }
+  if (now - seen < WAIT) return 0;
+  let moved = 0;
+  for (const id of await d.docs.toCollection().primaryKeys()) {
+    const long = await d.transaction("rw", [d.docs, d.contents], async () => {
+      const row = await d.docs.get(id);
+      if (!row || row.apart || (row.html?.length ?? 0) + (row.text?.length ?? 0) < APART_FROM) return false;
+      await putDoc(d, row);
+      return true;
+    });
+    if (long) { moved++; await new Promise((r) => setTimeout(r, 50)); } // let the page breathe between two books
+  }
+  await d.meta.put({ key: TIDIED, value: "done" });
+  return moved;
+}
