@@ -1,0 +1,12 @@
+/* Waiting for the AI, problems and "written by AI" (AiTask.tsx), in the reader and on the app's screens. */
+.ai-problem{display:flex;flex-direction:column;gap:4px;padding:14px 16px;border:1px solid var(--rule);border-radius:12px;background:var(--chrome);color:var(--ink);font:14.5px/1.45 var(--ui-font);text-align:left}
+.ai-problem span{color:var(--muted)}
+.ai-acts{display:flex;flex-wrap:wrap;gap:4px 16px}
+.ai-acts :is(a,button),.ai-wait button{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;min-height:44px;color:var(--accent);font-weight:600}
+.ai-wait{display:flex;align-items:center;gap:10px;margin:0;color:var(--muted);font:14.5px/1.45 var(--ui-font)}
+.ai-wait span{flex:1}
+.ai-wait i{flex:none;width:9px;height:9px;border-radius:50%;background:var(--accent);animation:ai-beat 1.2s ease-in-out infinite alternate}
+.ai-by{margin:12px 0 0;color:var(--muted);font:13px/1.45 var(--ui-font)}
+:is(.ai-acts,.ai-wait) :is(a,button):focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:6px}
+@keyframes ai-beat{from{opacity:.35;transform:scale(.8)}to{opacity:1;transform:scale(1)}}
+@media (prefers-reduced-motion:reduce){.ai-wait i{animation:none}}

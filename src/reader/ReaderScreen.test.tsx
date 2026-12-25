@@ -573,7 +573,7 @@ describe("Ask AI", () => {
     expect(box.textContent).toContain(title);
     expect(box.textContent).toContain(extra);
     expect(q(".rp-answer")).toBeNull();
-    if (code === "not-set-up" || code === "off") expect(box.querySelector("a")!.getAttribute("href")).toBe("#/settings");
+    if (code === "not-set-up" || code === "off") expect(box.querySelector("a")!.getAttribute("href")).toBe("#/settings?section=ai");
   });
 
   it("a retired helper code is treated as a plain server problem, with Try again and no Mac wording", async () => {
@@ -595,7 +595,7 @@ describe("Ask AI", () => {
     await render(<ReaderScreen docId="d1" />);
     await openAsk();
     expect(q(".rp-ask .rp-state")!.textContent).toContain("AI is switched off");
-    expect(q<HTMLAnchorElement>(".rp-ask .rp-state a")!.getAttribute("href")).toBe("#/settings");
+    expect(q<HTMLAnchorElement>(".rp-ask .rp-state a")!.getAttribute("href")).toBe("#/settings?section=ai");
     await act(async () => { byText(".goalcard .chip", "Am I on track?")!.click(); await settle(); });
     expect(ai.askAi).toHaveBeenCalledWith(expect.objectContaining({ task: "goal", prompt: "Am I on track for my goal: Learn about pencils" }), expect.any(Function));
   });

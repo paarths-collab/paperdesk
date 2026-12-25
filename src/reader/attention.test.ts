@@ -4,13 +4,14 @@ import { IDLE_MS, makeAttention, type Attention } from "./attention";
 
 const TEXT = Array.from({ length: 4000 }, (_, i) => `word${i}`.padEnd(9)).join(""); // each word takes 9 letters
 let offset = 0, playing = false, heardAt: [number, number] | null = null, a: Attention;
-const api = { position: () => ({ offset, snippet: "" }), text: () => TEXT, narrator: { state: () => ({ playing }), at: () => heardAt } } as never;
+let progress = 0;
+const api = { position: () => ({ offset, snippet: "" }), text: () => TEXT, get progress() { return progress; }, narrator: { state: () => ({ playing }), at: () => heardAt } } as never;
 const word = (n: number) => n * 9;
 /** Reads for some seconds, then moves on to a word. */
 const readThen = (seconds: number, n: number) => { vi.advanceTimersByTime(seconds * 1000); scrollTo(n); vi.advanceTimersByTime(2000); };
 const scrollTo = (n: number) => { offset = word(n); window.dispatchEvent(new Event("scroll")); };
 
-beforeEach(() => { vi.useFakeTimers(); offset = 0; playing = false; heardAt = null; a = makeAttention(api); });
+beforeEach(() => { vi.useFakeTimers(); offset = 0; progress = 0; playing = false; heardAt = null; a = makeAttention(api); });
 afterEach(() => { a.stop(); vi.useRealTimers(); });
 
 describe("how the reading is going", () => {
@@ -34,6 +35,17 @@ describe("how the reading is going", () => {
     readThen(40, 3150); // reading again
     expect(a.steady()).toBe(word(3150));
     expect(a.read.words).toBe(400);
+  });
+
+  it("counts the last screen as time goes by, because nothing is left to scroll", () => {
+    scrollTo(3900); vi.advanceTimersByTime(2000);
+    const before = a.read.words;
+    progress = 1;
+    vi.advanceTimersByTime(20_000);
+    expect(a.read.words - before).toBeGreaterThan(60);
+    expect(a.read.words - before).toBeLessThan(95);
+    vi.advanceTimersByTime(60_000);
+    expect(a.read.words - before).toBe(100);
   });
 
   it("follows text that moves along by itself", () => {

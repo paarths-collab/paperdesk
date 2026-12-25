@@ -2,11 +2,12 @@
 // the engine and model shown on every answer, sources as links, "Search the web", Clip to note,
 // follow-ups and Stop. Errors are said in plain English with the way forward; an answer is only ever
 // what the AI really sent (nothing canned, nothing made up).
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Doc } from "../lib/types";
 import { articleContext, sharedNote } from "../lib/aiContext";
 import { askAi, AiError, copyForChatGpt, engineName, useAiSettings, useAiUsage, type AiErrorCode, type AiModel, type AiResult, type AiTask } from "../lib/ai";
 import { Answer } from "../ui/Answer";
+import { explainProblem } from "../ui/AiTask";
 import { ChatInput, useChatOptions, type ChatOptions } from "../ui/ChatInput";
 import { short } from "./kit";
 import { Icon } from "./shared";
@@ -29,7 +30,7 @@ interface Turn {
   error?: { code: AiErrorCode; message: string };
 }
 
-const SETTINGS_HREF = "#/settings";
+const SETTINGS_HREF = "#/settings?section=ai";
 
 interface Props {
   doc: Doc;
@@ -210,43 +211,18 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
   );
 }
 
-// Only the codes the current server answers with (worker/aiErrors.ts). Older helper/pairing codes in the AiErrorCode type
-// are treated as "server".
 const STATE_NOTE: Record<Turn["state"], string> = { asking: "Answering…", done: "Answer ready.", stopped: "Stopped.", error: "That didn’t work." };
-const ERRORS: Partial<Record<AiErrorCode, string>> & { server: string } = {
-  off: "AI is switched off",
-  "not-set-up": "AI isn’t set up yet",
-  limit: "You’ve reached today’s limit",
-  unauthorized: "API access needed",
-  network: "Couldn’t reach Paperdesk’s server",
-  "too-long": "That’s too long to send",
-  server: "Something went wrong",
-};
-const DETAIL: Partial<Record<AiErrorCode, string>> & { server: string } = {
-  off: "Nothing was sent.",
-  "not-set-up": "Paperdesk’s server has no OpenAI key yet, so nothing was sent. Copy for ChatGPT still works.",
-  limit: "The daily limits keep the bill small. They reset tomorrow.",
-  unauthorized: "Sign in to Paperdesk again to use AI.",
-  network: "Check your internet connection and try again.",
-  "too-long": "Pick a shorter passage, or ask a narrower question.",
-  server: "Try again in a moment.",
-};
 
 function ErrorBox({ error, usage, onRetry }: { error: { code: AiErrorCode; message: string }; usage: ReturnType<typeof useAiUsage>; onRetry(): void }) {
-  const code: AiErrorCode = ERRORS[error.code] ? error.code : "server";
-  let action: ReactNode = null;
-  if (code === "off" || code === "not-set-up") action = <a className="kit-btn" href={SETTINGS_HREF}>Open Settings</a>;
-  else if (code === "unauthorized") action = <a className="kit-btn" href="#/settings?section=devices">API access settings</a>;
-  else if (code === "network" || code === "server") action = <button className="kit-btn" onClick={onRetry}>Try again</button>;
-  const detail = error.message && error.message !== ERRORS[code] ? error.message : DETAIL[code] ?? DETAIL.server;
+  const p = explainProblem(error);
   return (
     <div className="rp-state is-error" role="alert">
-      <b>{ERRORS[code] ?? ERRORS.server}</b>
-      {detail}
-      {code === "limit" && usage && (
+      <b>{p.title}</b>
+      {p.detail}
+      {error.code === "limit" && usage && (
         <span className="rp-meta" style={{ display: "block" }}>Today: Quick {usage.quick.used} of {usage.quick.limit} · Deeper {usage.deeper.used} of {usage.deeper.limit} · Web {usage.web.used} of {usage.web.limit}</span>
       )}
-      {action && <div className="rp-actions">{action}</div>}
+      {(p.link || p.retry) && <div className="rp-actions">{p.link ? <a className="kit-btn" href={p.link.href}>{p.link.label}</a> : <button className="kit-btn" onClick={onRetry}>Try again</button>}</div>}
     </div>
   );
 }
