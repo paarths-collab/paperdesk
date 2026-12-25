@@ -64,6 +64,26 @@ describe.each(pages)("page colour %s", (theme, { mode, tone }) => {
   });
 });
 
+describe("the light app and reader, which use the orange of feed.css", () => {
+  const feed = read("./ui/feed.css").replace(/\/\*[\s\S]*?\*\//g, "");
+  const rules = [...feed.matchAll(/([^{}]+)\{([^{}]*)\}/g)].filter(([, , body]) => /--accent:/.test(body));
+  const varsIn = (body: string) => Object.fromEntries([...body.matchAll(/(--[a-z-]+):\s*([^;]+);/g)].map(([, k, v]) => [k, v.trim()]));
+  it("has one rule for each", () => {
+    expect(rules.map(([, sel]) => /data-view="reader"/.test(sel))).toEqual([true, false]);
+  });
+  it.each(rules.map(([, sel, body]) => [/reader/.test(sel) ? "reader" : "app", body]))("keeps small text readable in the %s", (_, body) => {
+    const v = { ...varsFor("white", "light"), ...varsIn(body) };
+    const full = (c: string) => (/^#[0-9a-f]{3}$/i.test(c) ? "#" + [...c.slice(1)].map((x) => x + x).join("") : c);
+    for (const under of ["#ffffff", "#f7f7f5", v["--accent-soft"]]) {
+      expect(contrast(full(v["--accent"]), full(under)), `accent on ${under}`).toBeGreaterThan(4.5);
+      expect(contrast(full(v["--muted"]), full(under)), `muted on ${under}`).toBeGreaterThan(4.5);
+    }
+    expect(contrast(full(v["--on-accent"]), full(v["--accent"]))).toBeGreaterThan(4.5);
+    // Only ever a shape or a big sign: 3 is the floor.
+    expect(contrast("#ffffff", v["--bright"])).toBeGreaterThan(3);
+  });
+});
+
 it("keeps blue out of the eye safe pages", () => {
   for (const [theme] of VIEW_TONES.app.eyesafe) {
     const v = varsFor(theme, "eyesafe");

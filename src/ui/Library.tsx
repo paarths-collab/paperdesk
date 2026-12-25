@@ -467,7 +467,7 @@ function Item(props: {
       <div className="inbox-source">
         <span>{d.siteName || d.genre || kindLabel(d.kind)}</span>
         <time dateTime={new Date(d.addedAt).toISOString()}>{ago(d.addedAt)}</time>
-        {statusOf(d) === "unread" && <i aria-label="Unread" />}
+        {statusOf(d) === "unread" && <i role="img" aria-label="Unread" />}
       </div>
       <Cover d={{ ...d, leadImage: imageFor(d) }} />
       <div className="body">

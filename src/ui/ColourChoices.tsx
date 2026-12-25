@@ -9,7 +9,7 @@ export function ToneCards({ tones, value, label, onPick }: { tones: Tone[]; valu
   return (
     <div className="tone-cards" role="group" aria-label={label}>
       {tones.map(([id, bg, ink, name]) => (
-        <button key={id} type="button" className="tone-card" data-tone={id} aria-label={name} aria-pressed={value === id} onClick={() => onPick(id)}>
+        <button key={id} type="button" className="tone-card" data-tone={id} aria-pressed={value === id} onClick={() => onPick(id)}>
           <span className="tone-page" style={{ background: bg, color: ink, "--mark": `var(--tone-mark-${id})` } as CSSProperties} aria-hidden="true">
             <b>Aa</b><i /><i className="is-marked" /><i />
           </span>

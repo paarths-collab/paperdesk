@@ -366,7 +366,7 @@
 .ui .urlrow input:focus { border-color: var(--accent); }
 .ui .urlrow .btn { height: 48px; padding: 0 20px; }
 .ui .note { margin: 12px 0 0; font-size: 13px; color: var(--muted); }
-.ui .note a { color: var(--accent); }
+.ui .note a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .ui .paste { min-height: 220px; max-height: 420px; overflow: auto; margin-top: 12px; padding: 16px; border: 1.5px dashed var(--line); border-radius: 12px; background: var(--bg); outline: none; }
 .ui .paste:empty::before { content: "Paste your article here…"; color: var(--muted); font: 15px/1.5 var(--ui-font); }
 .ui .paste:focus { border-color: var(--accent); }
@@ -427,7 +427,7 @@
 /* ── Settings: a form in sections (label left, control right, dotted lines), grouped under tabs ── */
 .ui .settings > .tabs { margin: 12px 0 8px -2px; }
 .ui .set { max-width: 900px; padding: 24px 0 18px; scroll-margin-top: 20px; }
-.ui .set p a:not(.btn), .ui .recovery p a:not(.btn) { color: var(--accent); text-underline-offset: 2px; }
+.ui .set p a:not(.btn), .ui .recovery p a:not(.btn) { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
 .ui .set h2 { margin: 0 0 4px; font: 600 17px/1.35 var(--ui-font); letter-spacing: -.005em; }
 .ui .set h3 { margin: 20px 0 6px; font-size: 15px; }
 .ui .lead-s { margin: 0 0 16px; max-width: 680px; font-size: 14px; }

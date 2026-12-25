@@ -301,7 +301,7 @@ export function StudioView(props: ViewProps) {
         </main>
       </div>
 
-      <div className="minimap" aria-label="Highlights map">
+      <div className="minimap" role="group" aria-label="Highlights map">
         {map.secs.map((top, i) => <span key={`s${i}`} className="sec" style={{ top: `${top}%` }} />)}
         {map.dots.map((d) => (
           <button key={d.id} className="dot" style={{ top: `${d.top}%`, "--hl": `var(--sw-${d.color})` } as React.CSSProperties} title={d.title} aria-label="Go to highlight" onClick={() => api?.scrollTo(d.id)} />

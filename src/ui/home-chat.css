@@ -4,8 +4,8 @@
 .ui .home-chat { position: sticky; top: 24px; justify-self: end; z-index: 35; }
 .ui .hc-launch {
   display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%;
-  background: var(--accent); color: var(--on-accent);
-  box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 24%, transparent);
+  background: var(--bright, var(--accent)); color: var(--on-accent);
+  box-shadow: 0 3px 10px color-mix(in srgb, var(--bright, var(--accent)) 24%, transparent);
 }
 .ui .hc-launch:hover { filter: brightness(.94); }
 .ui .hc-launch .i { width: 21px; height: 21px; }
