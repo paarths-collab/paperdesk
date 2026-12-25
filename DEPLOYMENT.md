@@ -136,8 +136,8 @@ If the OpenAI key was exposed as well, revoke it in the OpenAI dashboard and set
 
 1. On the Mac, use **Settings → Backup and storage → Export everything (JSON)** before the first merge. Keep this file outside the browser. Download raw recordings separately if needed.
 2. **If you already saved readings on localhost**, keep the original browser, hostname and port. After configuring localhost sync in step 4, restart that local Paperdesk server. It forwards sync requests to the deployed HTTPS site. The local library can keep using this address. If starting fresh on the hosted site, sign in on your Mac.
-3. On the Mac, go to **Settings → Sync → Turn on sync** and wait for the last successful sync time.
-4. Sign in on your phone and select **Turn on sync**. Use the same browser profile on each device for future visits. A standalone home screen app may need its own setup.
+3. On the hosted site, signing in with **Keep this device in sync with my library** ticked turns sync on. On localhost, go to **Settings → Sync → Turn on sync**. Wait for the last successful sync time in **Settings → Sync**.
+4. Sign in on your phone the same way. Use the same browser profile on each device for future visits. A standalone home screen app may need its own setup.
 5. Open Paperdesk on both devices. Add a note on one and a highlight on the other. Check that both changes appear within about 20 seconds. **Sync now** requests an immediate check. The Mac can be off while your phone uses the hosted site.
 
 ### What gets shared

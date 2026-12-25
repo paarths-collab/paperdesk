@@ -180,8 +180,8 @@
 @media (min-width:640px){.lay-scrim{align-items:stretch;justify-content:flex-end;padding:16px}.lay{max-height:none;height:100%;width:400px;border-radius:16px}}
 
 /* ── Undo bar (Reset … Undo, 10 seconds) ── */
-.rd-undo{position:fixed;z-index:96;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px);padding:6px 6px 6px 16px;border-radius:14px;background:var(--ink);color:var(--bg);box-shadow:0 12px 32px rgba(0,0,0,.25);font:500 14px/1.3 var(--ui-font,system-ui)}
-.rd-undo button{all:unset;cursor:pointer;min-height:36px;min-width:36px;padding:0 12px;border-radius:9px;font-weight:700;text-align:center}
+.rd-undo{position:fixed;z-index:96;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;gap:6px;box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px);padding:6px 6px 6px 16px;border-radius:14px;background:var(--ink);color:var(--bg);box-shadow:0 12px 32px rgba(0,0,0,.25);font:500 14px/1.3 var(--ui-font,system-ui)}
+.rd-undo button{all:unset;cursor:pointer;flex:none;white-space:nowrap;min-height:36px;min-width:36px;padding:0 12px;box-sizing:border-box;border-radius:9px;font-weight:700;text-align:center}
 .rd-undo button:hover,.rd-undo button:focus-visible{background:color-mix(in srgb,var(--bg) 18%,transparent)}
 .rd-undo button:focus-visible{outline:2px solid var(--bg);outline-offset:1px}
 

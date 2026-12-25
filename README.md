@@ -8,7 +8,7 @@ Connect the same GitHub repository to Railway and Vercel. Keep the root director
 
 ## One library on Mac and phone
 
-Follow [the deployment guide](./DEPLOYMENT.md) to connect the Vercel app to the Railway backend and Neon Postgres. Sign in with your Railway `READER_ACCESS_KEY` on each trusted device and choose **Settings → Sync → Turn on sync**. If your Mac library already lives on localhost, restart the local server after configuring localhost sync, then turn on sync at the original Mac address. Your existing items will upload automatically. Only Railway needs the Neon connection string. Local use without sync needs no hosted services.
+Follow [the deployment guide](./DEPLOYMENT.md) to connect the Vercel app to the Railway backend and Neon Postgres. Sign in with your Railway `READER_ACCESS_KEY` on each trusted device and leave **Keep this device in sync with my library** ticked. It can be changed later under **Settings → Sync**. If your Mac library already lives on localhost, restart the local server after configuring localhost sync, then choose **Settings → Sync → Turn on sync** at the original Mac address. Your existing items will upload automatically. Only Railway needs the Neon connection string. Local use without sync needs no hosted services.
 
 ## Run locally
 

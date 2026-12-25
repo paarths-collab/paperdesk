@@ -141,10 +141,11 @@ const BASE_CSS = `
 .kit-btn.danger{color:var(--danger)}
 .kit-btn .i{width:16px;height:16px}
 .kit-spacer{flex:1}
-.kit-toast{position:fixed;left:50%;top:18px;transform:translate(-50%,-8px);opacity:0;z-index:95;padding:10px 16px;border-radius:999px;background:var(--kit-bg);color:var(--kit-fg);font:500 13px/1 var(--ui-font);transition:.2s;pointer-events:none}
+.kit-toast{position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top,0px));transform:translate(-50%,-8px);opacity:0;z-index:95;box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px);padding:9px 16px;border-radius:20px;background:var(--kit-bg);color:var(--kit-fg);font:500 13px/1.3 var(--ui-font);transition:.2s;pointer-events:none}
 .kit-toast.is-on{opacity:1;transform:translate(-50%,0)}
-.kit-toast.is-on:has(button){pointer-events:auto;padding:5px 6px 5px 16px}
-.kit-toast button{all:unset;cursor:pointer;margin-left:10px;padding:8px 12px;border-radius:999px;font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.kit-toast:has(button){display:flex;align-items:center;padding:5px 6px 5px 16px}
+.kit-toast.is-on:has(button){pointer-events:auto}
+.kit-toast button{all:unset;cursor:pointer;flex:none;white-space:nowrap;margin-left:10px;padding:8px 12px;border-radius:999px;font-weight:650;text-decoration:underline;text-underline-offset:3px}
 .kit-toast button:hover{background:var(--kit-hover,rgba(255,255,255,.13))}
 .kit-toast button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 ::highlight(kit-note){text-decoration:underline dotted;text-underline-offset:5px}

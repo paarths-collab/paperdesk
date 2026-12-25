@@ -29,6 +29,8 @@ function schedule(delay = 0) {
   timer = setTimeout(() => void syncNow(), delay);
 }
 
+/** What was chosen on this device: on, off, or nothing yet (null). */
+export const syncChoice = (): boolean | null => { const s = stored(ENABLED); return s === null ? null : s === "1"; };
 export function setAutoSync(enabled: boolean) {
   try { localStorage.setItem(ENABLED, enabled ? "1" : "0"); }
   catch { update({ error: "Allow browser storage to remember this setting." }); return; }

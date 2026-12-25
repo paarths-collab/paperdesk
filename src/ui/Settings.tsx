@@ -287,7 +287,7 @@ function SyncSettings() {
     try { await signOut(); }
     catch { setLeaving(false); toast("Still signed in. Check your connection and try again.", true); }
   }
-  return <Section id="devices" title="Sync your library" lead="Use the same articles, notes, folders, highlights and reading positions on your Mac and phone.">
+  return <Section id="devices" title="Sync your library" lead="Use the same items, highlights, notes, flashcards and actions on all your devices, and read on where you stopped.">
     {local && <p className="muted">To sync from localhost, configure your deployed address with setup:hosted and restart the local server. Turn on sync here first, then sign in on your phone and turn it on there.</p>}
     <div className="set-row"><div><b>Automatic sync</b>
       <p role="status" className="muted">{!enabled ? "Off · Saved in this browser" : busy ? "Syncing…" : error ? "Waiting to retry" : last ? "Last synced " + new Date(last).toLocaleString() : "Waiting for first sync"}</p></div>

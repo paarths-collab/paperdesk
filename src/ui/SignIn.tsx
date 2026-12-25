@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
+import { setAutoSync, syncChoice } from "../lib/autoSync";
 import { isLocalReader, restoreSession, signIn, useWorkspaceAccess } from "../lib/workspace";
 import "./sign-in.css";
 
@@ -39,7 +40,10 @@ function PasswordForm() {
     const data = new FormData(event.currentTarget);
     setBusy(true);
     setError("");
-    try { await signIn(String(data.get("password")), data.has("remember")); }
+    try {
+      await signIn(String(data.get("password")), data.has("remember"));
+      setAutoSync(data.has("sync"));
+    }
     catch (e) {
       setError(e instanceof Error && e.name === "Error" ? e.message : "Couldn’t reach Paperdesk. Please try again.");
       setBusy(false);
@@ -57,6 +61,8 @@ function PasswordForm() {
       </div>
     </div>
     <label className="pd-remember"><input type="checkbox" name="remember" />Remember this device for 30 days</label>
+    {/* On by itself: whoever signs in expects to find their library, and to read on where the other device stopped. */}
+    <label className="pd-remember"><input type="checkbox" name="sync" defaultChecked={syncChoice() !== false} />Keep this device in sync with my library</label>
     {error && <p role="alert" className="status err">{error}</p>}
     <button type="submit" className="btn primary" disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
   </form>;

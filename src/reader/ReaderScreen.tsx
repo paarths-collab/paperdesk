@@ -266,6 +266,12 @@ export function ReaderScreen({ docId }: { docId: string }) {
   );
 }
 
+/** Is this place in the window right now? */
+function onScreen(api: KitApi, offset: number): boolean {
+  const y = api.root.clientHeight ? api.yOf(offset) : null;
+  return y !== null && y >= window.scrollY && y < window.scrollY + window.innerHeight;
+}
+
 /** After this long, or once the page was touched, a place from another device is offered instead of gone to. */
 const FRESH_MS = 8000;
 /**
@@ -289,7 +295,7 @@ function useElsewhere(docId: string, api: KitApi | null, saved: React.RefObject<
     if (live.updatedAt <= (saved.current?.updatedAt ?? 0)) return;
     saved.current = live;
     const to = api.findSpot(live);
-    if (Math.abs(to - api.position().offset) < 400) return; // already there
+    if (Math.abs(to - api.position().offset) < 400 || onScreen(api, to)) return; // already there
     if (!fresh.current.touched && Date.now() - fresh.current.since < FRESH_MS) {
       api.leave();
       api.goTo(to, { remember: false });
@@ -311,7 +317,7 @@ function Missing() {
     <div className="rd rd-missing">
       <main>
         <h1>This isn’t in your library</h1>
-        <p>It may have been removed, or the link is wrong. Its highlights are kept, and come back if you add it again.</p>
+        <p>It may have been removed, or the link is wrong. Its highlights are kept, and come back if you add it again. If you’ve just saved it on another device, it opens here as soon as it has arrived.</p>
         <a className="rd-btn" href={LIBRARY}>Back to the library</a>
       </main>
     </div>
