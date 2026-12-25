@@ -305,7 +305,7 @@ export function create(opts) {
   api.on = (name, fn) => {
     if (!subs.has(name)) subs.set(name, new Set());
     subs.get(name).add(fn);
-    return () => subs.get(name)?.delete(fn); // a part may let go after the engine is gone
+    return () => { subs.get(name)?.delete(fn); }; // the engine may be gone by now
   };
   const emit = (name, data) => {
     for (const fn of [...(subs.get(name) || [])]) { try { fn(data); } catch (e) { console.error("Paperdesk:", e); } }
@@ -1049,7 +1049,9 @@ export function create(opts) {
       // Scrolled to the very bottom is all of it, also in a window so tall that the last lines never get to the reading line.
       const tall = doc.documentElement.scrollHeight;
       const pct = tall > ih && y + ih >= tall - 2 ? 1 : clamp((ih * 0.4 - r.top) / Math.max(1, r.height - ih * 0.2), 0, 1);
-      html.dataset.scroll = y < 80 ? "top" : y > lastY + 4 ? "down" : y < lastY - 4 ? "up" : html.dataset.scroll || "top";
+      const way = y < 80 ? "top" : y > lastY + 4 ? "down" : y < lastY - 4 ? "up" : html.dataset.scroll || "top";
+      // Only when it changes: writing it again would make the browser draw all highlighted text anew, in every frame.
+      if (html.dataset.scroll !== way) html.dataset.scroll = way;
       lastY = y;
       api.progress = pct;
       const left = Math.max(0, Math.ceil((totalWords * (1 - pct)) / pace));
