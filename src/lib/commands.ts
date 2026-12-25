@@ -66,7 +66,7 @@ export const COMMANDS: readonly Command[] = [
   { id: "ways", label: "Ways to read", group: "Ways to read", key: "w", touch: true },
   { id: "guide", label: "Dynamic highlighting on or off", group: "Ways to read", key: "g", touch: true },
   { id: "spotlight", label: "Spotlight on or off", group: "Ways to read", key: "s", touch: true },
-  { id: "bionic", label: "Bionic reading on or off", group: "Ways to read", key: "" },
+  { id: "bionic", label: "Bold beginnings on or off", group: "Ways to read", key: "" },
   { id: "ruler", label: "Reading ruler on or off", group: "Ways to read", key: "u", touch: true },
   { id: "finger", label: "Finger tracking on or off", group: "Ways to read", key: "" },
   { id: "sentence", label: "One sentence at a time", group: "Ways to read", key: "o", touch: true },

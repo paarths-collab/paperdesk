@@ -47,7 +47,8 @@ export function Sheet({ id, title, lead, at = "middle", footer, className = "", 
     <div className={`rx-scrim at-${at}`} role="presentation" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
       <div
         ref={box} className={`rx-sheet ${className}`} role="dialog" aria-modal="true" aria-labelledby={name} tabIndex={-1}
-        onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); close(); } else trapTab(box.current, e); }}
+        // The page behind it doesn't hear keys: J must not scroll it, H must not highlight.
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Escape") close(); else trapTab(box.current, e); }}
       >
         <header className="rx-top">
           <div><h2 id={name}>{title}</h2>{lead && <p>{lead}</p>}</div>

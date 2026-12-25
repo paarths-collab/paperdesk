@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { InDock } from "./dock";
 import { justRead, passageHere, readSoFar, sectionHere, selected } from "./passage";
-import { useCommand, usePassageAction, useReader, useReaderEvent } from "./reader";
+import { useCommand, useCommands, usePassageAction, useReader, useReaderEvent } from "./reader";
 import { Full, Seg, Sheet, Slide, Toggle } from "./sheet";
 import { selectWords, showPart, typeInto, type Shown } from "./test-reader";
 
@@ -66,6 +66,27 @@ describe("a sheet", () => {
     expect(s.r.settings.modes).toMatchObject({ spotlight: true, guide: "sentence", phrase: 5 });
     expect(document.querySelector("input[type=range]")!.getAttribute("aria-valuetext")).toBe("5 words");
     expect(document.querySelector("[aria-pressed=true]")?.textContent).toBe("Sentence");
+  });
+});
+
+describe("commands", () => {
+  it("go to the parts first, the newest one before the others, and to the view itself last", async () => {
+    const asked: string[] = [];
+    const Part = ({ name, takes }: { name: string; takes: boolean }) => { useCommand("listen", () => { asked.push(name); return takes; }); return null; };
+    const View = () => { const { handle } = useReader(); useCommands(handle, { listen: () => { asked.push("view"); } }); return <><Part name="a" takes={false} /><Part name="b" takes={false} /></>; };
+    s = await showPart(<View />);
+    expect(await s.run("listen")).toBe(true);
+    expect(asked).toEqual(["b", "a", "view"]);
+  });
+  it("don't reach the page while a sheet is open", async () => {
+    const heard = vi.fn();
+    function Next() { useCommand("next", heard); return null; }
+    s = await showPart(<><Demo /><Next /></>);
+    await s.act(() => key(s!.page, "j"));
+    expect(heard).toHaveBeenCalledTimes(1);
+    await s.run("ways");
+    await s.act(() => key(document.activeElement, "j"));
+    expect(heard).toHaveBeenCalledTimes(1);
   });
 });
 

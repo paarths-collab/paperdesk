@@ -41,8 +41,8 @@ export interface Reader {
   toast(msg: string, warn?: boolean, action?: { label: string; run: () => void }): void;
   /** Does a command. False when nothing in the reader can do it now. */
   run(id: CommandId, arg?: CommandArg): boolean;
-  /** Takes a command on until the function it returns is called (use useCommand). */
-  handle(id: CommandId, fn: CommandHandler): () => void;
+  /** Takes a command on until the function it returns is called (use useCommand). With `last`, it is asked after everyone else. */
+  handle(id: CommandId, fn: CommandHandler, last?: boolean): () => void;
   sheet: SheetId | null;
   setSheet(s: SheetId | null): void;
   /** Time, words, pace and the last place read steadily (attention.ts). Null until the text is on the page. */
@@ -87,12 +87,12 @@ export function useCommand(id: CommandId, fn: CommandHandler): void {
   useEffect(() => handle(id, (arg) => latest.current(arg)), [handle, id]);
 }
 
-/** The same for the views themselves, several at once. */
+/** The same for the views themselves, several at once: what happens when no part takes a command on. */
 export function useCommands(handle: Reader["handle"], map: Partial<Record<CommandId, CommandHandler>>): void {
   const latest = useRef(map);
   latest.current = map;
   useEffect(() => {
-    const offs = (Object.keys(latest.current) as CommandId[]).map((id) => handle(id, (arg) => latest.current[id]?.(arg)));
+    const offs = (Object.keys(latest.current) as CommandId[]).map((id) => handle(id, (arg) => latest.current[id]?.(arg), true));
     return () => offs.forEach((off) => off());
   }, [handle]);
 }
@@ -166,8 +166,9 @@ export function useReaderCore() {
     return () => { set.delete(fn as (data: never) => void); };
   }, []);
   const emit: Reader["emit"] = useCallback((name, data) => { listeners.current.get(name)?.forEach((fn) => fn(data as never)); }, []);
-  const handle = useCallback((id: CommandId, fn: CommandHandler) => {
-    handlers.current.set(id, [...(handlers.current.get(id) ?? []), fn]);
+  const handle = useCallback((id: CommandId, fn: CommandHandler, last = false) => {
+    const others = handlers.current.get(id) ?? [];
+    handlers.current.set(id, last ? [fn, ...others] : [...others, fn]);
     return () => { handlers.current.set(id, (handlers.current.get(id) ?? []).filter((f) => f !== fn)); };
   }, []);
   /** The parts that took this command on, the latest first. */
