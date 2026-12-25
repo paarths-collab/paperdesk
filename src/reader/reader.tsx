@@ -44,6 +44,8 @@ export interface Reader {
   toast(msg: string, warn?: boolean, action?: { label: string; run: () => void }): void;
   /** Does a command. False when nothing in the reader can do it now. */
   run(id: CommandId, arg?: CommandArg): boolean;
+  /** Is there something that does this command? (For a list of what there is; `run` says whether it could be done.) */
+  can(id: CommandId): boolean;
   /** Takes a command on until the function it returns is called (use useCommand). With `last`, it is asked after everyone else. */
   handle(id: CommandId, fn: CommandHandler, last?: boolean): () => void;
   /** What is on top now: a sheet, else the window under it, else null. */
@@ -141,6 +143,9 @@ function useAttention(api: KitApi | null): Attention | null {
   return attention;
 }
 
+/** What the engine does by itself (api.run in kit.js). */
+const ENGINE: readonly CommandId[] = ["highlight", "note", "ask", "listen", "undo", "redo", "back", "forward", "focus"];
+
 type Core = ReturnType<typeof useReaderCore>;
 /** What a view hands to its parts: its own state, plus what all parts share. */
 export function useReaderValue(core: Core, view: Pick<Reader, "doc" | "api" | "root" | "list" | "settings" | "onSettings" | "visit" | "setVisit" | "start" | "narr" | "progress" | "panel" | "look" | "size" | "toast">): Reader {
@@ -148,6 +153,7 @@ export function useReaderValue(core: Core, view: Pick<Reader, "doc" | "api" | "r
   useEffect(() => { api?.setActions([...actions].sort((a, b) => a.order - b.order).map((a) => a.action)); }, [api, actions]);
   return {
     ...view, attention, run: (id, arg) => (api ? api.run(id, arg) : dispatch(id, arg)),
+    can: (id) => ENGINE.includes(id) || core.taken(id) || actions.some((a) => a.action.id === id),
     handle: core.handle, sheet: core.sheet, window: core.window, setSheet: core.setSheet, offers: core.offers, offer: core.offer, withdraw: core.withdraw,
     emit: core.emit, follow: core.follow, addAction: core.addAction,
   };
@@ -186,6 +192,7 @@ export function useReaderCore() {
     for (const fn of [...(handlers.current.get(id) ?? [])].reverse()) if (fn(arg) !== false) return true;
     return false;
   }, []);
-  return useMemo(() => ({ handle, dispatch, sheet, window: open.window, setSheet, offers, offer, withdraw, actions, addAction, emit, follow }),
-    [handle, dispatch, sheet, open.window, setSheet, offers, offer, withdraw, actions, addAction, emit, follow]);
+  const taken = useCallback((id: CommandId) => !!handlers.current.get(id)?.length, []);
+  return useMemo(() => ({ handle, dispatch, taken, sheet, window: open.window, setSheet, offers, offer, withdraw, actions, addAction, emit, follow }),
+    [handle, dispatch, taken, sheet, open.window, setSheet, offers, offer, withdraw, actions, addAction, emit, follow]);
 }

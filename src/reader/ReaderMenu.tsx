@@ -16,7 +16,12 @@ export function copyArticleForChatGpt(doc: Doc, text: string, toast: (m: string)
 
 export function ReaderMenu({ doc, items, articleText, toast, onClose }: { doc: Doc; items: MenuItem[]; articleText(): string; toast(m: string): void; onClose(): void }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => { ref.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus(); }, []);
+  useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    ref.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
+    // Back to the ⋯ button, so what opens next knows where to give the focus back to.
+    return () => { if (before?.isConnected && document.activeElement === document.body) before.focus({ preventScroll: true }); };
+  }, []);
   const onKey = (e: React.KeyboardEvent) => {
     const all = [...(ref.current?.querySelectorAll<HTMLElement>("[role=menuitem]") ?? [])];
     const i = all.indexOf(document.activeElement as HTMLElement);

@@ -9,6 +9,7 @@ import { Extras, HelpButton } from "./extras";
 import { HighlightPicker, ToneCards } from "../ui/ColourChoices";
 import { LayoutSheet } from "./LayoutSheet";
 import { ReaderMenu } from "./ReaderMenu";
+import { shortcutsName } from "./nav/Shortcuts";
 import { editLayout } from "./layouts";
 import { MODE_HINTS, VIEW_FONTS, VIEW_TONES, SIZE_MAX, SIZE_MIN, clampSize, fontFor, resolveMode, themeFor } from "./appearance";
 import { cover, hash } from "./cover";
@@ -133,6 +134,7 @@ export function PocketView(props: ViewProps) {
                 { label: doc.done ? "Mark as not finished" : "Mark as read", icon: "check", run: toggleDone },
                 { label: "Reading settings", icon: "type", run: () => openSheet("settings") },
                 { label: "Layout…", icon: "layout", run: () => setLayoutOpen(true) },
+                { ...shortcutsName(), run: () => reader.run("shortcuts") },
               ]}
             />
           )}

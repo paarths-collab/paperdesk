@@ -12,6 +12,7 @@ import { StudioView } from "./StudioView";
 import type { Jump, ViewProps } from "./shared";
 import type { Start } from "./reader";
 import { inParts } from "./parts";
+import { followLink } from "./nav/links";
 import { isCommand } from "../lib/commands";
 import type { Visit } from "../lib/presets";
 import { layoutsOf, sizeFor } from "./layouts";
@@ -168,7 +169,7 @@ export function ReaderScreen({ docId }: { docId: string }) {
     markOpened(docId).catch(() => {});
   }, [loaded, docId]);
   useEffect(() => { if (loaded) document.title = `${loaded.title || "Untitled"} · Paperdesk`; }, [loaded?.title]); // eslint-disable-line react-hooks/exhaustive-deps
-  // Footnote and same-page links ("#rd-…") would change the app's hash route, so scroll to them instead.
+  // Footnote and same-page links ("#rd-…") would change the app's hash route, so go to the place in the text instead.
   useEffect(() => {
     const onClick = (e: MouseEvent) => {
       const a = (e.target as Element | null)?.closest?.('a[href^="#"]');
@@ -177,8 +178,7 @@ export function ReaderScreen({ docId }: { docId: string }) {
       e.preventDefault();
       let id = href.slice(1);
       try { id = decodeURIComponent(id); } catch { /* keep as is */ }
-      const target = id && document.getElementById(id);
-      if (target) target.scrollIntoView({ block: "center", behavior: "smooth" });
+      followLink(apiRef.current, id);
     };
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);

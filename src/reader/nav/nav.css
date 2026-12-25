@@ -1,0 +1,106 @@
+/* Contents, bookmarks, the way back and the list of shortcuts. Colours come from ../../palette.css. */
+/* The item's own words in the list grow with the text size someone reads at, within reason; --mid is the middle of a row's first line. */
+.nv{--own:clamp(16px,calc(var(--fs,19px)*.8),24px);--mid:calc(12px + var(--own)*.7);font:15px/1.4 var(--ui-font);color:var(--ink)}
+.nv :is(ol,ul,dl){list-style:none;margin:0;padding:0}
+.nv :is(button,input):focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.nv .nv-h,.nv-keys .nv-h{margin:16px 0 4px;font:600 13px/1.3 var(--ui-font);color:var(--muted)}
+.nv-keys .nv-h{margin-top:0}
+.nv .nv-note,.nv-keys .nv-note{margin:12px 0;color:var(--muted);font-size:14px}
+.nv .nv-hidden{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+
+/* Stays at the top while the list scrolls under it, and covers the gap above itself too. */
+.nv .nv-tools{position:sticky;top:0;z-index:1;padding:4px 0 10px;background:var(--surface)}
+.nv .nv-tools::before{content:"";position:absolute;left:0;right:0;bottom:100%;height:8px;background:inherit}
+.nv .nv-line{display:flex;align-items:center;gap:8px 18px;flex-wrap:wrap}
+.nv .nv-mark .i{width:17px;height:17px;color:var(--muted)}
+.nv .nv-mark[data-on="true"] .i{color:var(--accent);fill:currentColor}
+.nv .nv-link{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;min-height:44px;margin-left:-10px;padding:0 10px;border-radius:10px;color:var(--accent);font-weight:600;font-size:14px}
+.nv .nv-link:hover{background:var(--chip)}
+.nv .nv-finder{position:relative;margin-top:10px}
+.nv .nv-find{padding-right:44px}
+.nv .nv-find::-webkit-search-cancel-button{display:none}
+.nv .nv-finder .nv-icon{position:absolute;right:0;top:0}
+
+/* The way through the item: a line with a stop for every section. Solid is behind you, a ring is still to come. */
+.nv .nv-list li{content-visibility:auto;contain-intrinsic-size:auto 48px}
+.nv .nv-go{all:unset;box-sizing:border-box;cursor:pointer;position:relative;display:flex;align-items:baseline;gap:10px;width:100%;min-height:48px;padding:12px 8px 12px 34px;border-radius:12px}
+.nv .nv-go:hover{background:var(--chip)}
+.nv .nv-list .nv-go::before{content:"";position:absolute;left:14px;top:0;bottom:0;width:2px;background:var(--line)}
+.nv .nv-list li:first-child .nv-go::before{top:var(--mid)}
+.nv .nv-list li:last-child .nv-go::before{bottom:auto;height:var(--mid)}
+.nv .nv-list li:only-child .nv-go::before{display:none}
+.nv .nv-list .nv-go::after{content:"";box-sizing:border-box;position:absolute;left:10px;top:calc(var(--mid) - 6px);width:10px;height:10px;border-radius:50%;border:2px solid var(--line);background:var(--surface)}
+.nv .nv-go[data-state="behind"]::before{background:var(--accent-line)}
+.nv .nv-go[data-state="behind"]::after{border-color:var(--accent);background:var(--accent)}
+.nv .nv-go[data-state="in"]::after{border-color:var(--accent)}
+.nv .nv-go[data-state="here"]{background:var(--accent-soft)}
+.nv .nv-go[data-state="here"]::after{left:7px;top:calc(var(--mid) - 9px);width:16px;height:16px;border:4px solid var(--accent)}
+.nv .nv-name{flex:1;min-width:0;display:flex;flex-direction:column;gap:2px}
+.nv .nv-name b{display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere;font:500 var(--own)/1.4 var(--read-font)}
+.nv .nv-go[data-state="here"] .nv-name b{font-weight:700}
+.nv .nv-go[data-level="2"] .nv-name{padding-left:14px}
+.nv .nv-go[data-level="2"] .nv-name b{font-size:calc(var(--own) - 1px)}
+.nv .nv-name small{color:var(--muted);font-size:calc(var(--own)*.82);line-height:1.4}
+.nv .nv-min{flex:none;color:var(--muted);font-size:calc(var(--own)*.82);white-space:nowrap;font-variant-numeric:tabular-nums}
+.nv .nv-bar{height:6px;margin:4px 0 12px;border-radius:99px;background:var(--rule);overflow:hidden}
+.nv .nv-bar span{display:block;height:100%;border-radius:99px;background:var(--accent)}
+.nv .nv-search{margin-left:-10px;padding:0 12px}
+
+/* Bookmarks */
+.nv .nv-marks li{display:flex;align-items:flex-start;gap:2px}
+.nv .nv-marks .nv-go{flex:1;min-width:0;width:auto;padding-left:8px}
+.nv .nv-is-mark > .i{flex:none;align-self:flex-start;width:16px;height:16px;margin-top:calc(var(--own)*.7 - 8px);color:var(--accent);fill:currentColor}
+.nv .nv-is-mark .nv-name b{-webkit-line-clamp:2;font-size:calc(var(--own) - 1px)}
+.nv .nv-marks .nv-link{margin-left:24px}
+:is(.nv,.toc) .nv-icon{all:unset;box-sizing:border-box;cursor:pointer;flex:none;display:grid;place-items:center;width:44px;height:44px;border-radius:12px;color:var(--muted)}
+:is(.nv,.toc) .nv-icon:hover{background:var(--chip);color:var(--ink)}
+:is(.nv,.toc) .nv-icon .i{width:18px;height:18px}
+.toc .nv-icon:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.nv .nv-form{flex:1;min-width:0;margin:4px 0 8px;padding:12px;border:1px solid var(--rule);border-radius:12px}
+.nv .nv-form label{display:block;margin-bottom:6px;color:var(--muted);font-size:13px}
+.nv .nv-form .nv-line{margin-top:10px}
+
+/* In Studio's drawer */
+.toc .nv-head{flex:none;display:flex;align-items:flex-start;gap:8px;padding:16px 16px 8px}
+.toc .nv-scroll{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:0 16px 24px}
+.toc .nv-head > div{flex:1;min-width:0}
+.toc .nv-head h2{margin:0;font:650 17px/1.3 var(--ui-font)}
+.toc .nv-head p{margin:2px 0 0;color:var(--muted);font:14px/1.4 var(--ui-font)}
+.toc .nv-head .nv-icon{margin:-8px -8px 0 0}
+.toc :is(.nv-list,.nv-marks ul){margin:0 -8px}
+.toc .nv-tools{margin:0 -8px;padding-left:8px;padding-right:8px}
+.toc .nv-marks .nv-link{margin-left:16px}
+
+/* The mark beside a bookmarked paragraph. The layer takes no room, so the text stays where it is. */
+.nv-layer{position:relative;height:0;pointer-events:none}
+.nv-spot{position:absolute;left:-20px;width:13px;height:13px;transform:translateY(-50%);color:var(--accent)}
+.nv-spot .i{display:block;width:13px;height:13px;fill:currentColor}
+
+/* The way back */
+.nv-back{animation:rx-in .2s ease-out}
+.nv-back .nv-x{padding:0;color:var(--muted)}
+.nv-back .nv-x .i{width:16px;height:16px}
+
+/* Shortcuts and gestures */
+/* The sheet itself has the focus when it opens: there is nothing in it to press first. */
+.rx-scrim .nv-keys:focus-visible{outline:none}
+.nv-keys dl{margin:0}
+.nv-keys dl > div{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:38px;padding:5px 0;border-bottom:1px solid var(--rule)}
+.nv-keys dl > div:last-child{border-bottom:0}
+.nv-keys dt{min-width:0}
+.nv-keys dt small{display:block;color:var(--muted);font-size:13px}
+.nv-keys dd{margin:0;flex:none}
+.nv-keys kbd{display:inline-block;padding:3px 9px;border:1px solid var(--line);border-bottom-width:2px;border-radius:7px;background:var(--bg);font:500 13px/1.4 var(--ui-font);white-space:nowrap}
+.nv-keys .nv-keyset{break-inside:avoid;padding-bottom:20px}
+.nv-keys .nv-note a{color:var(--accent);text-underline-offset:2px}
+.nv-keys .nv-more{margin-top:6px}
+.nv-keys .nv-more summary{min-height:44px;display:list-item;padding:11px 0;cursor:pointer;color:var(--muted);font-weight:600;font-size:14px}
+@media (min-width:760px){.rx-scrim .nv-keys{width:min(820px,100%)}.nv-keysets{columns:2;column-gap:40px}}
+
+/* A heading or paragraph that was gone to has the focus for a while, without a frame around it. */
+.article-body [tabindex="-1"]:focus-visible{outline:none}
+/* While a double tap does something here, the browser needn't wait to see whether it means zoom (a pinch still does); the same for a sideways swipe and "back". */
+:where([data-gestures~="taps"]) :where(.article-body){touch-action:manipulation}
+@media (any-pointer:coarse){:root[data-gestures~="swipes"]{overscroll-behavior-x:none}}
+@media (prefers-reduced-motion:reduce){.nv-back{animation:none}}
+@media print{.nv-layer{display:none}}

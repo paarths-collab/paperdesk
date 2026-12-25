@@ -301,7 +301,7 @@ export function create(opts) {
   api.on = (name, fn) => {
     if (!subs.has(name)) subs.set(name, new Set());
     subs.get(name).add(fn);
-    return () => subs.get(name).delete(fn);
+    return () => subs.get(name)?.delete(fn); // a part may let go after the engine is gone
   };
   const emit = (name, data) => {
     for (const fn of [...(subs.get(name) || [])]) { try { fn(data); } catch (e) { console.error("Paperdesk:", e); } }
@@ -949,11 +949,18 @@ export function create(opts) {
   // Where you are is kept as a text offset (the line just under the sticky header) plus the next
   // few words, the same for every view, so it survives size, width and device changes.
   const LINE = opts.line ?? 72, BLOCKS = "p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, figure, table";
+  // The first block that reaches below the line, for when something lies over the words. In a long book its part is
+  // found first: measuring every block above would lay out the whole book.
+  function blockAtLine() {
+    const below = (el) => el.getBoundingClientRect().bottom > LINE, parts = [...root.querySelectorAll(".rd-part")], from = parts.findIndex(below);
+    for (const p of from < 0 ? [root] : parts.slice(from)) { const b = [...p.querySelectorAll(BLOCKS)].find(below); if (b) return b; }
+    return null;
+  }
   function spotNow() {
     const r = root.getBoundingClientRect(), text = textIndex().text;
     if (!r.width && !r.height) return { offset: 0, snippet: text.slice(0, 40) }; // not laid out
     let o = r.top >= LINE ? 0 : r.bottom <= LINE ? text.length : caretOffset(clamp(r.left + r.width / 2, 0, win.innerWidth - 1), LINE + 2);
-    if (o < 0) { const b = [...root.querySelectorAll(BLOCKS)].find((b) => b.getBoundingClientRect().bottom > LINE); o = b ? api.offsetOf(b, 0) : 0; }
+    if (o < 0) { const b = blockAtLine(); o = b ? api.offsetOf(b, 0) : 0; }
     return { offset: o, snippet: text.slice(o, o + 40) };
   }
   api.position = spotNow;

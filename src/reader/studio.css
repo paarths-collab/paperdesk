@@ -129,18 +129,13 @@
 .rd-studio .minimap .dot{all:unset;cursor:pointer;position:absolute;left:2px;width:10px;height:10px;border-radius:50%;background:var(--hl);transform:translateY(-50%);box-shadow:0 0 0 2px var(--bg)}
 @media (max-width:900px){.rd-studio .minimap{display:none}}
 
-/* Contents drawer */
-.rd-studio .toc{position:fixed;left:var(--rail);top:0;bottom:0;z-index:34;width:300px;max-width:100vw;padding:22px 20px;background:var(--surface);border-right:1px solid var(--rule);transform:translateX(-110%);transition:transform .25s;overflow:auto}
+/* Contents drawer (what is in it: nav/nav.css) */
+.rd-studio .toc{position:fixed;left:var(--rail);top:0;bottom:0;z-index:34;display:flex;flex-direction:column;width:320px;max-width:86vw;background:var(--surface);border-right:1px solid var(--rule);transform:translateX(calc(-100% - var(--rail) - 12px));transition:transform .25s}
 .rd-studio .toc.is-open{transform:none}
 [data-toc="docked"] .rd-studio .toc{width:260px;z-index:30;transition:none}
 [data-focus="on"][data-toc="docked"] .rd-studio .toc{display:none}
+@media (prefers-reduced-motion:reduce){.rd-studio .toc{transition:none}}
 [data-focus="on"]{--toc:0px!important}
-.rd-studio .toc h3{margin:0 0 18px;color:var(--muted)}
-.rd-studio .toc button{all:unset;cursor:pointer;display:flex;gap:12px;align-items:baseline;padding:10px 0;width:100%;border-bottom:1px solid var(--rule);font:400 15px/1.35 var(--display)}
-.rd-studio .toc button .n{font:500 11px/1 var(--mono);color:var(--muted);flex:none;width:22px}
-.rd-studio .toc button.read .n{color:var(--accent)}
-.rd-studio .toc button .c{margin-left:auto;font:500 11px/1 var(--mono);color:var(--muted)}
-
 
 /* Settings */
 .rd-studio .sheet{position:fixed;left:calc(var(--rail) + 12px);bottom:16px;z-index:50;width:300px;max-height:calc(100vh - 32px);overflow:auto;padding:18px;border-radius:14px;background:var(--surface);border:1px solid var(--rule);box-shadow:var(--lift-2);font-size:13px;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .18s,transform .18s}
@@ -190,7 +185,7 @@
   .rd-studio .rail .rbtn{width:64px;height:46px;gap:4px;align-content:center}
   .rd-studio .rail .rbtn .i{width:18px;height:18px}
   .rd-studio .rl{display:block;font:500 9px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}
-  .rd-studio .toc{padding-bottom:96px}
+  .rd-studio .toc{z-index:42}
   .rd-studio .strip{padding:0 14px;gap:8px}
   .rd-studio .phone-only{display:inline-flex!important}
   .rd-studio .listen .lbl{display:none}

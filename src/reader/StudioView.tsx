@@ -7,6 +7,8 @@ import { Icon, docGoal, kindLabel, layoutOf, searchWeb, useEngine, useProgress, 
 import { usePanel } from "./panel";
 import { ReaderProvider, useCommands, useReaderCore, useReaderValue, type Reader } from "./reader";
 import { Extras, HelpButton } from "./extras";
+import { ContentsDrawer } from "./nav/Contents";
+import { shortcutsName } from "./nav/Shortcuts";
 import { HighlightPicker, ToneCards } from "../ui/ColourChoices";
 import { LayoutSheet } from "./LayoutSheet";
 import { ReaderMenu } from "./ReaderMenu";
@@ -37,8 +39,6 @@ export function StudioView(props: ViewProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const { size: screen, layout, layouts } = layoutOf(props);
   const [setOpen, setSetOpen] = useState(false);
-  const [heads, setHeads] = useState<HTMLElement[]>([]);
-  const [readUpTo, setReadUpTo] = useState(0);
   const [map, setMap] = useState<MapState>({ secs: [], dots: [] });
   const now = useRef({ tocOpen, setOpen, menuOpen, layoutOpen });
   now.current = { tocOpen, setOpen, menuOpen, layoutOpen };
@@ -66,19 +66,11 @@ export function StudioView(props: ViewProps) {
       dots: a.highlights.flatMap((x) => { const y = x._pos ? a.yOf(x._pos[0]) : null; return y == null ? [] : [{ id: x.id, color: x.color, top: pos(y), title: short(x.text, 80) }]; }),
     });
   }, []);
-  const drawTocState = () => {
-    const a = apiRef.current;
-    if (!a) return;
-    const at = a.position().offset, starts = a.sections().filter((x) => x.el).map((x) => x.start);
-    let k = 0;
-    while (k < starts.length && starts[k] <= at + 200) k++;
-    setReadUpTo(k);
-  };
 
   const api = useEngine(rootRef, props, {
     onChange: (l) => { setList(l); drawMap(); },
     onLayout: drawMap,
-    onProgress: (p, left) => { setProgress(p, left); drawTocState(); },
+    onProgress: setProgress,
     onNarration: (s) => { setNarr(s); htmlEl.dataset.narrating = s.playing ? "on" : "off"; },
     onAsk: (s) => panelApi.current?.handlers.onAsk(s),
     onToNotepad: (h) => panelApi.current?.handlers.onToNotepad(h),
@@ -102,11 +94,6 @@ export function StudioView(props: ViewProps) {
   const panel = usePanel({ props, api, apiRef, list, toast: (m) => toast(m), onLayoutSheet: () => setLayoutOpen(true) });
   panelApi.current = panel;
   const tocDocked = layout.contents && screen === "wide" && (props.viewport?.width ?? window.innerWidth) >= 1280;
-
-  // The article's sections, once its HTML is in.
-  useEffect(() => {
-    setHeads(rootRef.current ? [...rootRef.current.querySelectorAll<HTMLElement>("h2")] : []);
-  }, [api, html]);
 
   // The map moves once the panel has slid; the contents pane and map follow the layout.
   useLayoutEffect(() => {
@@ -144,12 +131,10 @@ export function StudioView(props: ViewProps) {
   const size = clampSize(settings.size);
   const kind = kindLabel(doc);
   const tags = [...new Set((doc.tags || []).slice(0, 2).filter(Boolean))];
-  const sections = [{ title: "Introduction", el: null as HTMLElement | null }, ...heads.map((h) => ({ title: (h.textContent || "").trim(), el: h }))];
   const toggleDone = () => { const v = !doc.done; props.onDone(v); toast(v ? "Marked as finished" : "Marked as not finished"); };
   const setLayout = (patch: Parameters<typeof editLayout>[1]) => props.onLayouts?.({ ...layouts, [screen]: editLayout(layout, patch) });
   const bar = (id: string) => layout.bar.includes(id);
   useCommands(core.handle, {
-    contents: () => { if (!tocDocked) setTocOpen((o) => !o); },
     text: () => { setTocOpen(false); setSetOpen((o) => !o); },
     panel: () => panel.toggle(),
     search: () => panel.search(),
@@ -168,7 +153,7 @@ export function StudioView(props: ViewProps) {
     <div className="rd rd-studio">
       <nav className="rail" aria-label="Main">
         <a className="rbtn" href={libraryHref} title="Library" aria-label="Back to the library"><Icon name="book" /><span className="rl">Library</span></a>
-        <button className="rbtn r-toc" title="Contents" aria-label="Contents" aria-expanded={tocOpen} onClick={() => { setTocOpen((o) => !o); setSetOpen(false); }}>
+        <button className="rbtn r-toc" title="Contents" aria-label="Contents" aria-expanded={tocOpen || tocDocked} onClick={() => { reader.run("contents"); setSetOpen(false); }}>
           <Icon name="list" /><span className="rl">Contents</span>
         </button>
         <button className="rbtn r-ways" title="Ways to read (W)" aria-label="Ways to read" aria-expanded={core.sheet === "ways"} onClick={() => reader.run("ways")}>
@@ -187,25 +172,7 @@ export function StudioView(props: ViewProps) {
         </button>
       </nav>
 
-      <aside className={`toc${tocOpen || tocDocked ? " is-open" : ""}`} aria-label="Contents" inert={!tocOpen && !tocDocked}>
-        <h3 className="mono">Contents</h3>
-        <div>
-          {sections.map((s, i) => {
-            const count = list.filter((h) => (h.section || "Introduction") === s.title).length;
-            return (
-              <button
-                key={i}
-                className={i === 0 || i <= readUpTo ? "read" : ""}
-                onClick={() => { if (s.el && api) api.goTo(api.offsetOf(s.el, 0)); else { api?.leave(); window.scrollTo({ top: 0 }); } if (!tocDocked) setTocOpen(false); }}
-              >
-                <span className="n">{String(i).padStart(2, "0")}</span>
-                <span>{s.title}</span>
-                <span className="c">{count ? `${count} ◆` : ""}</span>
-              </button>
-            );
-          })}
-        </div>
-      </aside>
+      <ContentsDrawer open={tocOpen} docked={tocDocked} onOpen={setTocOpen} />
 
       <div className="wrap">
         <header className="strip">
@@ -235,7 +202,7 @@ export function StudioView(props: ViewProps) {
                 toast={toast}
                 onClose={() => setMenuOpen(false)}
                 items={[
-                  { label: "Contents", icon: "list", run: () => setTocOpen(true) },
+                  { label: "Contents", icon: "list", run: () => reader.run("contents") },
                   { label: "Ways to read", icon: "ways", run: () => reader.run("ways") },
                   { label: "Focus mode", icon: "focus", run: () => setFocus(true) },
                   { label: "Notes and highlights", icon: "notepad", run: () => panel.openPanel("notepad") },
@@ -244,7 +211,7 @@ export function StudioView(props: ViewProps) {
                   { label: "Check what you remember", icon: "cards", run: () => reader.run("check") },
                   { label: doc.done ? "Mark as not finished" : "Mark as read", icon: "check", run: toggleDone },
                   { label: "Layout…", icon: "layout", run: () => setLayoutOpen(true) },
-                  { label: "Keyboard shortcuts", icon: "keyboard", run: () => reader.run("shortcuts") },
+                  { ...shortcutsName(), run: () => reader.run("shortcuts") },
                 ]}
               />
             )}
