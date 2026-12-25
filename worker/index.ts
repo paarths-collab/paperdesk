@@ -6,6 +6,7 @@ import { browserSession, checkAuthConfig, requireUser } from "./auth";
 import { FetchError, type ServerErrorCode } from "./errors";
 import { fetchPage } from "./fetchPage";
 import { handleFreeCopy } from "./freeCopy";
+import { handleInbox } from "./inbox";
 import { handlePicture } from "./picture";
 import { handleTranscription } from "./transcribe";
 
@@ -87,6 +88,7 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
       if (request.method !== "POST") return methodNotAllowed("POST");
       return await handleSync(request, env);
     }
+    if (pathname === "/api/inbox" || pathname.startsWith("/api/inbox/")) return await handleInbox(request, env);
     if (pathname === "/api/library") {
       if (request.method !== "GET" && request.method !== "POST") return methodNotAllowed("GET, POST");
       return json({ available: false, localOnly: true, error: "This legacy endpoint has been retired. Use Settings to configure sync." }, 410);
