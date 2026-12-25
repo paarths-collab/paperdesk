@@ -89,7 +89,7 @@ describe("one sentence at a time", () => {
     await key("Escape");
     // Half a minute on the first screen: by now the eyes are further down.
     vi.spyOn(s!.r.attention!, "read", "get").mockReturnValue({ ms: 30_000, words: 60 });
-    vi.spyOn(s!.api, "offsetAt").mockReturnValue(s!.api.text().indexOf("comes after"));
+    vi.spyOn(s!.api, "textAt").mockReturnValue(s!.api.text().indexOf("comes after"));
     Object.defineProperty(window, "scrollY", { value: 5, configurable: true }); // not where it was closed
     await s!.run("sentence");
     expect(now()).toBe("Four comes after it.");
@@ -255,10 +255,9 @@ describe("one sentence at a time", () => {
     const text = s!.api.text(), flash = vi.spyOn(s!.api, "flash"), at = text.indexOf("Three");
     await key("j");
     expect(s!.r.attention!.exact()).toBe(at);
-    // The engine looks at the page to see which words are at the top: the window lets it through for that.
-    const seen: string[] = [], save = vi.spyOn(s!.api, "savePosition").mockImplementation(() => { seen.push(document.querySelector<HTMLElement>(".fw")!.style.pointerEvents); });
+    const save = vi.spyOn(s!.api, "savePosition");
     window.dispatchEvent(new Event("pagehide"));
-    expect([save.mock.calls.length, seen, document.querySelector<HTMLElement>(".fw")!.style.pointerEvents]).toEqual([1, ["none"], ""]);
+    expect(save).toHaveBeenCalledTimes(1);
     await key("Escape");
     expect(flash.mock.calls.map(([h]) => [h.start, h.text])).toEqual([[at, "Three."]]);
     expect(s!.r.attention!.exact()).toBeNull();

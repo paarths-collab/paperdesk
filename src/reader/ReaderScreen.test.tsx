@@ -235,6 +235,17 @@ describe("ReaderScreen", () => {
     expect(document.querySelectorAll(".kit-toolbar").length).toBe(1); // the old engine is gone
   });
 
+  it.each([["studio", 1280], ["pocket", 375]])("gives the text its language and its direction, in %s", async (_, width) => {
+    setWidth(width);
+    repo.getDoc.mockResolvedValue({ ...DOC, lang: "ar", title: "عادة القراءة", html: "<p>القراءة عادة يومية.</p>" });
+    await render(<ReaderScreen docId="d1" />);
+    for (const el of [q("h1")!, q(".article-body")!]) expect([el.getAttribute("lang"), el.getAttribute("dir")]).toEqual(["ar", "auto"]);
+    await unmount();
+    repo.getDoc.mockResolvedValue(DOC); // no language known: that of the app, as before
+    await render(<ReaderScreen docId="d1" />);
+    expect([q(".article-body")!.getAttribute("lang"), q(".article-body")!.getAttribute("dir")]).toEqual([null, "auto"]);
+  });
+
   it("a chosen look wins over the width", async () => {
     repo.getSettings.mockResolvedValue({ ...SETTINGS, look: "pocket" });
     await render(<ReaderScreen docId="d1" />);

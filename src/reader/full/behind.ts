@@ -33,14 +33,6 @@ function settle(api: KitApi, r: Reached, then: () => void): void {
   again();
 }
 
-/** Saves the place the page is at. The engine points at the page to see which words are at the top (kit.js), so what lies over it steps aside for a moment. */
-function save(api: KitApi): void {
-  const over = [...document.querySelectorAll<HTMLElement>(".rx-full,.rx-scrim")];
-  over.forEach((el) => { el.style.pointerEvents = "none"; });
-  api.savePosition();
-  over.forEach((el) => { el.style.pointerEvents = ""; });
-}
-
 /** A short flash on the sentence, stronger on the words that were in view, so eyes find their place. */
 function flash(api: KitApi, r: Reached): void {
   const sentence = api.rangeAt(...r.sentence), anchor = sentence && api.anchorFrom(sentence), words = r.words && api.rangeAt(...r.words);
@@ -63,17 +55,15 @@ const AT_ONCE = 400;
  * within `wait` milliseconds, however often it is called.
  */
 export function useBehind(reached: RefObject<Reached | null>, onLeft: (at: Left) => void): (wait?: number) => void {
-  const { api, attention } = useReader(), next = useRef({ timer: 0, due: 0 }), moved = useRef(false), sent = useRef(-Infinity), left = useRef(onLeft);
+  const { api, attention } = useReader(), next = useRef({ timer: 0, due: 0 }), sent = useRef(-Infinity), left = useRef(onLeft);
   left.current = onLeft;
   useEffect(() => attention?.follow(() => reached.current && placeOf(reached.current)), [attention, reached]);
-  const keep = useCallback(() => { if (api && reached.current && !api.isDestroyed()) { put(api, reached.current); save(api); } }, [api, reached]);
+  const keep = useCallback(() => { if (api && reached.current && !api.isDestroyed()) { put(api, reached.current); api.savePosition(); } }, [api, reached]);
   useHidden(keep);
   useEffect(() => {
     window.addEventListener("pagehide", keep);
     return () => window.removeEventListener("pagehide", keep);
   }, [keep]);
-  // The engine is about to save the place itself, as after any scroll. This comes first, and sees the words.
-  useKitEvent("move", () => { if (moved.current) queueMicrotask(() => { moved.current = false; if (api && !api.isDestroyed()) save(api); }); });
   useKitEvent("jump", () => { sent.current = performance.now(); });
   useEffect(() => () => {
     window.clearTimeout(next.current.timer);
@@ -94,6 +84,6 @@ export function useBehind(reached: RefObject<Reached | null>, onLeft: (at: Left)
     if (n.timer && n.due <= due) return;
     window.clearTimeout(n.timer);
     n.due = due;
-    n.timer = window.setTimeout(() => { n.timer = 0; if (api && reached.current && !api.isDestroyed()) { moved.current = true; put(api, reached.current); } }, wait);
+    n.timer = window.setTimeout(() => { n.timer = 0; if (api && reached.current && !api.isDestroyed()) put(api, reached.current); }, wait);
   }, [api, reached]);
 }

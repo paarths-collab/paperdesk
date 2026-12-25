@@ -191,8 +191,10 @@ export interface KitApi {
   /** Where a saved spot is in the text now (its words are looked for when the text has changed). */
   findSpot(p: SavedSpot): number;
   sections(): Section[];
-  /** The text offset at a point of the window, or -1 outside the article. */
+  /** The text offset at a point of the window: -1 outside the article, and where something lies over it. */
   offsetAt(x: number, y: number): number;
+  /** The same, whatever lies over the article: a sheet, a window, a card. */
+  textAt(x: number, y: number): number;
   /** About where a place is on the page, without laying out parts of a long book that aren't on screen. */
   yOf(offset: number): number | null;
   /** Remembers the line being read; call what it returns after the page changed shape. */

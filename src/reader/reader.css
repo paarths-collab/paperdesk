@@ -23,6 +23,12 @@
 [data-contrast="strong"] .rd .article-body{color:#000}
 [data-contrast="strong"]:is([data-theme="gray"],[data-theme="black"],[data-theme="night"],[data-theme="dusk"]) .rd .article-body{color:#fff}
 [data-contrast="strong"][data-theme="ember"] .rd .article-body{color:#ffe3b8}
+/* Bullets and numbers. Tailwind takes them away from every list, and in a text they mean something ("as in step 3"). */
+.rd .article-body ul{list-style:disc}
+.rd .article-body ul ul{list-style:circle}
+.rd .article-body ol{list-style:decimal}
+.rd .article-body ol ol{list-style:lower-alpha}
+.rd .article-body li > :is(ul,ol){margin-block:.45em 0}
 /* Very long items are cut into parts that aren't laid out until they come near the window (parts.ts, which also
    sets --rd-line: letters on a line). Until then their height is worked out from --n letters and --b blocks. */
 .rd-part{content-visibility:auto;contain-intrinsic-size:auto calc((var(--n) / var(--rd-line,70) * var(--rd-lh,1.6) + var(--b) * 1.1) * 1em)}

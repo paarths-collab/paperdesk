@@ -852,6 +852,31 @@ export function create(opts) {
     else return -1;
     return root.contains(node) ? api.offsetOf(node, off) : -1;
   }
+  // The same when something lies over the page (a sheet, a window): the block under it, the line at that height, and
+  // in it the letter at that place. Lines follow each other downwards, so halving finds theirs.
+  function offsetUnder(x, y) {
+    const at = (h) => [...(doc.elementsFromPoint?.(x, h) || [])].find((e) => e !== root && root.contains(e) && !e.classList.contains("rd-part"));
+    const near = [0, 8, -8, 16, -16, 24, -24].find((d) => at(y + d)); // between two blocks: the nearer one
+    if (near === undefined) return -1;
+    y += near;
+    const block = at(y);
+    const start = api.offsetOf(block, 0), end = start + block.textContent.length;
+    const box = (o) => [...(api.rangeAt(o, o + 1)?.getClientRects() || [])].find((r) => r.height && r.width);
+    // A space that isn't drawn has no box: the next letter from there that has one, or the one before.
+    const drawn = (o, step = 1) => { for (let i = o, n = 0; n < 60 && i >= start && i < end; i += step, n++) { const r = box(i); if (r) return r; } };
+    const first = (a, passed) => { let b = end; while (a < b) { const m = (a + b) >> 1, r = drawn(m); if (!r || passed(r)) b = m; else a = m + 1; } return a; };
+    const line = (at) => { const a = first(start, (r) => r.bottom > at); return [a, first(a, (r) => r.top > at)]; };
+    let [from, to] = line(y);
+    if (from === to) { // between two lines: the nearer one
+      const up = drawn(from - 1, -1), down = drawn(from);
+      if (up || down) [from, to] = line(!up || (down && down.top - y < y - up.bottom) ? down.top + 1 : up.bottom - 1);
+    }
+    let best = from, off = Infinity;
+    // Every letter of the line: it can run from right to left, or both ways.
+    for (let i = from; i < to; i++) { const r = box(i), d = r ? Math.max(r.left - x, x - r.right, 0) : Infinity; if (d <= off) { best = i; off = d; } }
+    return Math.min(best, Math.max(start, end - 1));
+  }
+  function textAt(x, y) { const o = caretOffset(x, y); return o < 0 ? offsetUnder(x, y) : o; }
   function hitTest(x, y) {
     if (html.dataset.marks === "off") return; // highlights are out of sight (after/hide.ts), so nothing here says it can be pressed
     const o = caretOffset(x, y);
@@ -968,7 +993,7 @@ export function create(opts) {
   function spotNow() {
     const r = root.getBoundingClientRect(), text = textIndex().text;
     if (!r.width && !r.height) return { offset: 0, snippet: text.slice(0, 40) }; // not laid out
-    let o = r.top >= LINE ? 0 : r.bottom <= LINE ? text.length : caretOffset(clamp(r.left + r.width / 2, 0, win.innerWidth - 1), LINE + 2);
+    let o = r.top >= LINE ? 0 : r.bottom <= LINE ? text.length : textAt(clamp(r.left + r.width / 2, 0, win.innerWidth - 1), LINE + 2);
     if (o < 0) { const b = blockAtLine(); o = b ? api.offsetOf(b, 0) : 0; }
     return { offset: o, snippet: text.slice(o, o + 40) };
   }
@@ -994,8 +1019,10 @@ export function create(opts) {
     return box ? box.top + win.scrollY : null;
   }
   api.positionY = (p) => (p ? spotY(p) : null);
-  /** The text offset at a point of the window (-1 outside the article). */
+  /** The text offset at a point of the window (-1 outside the article, and where something lies over it). */
   api.offsetAt = caretOffset;
+  /** The same, whatever lies over the article: a sheet, a window, a card. */
+  api.textAt = textAt;
   /** Remembers the line being read. Call what it returns once the page has changed shape (text size, spacing,
    *  typeface): the same words are put back where they were on the screen. */
   api.holdPlace = () => {

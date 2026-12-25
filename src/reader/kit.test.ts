@@ -4,6 +4,7 @@ import type { Highlight } from "../lib/types";
 import { create, type KitApi, type CreateOptions } from "./kit";
 import { toggleColor, validColors } from "../lib/palette";
 import { installDomStubs, installHighlightAPI, removeHighlightAPI, settle, type FakeHighlight } from "./test-env";
+import { clearLayout, layOut, type Layout } from "./modes/test-layout";
 
 const ARTICLE = `
 <p>There is a small sound a pencil makes when it underlines a sentence.</p>
@@ -597,5 +598,41 @@ describe("places", () => {
     await settle();
     expect(a.totalMinutes).toBe(20);
     expect(onProgress).toHaveBeenCalled();
+  });
+});
+
+describe("the place in the text when something lies over the page", () => {
+  /** A sheet over the whole window: it is what the window shows at any point, with the paragraph somewhere under it. */
+  function cover(page: Layout) {
+    const sheet = document.body.appendChild(document.createElement("div"));
+    sheet.textContent = "A sheet.";
+    const open = (document as unknown as { caretPositionFromPoint: unknown }).caretPositionFromPoint;
+    Object.assign(document, {
+      caretPositionFromPoint: () => ({ offsetNode: sheet.firstChild, offset: 0 }),
+      elementsFromPoint: (_: number, y: number) => [sheet, ...[...root.querySelectorAll("p,h2")].filter((p) => { const r = p.getBoundingClientRect(); return r.top <= y && y < r.bottom; }), root, document.body],
+    });
+    return { sheet, page, away: () => { sheet.remove(); Object.assign(document, { caretPositionFromPoint: open }); } };
+  }
+  afterEach(() => { clearLayout(); delete (document as { elementsFromPoint?: unknown }).elementsFromPoint; });
+
+  it("finds the same letter under it as without it", () => {
+    const a = mount(), page = layOut(a), words = ["small sound", "sentence", "Medieval", "manuscripts", "paperback", "first visit."];
+    const at = words.map((w) => page.point(w)), seen = at.map((p) => a.offsetAt(p.x, p.y)), over = cover(page);
+    expect(seen).toEqual(words.map((w) => a.text().indexOf(w)));
+    expect(at.map((p) => a.offsetAt(p.x, p.y))).toEqual(words.map(() => -1));
+    expect(at.map((p) => a.textAt(p.x, p.y))).toEqual(seen);
+    over.away();
+    expect(at.map((p) => a.textAt(p.x, p.y))).toEqual(seen);
+  });
+  it("saves the line at the top as well, not the start of its paragraph", () => {
+    root.insertAdjacentHTML("beforeend", "<p>A paragraph to scroll by.</p>".repeat(20));
+    const onPosition = vi.fn(), a = mount({ onPosition }), page = layOut(a), habit = a.text().indexOf("the paperback");
+    page.scroll(page.top(habit) - 72);
+    const open = a.position();
+    cover(page);
+    expect(a.position()).toEqual(open);
+    expect(a.position().offset).toBeGreaterThan(a.text().indexOf("That habit"));
+    a.savePosition();
+    expect(onPosition.mock.lastCall![0]).toMatchObject(open);
   });
 });

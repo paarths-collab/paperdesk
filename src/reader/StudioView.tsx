@@ -240,8 +240,8 @@ export function StudioView(props: ViewProps) {
           <section className="head">
             <div>
               <p className="kick mono">{[kind, doc.genre, doc.author].filter(Boolean).join(" · ")}</p>
-              <h1>{doc.title}</h1>
-              {doc.summary && <p className="dek">{doc.summary}</p>}
+              <h1 lang={doc.lang || undefined} dir="auto">{doc.title}</h1>
+              {doc.summary && <p className="dek" dir="auto">{doc.summary}</p>}
               {!!tags.length && <div className="tags">{tags.map((t) => <span key={t} className="tag mono">{t}</span>)}</div>}
               {doc.previewOnly && <p className="preview-note">Only the start of this article was available: the site keeps the rest for subscribers.</p>}
             </div>
@@ -272,7 +272,7 @@ export function StudioView(props: ViewProps) {
             </div>
           </details>
 
-          <article className="article-body" ref={rootRef} dangerouslySetInnerHTML={{ __html: html }} />
+          <article className="article-body" lang={doc.lang || undefined} dir="auto" ref={rootRef} dangerouslySetInnerHTML={{ __html: html }} />
 
           <section className="end">
             <p>You reached the end. Did it answer your question?</p>

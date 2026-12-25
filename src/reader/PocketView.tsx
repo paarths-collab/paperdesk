@@ -168,7 +168,7 @@ export function PocketView(props: ViewProps) {
 
       <main className="page">
         <p className="kicker">{[kindLabel(doc), doc.genre].filter(Boolean).join(" · ")}</p>
-        <h1>{doc.title}</h1>
+        <h1 lang={doc.lang || undefined} dir="auto">{doc.title}</h1>
         <p className="meta">{meta}</p>
         {doc.previewOnly && <p className="preview-note">Only the start of this article was available: the site keeps the rest for subscribers.</p>}
         <details className="pocket-goal">
@@ -193,7 +193,7 @@ export function PocketView(props: ViewProps) {
           {goal && <button className="goal-ask" onClick={() => panel.ask(`Am I on track for my goal: ${goal}`, "goal")}><Icon name="sparkles" />Am I on track?</button>}
         </details>
         <hr className="rule" />
-        <article className="article-body" ref={rootRef} dangerouslySetInnerHTML={{ __html: html }} />
+        <article className="article-body" lang={doc.lang || undefined} dir="auto" ref={rootRef} dangerouslySetInnerHTML={{ __html: html }} />
         <div className="end">
           <div>You reached the end of “{doc.title}”.</div>
           <button className="done" onClick={toggleDone}>

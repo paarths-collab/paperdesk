@@ -30,7 +30,7 @@ export function lookingAt({ api, attention }: Eyes): number {
   const y = window.innerHeight * (0.3 + 0.4 * Math.min(1, api.progress || 0));
   for (let d = 0; d < window.innerHeight * 0.4; d += 24) for (const at of [y + d, y - d]) {
     if (at < 60 || at > window.innerHeight) continue;
-    const offset = api.offsetAt(x, at);
+    const offset = api.textAt(x, at);
     if (offset >= 0) return offset;
   }
   return api.position().offset;

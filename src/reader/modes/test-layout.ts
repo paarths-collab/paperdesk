@@ -36,7 +36,10 @@ export function layOut(api: KitApi): Layout {
   const lineOf = (offset: number) => { const b = boxes.find((x) => offset < x.end) ?? boxes[boxes.length - 1]; return b.top + Math.floor(Math.max(0, offset - b.start) / ACROSS) * LINE; };
   const rangeBox = (r: Range) => {
     const a = api.offsetOf(r.startContainer, r.startOffset), z = api.offsetOf(r.endContainer, r.endOffset);
-    return z > a ? rect(lineOf(a), lineOf(z - 1) + LINE) : rect(0, 0, 0, 0);
+    if (z <= a) return rect(0, 0, 0, 0);
+    const top = lineOf(a), b = boxes.find((x) => a < x.end), left = b ? ((a - b.start) % ACROSS) * LETTER : 0;
+    // Words on one line are as wide as they are; over several lines it is the whole width.
+    return top === lineOf(z - 1) ? rect(top, top + LINE, left, left + (z - a) * LETTER) : rect(top, lineOf(z - 1) + LINE);
   };
   const set = (to: number) => {
     const next = Math.max(0, Math.min(tall - HEIGHT, to));
