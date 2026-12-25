@@ -64,6 +64,7 @@
 .rd-menu hr{height:0;margin:5px 6px;border:0;border-top:1px solid var(--rule)}
 .rd-studio .rp-tablist [role=tab]{font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em;font-size:11px;padding:0 7px!important}
 .rp-tablist [role=tab] .rp-count:empty{display:none}
+.rp-tablist [aria-selected=true] .rp-count{background:var(--accent-soft)}
 .rd-studio .s-more{position:relative}
 .rd-pocket .p-more .rd-menu{top:44px}
 
