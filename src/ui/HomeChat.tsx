@@ -5,7 +5,7 @@ import { docToText, markdownToDoc, titleFromText } from "../lib/notesMarkdown";
 import { Answer } from "./Answer";
 import { ChatInput, useChatOptions } from "./ChatInput";
 import { askAi, getDoc, newNote, saveNote, useAiSettings } from "./deps";
-import { articleContext } from "../lib/aiContext";
+import { articleContext, KEPT_AWAY } from "../lib/aiContext";
 import { Icon } from "./icons";
 import { aiProblem } from "./notesAi";
 import { toast } from "./toast";
@@ -49,6 +49,9 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
   const { turns, draft, source } = chat;
   const item = source.startsWith("note:") ? notes.find(n => n.id === source.slice(5)) : docs.find(d => "doc:" + d.id === source);
   const sourceTitle = item && (item.title || titleFromText(item.text) || "Untitled");
+  // An item kept away from the AI, and its notepad.
+  const secret = new Set(docs.filter((d) => d.noAi).map((d) => d.id));
+  const away = !!item && secret.has("docId" in item ? item.docId : item.id);
   const hasChoices = docs.length > 0 || notes.length > 0;
   const panel = useRef<HTMLDivElement>(null);
   const update = (patch: Partial<Chat>) => setChat(c => ({ ...c, ...patch }));
@@ -95,7 +98,7 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
 
   async function send() {
     const question = draft.trim();
-    if (!question || request.current || (source && !item)) return;
+    if (!question || request.current || (source && !item) || away) return;
     const controller = new AbortController();
     request.current = controller;
     follow.current = true;
@@ -177,12 +180,13 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
           <Icon name={source.startsWith("note:") ? "note" : "book"} />
           <select aria-label="Chat reference" value={item ? source : ""} onChange={e => update({ source: e.target.value })}>
             <option value="">Choose an article or note</option>
-            {docs.length > 0 && <optgroup label="Articles">{docs.map(d => <option key={d.id} value={"doc:" + d.id}>{d.title || "Untitled article"}</option>)}</optgroup>}
-            {notes.length > 0 && <optgroup label="Notes">{notes.map(n => <option key={n.id} value={"note:" + n.id}>{n.title || titleFromText(n.text) || "Untitled note"}</option>)}</optgroup>}
+            {docs.length > 0 && <optgroup label="Articles">{docs.map(d => <option key={d.id} value={"doc:" + d.id} disabled={d.noAi}>{d.title || "Untitled article"}{d.noAi && " (kept away from AI)"}</option>)}</optgroup>}
+            {notes.length > 0 && <optgroup label="Notes">{notes.map(n => <option key={n.id} value={"note:" + n.id} disabled={secret.has(n.docId)}>{n.title || titleFromText(n.text) || "Untitled note"}{secret.has(n.docId) && " (kept away from AI)"}</option>)}</optgroup>}
           </select>
           {source && <button type="button" aria-label="Remove reference" onClick={() => update({ source: "" })}><Icon name="x" /></button>}
         </div>}
         {source && !item && <p role="alert">This item is unavailable. Choose another or remove it.</p>}
+        {away && <p role="alert">{KEPT_AWAY} Choose another or remove it.</p>}
         <ChatInput alwaysExpanded input={input} options={options} onOptions={setOptions} draft={draft} onDraft={draft => update({ draft })}
           placeholder="Message Paperdesk AI…" busy={busy} stop={() => request.current?.abort()} web={web} toggleWeb={() => setWeb(!web)} />
         <small>{!ai.enabled ? <a href="#/settings?section=ai">Turn on AI in Settings</a> :

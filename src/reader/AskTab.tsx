@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Doc } from "../lib/types";
 import { articleContext, sharedNote } from "../lib/aiContext";
+import { updateDoc } from "../lib/repo";
 import { askAi, AiError, copyForChatGpt, engineName, useAiSettings, useAiUsage, type AiErrorCode, type AiModel, type AiResult, type AiTask } from "../lib/ai";
 import { Answer } from "../ui/Answer";
 import { explainProblem } from "../ui/AiTask";
@@ -69,7 +70,7 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
 
   async function ask(question: string, opts: { task?: AiTask; passage?: Passage | null; options?: ChatOptions; web?: boolean; engine?: "openai" } = {}) {
     const q = question.trim();
-    if (!q) return;
+    if (!q || doc.noAi) return;
     if (busy) { toast("Wait for the current answer"); return; }
     const task = opts.task ?? "ask";
     const quote = opts.passage === undefined ? passage : opts.passage;
@@ -120,6 +121,11 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
     );
   };
 
+  const keepAway = (on: boolean) => {
+    if (on) running.current?.abort();
+    updateDoc(doc.id, { noAi: on || undefined }).then(() => toast(on ? "Kept away from AI. Nothing of it will be sent." : "AI can help with this item again"), () => toast("Couldn’t save that. Try again."));
+  };
+
   const suggestions: [string, string, AiTask][] = [];
   if (passage) suggestions.push(["Explain this passage", "Explain this passage in plain words.", "ask"]);
   suggestions.push(["Summarise", "Summarise this article in a few short paragraphs.", "ask"], ["Key points", "List the key points of this article.", "goal"]);
@@ -127,20 +133,28 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
 
   return (
     <div className="rp-ask">
-      {!ai.enabled && (
+      {doc.noAi && (
+        <div className="rp-state" role="status">
+          <b>This item is kept away from AI</b>
+          Nothing of it is sent, not even your highlights or its notepad.
+          <div className="rp-actions"><button type="button" className="kit-btn" onClick={() => keepAway(false)}>Let AI help with it again</button></div>
+        </div>
+      )}
+      {!ai.enabled && !doc.noAi && (
         <div className="rp-state" role="status">
           <b>AI is switched off</b>
           Paperdesk won’t send anything to an AI while it’s off. <a href={SETTINGS_HREF}>Turn it on in Settings</a>, or use Copy for ChatGPT below.
         </div>
       )}
-      {ai.enabled && !ai.available && ai.engine === "openai" && !turns.length && (
+      {ai.enabled && !doc.noAi && !ai.available && ai.engine === "openai" && !turns.length && (
         <p className="rp-hint">If AI isn’t set up on Paperdesk’s server yet, asking will say so. Copy for ChatGPT always works.</p>
       )}
 
-      {turns.length === 0 && (
+      {turns.length === 0 && !doc.noAi && (
         <>
           <p className="rp-label">Ask about this article</p>
-          <p className="rp-empty">{sharedNote(ai.share, !!passage)}{web ? " Web search is on." : ""} {ai.share !== "all" && <a href="#/settings?section=privacy">Change this</a>}</p>
+          <p className="rp-empty">{sharedNote(ai.share, !!passage)}{web ? " Web search is on." : ""} {ai.share !== "all" && <a href="#/settings?section=privacy">Change this</a>}
+            {ai.enabled && <> Something private? <button type="button" className="rp-link" onClick={() => keepAway(true)}>Keep this item away from AI</button></>}</p>
         </>
       )}
 
@@ -183,7 +197,7 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
       </ol>
       <div ref={endRef} />
 
-      <form className="rp-composer" onSubmit={(e) => { e.preventDefault(); void ask(draft); }}>
+      {!doc.noAi && <form className="rp-composer" onSubmit={(e) => { e.preventDefault(); void ask(draft); }}>
         {passage && (
           <div className="rp-passage">
             <span>About: “{short(passage.text, 140)}”</span>
@@ -206,7 +220,7 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
           <span className="kit-spacer" />
           <button type="button" className="kit-btn" onClick={copyChatGpt} title="Copies the article (and your question) to paste into ChatGPT on your own plan"><Icon name="copy" />Copy for ChatGPT</button>
         </div>
-      </form>
+      </form>}
     </div>
   );
 }

@@ -47,6 +47,7 @@ export function problemOf(e: unknown): Problem {
 // Only the codes the current server answers with (worker/aiErrors.ts). Older helper/pairing codes are treated as "server".
 const TITLE: Partial<Record<AiErrorCode, string>> & { server: string } = {
   off: "AI is switched off",
+  away: "Kept away from AI",
   "not-set-up": "AI isn’t set up yet",
   limit: "You’ve reached today’s limit",
   unauthorized: "API access needed",
@@ -56,6 +57,7 @@ const TITLE: Partial<Record<AiErrorCode, string>> & { server: string } = {
 };
 const DETAIL: Partial<Record<AiErrorCode, string>> & { server: string } = {
   off: "Nothing was sent.",
+  away: "You keep this item away from AI, so nothing was sent.",
   "not-set-up": "Paperdesk’s server has no OpenAI key yet, so nothing was sent. Copy for ChatGPT still works.",
   limit: "The daily limits keep the bill small. They reset tomorrow.",
   unauthorized: "Sign in to Paperdesk again to use AI.",

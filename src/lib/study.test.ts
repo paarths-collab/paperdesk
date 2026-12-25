@@ -157,12 +157,34 @@ describe("what goes with the library", () => {
   it("shares what you decided about your reading, not how this screen looks", async () => {
     await setSettings({ size: 22 });
     expect(await queued()).toEqual(["settings:me"]);
-    await setSettings({ goal: { minutes: 40 } });
-    expect(await queued()).toEqual(["kept:library:settings:", "settings:me"]);
-    const row = (await db().kept.get("library:settings:"))!;
-    expect(Object.keys(row.data as object).sort()).toEqual(["goal", "meanings", "needs", "recall", "setupAt"]);
+    await setSettings({ goal: { minutes: 40 }, size: 23 });
+    // Each choice travels by itself, so one made here can't take back another one made elsewhere.
+    expect(await queued()).toEqual(["kept:library:settings:goal", "settings:me"]);
+    const row = (await db().kept.get("library:settings:goal"))!;
+    expect(row).toMatchObject({ kind: "settings", key: "goal", data: { minutes: 40 } });
     // The row from another device wins over this device's own copy.
-    await db().kept.put({ ...row, data: { ...(row.data as object), goal: { minutes: 5 } } });
-    expect(await getSettings()).toMatchObject({ goal: { minutes: 5 }, size: 22 });
+    await db().kept.put({ ...row, data: { minutes: 5 } });
+    expect(await getSettings()).toMatchObject({ goal: { minutes: 5 }, size: 23 });
+    // Saying the same thing again sends nothing.
+    await db().outbox.clear();
+    await setSettings({ goal: { minutes: 5 } });
+    expect(await queued()).toEqual(["settings:me"]);
+  });
+
+  it("takes what the AI may see to every device, but not whether this one uses it", async () => {
+    await setSettings({ ai: { ...(await getSettings()).ai, share: "passage", enabled: false, model: "deeper" } });
+    expect((await db().kept.get("library:settings:privacy"))!.data).toEqual({ share: "passage", sort: false });
+    // Another device: its own settings row doesn't exist yet, the shared row has come.
+    await db().settings.clear();
+    expect((await getSettings()).ai).toMatchObject({ share: "passage", enabled: true, model: "quick" });
+  });
+
+  it("goes on sorting with AI for someone whose settings are from before that was a choice, and for nobody else", async () => {
+    expect((await getSettings()).ai.sort).toBe(false);
+    const { sort: _, ...before } = (await getSettings()).ai;
+    await db().settings.put({ ...(await getSettings()), ai: before as never, key: "me" });
+    expect((await getSettings()).ai.sort).toBe(true);
+    await setSettings({ ai: { ...(await getSettings()).ai, sort: false } });
+    expect((await getSettings()).ai.sort).toBe(false);
   });
 });

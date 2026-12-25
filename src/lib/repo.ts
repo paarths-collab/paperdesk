@@ -32,7 +32,7 @@ export const DEFAULT_SETTINGS: Settings = {
   dim: 0,
   colors: [...DEFAULT_COLORS],
   ...DEFAULT_READING,
-  ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all" },
+  ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", sort: false },
   layouts: defaultLayouts(),
   updatedAt: 0,
 };
@@ -85,6 +85,7 @@ export function normalizeDoc(x: unknown): Doc {
   // The reading goal (Studio's goal card). Not in types.ts yet, so it rides along as an optional extra.
   if (typeof d.goal === "string") (doc as Doc & { goal?: string }).goal = d.goal;
   if (typeof d.lang === "string" && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/.test(d.lang)) doc.lang = d.lang;
+  if (d.noAi === true) doc.noAi = true;
   if (d.apart === true) doc.apart = true;
   return doc;
 }
@@ -216,6 +217,8 @@ function mergeAi(base: Settings["ai"], patch: unknown): Settings["ai"] {
     effort: one(a.effort, ["auto", "none", "low", "medium", "high"] as const, base.effort),
     country: typeof a.country === "string" && /^([A-Za-z]{2})?$/.test(a.country) ? a.country.toUpperCase() : base.country,
     share: one(a.share, ["passage", "part", "all"] as const, base.share),
+    // Settings saved before this was a choice are from a time when the AI always sorted what was added.
+    sort: typeof a.sort === "boolean" ? a.sort : typeof a.enabled === "boolean" ? true : base.sort,
   };
 }
 
@@ -565,14 +568,16 @@ export function markOpened(docId: string, at = Date.now()): Promise<void> {
 }
 
 // ── Settings ──────────────────────────────────────────────────────────
-// Most settings belong to one device. What you decided about your reading (what the colours mean, your goal,
-// how you revise, what you find hard) goes with the library instead, in one row of the `kept` table.
-const SHARED = ["meanings", "goal", "recall", "needs", "setupAt"] as const satisfies readonly (keyof Settings)[];
-const SHARED_ID = "library:settings:";
+// Most settings belong to one device. What you decided about your reading (what the colours mean, your goal, how you
+// revise, what you find hard) and about what the AI may see goes with the library instead. Each of them has its own row
+// in the `kept` table, so a choice made on one device never takes back another one made elsewhere.
+const SHARED = ["meanings", "goal", "recall", "needs", "setupAt", "privacy"] as const;
+const sharedOf = (s: Settings) => ({ meanings: s.meanings, goal: s.goal, recall: s.recall, needs: s.needs, setupAt: s.setupAt, privacy: { share: s.ai.share, sort: s.ai.sort } });
+const sharedId = (key: string) => `library:settings:${key}`;
 const readSettings = async (d: ReaderDB): Promise<Settings> => {
-  const own = mergeSettings(DEFAULT_SETTINGS, await d.settings.get("me"));
-  const shared = obj((await d.kept.get(SHARED_ID))?.data);
-  return mergeSettings(own, Object.fromEntries(SHARED.filter((k) => k in shared).map((k) => [k, shared[k]])));
+  const [row, kept] = await Promise.all([d.settings.get("me"), d.kept.bulkGet(SHARED.map(sharedId))]), own = mergeSettings(DEFAULT_SETTINGS, row);
+  const { privacy, ...shared } = Object.fromEntries(kept.flatMap((k) => (k && !k.deleted ? [[k.key, k.data]] : [])));
+  return mergeSettings(own, { ...shared, ...(privacy ? { ai: { ...own.ai, ...obj(privacy) } } : {}) });
 };
 export const getSettings = (): Promise<Settings> => readSettings(db());
 
@@ -594,13 +599,12 @@ export function setSettings(patch: Partial<Settings>): Promise<Settings> {
       });
       await d.settings.put({ ...merged, key: "me" });
       await queue(d, "settings", "me");
-      if (SHARED.some((k) => k in p)) {
-        const old = await d.kept.get(SHARED_ID);
-        await d.kept.put({
-          id: SHARED_ID, docId: "", kind: "settings", key: "", data: Object.fromEntries(SHARED.map((k) => [k, merged[k]])), by: "",
-          created: old?.created || Date.now(), updatedAt: stamp(old?.updatedAt), deleted: false,
-        });
-        await queue(d, "kept", SHARED_ID);
+      const was = sharedOf(cur), now = sharedOf(merged);
+      for (const k of SHARED) {
+        if (JSON.stringify(was[k]) === JSON.stringify(now[k])) continue;
+        const old = await d.kept.get(sharedId(k));
+        await d.kept.put({ id: sharedId(k), docId: "", kind: "settings", key: k, data: now[k], by: "", created: old?.created || Date.now(), updatedAt: stamp(old?.updatedAt), deleted: false });
+        await queue(d, "kept", sharedId(k));
       }
       return merged;
     }),

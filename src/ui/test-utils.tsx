@@ -15,7 +15,7 @@ export const SETTINGS: Settings = {
     app: { light: "white", dark: "night", eyesafe: "amber" },
   },
   font: { pocket: "sourceserif", studio: "literata" }, dim: 0,
-  colors: ["yellow", "mint", "blue", "pink", "purple"], ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all" }, updatedAt: 0, ...DEFAULT_READING, setupAt: 1,
+  colors: ["yellow", "mint", "blue", "pink", "purple"], ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", sort: false }, updatedAt: 0, ...DEFAULT_READING, setupAt: 1,
 };
 
 export function makeDoc(over: Partial<Doc> = {}): Doc {

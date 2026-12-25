@@ -89,7 +89,7 @@ import { DEFAULT_READING } from "../lib/reading";
 const SETTINGS: Settings = {
   mode: "light", size: 19, leading: "normal", width: "normal", justify: false, look: "auto",
   tones: { pocket: { light: "white", dark: "black", eyesafe: "amber" }, studio: { light: "paper", dark: "night", eyesafe: "ember" }, app: { light: "paper", dark: "night", eyesafe: "amber" } },
-  font: { pocket: "sourceserif", studio: "literata" }, dim: 0, colors: ["yellow", "mint", "blue", "pink", "purple"], ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all" }, updatedAt: 0, ...DEFAULT_READING, setupAt: 1,
+  font: { pocket: "sourceserif", studio: "literata" }, dim: 0, colors: ["yellow", "mint", "blue", "pink", "purple"], ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", sort: false }, updatedAt: 0, ...DEFAULT_READING, setupAt: 1,
 };
 const DOC: Doc = {
   id: "d1", folderId: "", kind: "article", title: "The Long Way Through a Sentence", author: "Mara Ellison", siteName: "Sample", url: "https://example.com/a",
@@ -181,7 +181,7 @@ beforeEach(() => {
   Object.values(editor).forEach((f) => (f as ReturnType<typeof vi.fn>).mockClear());
   ai.askAi.mockReset();
   ai.copyForChatGpt.mockReset().mockResolvedValue(undefined);
-  ai.useAiSettings.mockReturnValue({ enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", available: true });
+  ai.useAiSettings.mockReturnValue({ enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", sort: false, available: true });
   ai.useAiUsage.mockReturnValue({ quick: { used: 3, limit: 80 }, deeper: { used: 0, limit: 5 }, web: { used: 4, limit: 4 }, day: "2026-11-10" });
   try { localStorage.clear(); } catch { /* none */ }
   history.replaceState(null, "", "#/read/d1");
@@ -589,7 +589,7 @@ describe("Ask AI", () => {
   });
 
   it("with AI off it says so up front, linking to Settings; goal helpers ask with task “goal”", async () => {
-    ai.useAiSettings.mockReturnValue({ enabled: false, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", available: true });
+    ai.useAiSettings.mockReturnValue({ enabled: false, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", sort: false, available: true });
     repo.getDoc.mockResolvedValue({ ...DOC, goal: "Learn about pencils" });
     ai.askAi.mockResolvedValue({ text: "Yes.", sources: [], engine: "openai", modelName: "GPT-6 Luna" });
     await render(<ReaderScreen docId="d1" />);
@@ -598,6 +598,28 @@ describe("Ask AI", () => {
     expect(q<HTMLAnchorElement>(".rp-ask .rp-state a")!.getAttribute("href")).toBe("#/settings?section=ai");
     await act(async () => { byText(".goalcard .chip", "Am I on track?")!.click(); await settle(); });
     expect(ai.askAi).toHaveBeenCalledWith(expect.objectContaining({ task: "goal", prompt: "Am I on track for my goal: Learn about pencils" }), expect.any(Function));
+  });
+
+  it("sends nothing of an item that is kept away from the AI, and says so", async () => {
+    repo.getDoc.mockResolvedValue({ ...DOC, noAi: true, goal: "Learn about pencils" });
+    await render(<ReaderScreen docId="d1" />);
+    await openAsk();
+    expect(q(".rp-ask .rp-state")!.textContent).toContain("kept away from AI");
+    expect(q(".rp-composer")).toBeNull();
+    await act(async () => { byText(".goalcard .chip", "Am I on track?")!.click(); await settle(); });
+    expect(ai.askAi).not.toHaveBeenCalled();
+    await click(q('.s-more [aria-label="More"]'));
+    expect(byText(".rd-menu [role=menuitem]", "Copy for ChatGPT")).toBeNull();
+    await act(async () => { byText(".rp-state .kit-btn", "Let AI help with it again")!.click(); await settle(); });
+    expect(repo.updateDoc).toHaveBeenCalledWith("d1", { noAi: undefined });
+  });
+
+  it("keeps an item away from the AI from the place where it is asked", async () => {
+    await render(<ReaderScreen docId="d1" />);
+    await openAsk();
+    await act(async () => { byText(".rp-ask button", "Keep this item away from AI")!.click(); await settle(); });
+    expect(repo.updateDoc).toHaveBeenCalledWith("d1", { noAi: true });
+    expect(toastText()).toContain("Nothing of it will be sent");
   });
 
   it("Copy for ChatGPT copies the article, from the Ask tab and the ⋯ menu, with a toast", async () => {

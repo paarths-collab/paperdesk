@@ -90,6 +90,22 @@ describe("the Edit tab", () => {
     expect(location.hash).toBe("#/item/a");
   });
 
+  it("keeps an item away from the AI, and lets it back in", async () => {
+    const el = await show("#/item/a?tab=edit"), away = () => el.querySelector<HTMLButtonElement>("#e-away")!;
+    expect(away().getAttribute("aria-pressed")).toBe("false");
+    await click(away());
+    await submit(el.querySelector("form"));
+    expect(deps.updateDoc).toHaveBeenCalledWith("a", { noAi: true, userSet: {} });
+    cleanup();
+    const kept = await show("#/item/a", { ...doc, noAi: true });
+    expect(kept.querySelector(".d-facts")!.textContent).toContain("AIKept away");
+    cleanup();
+    const again = await show("#/item/a?tab=edit", { ...doc, noAi: true });
+    await click(again.querySelector("#e-away"));
+    await submit(again.querySelector("form"));
+    expect(deps.updateDoc).toHaveBeenLastCalledWith("a", { noAi: undefined, userSet: {} });
+  });
+
   it("writes nothing when nothing changed", async () => {
     const el = await show("#/item/a?tab=edit");
     await submit(el.querySelector("form"));

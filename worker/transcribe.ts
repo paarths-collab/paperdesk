@@ -17,7 +17,7 @@ export function resetVoiceUsage() { localUsage.clear(); }
 export function voiceUsedInMemory(now = Date.now()): number { return localUsage.get(new Date(now).toISOString().slice(0, 10)) || 0; }
 async function takeVoice(env: Env, limit: number) {
   const full = () => new AiHttpError("limit", `Today's ${limit} voice transcription requests are used. The allowance resets at midnight UTC.`);
-  if (!limit) throw new AiHttpError("limit", "Voice transcription is disabled. Increase the daily voice limit in Settings → AI and voice.");
+  if (!limit) throw new AiHttpError("limit", "Voice transcription is disabled. Increase the daily voice limit in Settings → AI and privacy.");
   if (!env.NEON_DATABASE_URL && !env.READER_USAGE_FILE && (env.REQUIRE_AUTH === "true" || env.LOCAL_ONLY === "true")) throw new AiHttpError("server", "Local voice usage storage is unavailable. Restart Paperdesk with npm start.");
   if (env.NEON_DATABASE_URL || env.READER_USAGE_FILE) {
     const used = env.NEON_DATABASE_URL

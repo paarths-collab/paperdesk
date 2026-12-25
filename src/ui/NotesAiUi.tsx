@@ -1,8 +1,9 @@
 // The AI parts of a note: the preview card (Insert / Replace / Discard / Deeper) and the "Ask this note" chat.
 // AI text is shown through markdownToDoc and React elements, never as HTML.
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import { markdownToDoc, type PMNode } from "../lib/notesMarkdown";
-import { aiProblem, isAbort, type AiContextPart, type AiProblem } from "./notesAi";
+import type { Share } from "../lib/aiContext";
+import { docToMarkdown, markdownToDoc, type PMNode } from "../lib/notesMarkdown";
+import { aiProblem, articleFor, AWAY_NOTE, isAbort, withoutQuotesFrom, type AiContextPart, type AiProblem } from "./notesAi";
 import * as nd from "./notesDeps";
 import { ChatInput, useChatOptions, type ChatOptions } from "./ChatInput";
 import { Icon } from "./icons";
@@ -17,10 +18,24 @@ export function ask(req: Record<string, unknown>, onText?: (soFar: string) => vo
   if (typeof fn !== "function") return Promise.reject(Object.assign(new Error("AI isn’t available in this version of Paperdesk."), { code: "not-set-up" }));
   return fn(req, onText);
 }
-type SettingsHook = () => ({ enabled?: boolean } & Partial<ChatOptions>) | null | undefined;
+type SettingsHook = () => ({ enabled?: boolean; share?: Share } & Partial<ChatOptions>) | null | undefined;
 const useAiSettingsHook: SettingsHook = pick<SettingsHook>("useAiSettings") ?? (() => ({ enabled: false }));
 /** True unless AI is switched off in Settings. */
 export const useAiOn = () => useAiSettingsHook()?.enabled !== false;
+
+/** The items that are kept away from the AI. */
+export const keptAway = async (): Promise<ReadonlySet<string>> => new Set((await nd.listDocs()).filter((d) => d.noAi).map((d) => d.id));
+
+/** What goes along with a question about a note: the note, and as much of its article as the person allows. */
+export async function aboutNote(docId: string, title: string, doc: unknown): Promise<AiContextPart[]> {
+  const away = await keptAway();
+  if (docId && away.has(docId)) throw Object.assign(new Error(AWAY_NOTE), { code: "away" });
+  const [d, { ai }] = await Promise.all([docId ? nd.getDoc(docId).catch(() => undefined) : undefined, nd.getSettings()]), article = articleFor(ai.share, d);
+  return [
+    { label: "Note", title, text: docToMarkdown(withoutQuotesFrom(doc, away)).slice(0, 40_000) || "(The note is empty.)" },
+    ...(article ? [{ ...article, label: `${article.label === "Article" ? "The" : "Part of the"} article this note belongs to` }] : []),
+  ];
+}
 
 // ── Markdown preview ──
 function inlineEls(nodes: PMNode[] | undefined): ReactNode[] {
@@ -150,16 +165,17 @@ interface Msg { role: "user" | "assistant"; text: string; status?: "streaming" |
 
 export function AskPanel(props: {
   noteId: string;
-  /** The note's title and Markdown right now. */
-  getNote: () => { title: string; markdown: string };
-  /** The article, for an article's notepad. */
-  getArticle?: () => Promise<{ title: string; text: string } | null>;
+  /** The note as it is right now, and its article (see aboutNote). */
+  about: () => Promise<AiContextPart[]>;
+  /** It is the notepad of an article. */
+  article?: boolean;
   onInsert?: (md: string) => void;
   onClose: () => void;
 }) {
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [q, setQ] = useState("");
-  const [options, setOptions] = useChatOptions(useAiSettingsHook());
+  const ai = useAiSettingsHook(), article = !!props.article && ai?.share !== "passage";
+  const [options, setOptions] = useChatOptions(ai);
   const ctrl = useRef<AbortController | null>(null);
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
@@ -170,12 +186,6 @@ export function AskPanel(props: {
   async function send(question: string, history: Msg[], engine?: "openai") {
     const text = question.trim();
     if (!text || busy) return;
-    const { title, markdown } = props.getNote();
-    const context: AiContextPart[] = [{ label: "Note", title, text: markdown.slice(0, 40_000) || "(The note is empty.)" }];
-    try {
-      const art = props.getArticle ? await props.getArticle() : null;
-      if (art?.text.trim()) context.push({ label: "The article this note belongs to", title: art.title, text: art.text.slice(0, 60_000) });
-    } catch { /* answer from the note alone */ }
     const past = history.filter((m) => m.status !== "error" && m.text.trim()).map((m) => ({ role: m.role, text: m.text }));
     const base = [...history, { role: "user" as const, text }];
     setMsgs([...base, { role: "assistant", text: "", status: "streaming" }]);
@@ -184,6 +194,8 @@ export function AskPanel(props: {
     ctrl.current = c;
     const set = (m: Partial<Msg>) => setMsgs((all) => (ctrl.current === c ? [...all.slice(0, -1), { ...all[all.length - 1], ...m }] : all));
     try {
+      const context = await props.about();
+      if (c.signal.aborted) return set({ status: "done" });
       const res = await ask({
         task: "ask-note",
         prompt: `${text}\n\nAnswer only from the note${context.length > 1 ? " and its article" : ""} given as context. If the answer isn't there, say so plainly.`,
@@ -213,7 +225,7 @@ export function AskPanel(props: {
         <button className="btn ghost sm" type="button" aria-label="Close Ask this note" onClick={props.onClose}><Icon name="x" /></button>
       </header>
       <div className="note-ask-list" ref={list}>
-        {!msgs.length ? <p className="note-ask-hint">Ask a question about this note{props.getArticle ? " and its article" : ""}. Answers come only from {props.getArticle ? "them" : "it"}.</p> : null}
+        {!msgs.length ? <p className="note-ask-hint">Ask a question about this note{article ? " and its article" : ""}. Answers come only from {article ? "them" : "it"}.</p> : null}
         {msgs.map((m, i) => (
           <div key={i} className={`note-ask-msg ${m.role}`}>
             {m.role === "user" ? <p>{m.text}</p> : m.status === "error" ? (

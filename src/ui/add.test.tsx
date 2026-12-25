@@ -7,7 +7,7 @@ import { ReaderError } from "../lib/types";
 import { Add } from "./Add";
 import { stripImages } from "./DraftEditor";
 import { parseHash } from "./router";
-import { byText, cleanup, click, flush, makeDoc, makeFolder, render, result, submit, type } from "./test-utils";
+import { byText, cleanup, click, flush, makeDoc, makeFolder, render, result, SETTINGS, submit, type } from "./test-utils";
 
 afterEach(() => { cleanup(); vi.resetAllMocks(); location.hash = ""; });
 
@@ -211,7 +211,42 @@ describe("Saving into a folder", () => {
 });
 
 describe("AI on save and Find a free copy", () => {
-  it("fills in AI's summary and tags, but never replaces what the person changed", async () => {
+  const aiIs = (over: object) => vi.mocked(deps.useAiSettings).mockReturnValue({ ...SETTINGS.ai, available: true, ...over });
+  afterEach(() => { vi.mocked(deps.useAiSettings).mockReset(); });
+
+  it("sends nothing by itself: the AI sorts one item when it is asked to", async () => {
+    aiIs({});
+    vi.mocked(deps.classifyDoc).mockResolvedValue({ genre: "History", tags: ["rome"], summary: "AI summary.", level: "Easy", by: "ai" });
+    const el = await render(<Add route={parseHash("#/add")} />);
+    await extractLink(el, "https://example.com/a");
+    expect(deps.classifyDoc).not.toHaveBeenCalled();
+    expect(el.querySelector(".side .why")!.textContent).toMatch(/^Sorted as/);
+    await click(byText(el, ".side button", "Suggest these with AI"));
+    expect(deps.classifyDoc).toHaveBeenCalledTimes(1);
+    expect(el.textContent).toContain("AI suggests History");
+    expect(byText(el, ".side button", "Suggest these with AI")).toBeNull();
+  });
+
+  it("says when the AI couldn't help, and lets the person try again", async () => {
+    aiIs({});
+    vi.mocked(deps.classifyDoc).mockResolvedValue({ genre: "General", tags: [], summary: "", level: "Easy", by: "rules" });
+    const el = await render(<Add route={parseHash("#/add")} />);
+    await extractLink(el, "https://example.com/a");
+    await click(byText(el, ".side button", "Suggest these with AI"));
+    expect(el.querySelector(".side .why")!.textContent).toContain("couldn’t help just now");
+    expect(byText(el, ".side button", "Suggest these with AI")!.hasAttribute("disabled")).toBe(false);
+  });
+
+  it.each([["AI is off", { enabled: false, sort: true }], ["the server has no key", { available: false, sort: true }], ["only what is selected may be sent", { share: "passage", sort: true }]])("neither asks nor offers it when %s", async (_why, over) => {
+    aiIs(over);
+    const el = await render(<Add route={parseHash("#/add")} />);
+    await extractLink(el, "https://example.com/a");
+    expect(deps.classifyDoc).not.toHaveBeenCalled();
+    expect(byText(el, ".side button", "Suggest these with AI")).toBeNull();
+  });
+
+  it("fills in AI's summary and tags when sorting is left to it, but never replaces what the person changed", async () => {
+    aiIs({ sort: true });
     let answer!: (v: Awaited<ReturnType<typeof deps.classifyDoc>>) => void;
     vi.mocked(deps.classifyDoc).mockImplementation(() => new Promise((r) => { answer = r; }));
     const el = await render(<Add route={parseHash("#/add")} />);

@@ -437,6 +437,9 @@
 .ui .set-row > div > b { font-weight: 600; font-size: 14.5px; }
 .ui .set-row p { margin: 3px 0 0; font-size: 13.5px; }
 .ui .set-row > :is(.btn, .switch, .seg, input) { justify-self: start; }
+.ui .set-list { margin: 0; padding: 0; list-style: none; }
+.ui .set-list li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 16px; padding: 8px 0; }
+.ui .set-list li + li { border-top: 1px solid var(--line); }
 @media (min-width: 800px) { .ui .set-row:not(.col) { grid-template-columns: minmax(0, 380px) minmax(0, 1fr); } }
 @media (max-width: 799.98px) { .ui .set-row:has(> .switch) { grid-template-columns: minmax(0, 1fr) auto; } }
 .ui .tone-groups { display: flex; flex-wrap: wrap; gap: 18px 36px; padding: 4px 0 6px; }

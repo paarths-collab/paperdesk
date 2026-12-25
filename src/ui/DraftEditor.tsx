@@ -1,6 +1,6 @@
 import { useRef, useEffect, useMemo, useState } from "react";
 import type { DocKind, ExtractResult } from "../lib/types";
-import { classify, classifyDoc, GENRES, sanitizeArticle, saveDoc } from "./deps";
+import { classify, classifyDoc, GENRES, sanitizeArticle, saveDoc, useAiSettings } from "./deps";
 import { Icon } from "./icons";
 import { toast } from "./toast";
 import { messageFor } from "./errors";
@@ -37,8 +37,10 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER 
   const rules = useMemo(() => {
     try { return classify({ title: r.title, text: r.text }); } catch { return { genre: "General", tags: [] as string[], summary: "", level: "" }; }
   }, [r]);
-  // The suggestion shown: keyword rules at once, then AI's when it answers (it never replaces a field the person changed).
-  const [ai, setAi] = useState<{ genre: string; tags: string[]; summary: string; level: string; by: "ai" | "rules" | "asking" }>({ ...rules, by: "asking" });
+  // The suggestion shown: keyword rules at once, then the AI's when it is asked and answers (it never replaces a field the
+  // person changed). It is asked by itself only when Settings → Privacy says so.
+  const { enabled, available, share, sort } = useAiSettings(), mayAsk = enabled && available && share !== "passage";
+  const [ai, setAi] = useState<{ genre: string; tags: string[]; summary: string; level: string; by: "ai" | "rules" | "asking" | "failed" }>({ ...rules, by: "rules" });
   const [title, setTitle] = useState(r.title);
   const [author, setAuthor] = useState(r.author);
   const [kind, setKind] = useState<DocKind>(draft.kind);
@@ -46,18 +48,21 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER 
   const [tags, setTags] = useState(rules.tags.join(", "));
   const [summary, setSummary] = useState(rules.summary);
   const touched = useRef({ genre: false, tags: false, summary: false });
-  useEffect(() => {
-    let live = true;
+  const shown = useRef(true), asked = useRef<object | null>(null);
+  useEffect(() => { shown.current = true; return () => { shown.current = false; }; }, []);
+  function suggest() {
+    const mine = (asked.current = r), current = () => shown.current && asked.current === mine;
+    setAi((a) => ({ ...a, by: "asking" }));
     classifyDoc({ title: r.title, text: r.text }).then((s) => {
-      if (!live) return;
+      if (!current()) return;
+      if (s.by !== "ai") return setAi({ ...rules, by: "failed" });
       setAi(s);
-      if (s.by !== "ai") return;
       if (!touched.current.genre && s.genre) setGenre(s.genre);
       if (!touched.current.tags && s.tags.length) setTags(s.tags.join(", "));
       if (!touched.current.summary && s.summary) setSummary(s.summary);
-    }, () => { if (live) setAi((a) => ({ ...a, by: "rules" })); });
-    return () => { live = false; };
-  }, [r]);
+    }, () => { if (current()) setAi((a) => ({ ...a, by: "failed" })); });
+  }
+  useEffect(() => { if (mayAsk && sort && asked.current !== r) suggest(); }, [r, mayAsk, sort]); // eslint-disable-line react-hooks/exhaustive-deps
   const [keepImages, setKeepImages] = useState(true);
   const [saving, setSaving] = useState(false);
   const { folders, tree } = useFolders();
@@ -111,7 +116,8 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER 
   const by = [author, r.siteName].filter(Boolean).join(" · ");
   return (
     <section className="result" aria-label="Preview">
-      <article className="card preview">
+      {/* It scrolls, so the arrow keys must be able to reach it. */}
+      <article className="card preview" tabIndex={0} aria-label={`Text of ${title || r.title || "this item"}`}>
         <p className="kick mono">{draft.kick}</p>
         <h2 className="t">{title || r.title}</h2>
         {by && <p className="by">{by}</p>}
@@ -119,7 +125,7 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER 
       </article>
       <aside className="card side" aria-label="Details">
         <p className="why" aria-live="polite">{ai.by === "asking" ? `Sorted as ${ai.genre}, asking AI for a summary…`
-          : ai.by === "ai" ? `AI suggests ${ai.genre}` : `Sorted as ${ai.genre}`}</p>
+          : ai.by === "ai" ? `AI suggests ${ai.genre}` : ai.by === "failed" ? `Sorted as ${ai.genre}. The AI couldn’t help just now.` : `Sorted as ${ai.genre}`}</p>
         {r.previewOnly && (
           <p className="warn-note">This looks like a preview only: the site keeps the rest for subscribers. You can still save it, or open the page in your browser and use Capture from my browser.</p>
         )}
@@ -132,6 +138,12 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER 
         </div>
         <details className="optional-fields">
           <summary>Edit details and tags</summary>
+          {mayAsk && ai.by !== "ai" && (
+            <div className="field">
+              <button type="button" className="btn" disabled={ai.by === "asking"} aria-describedby="ai-sort-hint" onClick={suggest}><Icon name="sparkles" />{ai.by === "asking" ? "Asking AI…" : "Suggest these with AI"}</button>
+              <span className="muted small" id="ai-sort-hint">Sends {share === "part" ? "the first two pages" : "this text"} to OpenAI for a genre, tags and a short summary. What you typed stays.</span>
+            </div>
+          )}
           <label className="field">Author<input value={author} onChange={(e) => setAuthor(e.target.value)} /></label>
           <div className="row tight">
             <label className="field">Type

@@ -21,7 +21,7 @@ const base: Settings = {
   font: { pocket: "sourceserif", studio: "literata" },
   dim: 0,
   colors: ["yellow", "mint", "blue", "pink", "purple"],
-  ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all" },
+  ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", sort: false },
   updatedAt: 0,
   ...DEFAULT_READING,
 };

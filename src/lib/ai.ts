@@ -7,6 +7,7 @@ import { apiFetch, isLocalReader } from "./workspace";
 import { classify, GENRES } from "./extract/classify";
 import { DEFAULT_SETTINGS, getSettings } from "./repo";
 import { useLive } from "./useLive";
+import { articleContext } from "./aiContext";
 import type { AiPreferences } from "./aiCatalog";
 import { DATA_TASKS, type AiTask, type DataOf, type DataTask } from "./aiTasks";
 import { readShape } from "./shape";
@@ -47,7 +48,9 @@ export interface AiResult {
   incomplete?: boolean;
 }
 
-export type AiErrorCode = "off" | "not-set-up" | "limit" | "waiting-mac" | "needs-account" | "unauthorized" | "network" | "too-long" | "server";
+export type AiErrorCode = "off" | "not-set-up" | "limit" | "waiting-mac" | "needs-account" | "unauthorized" | "network" | "too-long" | "server"
+  /** The person keeps the item away from the AI, so nothing was sent. */
+  | "away";
 
 export class AiError extends Error {
   code: AiErrorCode;
@@ -309,7 +312,8 @@ export interface Classification {
 }
 
 /**
- * Summary, genre, tags and reading level for a saved article. Never throws: when AI is off, not set
+ * Summary, genre, tags and reading level for a saved article, from the AI. It is sent as much of the text as the person
+ * allows (Settings → Privacy); when they allow only what they select, the rules do it. Never throws: when AI is off, not set
  * up or fails, it falls back to the keyword rules (by: "rules"). Fields the person set themselves
  * (userSet) are never replaced: pass their current genre/tags and they come back unchanged (or empty
  * if not passed, meaning "keep what is there").
@@ -324,10 +328,12 @@ export async function classifyDoc(input: { title: string; text: string; userSet?
   });
   const rules = () => keep(classify({ title: input.title, text: input.text }), "rules");
   try {
+    const context = articleContext((await getSettings()).ai.share, { title: input.title, text: input.text, at: 0 });
+    if (!context.length) return rules();
     const out = await askAi({
       task: "classify",
       prompt: "Classify the quoted article.",
-      context: [{ label: "Article", title: input.title, text: input.text }],
+      context,
       model: "quick",
       engine: "openai",
     });

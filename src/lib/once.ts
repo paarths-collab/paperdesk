@@ -1,6 +1,8 @@
 // Answers worth keeping. What the AI worked out about an item (a chapter's summary, a quiz, a drawing) is kept with the
 // item and synced, so opening it again costs nothing, works offline, and shows the same thing on every device.
-import { askAi, askData, type AiRequest, type AiTask } from "./ai";
+import { AiError, askAi, askData, type AiRequest, type AiTask } from "./ai";
+import { KEPT_AWAY } from "./aiContext";
+import { db } from "./db";
 import { DATA_TASKS, type DataOf, type DataTask } from "./aiTasks";
 import { readShape } from "./shape";
 import { getKept, keep } from "./study";
@@ -21,9 +23,12 @@ export async function known<T>({ docId, kind, key }: Spot, read: (v: unknown) =>
   const row = await getKept(docId, kind, key), data = row && read(row.data);
   return data === undefined ? undefined : { data, by: row!.by, kept: true };
 }
+/** Has the person kept this item away from the AI? The screens ask as well; checked here again, so that it always holds. */
+const keptAway = async (docId: string) => { try { return !!docId && (await db().docs.get(docId))?.noAi === true; } catch { return false; } };
 async function once<T>(spot: Spot, read: (v: unknown) => T | undefined, make: () => Promise<{ data: T; by: string }>, fresh?: boolean): Promise<Known<T>> {
   const old = fresh ? undefined : await known(spot, read);
   if (old) return old;
+  if (await keptAway(spot.docId)) throw new AiError("away", KEPT_AWAY);
   const made = await make();
   // An answer that can't be kept (no room left) is still an answer.
   await keep(spot.docId, spot.kind, spot.key, made.data, made.by).catch(() => {});

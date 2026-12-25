@@ -35,6 +35,8 @@ export interface Doc {
   extractor: string;
   /** The language of the text as a BCP 47 tag ("en", "hi"), when the file says. Read-aloud picks its voice by it. */
   lang?: string;
+  /** Kept away from the AI by the person: nothing of it is ever sent (src/lib/aiContext.ts). */
+  noAi?: true;
   /** Set on rows from listDocs whose long text is kept apart: `html` is empty and `text` is only the start
    *  (src/lib/content.ts). getDoc always gives the whole item, without this. */
   apart?: true;
@@ -424,6 +426,8 @@ export interface AiSettings {
   country: string;
   /** How much of an item may be sent with a question: the passage only, the part around it, or all of it. */
   share: "passage" | "part" | "all";
+  /** Sort what is added (genre, tags, a short summary) with the AI, without being asked each time. */
+  sort: boolean;
 }
 
 /** What extraction returns before it becomes a Doc. */

@@ -26,7 +26,7 @@ export const SETTINGS: Settings = {
   mode: "light", size: 19, leading: "normal", width: "normal", justify: false, look: "auto",
   tones: { pocket: { light: "white", dark: "black", eyesafe: "amber" }, studio: { light: "paper", dark: "night", eyesafe: "ember" }, app: { light: "paper", dark: "night", eyesafe: "amber" } },
   font: { pocket: "sourceserif", studio: "literata" }, dim: 0, colors: ["yellow", "blue", "coral", "mint", "purple", "orange"],
-  ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all" }, updatedAt: 0, ...DEFAULT_READING, setupAt: 1,
+  ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", sort: false }, updatedAt: 0, ...DEFAULT_READING, setupAt: 1,
 };
 export const DOC: Doc = {
   id: "d1", folderId: "", kind: "article", title: "Why attention wanders", author: "Ann Writer", siteName: "Sample", url: "https://example.com/a", sourceKey: "url:example.com/a",

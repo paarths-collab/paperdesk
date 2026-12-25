@@ -112,6 +112,24 @@ it("sends only the selected reference and honors the model, effort and web contr
   expect(vi.mocked(deps.askAi).mock.calls[1][0]).toMatchObject({ task: "ask-note", context: [{ label: "Note", text: "Private note" }] });
 });
 
+it("can't ask about an item that is kept away from the AI, nor about its notepad", async () => {
+  const doc = makeDoc({ title: "Diary", text: "Private" });
+  vi.mocked(deps.listDocs).mockResolvedValue([doc, makeDoc({ id: "d2", title: "Stars", noAi: true })]);
+  vi.mocked(deps.listNotes).mockResolvedValue([makeNote({ docId: "d2", title: "On stars" })]);
+  const el = await render(<Home />);
+  await click(el.querySelector(".hc-launch"));
+  const option = (v: string) => el.querySelector<HTMLOptionElement>(`.hc-context option[value="${v}"]`)!;
+  expect([option("doc:d1").disabled, option("doc:d2").disabled, option("note:n1").disabled]).toEqual([false, true, true]);
+  expect(option("doc:d2").textContent).toBe("Stars (kept away from AI)");
+  // Picked first and kept away afterwards: still nothing is sent.
+  const select = el.querySelector<HTMLSelectElement>(".hc-context select")!;
+  await act(async () => { option("doc:d2").disabled = false; select.value = "doc:d2"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  await type(el.querySelector(".hc-card textarea"), "What is it about?");
+  await submit(el.querySelector(".hc-compose"));
+  expect(el.querySelector(".hc-compose [role=alert]")!.textContent).toContain("You keep this item away from AI.");
+  expect(deps.askAi).not.toHaveBeenCalled();
+});
+
 it("stops a streaming reply and makes a failed question editable", async () => {
   vi.mocked(deps.askAi).mockImplementationOnce(async ({ signal }, onText) => {
     onText?.("Partial answer");

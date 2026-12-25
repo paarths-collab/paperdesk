@@ -48,4 +48,9 @@ describe("what goes to the AI with a question", () => {
     }
     expect(sharedNote("passage", false)).toMatch(/select some first/);
   });
+
+  it("sends nothing of an item that is kept away, not even what was selected", () => {
+    for (const share of ["all", "part", "passage"] as const)
+      expect(articleContext(share, { title: "T", text: "Private words.", passage: { text: "Private" }, noAi: true })).toEqual([]);
+  });
 });

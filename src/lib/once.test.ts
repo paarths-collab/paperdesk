@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-const ai = vi.hoisted(() => ({ askData: vi.fn(), askAi: vi.fn() }));
+const ai = vi.hoisted(() => ({ askData: vi.fn(), askAi: vi.fn(), AiError: class extends Error { constructor(readonly code: string, message: string) { super(message); } } }));
+const docs = vi.hoisted(() => new Map<string, { noAi?: true }>());
+vi.mock("./db", () => ({ db: () => ({ docs: { get: async (id: string) => docs.get(id) } }) }));
 const study = vi.hoisted(() => ({ rows: new Map<string, { data: unknown; by: string }>(), keep: vi.fn() }));
 vi.mock("./ai", () => ai);
 vi.mock("./study", () => ({ getKept: async (d: string, k: string, key: string) => study.rows.get(`${d}:${k}:${key}`), keep: study.keep }));
@@ -35,5 +37,14 @@ describe("asking once", () => {
   it("names a piece of text", () => {
     expect(textKey("one")).toBe(textKey("one"));
     expect(textKey("one")).not.toBe(textKey("two"));
+  });
+  it("asks nothing about an item that is kept away from the AI, but shows what was made before", async () => {
+    docs.set("secret", { noAi: true });
+    await expect(askOnce("digest", { docId: "secret", key: "0" }, { prompt: "p" })).rejects.toMatchObject({ code: "away" });
+    await expect(writeOnce("explain", { docId: "secret", key: "0" }, { prompt: "p" })).rejects.toMatchObject({ code: "away" });
+    expect(ai.askData).not.toHaveBeenCalled();
+    expect(ai.askAi).not.toHaveBeenCalled();
+    study.rows.set("secret:digest:0", { data: DIGEST, by: "Before" });
+    expect((await askOnce("digest", { docId: "secret", key: "0" }, { prompt: "p" })).by).toBe("Before");
   });
 });

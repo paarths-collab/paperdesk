@@ -60,7 +60,7 @@ export interface Who {
 export async function takeUsage(env: UsageEnv, who: Who, kind: UsageKind, limit: number, now = Date.now()): Promise<number> {
   const label = kind === "web" ? "web searches" : kind === "deeper" ? "Deeper answers" : "Quick AI answers";
   const full = () => new AiHttpError("limit", `You've used today's ${limit} ${label}. The allowance resets at midnight UTC.`);
-  if (limit <= 0) throw new AiHttpError("limit", `Daily limit for ${label} is zero. Change it in Settings → AI and voice.`);
+  if (limit <= 0) throw new AiHttpError("limit", `Daily limit for ${label} is zero. Change it in Settings → AI and privacy.`);
   if (env.NEON_DATABASE_URL || env.READER_USAGE_FILE) {
     const used = env.NEON_DATABASE_URL
       ? await takeDatabaseUsage(env.NEON_DATABASE_URL, kind, limit, now)

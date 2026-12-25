@@ -33,7 +33,7 @@ export function ReaderMenu({ doc, items, articleText, toast, onClose }: { doc: D
       {doc.url && /^https?:\/\//i.test(doc.url) && (
         <a role="menuitem" href={doc.url} target="_blank" rel="noopener noreferrer" onClick={onClose}><Icon name="external" />Open original</a>
       )}
-      <button role="menuitem" type="button" onClick={pick(() => copyArticleForChatGpt(doc, articleText(), toast))}><Icon name="copy" />Copy for ChatGPT</button>
+      {!doc.noAi && <button role="menuitem" type="button" onClick={pick(() => copyArticleForChatGpt(doc, articleText(), toast))}><Icon name="copy" />Copy for ChatGPT</button>}
     </div>
   );
 }

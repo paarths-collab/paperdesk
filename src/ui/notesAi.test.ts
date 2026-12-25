@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DRAFT_ACTION, NOTE_COMMANDS, SELECTION_ACTIONS, actionById, aiProblem, buildRequest, cardsAsHighlights, clip, parseTitleTags } from "./notesAi";
+import { DRAFT_ACTION, NOTE_COMMANDS, ONLY_SELECTION, SELECTION_ACTIONS, actionById, aiProblem, articleFor, buildRequest, cardsAsHighlights, clip, parseTitleTags, withoutQuotesFrom } from "./notesAi";
 
 const note = { title: "Plan", markdown: "# Plan\n\nSome words." };
 
@@ -29,12 +29,33 @@ describe("notes AI requests", () => {
   });
 
   it("sends the article for article commands and highlights for the outline and first draft", () => {
-    const a = buildRequest(actionById("summarise-article")!, { note, article: { title: "Art", text: "Body" } });
+    const a = buildRequest(actionById("summarise-article")!, { note, article: { label: "Article", title: "Art", text: "Body" } });
     expect(a.context).toEqual([{ label: "Article", title: "Art", text: "Body" }]);
     const o = buildRequest(actionById("outline")!, { note, highlights: [{ text: "one", note: "mine", title: "Art" }] });
     expect(o.context[0].text).toBe("1. “one”\n   My note: mine\n   From: Art");
     const d = buildRequest(DRAFT_ACTION, { note, highlights: [{ text: "x" }] });
     expect(d.context).toHaveLength(1);
+  });
+
+  it("sends no more of the article than the person allows", () => {
+    const text = "One sentence of a long article. ".repeat(3000), d = { title: "Art", text, progress: 0.5 };
+    expect(articleFor("all", { ...d, text: "Body" })).toEqual({ label: "Article", title: "Art", text: "Body" });
+    const part = articleFor("part", d)!;
+    expect(part.label).toBe("Part of the article");
+    expect(part.text.length).toBeLessThan(6100);
+    expect(articleFor("passage", d)).toBeNull();
+    expect(articleFor("all", { ...d, noAi: true })).toBeNull();
+    expect(() => buildRequest(actionById("summarise-article")!, { note, article: null, noArticle: ONLY_SELECTION })).toThrow(/only words you select/);
+    // Without the article, what is about the note still works.
+    expect(buildRequest(actionById("key-points")!, { note, article: null }).context).toEqual([{ label: "Note", title: "Plan", text: note.markdown }]);
+  });
+
+  it("leaves out quotes from items that are kept away", () => {
+    const card = (docId: string, text: string) => ({ type: "quoteCard", attrs: { docId, text } });
+    const doc = { type: "doc", content: [card("open", "a"), { type: "collapsible", content: [{ type: "x", content: [card("secret", "b"), card("open", "c")] }] }, card("secret", "d")] };
+    expect(cardsAsHighlights(withoutQuotesFrom(doc, new Set(["secret"]))).map((c) => c.text)).toEqual(["a", "c"]);
+    expect(withoutQuotesFrom(doc, new Set())).toBe(doc);
+    expect(cardsAsHighlights(doc)).toHaveLength(4); // the note itself isn't touched
   });
 
   it("clips long material and says so", () => {

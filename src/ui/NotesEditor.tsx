@@ -13,13 +13,13 @@ import type { Highlight as SavedHighlight, Note } from "../lib/types";
 import { cleanHref, countWords, docToMarkdown, docToText, isEmptyDoc, markdownToDoc, quotesInDoc, titleFromText, type PMNode } from "../lib/notesMarkdown";
 import { createAutosave, type SaveStatus } from "../lib/notesAutosave";
 import { forgetUnsaved, keepUnsaved, unsavedFor } from "../lib/unsavedNotes";
-import { getDoc, getNote, listHighlights, saveNote, setNoteTags } from "./notesDeps";
+import { getDoc, getNote, getSettings, listHighlights, saveNote, setNoteTags } from "./notesDeps";
 import { Collapsible, CollapsibleContent, CollapsibleSummary, QuoteCard, canMove, insertCollapsible, moveBlock, quoteAttrs, slashMatch, type SlashMatch } from "./notesNodes";
 import {
-  DRAFT_ACTION, LANGUAGES, NOTE_COMMANDS, SELECTION_ACTIONS, aiProblem, buildRequest, cardsAsHighlights, fromHighlights, isAbort, parseTitleTags,
+  AWAY_NOTE, DRAFT_ACTION, LANGUAGES, NOTE_COMMANDS, ONLY_SELECTION, SELECTION_ACTIONS, aiProblem, articleFor, buildRequest, cardsAsHighlights, fromHighlights, isAbort, parseTitleTags, withoutQuotesFrom,
   type AiContextPart, type NoteAiAction, type NoteAiId,
 } from "./notesAi";
-import { AiCard, ask, useAiOn, type AiRunView } from "./NotesAiUi";
+import { AiCard, ask, keptAway, useAiOn, type AiRunView } from "./NotesAiUi";
 import { toast } from "./toast";
 import { Icon } from "./icons";
 import { Dictation } from "./Dictation";
@@ -282,23 +282,21 @@ export function NotesEditor(props: {
     const sel = editor.state.selection;
     const selection = action.on === "selection" && !sel.empty ? editor.state.doc.textBetween(sel.from, sel.to, "\n") : "";
     range.current = action.on === "selection" ? { from: sel.from, to: sel.to } : action.id === "draft" ? { from: editor.state.doc.content.size, to: editor.state.doc.content.size } : (() => { const w = where(); return { from: w.to, to: w.to }; })();
-    const docJson = editor.getJSON();
-    const md = docToMarkdown(docJson);
+    const written = editor.getJSON();
     const label = action.id === "translate" ? `Translate into ${opts.language || "English"}` : SELECTION_ACTIONS.slice(0, 4).includes(action) ? `Improve: ${action.label.toLowerCase()}` : action.label;
     const canReplace = action.on === "selection" && !sel.empty;
     const fail = (message: string) => setRun({ action, prompt: "", context: [], label, status: "error", text: "", canReplace: false, replaceFirst: false, problem: { message, retry: false, useOpenAi: false } });
     try {
-      let article: { title: string; text: string } | null = null;
-      if (note.docId && action.on === "note") {
-        const d = await getDoc(note.docId);
-        article = d ? { title: d.title, text: d.text } : null;
-      }
+      const away = await keptAway();
+      if (note.docId && away.has(note.docId)) return fail(AWAY_NOTE);
+      const docJson = withoutQuotesFrom(written, away), md = docToMarkdown(docJson), share = (await getSettings()).ai.share;
+      const d = note.docId && action.on === "note" ? await getDoc(note.docId) : undefined, article = articleFor(share, d);
       let highlights: { text: string; note?: string; title?: string }[] | undefined;
       if (action.needs === "highlights") {
-        if (action.id === "outline" && note.docId) highlights = fromHighlights(await listHighlights(note.docId), article?.title);
+        if (action.id === "outline" && note.docId) highlights = fromHighlights(await listHighlights(note.docId), d?.title);
         if (!highlights?.length) highlights = cardsAsHighlights(docJson);
       }
-      const built = buildRequest(action, { selection, note: { title: titleFromText(docToText(docJson)), markdown: md }, article, highlights, language: opts.language });
+      const built = buildRequest(action, { selection, note: { title: titleFromText(docToText(docJson)), markdown: md }, article, noArticle: d?.text.trim() && share === "passage" ? ONLY_SELECTION : "", highlights, language: opts.language });
       await execute({ action, label, canReplace, ...built });
     } catch (e) {
       fail(e instanceof Error && e.message ? e.message : "That didn’t work. Try again.");

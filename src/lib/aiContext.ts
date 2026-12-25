@@ -1,10 +1,13 @@
 // What of an item goes to the AI with a question. The person decides how much (Settings → Privacy, settings.ai.share):
-// only the words they selected, the part around them, or as much of the item as helps. Every request about an item
-// is put together here, so the choice always holds.
+// only the words they selected, the part around them, or as much of the item as helps, and nothing at all of an item
+// they keep away from the AI (doc.noAi). Every request about an item is put together here, so the choice always holds.
 import type { AiContext } from "./ai";
 import type { AiSettings } from "./types";
 
 export type Share = AiSettings["share"];
+
+/** Said wherever the AI would help with an item that is kept away from it. */
+export const KEPT_AWAY = "You keep this item away from AI.";
 
 /** Most of an item that is sent: about 9,000 words. */
 export const WHOLE_MAX = 55_000;
@@ -20,6 +23,8 @@ export interface Reading {
   passage?: { text: string; start?: number; section?: string } | null;
   /** Leave out everything from here on: what hasn't been read yet. */
   upTo?: number;
+  /** The person keeps this item away from the AI. */
+  noAi?: boolean;
 }
 
 /** A piece of about `size` characters around a place, cut between paragraphs or words. */
@@ -38,6 +43,7 @@ export function pieceAround(text: string, at: number, size: number): { text: str
 /** The quoted material for a question about an item. Empty when the setting allows only a passage and there is none. */
 export function articleContext(share: Share, r: Reading): AiContext[] {
   const title = r.title || "Untitled", out: AiContext[] = [];
+  if (r.noAi) return out;
   const text = r.upTo === undefined ? r.text : r.text.slice(0, Math.max(0, r.upTo));
   const at = Math.min(r.passage?.start ?? r.at ?? 0, text.length);
   if (share !== "passage" && text.trim()) {

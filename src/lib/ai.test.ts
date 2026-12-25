@@ -2,11 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiSettings } from "./types";
 
 const state = vi.hoisted(() => ({
-  ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "GB", share: "all" } as AiSettings,
+  ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "GB", share: "all", sort: false } as AiSettings,
 }));
 
 vi.mock("./repo", async () => {
-  const DEFAULT_SETTINGS = { ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all" } };
+  const DEFAULT_SETTINGS = { ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", sort: false } };
   return { DEFAULT_SETTINGS, getSettings: async () => ({ ...DEFAULT_SETTINGS, ai: state.ai }) };
 });
 vi.mock("./useLive", () => ({ useLive: () => ({ ai: state.ai }) }));
@@ -31,7 +31,7 @@ function mockFetch(handler: (url: string, init: RequestInit) => Response | Promi
 const usageReply = () => json({ quick: { used: 1, limit: 80 }, deeper: { used: 0, limit: 5 }, web: { used: 0, limit: 4 }, day: "2026-11-10", available: true });
 
 beforeEach(() => {
-  state.ai = { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "GB", share: "all" };
+  state.ai = { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "GB", share: "all", sort: false };
   resetAiUsageCache();
 });
 afterEach(() => vi.unstubAllGlobals());
@@ -138,6 +138,18 @@ describe("classifyDoc", () => {
     aiReply({ genre: "Science", tags: ["x"], summary: "S.", level: "Easy" });
     const out = await classifyDoc({ ...article, userSet: { genre: true, tags: true }, genre: "Fiction", tags: ["mine"] });
     expect(out).toMatchObject({ genre: "Fiction", tags: ["mine"], summary: "S.", by: "ai" });
+  });
+
+  it("sends no more of the text than the person allows, and nothing when that is only what they select", async () => {
+    const long = { title: "Long", text: "The empire and the war in the ancient century. ".repeat(1000) }, sent = () => JSON.parse(String(calls.findLast((c) => c.url === "/api/ai")!.init.body)).context;
+    aiReply({ genre: "History", tags: [], summary: "S.", level: "Easy" });
+    state.ai.share = "part";
+    expect((await classifyDoc(long)).by).toBe("ai");
+    expect(sent()[0].text.length).toBeLessThan(6100);
+    calls.length = 0;
+    state.ai.share = "passage";
+    expect((await classifyDoc(long)).by).toBe("rules");
+    expect(calls.filter((c) => c.url === "/api/ai")).toEqual([]);
   });
 
   it("checks the genre and level against the fixed lists", async () => {

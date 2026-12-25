@@ -8,7 +8,7 @@ import { parseHash } from "./router";
 import { KEYS } from "./prefs";
 import { toggleColor } from "../lib/palette";
 import { defaultPreferences } from "../lib/aiCatalog";
-import { byText, cleanup, click, render, SETTINGS, type as enter } from "./test-utils";
+import { byText, cleanup, click, makeDoc, render, SETTINGS, type as enter } from "./test-utils";
 
 beforeEach(() => {
   localStorage.clear();
@@ -71,6 +71,28 @@ describe("Settings", () => {
     expect(choices.querySelector('[aria-pressed="true"]')!.textContent).toBe("The article");
     await click(byText(choices, "button", "My selection"));
     expect(deps.setSettings).toHaveBeenCalledWith({ ai: expect.objectContaining({ share: "passage", enabled: true }) });
+  });
+
+  it("says truly when something goes to the AI, and lists what is kept away from it", async () => {
+    const show = async (over: Partial<typeof SETTINGS.ai>) => {
+      cleanup();
+      vi.mocked(deps.getSettings).mockResolvedValue({ ...SETTINGS, ai: { ...SETTINGS.ai, ...over } });
+      return (await render(<Settings route={parseHash("#/settings?section=privacy")} />)).querySelector("#privacy")!;
+    };
+    let el = await show({});
+    expect(el.textContent).toContain("Nothing is sent to an AI until you ask");
+    await click(el.querySelector('.switch[aria-label="Sort new items with AI"]'));
+    expect(deps.setSettings).toHaveBeenLastCalledWith({ ai: expect.objectContaining({ sort: true }) });
+    el = await show({ sort: true });
+    expect(el.querySelector(".lead-s")!.textContent).toContain("when you add an item, to sort it");
+    el = await show({ sort: true, share: "passage" }); // then it never sorts
+    expect(el.querySelector(".lead-s")!.textContent).toContain("Nothing is sent to an AI until you ask");
+    expect(el.querySelector(".switch")).toBeNull();
+    vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "d1", title: "Diary", noAi: true }), makeDoc({ id: "d2", title: "Open" })]);
+    el = await show({});
+    expect([...el.querySelectorAll(".set-list a")].map((a) => a.textContent)).toEqual(["Diary"]);
+    await click(byText(el, ".set-list button", "Let AI help again"));
+    expect(deps.updateDoc).toHaveBeenCalledWith("d1", { noAi: undefined });
   });
 
   it("says counts in plain English", () => {

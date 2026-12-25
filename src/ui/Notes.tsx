@@ -8,7 +8,7 @@ import { docToMarkdown, docToText, markdownToDoc, fileNameFor, previewFromText, 
 import { getDoc, getNote, listNotes, newNote, pinNote, removeNote, restoreNote, saveNote, setNoteTags, useLive } from "./notesDeps";
 import { hrefFor, navigate, type Route } from "./router";
 import { NotesEditor, whenSaved, type NotesEditorHandle } from "./NotesEditor";
-import { AskPanel, useAiOn } from "./NotesAiUi";
+import { aboutNote, AskPanel, useAiOn } from "./NotesAiUi";
 import { HighlightsView } from "./NotesHighlights";
 import { downloadBlob } from "./download";
 import { toast } from "./toast";
@@ -488,8 +488,7 @@ function OpenNote(props: {
         <NotesEditor note={note} fresh={props.fresh} handle={editor} onStatus={setStatus} onWords={setWords} onAsk={aiOn ? () => setAsking(true) : undefined} autoAi={autoAi} />
         {asking ? (
           <AskPanel key={note.id} noteId={note.id}
-            getNote={() => { const c = now(); return { title: c.title, markdown: docToMarkdown(c.doc) }; }}
-            getArticle={note.docId ? async () => { const d = await getDoc(note.docId); return d ? { title: d.title, text: d.text } : null; } : undefined}
+            article={!!note.docId} about={() => { const c = now(); return aboutNote(note.docId, c.title, c.doc); }}
             onInsert={(md) => { editor.current?.insertMarkdown(md); toast("Added to the note. Undo in the bar reverses it."); }}
             onClose={() => setAsking(false)}
           />

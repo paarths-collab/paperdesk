@@ -100,6 +100,7 @@ function ReadingCard({ doc: d, marks, keep }: { doc: Doc; marks: number; keep: R
           <Fact label="Added">{day(d.addedAt)}</Fact>
           <Fact label="Last opened">{day(d.openedAt)}</Fact>
           <Fact label="Folder">{folder ? <a href={folderHref(folder)}>{pathLabel(tree, folder)}</a> : <a href={folderHref(UNFILED)}>Not in a folder</a>}</Fact>
+          <Fact label="AI">{d.noAi && "Kept away"}</Fact>
           <Fact label="Source link">{link && <a href={link} target="_blank" rel="noopener noreferrer">{hostOf(link)}<Icon name="external" /></a>}</Fact>
         </dl>
         {d.tags.length > 0 && <div className="d-tags"><h2>Tags</h2><p>{d.tags.map((t) => <span key={t}>#{t}</span>)}</p></div>}
@@ -198,6 +199,7 @@ function Edit({ doc: d, done, back }: { doc: Doc; done: string; back: string }) 
   const [summary, setSummary] = useState(d.summary);
   const [cover, setCover] = useState(d.leadImage);
   const [folderId, setFolderId] = useState<string | null>(null); // null: not changed here
+  const [away, setAway] = useState(!!d.noAi);
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
@@ -221,6 +223,7 @@ function Edit({ doc: d, done, back }: { doc: Doc; done: string; back: string }) 
     if (published.trim() !== d.published) patch.published = published.trim();
     if (summary.trim() !== d.summary) patch.summary = summary.trim();
     if (cover !== d.leadImage) patch.leadImage = cover;
+    if (away !== !!d.noAi) patch.noAi = away || undefined;
     setBusy(true); setError("");
     try {
       if (Object.keys(patch).length > 1) await updateDoc(d.id, patch);
@@ -268,6 +271,9 @@ function Edit({ doc: d, done, back }: { doc: Doc; done: string; back: string }) 
       </Field>
       <Field id="e-tags" label="Tags" hint="Separate them with commas."><input id="e-tags" value={tags} onChange={(e) => setTags(e.target.value)} placeholder="design, memory" aria-describedby="e-tags-hint" /></Field>
       <Field id="e-summary" label="Summary" hint="Shown on this item’s Overview tab."><textarea id="e-summary" rows={5} value={summary} onChange={(e) => setSummary(e.target.value)} aria-describedby="e-summary-hint" /></Field>
+      <Field id="e-away" label="Keep away from AI" hint="Nothing of it is ever sent: not the text, not your highlights, not its notepad. Reading, listening, highlights and flashcards work as always.">
+        <button id="e-away" type="button" className="switch" aria-pressed={away} aria-describedby="e-away-hint" onClick={() => setAway(!away)} />
+      </Field>
       {error && <p className="status err" role="alert">{error}</p>}
       <div className="f-foot">
         <button className="btn primary" type="submit" disabled={busy}>{busy ? "Saving…" : "Save changes"}</button>

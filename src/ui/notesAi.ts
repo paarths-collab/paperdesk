@@ -2,7 +2,8 @@
 // Everything the AI reads (selection, note, article, highlights) goes in `context` as quoted material;
 // the prompt itself only says what to do with it. Results are previews: nothing goes into a note until
 // the person accepts it.
-import type { Highlight } from "../lib/types";
+import { articleContext, type Share } from "../lib/aiContext";
+import type { Doc, Highlight } from "../lib/types";
 
 export interface AiContextPart { label: string; title?: string; text: string }
 
@@ -82,6 +83,22 @@ const PROMPTS: Record<NoteAiId, string> = {
   draft: `Write a first draft of a note built from these highlights: a one-line heading, a short summary, then the main ideas as bullet points, quoting sparingly. Use only the highlights and their notes. ${MD}`,
 };
 
+// ── What the person lets the AI see (Settings → Privacy, and "Keep away from AI" on an item) ──
+/** The notepad of an item that is kept away belongs to it. */
+export const AWAY_NOTE = "You keep this item away from AI, and its notepad with it. You can change that on the item’s page, under Edit.";
+export const ONLY_SELECTION = "Your settings send only words you select, so the article stays here. You can change that in Settings → AI and privacy.";
+
+/** The article a note belongs to, as much of it as may be sent; null when none of it may. */
+export function articleFor(share: Share, d: Pick<Doc, "title" | "text" | "progress" | "noAi"> | null | undefined): AiContextPart | null {
+  return d?.text.trim() ? articleContext(share, { title: d.title, text: d.text, at: Math.round((d.progress || 0) * d.text.length), noAi: d.noAi })[0] ?? null : null;
+}
+/** A note without its quotes from items that are kept away. */
+export function withoutQuotesFrom<T>(doc: T, away: ReadonlySet<string>): T {
+  type Node = { type?: string; attrs?: { docId?: string }; content?: Node[] };
+  const clean = (n: Node): Node => (Array.isArray(n?.content) ? { ...n, content: n.content.filter((c) => !(c.type === "quoteCard" && away.has(c.attrs?.docId ?? ""))).map(clean) } : n);
+  return away.size ? (clean(doc as Node) as T) : doc;
+}
+
 /** Trim long material to a safe size, saying so. */
 export function clip(text: string, max: number): string {
   const t = text.trim();
@@ -95,7 +112,9 @@ export function highlightsText(hs: { text: string; note?: string; title?: string
 export interface BuildInput {
   selection?: string;
   note: { title: string; markdown: string };
-  article?: { title: string; text: string } | null;
+  article?: AiContextPart | null;
+  /** Why there is no article, when the person's own choice is the reason. */
+  noArticle?: string;
   highlights?: { text: string; note?: string; title?: string }[];
   language?: string;
 }
@@ -110,8 +129,8 @@ export function buildRequest(action: NoteAiAction, input: BuildInput): { prompt:
     context.push({ label: "Selected text", text: clip(sel, 12_000) });
     if (noteText && noteText !== sel) context.push({ label: "The rest of the note (for context only; don't rewrite it)", title: input.note.title, text: clip(noteText, 8_000) });
   } else if (action.needs === "article") {
-    if (!input.article?.text.trim()) throw new Error("This works in an article's notepad, once the article has text.");
-    context.push({ label: "Article", title: input.article.title, text: clip(input.article.text, 60_000) });
+    if (!input.article?.text.trim()) throw new Error(input.noArticle || "This works in an article's notepad, once the article has text.");
+    context.push({ ...input.article, text: clip(input.article.text, 60_000) });
   } else if (action.needs === "highlights") {
     if (!input.highlights?.length) throw new Error(action.id === "draft" ? "There are no highlights in this note to draft from." : "There are no highlights to outline yet. Highlight some passages first.");
     context.push({ label: "Highlights", text: clip(highlightsText(input.highlights), 30_000) });
