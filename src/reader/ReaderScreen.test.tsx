@@ -723,6 +723,22 @@ describe("Layouts", () => {
     await click(byText(".rd-menu [role=menuitem]", "Notes and highlights"));
     expect(q(".rp-host.is-open")).not.toBeNull();
   });
+
+  it("the ⋯ menu leaves out what the bars show and what nothing handles", async () => {
+    const names = () => [...container.querySelectorAll(".rd-menu [role=menuitem]")].map((b) => b.textContent);
+    setWidth(375);
+    await render(<ReaderScreen docId="d1" />);
+    await click(q('.top [aria-label="More"]'));
+    for (const there of ["Ways to read", "Notes and highlights", "Ask AI", "Reading settings", "Listen"]) expect(names()).not.toContain(there);
+    expect(names()).toEqual(expect.arrayContaining(["Contents", "Search", "Focus mode", "Mark as read", "Layout…"]));
+    expect(container.querySelectorAll(".rd-menu [role=separator]").length).toBe(3); // short groups
+    await unmount();
+    setWidth(1280);
+    await render(<ReaderScreen docId="d1" />);
+    await click(q('.s-more [aria-label="More"]'));
+    for (const there of ["Contents", "Ways to read", "Focus mode", "Layout…"]) expect(names()).not.toContain(there); // in the rail
+    expect(names()).toEqual(expect.arrayContaining(["Search", "Notes and highlights", "Ask AI", "Mark as read"]));
+  });
 });
 
 describe("Pocket sheets and focus", () => {

@@ -58,9 +58,10 @@
 .rp .rp-iconbtn .i{width:18px;height:18px}
 .rp-more{position:relative;flex:none}
 .rp-menu,.rd-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:80;min-width:220px;padding:6px;border:1px solid var(--rule);border-radius:12px;background:var(--surface);color:var(--ink);box-shadow:0 18px 50px rgba(0,0,0,.22);display:flex;flex-direction:column}
-.rp-tabs .rp-menu button,.rp-menu button,.rd-menu button,.rd-menu a{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:8px;font:500 14px/1.2 var(--ui-font);color:var(--ink);text-decoration:none;text-transform:none;letter-spacing:0;border:0;margin:0}
+.rp-tabs .rp-menu button,.rp-menu button,.rd .rd-menu button,.rd .rd-menu a{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:8px;font:500 14px/1.2 var(--ui-font);color:var(--ink);text-decoration:none;text-transform:none;letter-spacing:0;border:0;margin:0}
 .rp-menu button:hover,.rp-menu button:focus-visible,.rd-menu button:hover,.rd-menu button:focus-visible,.rd-menu a:hover,.rd-menu a:focus-visible{background:color-mix(in srgb,var(--ink) 8%,transparent);outline:none}
 .rp-menu .i,.rd-menu .i{width:17px;height:17px}
+.rd-menu hr{height:0;margin:5px 6px;border:0;border-top:1px solid var(--rule)}
 .rd-studio .rp-tablist [role=tab]{font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em;font-size:11px;padding:0 7px!important}
 .rp-tablist [role=tab] .rp-count:empty{display:none}
 .rd-studio .s-more{position:relative}

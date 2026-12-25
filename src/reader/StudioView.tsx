@@ -175,13 +175,13 @@ export function StudioView(props: ViewProps) {
           <Icon name="list" /><span className="rl">Contents</span>
         </button>
         <button className="rbtn r-ways" title="Ways to read (W)" aria-label="Ways to read" aria-expanded={core.sheet === "ways"} onClick={() => reader.run("ways")}>
-          <Icon name="ways" /><span className="rl">Ways to read</span>
+          <Icon name="ways" /><span className="rl">Ways</span>
         </button>
         <HelpButton className="rbtn" label />
         <button className="rbtn" title="Focus mode (F)" aria-label="Focus mode" onClick={() => setFocus(htmlEl.dataset.focus !== "on")}>
           <Icon name="focus" /><span className="rl">Focus</span>
         </button>
-        <button className="rbtn" title="Layout" aria-label="Layout" onClick={() => setLayoutOpen(true)}>
+        <button className="rbtn r-lay" title="Layout" aria-label="Layout" onClick={() => setLayoutOpen(true)}>
           <Icon name="layout" /><span className="rl">Layout</span>
         </button>
         <span className="grow" />
@@ -205,10 +205,10 @@ export function StudioView(props: ViewProps) {
             <button className="ctl" aria-label="Stop" onClick={() => n?.stop()}><Icon name="x" /></button>
           </div>}
           {bar("progress") && <span className="pct mono">{Math.round(p * 100)}%</span>}
-          {bar("ask") && <button className="chip mono" onClick={() => panel.openPanel("ask")}><Icon name="sparkles" />Ask</button>}
+          {bar("ask") && <button className="chip mono" onClick={() => panel.openPanel("ask")}><Icon name="sparkles" /><span className="wd">Ask</span></button>}
           {bar("search") && <button className="chip mono" aria-label="Search" onClick={() => panel.openPanel("search")}><Icon name="search" /></button>}
           <button className={`chip mono${panel.open ? " on" : ""}`} aria-expanded={panel.open} title={"Side panel (\\)"} onClick={panel.toggle}>
-            <Icon name="panel" />{panel.open ? "Hide" : "Research"}
+            <Icon name="panel" /><span className="wd">{panel.open ? "Hide" : "Research"}</span>
           </button>
           <button className="chip phone-only s-aa" aria-label="Reading settings" onClick={() => setSetOpen((o) => !o)}>Aa</button>
           <div className="s-more">
@@ -219,17 +219,23 @@ export function StudioView(props: ViewProps) {
                 articleText={() => api?.text() || doc.text || ""}
                 toast={toast}
                 onClose={() => setMenuOpen(false)}
-                items={[
-                  { label: "Contents", icon: "list", run: () => reader.run("contents") },
-                  { label: "Ways to read", icon: "ways", run: () => reader.run("ways") },
-                  { label: "Focus mode", icon: "focus", run: () => setFocus(true) },
-                  { label: "Notes and highlights", icon: "notepad", run: () => panel.openPanel("notepad") },
-                  { label: "Search", icon: "search", run: () => panel.openPanel("search") },
-                  { label: "Short session", icon: "clock", run: () => reader.run("session") },
-                  { label: "Check what you remember", icon: "cards", run: () => reader.run("check") },
-                  { label: doc.done ? "Mark as not finished" : "Mark as read", icon: "check", run: toggleDone },
-                  { label: "Layout…", icon: "layout", run: () => setLayoutOpen(true) },
-                  { ...shortcutsName(), run: () => reader.run("shortcuts") },
+                // Contents, ways to read, focus and layout are in the rail; it has no room for the layout on phones.
+                groups={[
+                  [
+                    !bar("search") && { label: "Search", icon: "search", run: () => panel.openPanel("search") },
+                    !bar("listen") && !narr?.active && { label: "Listen", icon: "headphones", run: () => reader.run("listen") },
+                    { label: "Notes and highlights", icon: "notepad", run: () => panel.openPanel("notepad") },
+                    !bar("ask") && { label: "Ask AI", icon: "sparkles", run: () => panel.openPanel("ask") },
+                  ],
+                  [
+                    reader.can("session") && { label: "Short session", icon: "clock", run: () => reader.run("session") },
+                    reader.can("check") && { label: "Check what you remember", icon: "cards", run: () => reader.run("check") },
+                    { label: doc.done ? "Mark as not finished" : "Mark as read", icon: "check", run: toggleDone },
+                  ],
+                  [
+                    screen === "phone" && { label: "Layout…", icon: "layout", run: () => setLayoutOpen(true) },
+                    { ...shortcutsName(), run: () => reader.run("shortcuts") },
+                  ],
                 ]}
               />
             )}

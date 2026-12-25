@@ -146,19 +146,26 @@ export function PocketView(props: ViewProps) {
               articleText={() => api?.text() || doc.text || ""}
               toast={toast}
               onClose={() => setMenuOpen(false)}
-              items={[
-                { label: "Contents", icon: "list", run: () => reader.run("contents") },
-                { label: "Ways to read", icon: "ways", run: () => reader.run("ways") },
-                { label: "Notes and highlights", icon: "notepad", run: () => panel.openPanel("notepad") },
-                { label: "Ask AI", icon: "sparkles", run: () => panel.openPanel("ask") },
-                { label: "Search", icon: "search", run: () => panel.openPanel("search") },
-                { label: "Short session", icon: "clock", run: () => reader.run("session") },
-                { label: "Check what you remember", icon: "cards", run: () => reader.run("check") },
-                { label: "Focus mode", icon: "focus", run: () => setFocus(true) },
-                { label: doc.done ? "Mark as not finished" : "Mark as read", icon: "check", run: toggleDone },
-                { label: "Reading settings", icon: "type", run: () => openSheet("settings") },
-                { label: "Layout…", icon: "layout", run: () => setLayoutOpen(true) },
-                { ...shortcutsName(), run: () => reader.run("shortcuts") },
+              groups={[
+                [
+                  { label: "Contents", icon: "list", run: () => reader.run("contents") },
+                  !bar.includes("search") && { label: "Search", icon: "search", run: () => panel.openPanel("search") },
+                  !bar.includes("listen") && { label: "Listen", icon: "headphones", run: () => reader.run("listen") },
+                  !bar.includes("ways") && { label: "Ways to read", icon: "ways", run: () => reader.run("ways") },
+                  !bar.includes("notes") && { label: "Notes and highlights", icon: "notepad", run: () => panel.openPanel("notepad") },
+                  !bar.includes("ask") && { label: "Ask AI", icon: "sparkles", run: () => panel.openPanel("ask") },
+                ],
+                [
+                  reader.can("session") && { label: "Short session", icon: "clock", run: () => reader.run("session") },
+                  reader.can("check") && { label: "Check what you remember", icon: "cards", run: () => reader.run("check") },
+                  { label: "Focus mode", icon: "focus", run: () => setFocus(true) },
+                  { label: doc.done ? "Mark as not finished" : "Mark as read", icon: "check", run: toggleDone },
+                ],
+                [
+                  !bar.includes("aa") && { label: "Reading settings", icon: "type", run: () => openSheet("settings") },
+                  { label: "Layout…", icon: "layout", run: () => setLayoutOpen(true) },
+                  { ...shortcutsName(), run: () => reader.run("shortcuts") },
+                ],
               ]}
             />
           )}

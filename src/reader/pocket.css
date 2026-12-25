@@ -107,7 +107,8 @@
 .rd-pocket .bars .tabbar{flex:1;min-width:0}
 .rd-pocket .p-help{flex:none;width:56px;height:56px;border-radius:50%;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--rule);box-shadow:var(--lift-2)}
 .rd-pocket .tabbar .ibtn{position:relative}
-.rd-pocket .tabbar .badge:not(:empty){position:absolute;top:2px;right:0;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--accent);color:var(--on-accent);font:600 10px/16px var(--ui-font);text-align:center}
+.rd-pocket .tabbar .badge:empty{display:none}
+.rd-pocket .tabbar .badge{position:absolute;top:2px;right:0;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--accent);color:var(--on-accent);font:600 10px/16px var(--ui-font);text-align:center}
 
 /* Bottom sheets */
 /* A press beside the settings closes them. Nothing is dimmed, so a new colour or more contrast shows as it is. */

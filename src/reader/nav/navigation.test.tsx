@@ -110,7 +110,7 @@ describe("contents", () => {
   it("gives the focus back to the ⋯ button when it was opened from the menu", async () => {
     const Menu = () => {
       const [on, setOn] = useState(false);
-      return <><button type="button" onClick={() => setOn(true)}>More</button>{on && <ReaderMenu doc={part.r.doc} articleText={() => ""} toast={() => {}} onClose={() => setOn(false)} items={[{ label: "Contents", icon: "list", run: () => part.r.run("contents") }]} />}</>;
+      return <><button type="button" onClick={() => setOn(true)}>More</button>{on && <ReaderMenu doc={part.r.doc} articleText={() => ""} toast={() => {}} onClose={() => setOn(false)} groups={[[{ label: "Contents", icon: "list", run: () => part.r.run("contents") }]]} />}</>;
     };
     await open({ html: chapters(4) }, <><Menu /><Navigation /></>);
     part.button("More")!.focus();
