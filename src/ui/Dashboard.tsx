@@ -1,6 +1,7 @@
 import { useRef, useState } from "react";
 import type { NewDoc } from "../lib/repo";
 import type { Doc, Note } from "../lib/types";
+import { saveSettings } from "./common";
 import { editions } from "./editions";
 import { findBySource, saveDoc } from "./deps";
 import { messageFor } from "./errors";
@@ -64,22 +65,53 @@ function StarterShelf() {
   );
 }
 
-export function Welcome() {
+function WelcomeCard() {
   return (
-    <>
-      <section className="welcome">
-        <div>
-          <h2>Save something to read later</h2>
-          <p>Your saved articles, books and PDFs will appear here.</p>
-          <LibraryActions />
-          <div className="more-ways">
-            <a href={hrefFor.add("paste")}>Paste text</a>
-            <a href={hrefFor.add("pdf")}>Upload a PDF</a>
-          </div>
+    <section className="welcome">
+      <div>
+        <h2>Save something to read later</h2>
+        <p>Your saved articles, books and PDFs will appear here.</p>
+        <LibraryActions />
+        <div className="more-ways">
+          <a href={hrefFor.add("paste")}>Paste text</a>
+          <a href={hrefFor.add("pdf")}>Upload a PDF</a>
         </div>
-      </section>
-      <StarterShelf />
-    </>
+      </div>
+    </section>
+  );
+}
+export const Welcome = () => <><WelcomeCard /><StarterShelf /></>;
+
+/** An empty Home: the setup questions first for someone new, then how to add something. Its feed already shows the short reads. */
+export function HomeWelcome({ asked }: { asked: boolean }) {
+  if (asked) return <WelcomeCard />;
+  return (
+    <section className="welcome">
+      <div>
+        <h2>Let’s make reading easier</h2>
+        <p>Four quick questions, and Paperdesk fits how you read.</p>
+        <div className="library-actions">
+          <a className="btn primary" href={hrefFor.setup()}>Get started</a>
+          <a className="btn" href={hrefFor.add()}><Icon name="plus" />Add something to read</a>
+        </div>
+      </div>
+    </section>
+  );
+}
+
+/** For someone who already has a library: one line about the setup questions, which goes for good when it is closed. */
+export function SetupLine() {
+  async function close(button: HTMLElement) {
+    // The line goes once this is saved, so the keyboard moves on to what comes after it.
+    button.closest("main")?.querySelector<HTMLElement>(".today a, .compose-trigger")?.focus();
+    toast("You’ll find it in Settings, under Reading");
+    await saveSettings({ setupAt: Date.now() });
+  }
+  return (
+    <div className="setup-line">
+      <a href={hrefFor.setup()}><Icon name="ways" /><span>Four quick questions, and Paperdesk fits how you read</span><Icon name="chevron" /></a>
+      <button type="button" className="btn ghost icon" aria-label="Don’t show this again" onClick={(e) => void close(e.currentTarget)}><Icon name="x" /></button>
+    </div>
   );
 }
 

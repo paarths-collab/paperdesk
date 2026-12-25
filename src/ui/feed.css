@@ -66,6 +66,12 @@
 .ui .feed-page { display: grid; grid-template-columns: minmax(0,1fr) 372px; gap: 24px; align-items: start; max-width: 1110px; margin: auto; padding: 24px 24px 90px 0; }
 .ui .feed-primary { width: min(100%,600px); padding-inline: 16px; margin: 0 auto; min-width: 0; }
 .ui .feed-page :is(button,select) { cursor: pointer; }
+.ui .feed-page .welcome { margin-bottom:16px; }
+.ui .setup-line { display:flex; align-items:center; margin-bottom:12px; padding-left:14px; border-radius:12px; background:var(--accent-soft); font-size:15px; line-height:20px; }
+.ui .setup-line a { flex:1; min-width:0; display:flex; align-items:center; gap:10px; min-height:44px; padding:6px 0; }
+.ui .setup-line a > span { flex:1; }
+.ui .setup-line a:hover > span { text-decoration:underline; text-underline-offset:3px; }
+.ui .shell .setup-line .btn { width:44px; height:44px; padding:0; }
 .ui .feed-page button:disabled { opacity: .5; cursor: default; }
 .ui .feed-page a { text-decoration: none; }
 .ui .compose-trigger { width: 100%; display:flex; align-items:center; gap:12px; height:70px; padding:16px; border-radius:12px; border:1px solid var(--rule); font-size:17px; line-height:24px; text-align:left; color:var(--muted); }
@@ -106,11 +112,13 @@
 .ui .feed-search input { padding-left:40px; height:40px; border:1px solid var(--rule); border-radius:12px; font-size:15px; box-shadow:none; }
 .ui .feed-search .i { color:var(--ink); width:20px; height:20px; }
 .ui .feed-aside h2 { font:600 17px/24px var(--ui-font); display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
-.ui .feed-aside h2 button { color:var(--muted); font:500 13px/20px var(--ui-font); padding:0 6px; }
-.ui .feed-aside :is(a,h2 button):hover { text-decoration:underline; }
+.ui .feed-aside h3 { font:600 14px/20px var(--ui-font); display:flex; align-items:center; justify-content:space-between; margin:18px 0 10px; }
+.ui .feed-aside :is(h2,h3) button { color:var(--muted); font:500 13px/20px var(--ui-font); padding:0 6px; }
+.ui .feed-aside :is(a,h2 button,h3 button):hover { text-decoration:underline; }
 .ui .feed-shelf { display:flex; gap:16px; overflow-x:auto; padding:2px; margin:-2px; }
 .ui .feed-shelf button { flex:none; width:76px; text-align:center; font-size:11px; }
-.ui .feed-shelf button > span:last-child, .ui .feed-recs button > span:last-child, .ui .feed-recs small { display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.ui .feed-shelf button > span:not(.thumb), .ui .feed-recs button > span:last-child, .ui .feed-recs small { display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.ui .feed-shelf small { display:block; font-size:11px; color:var(--muted); }
 .ui .feed-aside .thumb { --c:#646d7c; aspect-ratio:1; }
 .ui .feed-shelf .thumb { --w:56px; border-radius:18px; margin:0 auto 9px; overflow:visible; }
 .ui .feed-shelf .thumb img { border-radius:inherit; }
@@ -171,13 +179,13 @@
 }
 .ui .shell .hero-actions .search input:focus, .ui .shell .notes-list .search input:focus { border-color:var(--accent); }
 .ui .library .hero-actions .btn { height:40px; font-size:13px; }
-.ui .library .welcome {
+.ui :is(.library,.feed-page) .welcome {
   background:var(--surface); border:1px solid var(--rule); border-radius:12px;
   text-align:center; padding:32px 16px; justify-content:center;
 }
-.ui .library .welcome h2 { font:700 20px/26px var(--headline); }
-.ui .library .welcome p { font-size:15px; max-width:none; margin:6px auto 18px; }
-.ui .library .welcome :is(.library-actions,.more-ways) { justify-content:center; }
+.ui :is(.library,.feed-page) .welcome h2 { font:700 20px/26px var(--headline); }
+.ui :is(.library,.feed-page) .welcome p { font-size:15px; max-width:none; margin:6px auto 18px; }
+.ui :is(.library,.feed-page) .welcome :is(.library-actions,.more-ways) { justify-content:center; }
 .ui .library .library-actions .btn { height:40px; font-size:14px; }
 .ui .library .starter-shelf h2, .ui .library .filters h2 { font:600 17px/24px var(--ui-font); }
 .ui .library .story-row { gap:18px; }

@@ -8,7 +8,7 @@ import { removeDoc, saveDoc, setSettings, getSettings } from "./repo";
 import { restoreSnapshot, snapshotLibrary } from "./recovery";
 import {
   addBookmark, addCard, addCards, addFeed, addTask, cardsFor, dueCards, filesSize, getFile, getKept, gradeCard, keep, listBookmarks, listCards, listFeeds, listKept, listPresets, listSessions, listTasks,
-  putFile, removeCard, removeFeed, removeFile, removeKept, removePreset, savePreset, saveSession, undoGrade, updateCard, updateTask,
+  putFile, removeCard, removeFeed, removeFile, removeKept, removePreset, savePreset, saveSession, rowsBesideLibrary, undoGrade, updateCard, updateTask,
 } from "./study";
 
 beforeEach(() => setCurrentUser(`study-${crypto.randomUUID()}`));
@@ -49,6 +49,23 @@ describe("flashcards", () => {
     expect((await db().cards.get(loose.id))!.deleted).toBe(true); // soft: the other devices must hear about it
     await expect(removeCard("nothing")).resolves.toBeUndefined();
     expect(await gradeCard("nothing", "good")).toBeUndefined();
+  });
+
+  it("gives the same rows to a screen that shows the library, also those of an item too large to sync", async () => {
+    await book("here"); await book("binned");
+    await addCards(["here", "binned", "elsewhere", ""].map((docId) => ({ front: docId || "loose", back: "", docId })));
+    await removeCard((await addCard({ front: "removed", back: "", docId: "here" })).id);
+    for (const docId of ["here", "binned", "elsewhere", ""]) await addTask({ text: docId || "loose", docId });
+    const same = async () => {
+      const cards = (await rowsBesideLibrary("cards")).map((c) => c.front).sort(), tasks = (await rowsBesideLibrary("tasks")).map((t) => t.text).sort();
+      expect(cards).toEqual((await listCards()).map((c) => c.front).sort());
+      expect(tasks).toEqual((await listTasks()).map((t) => t.text).sort());
+      expect(tasks).toEqual(cards);
+      return cards;
+    };
+    expect(await same()).toEqual(["binned", "elsewhere", "here", "loose"]);
+    await removeDoc("binned");
+    expect(await same()).toEqual(["elsewhere", "here", "loose"]);
   });
 
   it("cleans what it is given", async () => {

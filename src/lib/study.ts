@@ -2,7 +2,7 @@
 // reading presets, results worth keeping, and the original files. Local-first like repo.ts: each write is
 // stamped and queued for sync, and deletes are soft.
 import { db, type ReaderDB, type StudyTable } from "./db";
-import { queue, stamp, write } from "./repo";
+import { listDocs, queue, stamp, write } from "./repo";
 import { firstReview, isDue, nextReview } from "./recall";
 import { normalizeStudy, type StudyRows } from "./studyRows";
 import type { Bookmark, Card, Feed, Grade, Kept, LocalFile, Preset, Session, Task } from "./types";
@@ -24,6 +24,19 @@ async function live<T extends StudyTable>(name: T, docId?: string): Promise<Stud
   if (docId !== undefined || !kept.some((r) => (r as { docId?: string }).docId)) return kept;
   const gone = await goneDocs(d);
   return gone.size ? kept.filter((r) => !gone.has((r as { docId?: string }).docId ?? "")) : kept;
+}
+/** All live cards or actions, in no order, for a screen that shows the library as well: the same rows as `live` gives, without
+ *  reading every item once more to find those in Trash (a quarter of a second with 2,000). It starts from the list of live
+ *  items, which is at hand then, and looks up only what isn't on it. An item this device doesn't have, because it was too
+ *  large to sync, isn't in Trash: its cards stay. */
+export async function rowsBesideLibrary<T extends "cards" | "tasks">(name: T): Promise<StudyRows[T][]> {
+  const d = db();
+  const [rows, docs] = await Promise.all([table(d, name).toArray(), listDocs()]);
+  const kept = rows.filter((r) => !(r as Base).deleted), itemOf = (r: StudyRows[T]) => (r as { docId: string }).docId;
+  const live = new Set(docs.map((x) => x.id)), others = [...new Set(kept.map(itemOf))].filter((id) => id && !live.has(id));
+  if (!others.length) return kept;
+  const gone = new Set((await d.docs.bulkGet(others)).filter((x) => x?.deleted).map((x) => x!.id));
+  return kept.filter((r) => !gone.has(itemOf(r)));
 }
 
 /** Adds or changes rows by id: each is laid over what is stored, so a patch with an id is enough. */

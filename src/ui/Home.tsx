@@ -1,6 +1,7 @@
 import { useVoiceInput, VoiceCard } from "./VoiceInput";
 import { WorkspaceStatus } from "./WorkspaceStatus";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { ownPace } from "../lib/habit";
 import type { Doc, Note } from "../lib/types";
 import type { NewDoc } from "../lib/repo";
 import { titleFromText } from "../lib/notesMarkdown";
@@ -15,9 +16,13 @@ import { ago } from "./backup";
 import { lengthLabel, statusOf } from "./library-logic";
 import { HomeChat } from "./HomeChat";
 import { Cover } from "./Cover";
+import { HomeWelcome, SetupLine } from "./Dashboard";
+import { forTonight } from "./home/logic";
+import { Today } from "./home/Today";
+import { useToday } from "./home/useToday";
 
 type Post = { key: string; time: number; article: Doc | NewDoc } | { key: string; time: number; note: Note };
-const modes = ["For you", "Reading", "Notes", "Liked", "Recommended"] as const;
+const modes = ["For you", "Reading", "Finish tonight", "Notes", "Liked", "Recommended"] as const;
 const likesKey = "reader:home-likes";
 function getLikes(): string[] {
   try {
@@ -55,7 +60,7 @@ function Composer({ initial, close }: { initial: string; close: () => void }) {
       <div className="compose-top"><span className="personal-avatar">P</span><strong>Personal</strong><span>Private note</span></div>
       {recording && <VoiceCard voice={voice} />}
       {voice.extras}
-      <textarea autoFocus hidden={recording} aria-label="Note" placeholder="What's on your mind?" value={text} readOnly={busy}
+      <textarea autoFocus hidden={recording} aria-label="Note" placeholder="What’s on your mind?" value={text} readOnly={busy}
         onChange={e => setText(e.target.value)} onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") e.currentTarget.form?.requestSubmit(); }} />
       {error && <p role="alert">{error}</p>}
       <div className="compose-bottom"><span className="muted"><Icon name="note" />Only you</span>
@@ -84,9 +89,12 @@ function postKey(a: NewDoc) {
 export function Home() {
   const docs = useLive<Doc[] | null | Error>(() => listDocs().catch(() => new Error("Couldn’t open your library.")), [], null);
   const notes = useLive<Note[] | null | Error>(() => listNotes().catch(() => new Error("Couldn’t open your notes.")), [], null);
+  const today = useToday();
+  const tonight = useMemo(() => (Array.isArray(docs) && today ? forTonight(docs, ownPace(today.sessions, today.now)) : []), [docs, today?.sessions, today?.now]);
   const [draft, setDraft] = useState<string>();
   const [preview, setPreview] = useState<NewDoc>();
   const modal = useRef<HTMLDialogElement>(null);
+  const feed = useRef<HTMLLabelElement>(null);
   const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState<typeof modes[number]>("For you");
   const [likes, setLikes] = useState(getLikes);
@@ -120,7 +128,7 @@ export function Home() {
   }
 
   if (docs instanceof Error || notes instanceof Error) return <main className="page wrap"><p role="alert">Couldn’t load your library. <a href={hrefFor.recovery()}>Open Recovery</a></p></main>;
-  if (!docs || !notes) return <main aria-busy="true" className="page wrap"><h1 className="sr">Home</h1></main>;
+  if (!docs || !notes || !today) return <main aria-busy="true" className="page wrap"><h1 className="sr">Home</h1></main>;
   const posts: Post[] = [
     ...docs.map(article => ({ key: postKey(article), article, time: Math.max(article.addedAt, article.openedAt) })),
     ...notes.filter(n => !n.docId).map(note => ({ key: "note:" + note.id, note, time: note.updatedAt })),
@@ -128,7 +136,7 @@ export function Home() {
   const samples = editions.filter(d => !docs.some(x => x.sourceKey === d.sourceKey));
   if (!docs.length || mode === "Liked" || mode === "Recommended") posts.push(...samples.map(article => ({ article, key: postKey(article), time: 0 })));
   const recommended = [...docs.filter(d => statusOf(d) === "reading"), ...samples];
-  const filtered = posts.filter(p => {
+  const filtered = mode === "Finish tonight" ? tonight.map(({ d }) => ({ key: postKey(d), article: d, time: d.openedAt || d.addedAt })) : posts.filter(p => {
     switch (mode) {
       case "For you": return true;
       case "Reading": return "article" in p;
@@ -141,13 +149,24 @@ export function Home() {
     ? docs.slice(0, 5).map(d => ({ d, unread: statusOf(d) === "unread" }))
     : samples.slice(0, 3).map(d => ({ d, unread: true }));
   const suggestions = recommended.slice(0, 5);
+  const asked = today.settings.setupAt > 0;
+  function show(next: typeof mode) {
+    setMode(next);
+    setLimit(15);
+  }
+  function seeAll(next: typeof mode) {
+    show(next);
+    feed.current?.scrollIntoView?.();
+  }
   return (
     <main className="feed-page">
       <h1 className="sr">Home</h1>
       <div className="feed-primary">
-        <button className="compose-trigger" onClick={() => setDraft("")}><span className="personal-avatar">P</span>What's on your mind?</button>
-        <label className="feed-mode">
-          <select aria-label="Filter feed" value={mode} onChange={e => { setMode(e.target.value as typeof mode); setLimit(15); }}>
+        {docs.length ? !asked && <SetupLine /> : <HomeWelcome asked={asked} />}
+        <Today docs={docs} data={today} above={docs.length && !asked ? 64 : 0} />
+        <button className="compose-trigger" onClick={() => setDraft("")}><span className="personal-avatar">P</span>What’s on your mind?</button>
+        <label className="feed-mode" ref={feed}>
+          <select aria-label="Filter feed" value={mode} onChange={e => show(e.target.value as typeof mode)}>
             {modes.map(m => <option key={m}>{m}</option>)}
           </select>
         </label>
@@ -160,6 +179,7 @@ export function Home() {
             const image = article && imageFor(article);
             const liked = likes.includes(p.key);
             const text = article?.text || note?.text || "";
+            const left = mode === "Finish tonight" && tonight.find(x => x.d === article);
             return <article className="feed-post" key={p.key}>
               {article?.leadImage ? <img className="feed-avatar" src={article.leadImage} alt="" referrerPolicy="no-referrer" />
                 : <span className="personal-avatar">{label[0]}</span>}
@@ -172,7 +192,7 @@ export function Home() {
                 {article && <div className="feed-card">
                   {image && <img alt="" className="feed-image" src={image} loading="lazy" referrerPolicy="no-referrer" onError={e => { e.currentTarget.hidden = true; }} />}
                   <button className="feed-open" onClick={() => open(article)}>
-                    <span className="feed-source">{article.siteName || article.genre} · {lengthLabel(article)} read</span>
+                    <span className="feed-source">{article.siteName || article.genre} · {left ? `${left.min} min left` : `${lengthLabel(article)} read`}</span>
                     <strong>{article.title}</strong>
                     <span className="feed-intro">{article.summary || text.slice(0, 350).split("\n")[0]}</span>
                   </button>
@@ -191,7 +211,7 @@ export function Home() {
               </div>
             </article>;
           })}
-          {!filtered.length && <p className="muted">{mode === "Liked" ? "Tap a heart to keep a favorite here." : "Nothing here yet."}</p>}
+          {!filtered.length && <p className="muted">{mode === "Liked" ? "Tap a heart to keep a favourite here." : mode === "Finish tonight" ? "Nothing with 15 minutes or less to go." : "Nothing here yet."}</p>}
           {limit < filtered.length && <button className="btn wide" onClick={() => setLimit(limit + 15)}>Load more</button>}
         </section>
       </div>
@@ -202,13 +222,15 @@ export function Home() {
           <div className="feed-shelf">
             {shelf.map(({ d, unread }) => <button key={postKey(d)} className={unread ? "unread" : ""} onClick={() => open(d)} title={d.title}><Cover d={d} /><span>{d.title}</span></button>)}
           </div>
+          {tonight.length > 0 && <>
+            <h3>Finish tonight{tonight.length > 5 && <button type="button" onClick={() => seeAll("Finish tonight")}>See all</button>}</h3>
+            <div className="feed-shelf">
+              {tonight.slice(0, 5).map(({ d, min }) => <button key={d.id} onClick={() => open(d)} title={d.title}><Cover d={d} /><span>{d.title}</span><small>{min} min</small></button>)}
+            </div>
+          </>}
         </section>
         {suggestions.length > 0 && <section>
-          <h2>Recommended for you<button type="button" onClick={() => {
-            setMode("Recommended");
-            setLimit(15);
-            document.documentElement.scrollTop = 0;
-          }}>See all</button></h2>
+          <h2>Recommended for you<button type="button" onClick={() => seeAll("Recommended")}>See all</button></h2>
           <div className="feed-recs">
             {suggestions.map(d => <div key={postKey(d)}>
               <button onClick={() => open(d)}><Cover d={d} /><span>{d.title}<small>{d.author || d.siteName || d.genre}</small></span></button>
