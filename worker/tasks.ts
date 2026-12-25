@@ -7,6 +7,9 @@ const PLAIN = "Use plain, friendly words and short sentences. Use the language t
 const QUOTES = "Every `quote` is 5 to 25 words copied exactly from the material, character for character, that show where this comes from. Leave out anything you can't back with a quote.";
 const ONLY = "Use only the material; don't add facts from elsewhere.";
 const NO_SPOILERS = "The material may be only the part read so far: never tell or hint at anything that comes later, even if you know the book.";
+// For the help button. Its requests are always worded in English, so they say nothing about the language someone reads in.
+const GENTLY = "Write for someone who finds reading hard: everyday words, short sentences, one idea in each. Use the language of the material, whatever language the request is in, unless it asks for another one by name. " +
+  "Never say or hint that something is easy or obvious. Leave out greetings, praise and anything about yourself or how you work.";
 
 /** The tasks added for reading, on top of the older ones in ai.ts and models.ts. */
 export type ReadingTask = Exclude<AiTask, "ask" | "goal" | "note-action" | "ask-note" | "classify" | "web" | "free-copy">;
@@ -34,11 +37,14 @@ export const READING_SPECS: Record<ReadingTask, TaskSpec> = {
 
 export const READING_INSTRUCTIONS: Record<ReadingTask, string> = {
   explain:
-    "Someone is reading and got stuck on the selected passage. Explain that passage, not the whole text, in the way they ask (for a ten-year-old, with an example, step by step, only the hard words…). " +
-    `Start with the explanation itself, without a preamble or praise. Keep it under 150 words unless they ask for more. If a comparison helps, use one from everyday life and say where it stops fitting. ${PLAIN} ${STYLE}`,
+    "Someone is reading and got stuck on the selected passage. Say what that passage means, in the way they ask (in simpler words, with an example, for a ten-year-old, only the hard words…). Begin with the explanation itself. " +
+    "Keep to what the passage says: other material only helps you understand it, so don't retell it. Say who or what is meant where the passage only says “it”, “this” or “they”. A comparison or an example comes from everyday life and must fit; don't make up facts about the subject. " +
+    "If the passage can't be understood from the material, say what is missing. At most 120 words in short paragraphs, or a short Markdown list if they ask for one, without a heading. " +
+    `${NO_SPOILERS} ${GENTLY}`,
   recap:
-    "Someone comes back to a text and has forgotten what happened. Using only the material, remind them: one sentence on what it is about, then 3 to 6 short points in order, ending with where they stopped. " +
-    `Name people and terms the way the text does. ${NO_SPOILERS} ${PLAIN}`,
+    "Someone comes back to a text and has forgotten what happened. Remind them of what they need to read on. Answer with a Markdown list and nothing before or after it: at most 5 points in the order of the text, each one sentence of at most 20 words. " +
+    "The first point says what the text is about. The last one begins with “You stopped at:”, put in the language of the material, and says what was going on at the very end of the material. " +
+    `Name people and terms the way the text does, and say in a few words who someone is. Where the text leaves something open, leave it open. ${ONLY} ${NO_SPOILERS} ${GENTLY}`,
   library:
     "You answer a question from a person's own reading: the numbered materials are passages from their books, articles, highlights and notes. Answer from these passages only. " +
     "After each statement put the number of the material it comes from in square brackets, like [2] or [1][4]. Point out where the sources agree or disagree. " +
@@ -54,9 +60,11 @@ export const READING_INSTRUCTIONS: Record<ReadingTask, string> = {
     "You write a digest of one part of a text for someone who has just read it: `summary` in two to four sentences, 3 to 6 `points` in the order of the text, and the `terms` worth knowing with their meaning here (none if there are none). " +
     `${ONLY} ${NO_SPOILERS} ${QUOTES} ${PLAIN}`,
   visual:
-    "You turn a passage into a simple drawing that makes it easier to picture. Pick the `kind` that fits: steps (one thing leads to the next), cycle (it comes back round), map (one idea with others around it, the first node in the middle), compare (two or three things side by side: a node for each, then nodes for their traits linked to them) or timeline (events in order, the label starts with the date). " +
-    "3 to 9 `nodes`, labels of at most six words, `note` one short sentence or empty. `links` join node ids; a link's label is one to three words or empty. `says` tells in one or two sentences what the drawing shows, for people who can't see it. " +
-    `${ONLY} ${PLAIN}`,
+    "You turn a passage into a simple drawing for someone who can't picture it. An app draws the boxes and arrows; you say what is in them. Pick the `kind` that fits: steps (one thing leads to the next), cycle (it comes back round to the start), map (one idea with others around it; also the parts of a place, a thing or a group of people), compare (two or three things side by side) or timeline (events in order of time). " +
+    "Give 3 to 9 `nodes`, fewer rather than more: a `label` of one to five words that says something by itself, and a `note` of one short sentence that adds to it, or empty. `links` join nodes by their `id`; a link's `label` is one to three words, or empty when the arrow is clear without it. " +
+    "steps and timeline: the nodes in order, each linked to the next; in a timeline a label begins with the date or time and a colon. cycle: the same, and the last linked back to the first. map: the idea in the middle is the first node and links to the others; link one of those to a further node only where it belongs under it. compare: a node for each thing, then their traits, with a link from each thing to its traits and from all of them to a trait they share. " +
+    "`title` is at most eight words. `says` tells in one or two sentences what the drawing shows, for people who can't see it. " +
+    `${ONLY} ${GENTLY}`,
   teachback:
     "Someone explains in their own words what they just read (their explanation is in their message). Compare it with the material, as a kind, honest teacher. `got`: what they understood, in a few words each. " +
     "`missing`: main ideas they left out (only ones that matter; none is fine). `mistaken`: what they said that the material contradicts, with what it says `instead`; never list a matter of wording. `ask`: one question that would help them think further. " +

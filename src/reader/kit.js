@@ -840,6 +840,8 @@ export function create(opts) {
 
   // Clicking an existing highlight
   function caretOffset(x, y) {
+    // In the empty space below a page Chrome answers with text from somewhere else (it forgets the scrolling).
+    if (doc.elementFromPoint?.(x, y) === doc.documentElement) return -1;
     let node, off;
     if (doc.caretPositionFromPoint) { const p = doc.caretPositionFromPoint(x, y); if (!p) return -1; node = p.offsetNode; off = p.offset; }
     else if (doc.caretRangeFromPoint) { const r = doc.caretRangeFromPoint(x, y); if (!r) return -1; node = r.startContainer; off = r.startOffset; }
