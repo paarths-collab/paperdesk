@@ -186,7 +186,8 @@ if (typeof self !== "undefined" && typeof self.addEventListener === "function" &
 
   self.addEventListener("fetch", (event) => {
     const how = strategyFor(event.request, self.location.origin);
-    if (how === "shell") event.respondWith(networkFirst(event.request, event));
+    // Shared from the phone's menu ("/?share-text=…"): the words stay on this device, the page reads them from its address.
+    if (how === "shell") event.respondWith(networkFirst(/[?&]share-/.test(event.request.url) ? new Request("/") : event.request, event));
     else if (how === "asset") event.respondWith(cacheFirst(event.request));
     else if (how === "static") event.respondWith(staleWhileRevalidate(event.request, event));
     else if (how === "picture") picture(event);

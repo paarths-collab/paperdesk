@@ -23,7 +23,7 @@ export async function buildServiceWorker(dist = resolve(HERE, "../dist")) {
       : [`${prefix}${entry.name}`]));
     return nested.flat();
   }
-  const paths = (await files(dist)).filter((path) => path !== "sw.js" && !path.endsWith(".map")).sort();
+  const paths = (await files(dist)).filter((path) => path !== "sw.js" && !path.endsWith(".map") && !path.startsWith("extension/")).sort();
   const template = await readFile(resolve(HERE, "../public/sw.js"), "utf8");
   const hash = createHash("sha256").update(template);
   for (const path of paths) hash.update(path).update("\0").update(await readFile(join(dist, path))).update("\0");

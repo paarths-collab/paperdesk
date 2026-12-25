@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-export type RouteName = "home" | "library" | "add" | "read" | "item" | "notes" | "settings" | "login" | "capture" | "recovery" | "practice" | "explore" | "setup" | "not-found";
+export type RouteName = "home" | "library" | "add" | "read" | "item" | "notes" | "settings" | "login" | "capture" | "recovery" | "practice" | "explore" | "setup" | "continue" | "not-found";
 
 export interface Route {
   name: RouteName;
@@ -22,6 +22,7 @@ const SIMPLE: Record<string, RouteName> = {
   practice: "practice",
   explore: "explore",
   setup: "setup",
+  continue: "continue",
 };
 
 /** "#/read/abc?x=1" → { name: "read", id: "abc", params }. Unknown paths are "not-found". */
@@ -67,6 +68,8 @@ export const hrefFor = {
   explore: (params?: Record<string, string>) => "#/explore" + (params && Object.keys(params).length ? "?" + new URLSearchParams(params) : ""),
   /** The setup questions, asked once and again whenever the person wants. */
   setup: () => "#/setup",
+  /** The item being read, wherever that is now (a shortcut on the phone's home screen). */
+  continue: () => "#/continue",
   capture: () => "#/capture",
   recovery: () => "#/recovery",
 };

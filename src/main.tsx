@@ -18,10 +18,14 @@ import { db } from "./lib/db";
 import { moveLongTexts } from "./lib/content";
 import { startPictures } from "./lib/pictureKeeper";
 import { toast } from "./ui/toast";
+import { sharedRoute } from "./ui/capture-logic";
 
 startTypefaces();
 startMissingPictures();
 clearLegacyAccess();
+// "/?share-url=…" from the phone's share menu (public/manifest.webmanifest) becomes a place in the app.
+const shared = sharedRoute(location.search);
+if (shared) history.replaceState(null, "", location.pathname + shared);
 let started = false;
 function startWorkspace() {
   if (started) return;

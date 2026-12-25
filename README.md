@@ -42,6 +42,7 @@ Notes need no article, account, network, API key or cloud database. Earlier note
 ## Reading and voice
 
 - Import an article link, paste captured page content, or upload a PDF.
+- Save the page you are looking at with one press: the browser extension for Chrome, Edge, Brave and Firefox ([extension/README.md](./extension/README.md)), a bookmark button, or the Share menu of a phone. **Settings → Capture** has the steps.
 - Highlight passages, add article notes, and resume your reading position.
 - Each item has its own page (**Details** in the library) with its facts, highlights and notepad. Its **Edit** tab changes the title, author, cover, genre, folder, tags and summary.
 - Tap the microphone in a new note, a note editor or an AI question. The glyphs react to your voice. Stopping sends the saved recording for transcription. You can edit a dictated question before sending it. The plus button uploads audio.

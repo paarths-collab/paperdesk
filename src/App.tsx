@@ -9,6 +9,7 @@ import { Details } from "./ui/Details";
 import { Add } from "./ui/Add";
 import { Settings } from "./ui/Settings";
 import { Capture } from "./ui/Capture";
+import { Continue } from "./ui/Continue";
 import { NotFound } from "./ui/Pages";
 import { Recovery } from "./ui/Recovery";
 import { Explore } from "./ui/Explore";
@@ -102,6 +103,7 @@ export function App() {
       case "practice": screen = <PracticeRoute route={route} />; break;
       case "explore": screen = <Explore route={route} />; break;
       case "setup": screen = <SetupRoute />; break;
+      case "continue": screen = <Continue />; break;
       default: screen = <NotFound />;
     }
     body = (

@@ -15,9 +15,9 @@ import { downloadBlob, stamp } from "./download";
 import { ago, downloadBackup, useLastExport } from "./backup";
 import { HighlightPicker, ToneCards } from "./ColourChoices";
 import { VIEW_TONES, themeFor, type ResolvedMode } from "../reader/appearance";
-import { bookmarkletCode } from "./capture-logic";
 import type { Route } from "./router";
 import { Section } from "./settings/parts";
+import { CaptureSection } from "./settings/CaptureSection";
 import { ReadingSection } from "./settings/ReadingSection";
 import { LearningSection } from "./settings/LearningSection";
 import { ShortcutsSection } from "./settings/ShortcutsSection";
@@ -77,7 +77,7 @@ export function Settings({ route }: { route: Route }) {
       </Section>
       </>)}
       {group("backup", <><Backup /><StorageSection /></>)}
-      {group("capture", <CaptureHelp />)}
+      {group("capture", <CaptureSection />)}
       {group("devices", <SyncSettings />)}
     </main>
   );
@@ -250,29 +250,6 @@ function Backup() {
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importFrom("backup", f); }} />
       <input ref={protoFile} type="file" accept="application/json,.json" hidden aria-label="Prototype export file"
         onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importFrom("prototype", f); }} />
-    </Section>
-  );
-}
-
-function CaptureHelp() {
-  const link = useRef<HTMLAnchorElement>(null);
-  const origin = typeof location !== "undefined" ? location.origin : "";
-  const code = bookmarkletCode(origin);
-  // React refuses javascript: links, so the bookmarklet's address is set by hand.
-  useEffect(() => { link.current?.setAttribute("href", code); }, [code]);
-  const copy = (text: string, what: string) =>
-    navigator.clipboard?.writeText(text).then(() => toast(`${what} copied`), () => toast("Copy blocked by the browser")) ?? toast("Copy blocked by the browser");
-  return (
-    <Section id="capture" title="Capture from my browser" lead="For sites that block Paperdesk’s own download, or pages you’re signed in to: your browser already has the page, so it sends it straight to Paperdesk.">
-      <h3>On a computer</h3>
-      <ol className="steps">
-        <li>Show your browser’s bookmarks bar.</li>
-        <li>Drag this button onto it: <a ref={link} className="btn bookmarklet" onClick={(e) => { e.preventDefault(); toast("Drag it to your bookmarks bar instead of clicking it here"); }} draggable>Save to Paperdesk</a></li>
-        <li>On an article, click <b>Save to Paperdesk</b> in the bookmarks bar. Paperdesk opens in a new window with the article ready to save.</li>
-      </ol>
-      <p className="muted small">Can’t drag? <button className="linkish" type="button" onClick={() => copy(code, "Bookmarklet")}>Copy the bookmarklet</button>, add any bookmark, and paste it as the bookmark’s address. If a site won’t let Paperdesk open a window, the page is copied instead; then press Paste captured page in Paperdesk’s Capture screen.</p>
-
-      <p className="muted small">{isLocalReader() ? "This local app runs on this computer. A phone cannot open this computer’s localhost address." : "Sign in on each device and enable Sync to share your library."} Use the same browser and address for your saved library, and export backups to keep a separate copy.</p>
     </Section>
   );
 }

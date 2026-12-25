@@ -1,4 +1,5 @@
-// "Capture from my browser": the page you're looking at is sent to Paperdesk's #/capture screen.
+// "Capture from my browser": the page you're looking at is sent to Paperdesk's #/capture screen. Four ways in, each
+// with its own check, and nothing is taken that didn't come through one of them:
 //
 // Bookmarklet (computer browsers): opens `${origin}/#/capture` in a new window. That window tells its opener
 // "reader-ready"; the bookmarklet checks the message really came from Paperdesk (event.origin and event.source)
@@ -6,13 +7,29 @@
 // Paperdesk accepts the page only from the window that opened it, and only when the page's own address has the
 // same origin as the sender, so another site can't pose as a page it isn't.
 //
+// Browser extension (extension/README.md): opens #/capture?from=extension&key=<one-time key>. Its script on this page
+// answers for that key only, from this very window (acceptHandOver). Only this way may save at once (?then=): the
+// person already pressed Save in the extension.
+//
 // iPhone/iPad Shortcut: the Shortcut copies the page (with a "reader-url" comment on the first line) and
 // opens #/capture?from=clipboard, where "Paste captured page" reads it back.
+//
+// Share menu (Android, public/manifest.webmanifest): opens /?share-url=…, which becomes #/capture?from=share
+// (sharedRoute). Any site could open such an address, so nothing is fetched or saved until the person presses.
 
 export interface CapturedPage {
   html: string;
   url: string;
   title: string;
+}
+
+/** What was captured: a whole page, a part of one, or only a link (then `html` is empty). */
+export interface Captured extends CapturedPage {
+  part: "page" | "selection" | "link";
+  /** `html` is plain text, as it is: a text file, or words from another app. */
+  plain?: boolean;
+  /** It came from the share menu, which can bring the words of a page too. */
+  shared?: boolean;
 }
 
 export const MAX_CAPTURE = 20 * 1024 * 1024; // characters
@@ -42,6 +59,8 @@ const httpOrigin = (url: string): string | null => {
   }
 };
 
+export const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
+
 /** Accept a captured page only from the window that opened us, sent by a page whose address matches the
  *  sender's origin. Returns the page, or null for anything else. */
 export function acceptCapture(
@@ -56,6 +75,32 @@ export function acceptCapture(
   const origin = httpOrigin(d.url);
   if (!origin || origin !== e.origin) return null;
   return { html: d.html, url: d.url, title: typeof d.title === "string" ? d.title.slice(0, 500) : "" };
+}
+
+/** The extension's one-time key: 192 random bits (newKey in extension/shared.js). */
+export const isHandOverKey = (key: string) => /^[\w-]{32}$/.test(key);
+
+/**
+ * What the extension's script on this page answered for our key: the page, or "gone" when it has none for it (any
+ * more). Null for everything else: another window or site, another key, or something that isn't a page. The script
+ * runs in this window, so a message from any other one, whatever it claims, isn't it.
+ */
+export function acceptHandOver(
+  e: { origin: string; source: unknown; data: unknown },
+  key: string,
+  here: { window: unknown; origin: string },
+): Captured | "gone" | null {
+  if (e.source !== here.window || e.origin !== here.origin || !isHandOverKey(key)) return null;
+  const d = e.data as { type?: unknown; key?: unknown; page?: Partial<Record<keyof Captured, unknown>> } | null;
+  if (!d || typeof d !== "object" || d.key !== key) return null;
+  if (d.type === "paperdesk-gone") return "gone";
+  const p = d.type === "paperdesk-page" ? d.page : null;
+  if (!p || typeof p !== "object" || typeof p.url !== "string" || !httpOrigin(p.url)) return null;
+  const title = typeof p.title === "string" ? p.title.slice(0, 500) : "";
+  if (p.part === "link") return { part: "link", url: p.url, title, html: "" };
+  if (p.part !== "page" && p.part !== "selection") return null;
+  if (typeof p.html !== "string" || !p.html.trim() || p.html.length > MAX_CAPTURE) return null;
+  return { part: p.part, url: p.url, title, html: p.html, plain: p.plain === true };
 }
 
 /** A page copied by the Shortcut (or the bookmarklet's backup): "<!-- reader-url: … -->" then the HTML. */
@@ -80,4 +125,44 @@ export function parseClipboardCapture(text: string): CapturedPage | null {
   }
   const title = (/<title[^>]*>([^<]*)<\/title>/i.exec(html)?.[1] || "").trim();
   return { html, url, title };
+}
+
+// ── The phone's share menu ───────────────────────────────────────────
+
+/** "/?share-url=…&share-text=…" → "#/capture?from=share&url=…&text=…", or null when nothing was shared. */
+export function sharedRoute(search: string): string | null {
+  const from = new URLSearchParams(search), to = new URLSearchParams({ from: "share" });
+  if (![...from.keys()].some((name) => /^share-(title|text|url)$/.test(name))) return null;
+  for (const name of ["title", "text", "url"]) {
+    const value = from.get(`share-${name}`)?.trim();
+    if (value) to.set(name, value);
+  }
+  return `#/capture?${to}`;
+}
+
+/** The first web address in some words, without the full stop or bracket after it. */
+export function linkIn(words: string): string {
+  const found = /\b(?:https?:\/\/|www\.)[^\s<>"“”«»]+/i.exec(words)?.[0] ?? "";
+  let link = found.replace(/[.,;:!?'’”»…\]]+$/, "");
+  // "(see https://…/Paper)" closes a bracket that isn't the link's; "…/Paper_(craft)" does.
+  while (link.endsWith(")") && link.split("(").length < link.split(")").length) link = link.slice(0, -1).replace(/[.,;:!?'’”»…\]]+$/, "");
+  const full = (/^www\./i.test(link) ? `https://${link}` : link).replace(/#?:~:text=.*$/, ""); // Chrome's link to the very words
+  return httpOrigin(full) ? full : "";
+}
+
+/** Words shared around a link are worth offering on their own from this many. */
+const ENOUGH_WORDS = 12;
+/**
+ * What another app shared: the link in it (Android puts it anywhere: in the text, sometimes in the title), and the
+ * words, when there is no link or when they are more than a title.
+ */
+export function sharedThings(params: URLSearchParams): { link?: Captured; words?: Captured } {
+  const title = (params.get("title") || "").trim(), text = (params.get("text") || "").trim();
+  const url = linkIn(params.get("url") || "") || linkIn(text) || linkIn(title);
+  const words = text.replace(/\b(?:https?:\/\/|www\.)\S+/gi, " ").replace(/[ \t]+/g, " ").trim();
+  const name = linkIn(title) ? "" : title;
+  const link: Captured | undefined = url ? { part: "link", url, title: name || (words.length <= 200 ? words.replace(/\s+/g, " ") : ""), html: "", shared: true } : undefined;
+  if (!url) return words || name ? { words: { part: "page", url, title: words && name, html: words || name, plain: true } } : {};
+  if (!words) return { link };
+  return words.split(/\s+/).length < ENOUGH_WORDS ? { link } : { link, words: { part: "selection", url, title: name, html: words, plain: true } };
 }
