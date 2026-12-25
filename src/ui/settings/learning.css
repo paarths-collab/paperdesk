@@ -1,0 +1,5 @@
+/* The two short lists in Settings → Learning, as tall as the buttons around them. */
+.ui .set-amount { justify-self: start; min-width: 172px; height: 44px; padding: 0 12px; box-sizing: border-box; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); font: 15px/1.4 var(--ui-font); cursor: pointer; }
+.ui #learning .seg button { min-height: 38px; }
+.ui #learning .switch::before { content: ""; position: absolute; inset: -11px -3px; } /* as much as a thumb needs */
+@media (max-width: 639.98px) { .ui .set-amount { justify-self: stretch; font-size: 16px; } .ui #learning .seg button { flex: 1 0 auto; min-height: 44px; } }

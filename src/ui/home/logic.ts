@@ -3,9 +3,9 @@
 import { lastDays, minutesToday } from "../../lib/habit";
 import type { MoodId } from "../../lib/presets";
 import { WPM } from "../../lib/reading";
-import { dayStart, daysLater, isDue } from "../../lib/recall";
+import { dayStart, daysLater } from "../../lib/recall";
 import { dayOf, isForToday, isReminded } from "../../lib/tasks";
-import type { Card, Doc, Session, Task } from "../../lib/types";
+import type { Doc, Session, Task } from "../../lib/types";
 import { statusOf } from "../library-logic";
 import { hrefFor } from "../router";
 
@@ -56,14 +56,6 @@ export function shareLines(lines: number, has: { others: number; actions: number
   }
   return out;
 }
-
-/** Flashcards still to ask today: what is due, up to the number a day the person chose, less what they answered today. */
-export function cardsForToday(cards: readonly Card[], perDay: number, now: number): number {
-  const today = dayStart(now), answered = cards.filter((c) => c.last >= today).length;
-  return Math.max(0, Math.min(cards.filter((c) => isDue(c, now)).length, perDay - answered));
-}
-/** About 25 seconds a card. */
-export const cardMinutes = (n: number): number => Math.max(1, Math.round((n * 25) / 60));
 
 export interface GoalToday {
   minutes: number;

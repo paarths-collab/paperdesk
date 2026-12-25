@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 import { ago, backupDue, downloadBackup, useLastExport } from "./backup";
-import { docFolders, dueCards, useLive } from "./deps";
+import { docFolders, getSettings, listCards, useLive } from "./deps";
 import { messageFor } from "./errors";
 import { countItems, FolderSide, UNFILED, useFolderActions, useFolders } from "./Folders";
 import { Icon } from "./icons";
+import { countToday } from "./practice/sitting";
 import { KEYS, prefs } from "./prefs";
 import { hrefFor, type Route, type RouteName } from "./router";
 import { toast } from "./toast";
@@ -38,7 +39,7 @@ export function Shell({ route, children }: { route: Route; children: ReactNode }
   const fold = (v: boolean) => { setFolded(v); prefs.set(KEYS.sideFolded, v ? "1" : "0"); };
   const active = HOME[route.name] || route.name;
   const highlights = active === "notes" && !route.id && route.params.get("view") === "highlights";
-  const due = useLive(() => dueCards().then((c) => c.length, () => 0), [], 0);
+  const due = useLive(() => Promise.all([listCards(), getSettings()]).then(([c, s]) => countToday(c, s.recall.perDay), () => 0), [], 0); // today's share, not the whole pile
   const tab = (t: Tab) => {
     const waiting = t === PRACTICE && due > 0 ? due : 0;
     return (

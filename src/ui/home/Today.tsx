@@ -9,7 +9,8 @@ import { Cover } from "../Cover";
 import { Icon } from "../icons";
 import { hrefFor } from "../router";
 import { ActionList, Reminders, useActions } from "./Actions";
-import { cardMinutes, cardsForToday, goalText, goalToday, moodHref, newestUnread, shareLines, timeLeft, underWay, urgency, type GoalToday } from "./logic";
+import { countToday, minutesFor } from "../practice/sitting";
+import { goalText, goalToday, moodHref, newestUnread, shareLines, timeLeft, underWay, urgency, type GoalToday } from "./logic";
 import "./today.css";
 import type { TodayData } from "./useToday";
 
@@ -38,7 +39,7 @@ function Reading({ d, begun, pace }: { d: Doc; begun: boolean; pace: number }) {
 }
 
 /** "5 cards to practise, about 2 minutes" */
-const cardsText = (n: number, min = cardMinutes(n)) => `${n} card${n === 1 ? "" : "s"} to practise, about ${min} minute${min === 1 ? "" : "s"}`;
+const cardsText = (n: number, min = minutesFor(n)) => `${n} card${n === 1 ? "" : "s"} to practise, about ${min} minute${min === 1 ? "" : "s"}`;
 
 /** The six moods: each opens the item in a way that suits. */
 function Moods({ d, begun, cards }: { d: Doc; begun: boolean; cards: number }) {
@@ -72,7 +73,7 @@ export function Today({ docs, data: { now, settings, sessions, tasks, cards }, a
   const pace = useMemo(() => ownPace(sessions, now), [sessions, now]);
   const begun = useMemo(() => underWay(docs), [docs]);
   const item = begun[0] ?? newestUnread(docs);
-  const due = cardsForToday(cards, settings.recall.perDay, now);
+  const due = countToday(cards, settings.recall.perDay, now);
   const goal = goalToday(sessions, settings.goal.minutes, now);
   const actions = useActions(tasks, now);
   const [lines] = useState(() => linesFor(window.innerWidth, window.innerHeight - above));

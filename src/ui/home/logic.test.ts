@@ -1,14 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { MOODS } from "../../lib/presets";
-import { normalizeCard, normalizeSession, normalizeTask } from "../../lib/studyRows";
-import type { Card, Doc, Session, Task } from "../../lib/types";
-import { cardMinutes, cardsForToday, forTonight, goalText, goalToday, howLong, minutesToGo, moodHref, newestUnread, shareLines, sortActions, timeLeft, underWay, whenText } from "./logic";
+import { normalizeSession, normalizeTask } from "../../lib/studyRows";
+import type { Doc, Session, Task } from "../../lib/types";
+import { forTonight, goalText, goalToday, howLong, minutesToGo, moodHref, newestUnread, shareLines, sortActions, timeLeft, underWay, whenText } from "./logic";
 
 // Wednesday 17 June 2026, nine in the evening.
 const NOW = new Date(2026, 5, 17, 21, 0).getTime();
 const at = (day: number, h = 12, m = 0) => new Date(2026, 5, day, h, m).getTime();
 const doc = (id: string, over: Partial<Doc> = {}) => ({ id, title: id, words: 2300, progress: 0, openedAt: 0, addedAt: 1, done: false, ...over }) as Doc;
-const card = (over: Partial<Card> = {}): Card => normalizeCard({ id: "c", front: "Q", back: "A", due: at(17, 9), last: at(10), ...over });
 const session = (start: number, minutes: number): Session => normalizeSession({ id: `s${start}`, start, end: start + minutes * 60_000, ms: minutes * 60_000 });
 const task = (text: string, over: Partial<Task> = {}): Task => normalizeTask({ id: text, text, created: at(1), ...over });
 const ids = (docs: Doc[]) => docs.map((d) => d.id);
@@ -60,28 +59,6 @@ describe("moods", () => {
     expect(moodHref("revising", { id: "a" }, false, 5)).toBe("#/practice");
     expect(moodHref("revising", { id: "a" }, false, 0)).toBe("#/read/a?preset=revising");
     expect(moodHref("studying", { id: "a" }, false, 5)).toBe("#/read/a?preset=studying");
-  });
-});
-
-describe("cards for today", () => {
-  it("counts what is due, up to the number a day, less what was answered today", () => {
-    const due = Array.from({ length: 30 }, (_, i) => card({ id: `c${i}` }));
-    expect(cardsForToday(due.slice(0, 5), 20, NOW)).toBe(5);
-    expect(cardsForToday(due, 20, NOW)).toBe(20);
-    const answered = Array.from({ length: 18 }, (_, i) => card({ id: `x${i}`, last: at(17, 8), due: at(20) }));
-    expect(cardsForToday([...due, ...answered], 20, NOW)).toBe(2);
-    expect(cardsForToday([card({ due: at(19) }), card({ suspended: true })], 20, NOW)).toBe(0);
-  });
-
-  it("starts a new day at 4 in the morning", () => {
-    const answered = Array.from({ length: 20 }, (_, i) => card({ id: `x${i}`, last: at(17, 23), due: at(20) }));
-    const cards = [card(), ...answered];
-    expect(cardsForToday(cards, 20, at(18, 3))).toBe(0);
-    expect(cardsForToday(cards, 20, at(18, 4))).toBe(1);
-  });
-
-  it("guesses the minutes", () => {
-    expect([1, 5, 7, 20].map(cardMinutes)).toEqual([1, 2, 3, 8]);
   });
 });
 

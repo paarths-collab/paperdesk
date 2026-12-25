@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./deps", async () => (await import("./test-utils")).makeDeps());
 import * as deps from "./deps";
+import { normalizeCard } from "../lib/studyRows";
 import { KEYS } from "./prefs";
 import { parseHash } from "./router";
 import { Shell } from "./Shell";
@@ -79,7 +80,7 @@ describe("the sidebar", () => {
   it("shows how many flashcards are due, and nothing when none are", async () => {
     expect((await show()).querySelector(".tab-due")).toBeNull();
     cleanup();
-    vi.mocked(deps.dueCards).mockResolvedValue([{ id: "1" }, { id: "2" }] as never);
+    vi.mocked(deps.listCards).mockResolvedValue([1, 2].map((id) => normalizeCard({ id: String(id), front: "Q", back: "A", due: 1 })));
     const el = await show("#/practice");
     expect(byText(el, ".tab", "Practice")!.querySelector(".tab-due")!.getAttribute("aria-label")).toBe("2 due");
     expect(current(el)).toEqual(["Practice2"].map((t) => t.replace(/\d+$/, "")));

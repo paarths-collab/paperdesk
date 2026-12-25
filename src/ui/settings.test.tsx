@@ -195,7 +195,7 @@ describe("AI settings", () => {
     const updates = account(true);
     const el = await render(<Settings route={parseHash("#/settings?section=ai")} />);
     expect(el.textContent).toContain("$0.125");
-    const select = el.querySelector("select")!;
+    const select = el.querySelector<HTMLSelectElement>(".ai-fields select")!;
     await act(async () => { select.value = "gpt-6.2-sol"; select.dispatchEvent(new Event("change", { bubbles: true })); });
     await enter(el.querySelector(".ai-fields input"), "5.50");
     await click(byText(el, "button", "Save models and budget"));
