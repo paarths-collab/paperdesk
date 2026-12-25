@@ -150,6 +150,8 @@ export interface KitEvents {
   layout: undefined;
   /** How many places Back and Forward can go to. */
   trail: { back: number; forward: number };
+  /** The page is going to this place in the text (contents, search, a highlight, Back). */
+  jump: number;
 }
 
 export interface EngineHighlight extends Highlight {

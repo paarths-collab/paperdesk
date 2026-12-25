@@ -531,6 +531,8 @@ export function create(opts) {
     const at = () => { const r = place(); if (!r) return null; const b = r.getBoundingClientRect(); return win.scrollY + b.top - win.innerHeight * share; };
     const top = at();
     if (top == null) return false;
+    const to = place();
+    emit("jump", api.offsetOf(to.startContainer, to.startOffset));
     const far = Math.abs(top - win.scrollY) > win.innerHeight * 3;
     win.scrollTo({ top, behavior: far || calm() ? "auto" : "smooth" });
     if (far && root.querySelector(".rd-part")) {

@@ -20,7 +20,8 @@ const EMPTY = new Set((
   "और या लेकिन का के की को से में पर है हैं था थे थी हो होता होती होते कि यह वह ये वे इस उस एक भी ही नहीं तो जो जब तब अपने अपनी अपना कर करना करने करता करती करते किया गया गई लिए साथ हर कुछ सब बहुत"
 ).split(" "));
 
-const bare = (w: string) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{N}]+$/gu, "").replace(/[’']s$/u, "");
+// \p{M}: the vowel signs of Hindi and its like stand after their letter and belong to the word.
+const bare = (w: string) => w.replace(/^[^\p{L}\p{N}]+|[^\p{L}\p{M}\p{N}]+$/gu, "").replace(/[’']s$/u, "");
 /** One form for a word and its plural, so "habits" and "habit" count together. */
 const stem = (w: string) => { const s = w.toLowerCase().replace(/’/g, "'"); return s.length > 4 && /[^su]s$/.test(s) ? (s.endsWith("ies") ? s.slice(0, -3) + "y" : s.slice(0, -1)) : s; };
 const full = (w: string) => w.length > 2 && !EMPTY.has(w.toLowerCase().replace(/’/g, "'")) && /\p{L}/u.test(w);
@@ -43,7 +44,7 @@ function count(text: string, lang?: string): Counted {
       const k = `${stem(before)} ${key}`, p = pairs.get(k) ?? { n: 0, as: `${before} ${w}`, parts: [stem(before), key] };
       p.n++; pairs.set(k, p);
     }
-    before = /[^\p{L}\p{N}’']$/u.test(raw) ? "" : w; beforeEnd = b;
+    before = /[^\p{L}\p{M}\p{N}’']$/u.test(raw) ? "" : w; beforeEnd = b;
   }
   const scores = new Map<string, number>();
   for (const [k, r] of seen) scores.set(k, (r.n + r.name * 0.5) * (k.length > 7 ? 1.25 : 1));
@@ -106,7 +107,7 @@ export function gapQuestion(sentence: string, about = "", lang?: string): { fron
   if (ws.length < 5 || ws.length > 60) return null;
   const { terms } = count(`${about}\n${s}`, lang), low = s.toLowerCase();
   const cut = (a: number, b: number) => ({ front: `${s.slice(0, a)}{{${s.slice(a, b)}}}${s.slice(b)}`, back: s.slice(a, b) });
-  const at = (t: string) => { const m = new RegExp(`(?<![\\p{L}\\p{N}])${t.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{N}])`, "u").exec(low); return m ? m.index : -1; };
+  const at = (t: string) => { const m = new RegExp(`(?<![\\p{L}\\p{N}])${t.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![\\p{L}\\p{M}\\p{N}])`, "u").exec(low); return m ? m.index : -1; };
   // A name being given to something, then a figure, then the most important term.
   const named = /\b(call|called|known as|term)/i.test(s) ? NAMED.exec(s) : null;
   if (named && named[1].split(" ").some((w) => full(bare(w)))) { const i = named.index + named[0].indexOf(named[1], named[0].search(/\s/)); return cut(i, i + named[1].length); }

@@ -196,11 +196,8 @@ export function gapFor(p: Passage): CardText | null {
   return { kind: "cloze", front, back: made.back, context: plain(around) === fillGap(front) ? "" : clip(around, CONTEXT_MAX) };
 }
 
-/** What a passage is about, with the signs that belong to its last letter in Hindi and the like. */
-function termOf(text: string, lang: string): string {
-  const term = keyTerms(text, 1, lang)[0] ?? "";
-  return term && (new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${term.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\p{M}*`, "u").exec(text)?.[0] ?? term);
-}
+/** What a passage is about. */
+const termOf = (text: string, lang: string): string => keyTerms(text, 1, lang)[0] ?? "";
 
 /** A plain question about the passage, with the passage as the answer. */
 export function questionFor(p: Passage, title: string): CardText {

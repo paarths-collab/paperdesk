@@ -27,6 +27,9 @@ describe("key terms", () => {
   });
   it("works in Hindi", () => {
     expect(keyTerms("पढ़ना एक आदत है। आदत धीरे-धीरे बनती है। अच्छी आदत काम आती है।", 1)).toEqual(["आदत"]);
+    // Whole words, with the vowel sign after the last letter.
+    expect(keyTerms("स्मृति कमज़ोर नहीं है। दोहराने से स्मृति बढ़ती है। स्मृति को समय चाहिए।", 1)).toEqual(["स्मृति"]);
+    expect(gapQuestion("दोहराने से स्मृति धीरे-धीरे बहुत मज़बूत बनती है।", "स्मृति और स्मृति")?.back).toBe("स्मृति");
   });
 });
 
