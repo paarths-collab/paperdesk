@@ -47,14 +47,16 @@ export function HelpButton({ className = "", label = false }: { className?: stri
   );
 }
 
-const FIRST: Record<StartView, CommandId | null> = { page: null, sentence: "sentence", speed: "speed", listen: "listen", recall: "check" };
+/** What a preset starts with, as a command. */
+export const FIRST: Record<StartView, CommandId | null> = { page: null, sentence: "sentence", speed: "speed", listen: "listen", recall: "check" };
 /** Uses a preset for this visit: its modes, then what it starts with. */
 export function beginPreset(r: Reader, p: Preset): void {
-  r.setVisit(visitFor(p));
+  r.setVisit(visitFor(p, r.settings.modes));
   // On a phone the panel would cover the text.
   if (p.panel && r.size !== "phone") r.panel.openPanel(p.panel);
   const first = FIRST[p.start];
-  if (first) r.run(first);
+  // What is on already stays on: "listen" also pauses, and a window can close itself.
+  if (first && r.window !== first && !(first === "listen" && r.narr?.playing)) r.run(first);
   if (p.minutes) r.run("session", { minutes: p.minutes });
 }
 

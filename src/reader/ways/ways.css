@@ -1,0 +1,67 @@
+/* The "Ways to read" sheet and the "just for now" bar, on top of ../sheet.css. */
+/* Both ways out of a visit, side by side, on a line of their own when there is no room beside the words. */
+.rx-top .wy-ends{display:inline-block;white-space:nowrap}
+.rx-top .wy-ends button{all:unset;cursor:pointer;margin:0 6px 0 -6px;padding:12px 6px;color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:3px;text-decoration-thickness:1px}
+.rx-top .wy-ends button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px;border-radius:10px}
+
+.wy-list > .rx-group:first-child{padding-top:4px}
+
+/* A mood: the emoji and its name on one line, what happens below, over the full width of the tile. */
+.wy-moods .rx-tile{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);align-content:start;align-items:center;gap:4px 9px;padding:11px 12px}
+.wy-moods .rx-words{display:contents}
+.wy-moods .rx-words small{grid-column:1/-1}
+/* A tick as well as the colour, for the one in use. */
+:is(.wy-moods,.wy-mine) .rx-tile[aria-pressed="true"]::after{content:"";position:absolute;top:13px;right:15px;width:6px;height:12px;border:solid var(--accent);border-width:0 2.5px 2.5px 0;transform:rotate(42deg)}
+:is(.wy-moods,.wy-mine) .rx-tile[aria-pressed="true"] b{padding-right:22px}
+
+/* An own mix: one card, with a press that uses it and one for the rest. */
+.wy-own{display:grid;gap:10px}
+.wy-mine{display:flex;border:1px solid var(--rule);border-radius:13px;background:var(--surface)}
+.wy-mine:has(> .rx-tile:hover){border-color:var(--muted)}
+.wy-mine:has(> .rx-tile[aria-pressed="true"]){border-color:var(--accent-line);background:var(--accent-soft)}
+.wy-mine .rx-tile{position:relative;flex:1;min-width:0;padding:10px 4px 11px 13px;border:0;background:none}
+.wy-mine .rx-words b{overflow-wrap:anywhere}
+.wy-more{all:unset;box-sizing:border-box;cursor:pointer;flex:none;width:46px;display:grid;place-items:center;border-radius:12px;color:var(--muted)!important}
+.wy-more:hover,.wy-more[aria-expanded="true"]{background:color-mix(in srgb,var(--ink) 8%,transparent);color:var(--ink)!important}
+.wy-acts{display:flex;flex-wrap:wrap;gap:8px;padding:10px 0 4px}
+.wy-done{display:flex;align-items:center;gap:12px;margin:0;min-height:52px;color:var(--muted)}
+.wy-done span{flex:1;min-width:0;overflow-wrap:anywhere}
+
+.wy-guide{padding-bottom:6px}
+.wy-guide > .rx-seg{margin:4px 0 6px}
+.wy-guide .rx-seg button{padding:0 9px}
+/* The name and its value stay on one line on a small phone. */
+.wy-guide .rx-slide label{align-items:baseline;gap:8px}
+.wy-guide .rx-slide label span{font-size:14px;white-space:nowrap}
+
+/* A row that leads somewhere else. */
+.wy-go::after{content:"";flex:none;width:8px;height:8px;margin:0 4px 0 2px;border:solid var(--muted);border-width:1.8px 1.8px 0 0;transform:rotate(45deg)}
+
+/* The form itself takes the focus on touch screens: no ring around all of it, and it stays at its top. */
+.wy-form{padding-bottom:4px;scroll-margin-top:24px}
+.rx-sheet .wy-form:focus{outline:0}
+.wy-form label,.wy-label{display:block;margin:16px 0 6px;font-weight:600}
+.wy-form > label:first-child{margin-top:4px}
+.wy-form .rx-seg{margin-bottom:12px}
+.wy-form .rx-seg button{padding:0 6px}
+@media (pointer:coarse){:is(.wy-guide,.wy-form) .rx-seg button{min-height:44px}}
+
+/* ── Just for now ── */
+.wy-visit{max-width:100%}
+.wy-now{display:flex;align-items:center;gap:7px;min-width:0;padding:0 8px 0 10px;font-size:14px;line-height:1.25;white-space:nowrap}
+.wy-now b,.wy-pill b{min-width:0;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.wy-now b::after{content:","}
+.wy-now > span:last-child{color:var(--muted)}
+.rx-bar.wy-visit button{flex:none;font-weight:600;font-size:14px}
+/* Small, but as easy to hit as any button: the see-through edge belongs to it. */
+.wy-pill{all:unset;box-sizing:border-box;cursor:pointer;display:block;max-width:min(190px,100%);padding:6px 0}
+.wy-pill > span{display:flex;align-items:center;gap:6px;height:32px;padding:0 13px;border:1px solid var(--rule);border-radius:99px;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:var(--muted);font-size:13px;white-space:nowrap}
+.wy-pill:hover > span{color:var(--ink);border-color:var(--muted)}
+.wy-pill:focus-visible{outline:2px solid var(--accent);outline-offset:-4px;border-radius:99px}
+@media (max-width:639px){
+  .wy-now{display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 7px;padding:0 4px 0 10px}
+  .wy-now > span[aria-hidden]{grid-row:1/3;font-size:18px}
+  .wy-now b{grid-column:2}
+  .wy-now b::after{content:none}
+  .wy-now > span:last-child{grid-column:2;font-size:12px}
+}

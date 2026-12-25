@@ -85,8 +85,11 @@ export function ReaderScreen({ docId }: { docId: string }) {
   const first = useRef(asked());
   const [jump, setJump] = useState<Jump | null>(() => (first.current.jump ? { ...first.current.jump, n: 1 } : null));
   const [start, setStart] = useState<Start | null>(() => (first.current.start ? { ...first.current.start, n: 1 } : null));
-  // Settings a preset or mood put on for this visit only.
-  const [visit, setVisit] = useState<Visit | null>(null);
+  // Settings a preset or mood put on for this visit only. The ref is what saving goes by: "Keep" ends the visit and
+  // saves in one go, before this screen is drawn again.
+  const [visit, showVisit] = useState<Visit | null>(null);
+  const visitNow = useRef<Visit | null>(null);
+  const setVisit = (v: Visit | null) => { visitNow.current = v; showVisit(v); };
   useEffect(() => {
     const onHash = () => {
       if (!location.hash.startsWith(`#/read/${encodeURIComponent(docId)}`)) return;
@@ -146,16 +149,26 @@ export function ReaderScreen({ docId }: { docId: string }) {
   const settings = useMemo(() => (merged && layout.textWidth ? { ...merged, width: layout.textWidth } : merged), [merged, layout.textWidth]);
   const look = settings ? (size !== "phone" && layout.look !== "auto" ? layout.look : pickLook(settings.look, width)) : null;
 
+  // Saving hands the same settings back as new objects. A long book isn't laid out again for that.
+  const applied = useRef(""), copied = useRef("");
   useLayoutEffect(() => {
     if (!settings || !look) return;
+    const now = JSON.stringify([look, { ...settings, updatedAt: 0 }]);
+    // The copy for the next start's first moment is of the usual settings, not of this visit's.
+    if (!visit && copied.current !== now) {
+      copied.current = now;
+      try { mirrorAppearance(settings); } catch { /* first-paint copy only */ }
+    }
+    if (applied.current === now) return;
+    applied.current = now;
     // The page changes shape: the line being read stays where it is.
     const back = apiRef.current?.holdPlace();
     applyAppearance(settings, look);
     back?.();
-    try { mirrorAppearance(settings); } catch { /* first-paint copy only */ }
-  }, [settings, look]);
+  }, [settings, look, visit]);
   useEffect(() => () => {
     const h = document.documentElement;
+    applied.current = "";
     delete h.dataset.look;
     delete h.dataset.font;
   }, []);
@@ -203,6 +216,7 @@ export function ReaderScreen({ docId }: { docId: string }) {
   const doc2: Doc = goalHere !== null ? ({ ...loaded, goal: goalHere } as Doc) : ({ ...loaded, goal: readGoal(loaded) } as Doc);
   const saveSettings = (change: Partial<Settings>) => {
     // What a preset set for this visit is changed for this visit; everything else is saved.
+    const visit = visitNow.current;
     const now = Object.fromEntries(Object.entries(change).filter(([k]) => visit && k in visit.patch));
     const patch = Object.fromEntries(Object.entries(change).filter(([k]) => !(k in now))) as Partial<Settings>;
     if (visit && Object.keys(now).length) setVisit({ ...visit, patch: { ...visit.patch, ...now } });

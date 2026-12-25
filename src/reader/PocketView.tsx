@@ -11,6 +11,11 @@ import { LayoutSheet } from "./LayoutSheet";
 import { ReaderMenu } from "./ReaderMenu";
 import { shortcutsName } from "./nav/Shortcuts";
 import { editLayout } from "./layouts";
+import { trapTab } from "../ui/focusTrap";
+import { useFocusInside } from "./sheet";
+import { usualComfort } from "./ways/aids";
+import { FontChoice, Spacing, type Draw } from "./ways/Comfort";
+import { useGoTo } from "./ways/goTo";
 import { MODE_HINTS, VIEW_FONTS, VIEW_TONES, SIZE_MAX, SIZE_MIN, clampSize, fontFor, resolveMode, themeFor } from "./appearance";
 import { cover, hash } from "./cover";
 import "./pocket.css";
@@ -20,6 +25,16 @@ const MODES: [Settings["mode"], string, string][] = [["light", "sun", "Light"], 
 const LEADING: [Settings["leading"], string][] = [["tight", "Tight"], ["normal", "Normal"], ["loose", "Loose"]];
 const WIDTH: [Settings["width"], string][] = [["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]];
 const LOOKS: [Settings["look"], string][] = [["auto", "Auto"], ["pocket", "Pocket"], ["studio", "Studio"]];
+/** The spacing controls in this look: rows with the control on the right. */
+const DRAW: Draw = {
+  slide: (name, words, input) => <div key={name} className="srow"><span>{name}<small>{words}</small></span>{input}</div>,
+  pick: (name, value, options, onPick) => (
+    <div key={name} className="srow">
+      <span>{name}</span>
+      <div className="pair tri" role="group" aria-label={name}>{options.map(([v, label]) => <button key={v} className="pill" aria-pressed={value === v} onClick={() => onPick(v)}>{label}</button>)}</div>
+    </div>
+  ),
+};
 
 export function PocketView(props: ViewProps) {
   const { doc, html, settings, onSettings } = props;
@@ -33,6 +48,8 @@ export function PocketView(props: ViewProps) {
   const [menuOpen, setMenuOpen] = useState(false);
   const [layoutOpen, setLayoutOpen] = useState(false);
   const [page, setPage] = useState(0);
+  /** What the second page of the settings shows: its rows, or one of the lists behind them. */
+  const [part, setPart] = useState<"font" | "spacing" | null>(null);
   const sheetRef = useRef({ sheet, menuOpen, layoutOpen });
   sheetRef.current = { sheet, menuOpen, layoutOpen };
   const { size: screen, layout, layouts } = layoutOf(props);
@@ -40,7 +57,7 @@ export function PocketView(props: ViewProps) {
   const htmlEl = document.documentElement;
 
   const openSheet = (name: Sheet) => setSheet(name);
-  const closeSheets = () => setSheet(null);
+  const closeSheets = () => { setSheet(null); setPart(null); };
   const toast: Reader["toast"] = (m, warn, action) => apiRef.current?.toast(m, warn, action);
   const core = useReaderCore();
   // Focus mode (F key) hides the bars; the Exit button and Esc bring them back
@@ -92,11 +109,12 @@ export function PocketView(props: ViewProps) {
   const mode = resolveMode(settings.mode);
   const tone = themeFor(settings, "pocket", mode);
   const fonts = VIEW_FONTS.pocket;
-  const font = fontFor(settings, "pocket");
+  const font = fontFor(settings, "pocket"), fontName = (fonts.find((f) => f[0] === font) || fonts[0])[1];
+  const spacing = usualComfort(settings.comfort) ? "Usual" : "Changed";
   const size = clampSize(settings.size);
   const n = api?.narrator;
   useCommands(core.handle, {
-    text: () => setSheet((s) => (s ? null : "settings")),
+    text: () => { if (sheetRef.current.sheet) closeSheets(); else openSheet("settings"); },
     panel: () => panel.toggle(),
     search: () => panel.search(),
     ask: () => panel.openPanel("ask"),
@@ -108,6 +126,12 @@ export function PocketView(props: ViewProps) {
     doc, api, root: rootRef.current, list, settings, onSettings, visit: props.visit ?? null, setVisit: (v) => props.onVisit?.(v), start: props.start ?? null,
     narr, progress, panel, look: "pocket", size: screen, toast,
   });
+
+  // The settings take the focus and give it back; another sheet that opens takes their place.
+  const card = useFocusInside(sheet === "settings"), rows = useRef<HTMLDivElement>(null), goTo = useGoTo(rows);
+  const sheetOver = core.sheet !== core.window;
+  useEffect(() => { if (sheetOver) { setSheet(null); setPart(null); } }, [sheetOver]);
+  const show = (next: "font" | "spacing" | null) => { setPart(next); goTo(next ? ".back" : `[data-opens=${part}]`); };
 
   return (
     <ReaderProvider value={reader}>
@@ -219,7 +243,11 @@ export function PocketView(props: ViewProps) {
       <button className="focus-notes" type="button" aria-label="Open notes (leaves focus mode)" onClick={() => { setFocus(false); panel.openPanel("notepad"); }}><Icon name="note" /></button>
       <div className={`scrim${sheet ? " is-on" : ""}`} onClick={closeSheets} />
 
-      <section className={`sheet${sheet === "settings" ? " is-open" : ""}`} role="dialog" aria-label="Reading settings" inert={sheet !== "settings"}>
+      <section
+        ref={card} className={`sheet${sheet === "settings" ? " is-open" : ""}`} role="dialog" aria-modal="true" aria-label="Reading settings" inert={sheet !== "settings"} tabIndex={-1}
+        // Esc goes back one step: from a list to the rows, then out.
+        onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); if (part) show(null); else closeSheets(); } else trapTab(card.current, e); }}
+      >
         <button className="handle" aria-label="Close" onClick={closeSheets} />
         <div className="pages" onScroll={(e) => { const t = e.currentTarget; setPage(Math.round(t.scrollLeft / Math.max(1, t.clientWidth))); }}>
           <div className="spage">
@@ -236,6 +264,7 @@ export function PocketView(props: ViewProps) {
             <div className="srow">
               <span>Brightness</span>
               <input
+                className="wy-range"
                 type="range"
                 min={45}
                 max={100}
@@ -245,14 +274,14 @@ export function PocketView(props: ViewProps) {
               />
             </div>
           </div>
-          <div className="spage">
+          <div className="spage" ref={rows}>
+            {part && <button className="back" onClick={() => show(null)}><Icon name="back" />{part === "font" ? "Typeface" : "Spacing and contrast"}</button>}
+            {part === "font" && <FontChoice fonts={fonts} value={font} onPick={(id) => onSettings({ font: { ...settings.font, pocket: id } })} />}
+            {part === "spacing" && <Spacing comfort={settings.comfort} forNow={!!props.visit?.patch.comfort} onChange={(comfort) => onSettings({ comfort })} draw={DRAW} />}
+            {!part && <>
             <div className="srow">
-              <span>Font</span>
-              <button
-                className="pill"
-                style={{ fontFamily: "var(--read-font)" }}
-                onClick={() => { const i = fonts.findIndex((f) => f[0] === font); onSettings({ font: { ...settings.font, pocket: fonts[(i + 1) % fonts.length][0] } }); }}
-              >{(fonts.find((f) => f[0] === font) || fonts[0])[1]}</button>
+              <span>Typeface</span>
+              <button className="pill" data-opens="font" aria-label={`Typeface: ${fontName}`} style={{ fontFamily: "var(--read-font)" }} onClick={() => show("font")}>{fontName}</button>
             </div>
             <div className="srow">
               <span>Font size</span>
@@ -273,11 +302,16 @@ export function PocketView(props: ViewProps) {
               </div>
             </div>
             <div className="srow">
+              <span>Spacing and contrast</span>
+              <button className="pill" data-opens="spacing" aria-label={`Spacing and contrast: ${spacing.toLowerCase()}`} onClick={() => show("spacing")}>{spacing}</button>
+            </div>
+            <div className="srow">
               <span>Width</span>
               <div className="pair tri" role="group" aria-label="Column width">
                 {WIDTH.map(([v, label]) => <button key={v} className="pill" aria-pressed={settings.width === v} onClick={() => (props.onLayouts ? setLayout({ textWidth: v }) : onSettings({ width: v }))}>{label}</button>)}
               </div>
             </div>
+            </>}
           </div>
           <div className="spage">
             <div className="srow">

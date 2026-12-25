@@ -13,6 +13,9 @@ import { HighlightPicker, ToneCards } from "../ui/ColourChoices";
 import { LayoutSheet } from "./LayoutSheet";
 import { ReaderMenu } from "./ReaderMenu";
 import { editLayout } from "./layouts";
+import { useFocusInside } from "./sheet";
+import { usualComfort } from "./ways/aids";
+import { FontChoice, Spacing, type Draw } from "./ways/Comfort";
 import { MODE_HINTS, VIEW_FONTS, VIEW_TONES, SIZE_MAX, SIZE_MIN, clampSize, fontFor, resolveMode, themeFor } from "./appearance";
 import "./studio.css";
 
@@ -21,7 +24,16 @@ const MODES: [Settings["mode"], string][] = [["light", "Light"], ["dark", "Dark"
 const LEADING: [Settings["leading"], string][] = [["tight", "Tight"], ["normal", "Normal"], ["loose", "Loose"]];
 const WIDTH: [Settings["width"], string][] = [["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]];
 const LOOKS: [Settings["look"], string][] = [["auto", "Auto"], ["pocket", "Pocket"], ["studio", "Studio"]];
-const FONT_FAMILY: Record<string, string> = { spectral: "Spectral", literata: "Literata", fraunces: "Fraunces", sans: "Inter" };
+/** The spacing controls in this look: a slider under its name, and choices as a bar. */
+const DRAW: Draw = {
+  slide: (name, words, input) => <div key={name} className="slide"><span>{name}</span><span>{words}</span>{input}</div>,
+  pick: (name, value, options, onPick) => (
+    <div key={name} className="grp">
+      <h3 className="mono">{name}</h3>
+      <div className="seg" role="group" aria-label={name}>{options.map(([v, label]) => <button key={v} aria-pressed={value === v} onClick={() => onPick(v)}>{label}</button>)}</div>
+    </div>
+  ),
+};
 
 interface MapState { secs: number[]; dots: { id: string; color: string; top: number; title: string }[] }
 
@@ -118,6 +130,12 @@ export function StudioView(props: ViewProps) {
     document.addEventListener("pointerdown", onDown);
     return () => document.removeEventListener("pointerdown", onDown);
   }, []);
+
+  // The settings card takes the focus and gives it back; a sheet that opens takes its place.
+  const card = useFocusInside(setOpen), looked = useRef(false);
+  if (setOpen) looked.current = true;
+  const sheetOver = core.sheet !== core.window;
+  useEffect(() => { if (sheetOver) setSetOpen(false); }, [sheetOver]);
 
   const goal = docGoal(doc);
   useEffect(() => { const g = goalRef.current; if (g && document.activeElement !== g) g.textContent = goal; }, [goal]);
@@ -281,7 +299,10 @@ export function StudioView(props: ViewProps) {
       <button className="focus-notes" type="button" aria-label="Open notes (leaves focus mode)" onClick={() => { setFocus(false); panel.openPanel("notepad"); }}><Icon name="note" /></button>
       <LayoutSheet open={layoutOpen} size={screen} layouts={layouts} onLayouts={(next, label) => props.onLayouts?.(next, label)} onClose={() => setLayoutOpen(false)} toast={toast} />
 
-      <div className={`sheet${setOpen ? " is-open" : ""}`} role="dialog" aria-label="Reading settings" inert={!setOpen}>
+      <div
+        ref={card} className={`sheet${setOpen ? " is-open" : ""}`} role="dialog" aria-label="Reading settings" inert={!setOpen} tabIndex={-1}
+        onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); setSetOpen(false); } }}
+      >
         <div className="grp">
           <h3 className="mono">Appearance</h3>
           <div className="seg">{MODES.map(([m, label]) => <button key={m} aria-pressed={settings.mode === m} onClick={() => onSettings({ mode: m })}>{label}</button>)}</div>
@@ -295,11 +316,8 @@ export function StudioView(props: ViewProps) {
         )}
         <div className="grp">
           <h3 className="mono">Typeface</h3>
-          <div className="seg">
-            {VIEW_FONTS.studio.map(([id, label]) => (
-              <button key={id} aria-pressed={font === id} style={id !== "sans" ? { fontFamily: FONT_FAMILY[id] } : undefined} onClick={() => onSettings({ font: { ...settings.font, studio: id } })}>{label}</button>
-            ))}
-          </div>
+          {/* Each name needs its own font file, so they wait until someone looks. */}
+          {looked.current && <FontChoice fonts={VIEW_FONTS.studio} value={font} onPick={(id) => onSettings({ font: { ...settings.font, studio: id } })} />}
         </div>
         <div className="grp">
           <h3 className="mono">Size</h3>
@@ -312,6 +330,10 @@ export function StudioView(props: ViewProps) {
         <div className="grp">
           <h3 className="mono">Line spacing</h3>
           <div className="seg">{LEADING.map(([v, label]) => <button key={v} aria-pressed={settings.leading === v} onClick={() => onSettings({ leading: v })}>{label}</button>)}</div>
+          <details>
+            <summary>Spacing and contrast{!usualComfort(settings.comfort) && <small>changed</small>}</summary>
+            <Spacing comfort={settings.comfort} forNow={!!props.visit?.patch.comfort} onChange={(comfort) => onSettings({ comfort })} draw={DRAW} />
+          </details>
         </div>
         <div className="grp">
           <h3 className="mono">Width</h3>

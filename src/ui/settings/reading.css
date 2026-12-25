@@ -1,0 +1,42 @@
+/* Settings → Reading, on top of the settings styles in ../../styles.css and the typeface list in ../../reader/ways/comfort.css. */
+/* The example has the page colour of the reading look, which can differ from the colour of these settings. */
+.ui .wy-example{padding:20px 22px;max-width:680px;border:1px solid var(--rule);border-radius:14px;background:var(--paper);color:var(--text);line-height:1.6;overflow-wrap:break-word}
+/* It stays in view while the things below it are changed. The controls stop short of it when the keyboard moves to them. */
+.ui .wy-stays{padding:8px 0}
+@media (min-height:560px){
+  .ui .wy-stays{position:sticky;top:0;z-index:2;background:var(--bg)}
+  .ui .wy-example{max-height:38vh;overflow:hidden}
+  .ui .wy-comfort :is(button,input,summary){scroll-margin:calc(38vh + 40px) 0 24px}
+}
+.ui .wy-example p{margin:0 0 1.1em}
+.ui .wy-example p:last-child{margin-bottom:0!important}
+.ui .wy-example[data-leading="tight"]{line-height:1.5}
+.ui .wy-example[data-leading="loose"]{line-height:1.9}
+/* The same as reader.css says for the article (reading.test.tsx keeps them in step). */
+.ui .wy-example[data-para="tight"] p{margin-bottom:.5em}
+.ui .wy-example[data-para="loose"] p{margin-bottom:1.8em}
+.ui .wy-example[data-contrast="soft"]{color:color-mix(in srgb,var(--text) 80%,var(--paper))}
+.ui .wy-example[data-contrast="strong"]{color:#000}
+.ui .wy-example[data-contrast="strong"]:is([data-tone="gray"],[data-tone="black"],[data-tone="night"],[data-tone="dusk"]){color:#fff}
+.ui .wy-example[data-contrast="strong"][data-tone="ember"]{color:#ffe3b8}
+
+.ui #reading h3{margin:38px 0 8px;font-weight:600}
+/* The four kinds of highlighting fit side by side. */
+@media (min-width:800px){.ui #reading .set-row:not(.col){grid-template-columns:minmax(0,340px) minmax(0,1fr)}}
+/* A slider: its value beside its name. */
+.ui .set-row > .wy-range{max-width:320px}
+.ui .set-row:has(> .wy-range) > div{display:flex;flex-wrap:wrap;align-items:baseline;gap:0 12px}
+.ui .wy-fonts{max-width:680px}
+.ui .wy-fonts p{margin:14px 0 8px}
+@media (min-width:640px){.ui .wy-fonts .wy-names{grid-template-columns:repeat(4,1fr)}.ui .wy-fonts .wy-names.is-easy{grid-template-columns:repeat(3,1fr)}}
+.ui .wy-changed{margin-left:8px;color:var(--accent);font-size:12.5px}
+.ui .wy-does{display:flex;flex-wrap:wrap;gap:8px}
+.ui .wy-set form{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;align-items:center;max-width:680px}
+.ui .wy-set form input{flex:1 1 200px;min-width:0}
+.ui .wy-set form p{flex:1 1 100%}
+/* Fingers need more room than a mouse. */
+@media (pointer:coarse){
+  .ui #reading :is(.seg button,.btn){min-height:44px}
+  .ui #reading .adv summary{padding:12px 0}
+  .ui #reading .switch::before{content:"";position:absolute;inset:-11px -6px}
+}

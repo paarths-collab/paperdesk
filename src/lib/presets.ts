@@ -3,7 +3,7 @@
 // (see Visit), so a tired evening doesn't change how the page looks tomorrow, unless the person keeps it.
 import { listPresets } from "./study";
 import { DEFAULT_MODES } from "./reading";
-import type { Preset, Settings } from "./types";
+import type { Preset, ReadingModes, Settings } from "./types";
 
 export type MoodId = "tired" | "distracted" | "focused" | "busy" | "studying" | "revising";
 export interface Mood {
@@ -41,9 +41,13 @@ export interface Visit {
   preset: Preset;
   patch: Partial<Pick<Settings, "modes" | "comfort" | "preset">>;
 }
-export const visitFor = (preset: Preset): Visit => ({
+/** `own`: how the person reads now. A mood only says which aids are on; the speed and the words in a phrase stay theirs. */
+export const visitFor = (preset: Preset, own?: ReadingModes): Visit => ({
   preset,
-  patch: { modes: { ...preset.modes }, preset: preset.id, ...(preset.comfort ? { comfort: { ...preset.comfort } } : {}) },
+  patch: {
+    modes: { ...preset.modes, ...(own && moodOf(preset.id) ? { phrase: own.phrase, wpm: own.wpm, chunk: own.chunk } : {}) },
+    preset: preset.id, ...(preset.comfort ? { comfort: { ...preset.comfort } } : {}),
+  },
 });
 /** A new preset from how the reader is set now. */
 export const presetFrom = (s: Pick<Settings, "modes" | "comfort">, name: string, more: Partial<Preset> = {}): Pick<Preset, "name"> & Partial<Preset> =>

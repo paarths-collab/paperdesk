@@ -8,7 +8,7 @@ import { Icon } from "./shared";
 import "./sheet.css";
 
 /** Focus goes in when it opens and back to where it was when it closes. */
-function useFocusInside(open: boolean, first?: string) {
+export function useFocusInside(open: boolean, first?: string) {
   const box = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (!open) return;
@@ -50,10 +50,10 @@ export function Sheet({ id, title, lead, at = "middle", footer, className = "", 
         // The page behind it doesn't hear keys: J must not scroll it, H must not highlight.
         onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Escape") close(); else trapTab(box.current, e); }}
       >
-        <header className="rx-top">
+        <div className="rx-top">
           <div><h2 id={name}>{title}</h2>{lead && <p>{lead}</p>}</div>
           <button type="button" className="rx-x" aria-label="Close" onClick={close}><Icon name="x" /></button>
-        </header>
+        </div>
         <div className="rx-body">{children}</div>
         {footer && <footer className="rx-foot">{footer}</footer>}
       </div>
@@ -79,11 +79,11 @@ export function Full({ id, title, tools, className = "", onClose, onKey, childre
         else if (e.key === "Escape") close(); else trapTab(box.current, e);
       }}
     >
-      <header className="rx-full-top">
+      <div className="rx-full-top">
         <span className="rx-full-title">{title}</span>
         {tools}
         <button type="button" className="rx-x" aria-label={`Close ${title.toLowerCase()}`} onClick={close}><Icon name="x" /></button>
-      </header>
+      </div>
       {children}
     </div>
   );
