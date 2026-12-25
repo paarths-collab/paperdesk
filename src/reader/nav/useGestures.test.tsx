@@ -97,12 +97,11 @@ describe("gestures in the article", () => {
     await double(part.page.querySelector("article p")!, { x: 150, y: 202 });
     expect(did).toHaveLength(1);
   });
-  it("keeps out of the way of highlights", async () => {
+  it("leaves a tap on a highlight to the highlight, and swipes across it as usual", async () => {
     await open({ settings: { gestures: { "swipe-left": "bookmark" } }, highlights: [{ id: "h1", docId: "d1", color: "yellow", note: "", start: 0, end: 13, text: "Everyone loses", prefix: "", suffix: "", section: "", created: 1, updatedAt: 1, deleted: false }] });
     await double(paragraph("Everyone"), over("loses the"));
-    await swipe(paragraph("Everyone"), { ...over("loses the"), x: 250 }, -120);
     expect(did).toEqual([]);
-    await swipe(paragraph("Everyone"), { ...over("You reach"), x: 250 }, -120);
+    await swipe(paragraph("Everyone"), { ...over("loses the"), x: 250 }, -120);
     expect(did.map(([id]) => id)).toEqual(["bookmark"]);
   });
   it("does nothing while words are selected, with a pen, or under a sheet", async () => {

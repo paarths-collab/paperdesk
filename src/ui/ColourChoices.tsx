@@ -29,7 +29,7 @@ export function HighlightPicker({ colors, onColors, toast }: { colors: string[] 
         {HL_COLORS.map(({ id, name }) => {
           const at = chosen.indexOf(id);
           return (
-            <button key={id} type="button" className="pick" aria-pressed={at >= 0} aria-label={name}
+            <button key={id} type="button" className="pick" aria-pressed={at >= 0} aria-label={at < 0 ? name : `${name}, ${at + 1}`}
               style={{ "--hl": `var(--hl-${id})`, "--sw": `var(--sw-${id})` } as CSSProperties}
               onClick={() => {
                 const r = toggleColor(chosen, id);

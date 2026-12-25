@@ -47,8 +47,8 @@ export function useGestures(): void {
     let ok = false, pen = false, t = 0;
     const act = (g: Gesture) => {
       const now = latest.current, does = gestureNow(g.id, now), offset = api.offsetAt(g.x, g.y);
-      // A highlight has a tap of its own, which opens it. For a swipe the place is where it began.
-      if (!does || onHighlight(api, offset)) return;
+      // A highlight has a tap of its own, which opens it. A swipe across one means what it always does; its place is where it began.
+      if (!does || (!g.id.startsWith("swipe") && onHighlight(api, offset))) return;
       // Listening is paused from anywhere, and started at the words under the finger.
       const placed = offset >= 0 && !NOT_ABOUT_A_PLACE.includes(does) && !(does === "listen" && now.narr?.active);
       const arg: CommandArg = placed ? { offset } : {};

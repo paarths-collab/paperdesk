@@ -256,13 +256,14 @@ export function Library({ route }: { route: Route }) {
   const items = (!blank || searching) && (!home || docs.length > 0) && (
     <div id="library-list">
       <div className="filters">
-        {home && !panelOpen ? (
+        {home && !panelOpen ? <>
+          <h2 className="sr">Saved readings</h2>
           <div className="inbox-tabs" role="group" aria-label="Reading status">
             {([["any", "All"], ["unread", "Unread"], ["reading", "Reading"], ["finished", "Finished"]] as const).map(([status, label]) =>
               <button key={status} type="button" aria-pressed={filters.status === status} onClick={() => set({ status })}>{label}</button>
             )}
           </div>
-        ) : <h2>{searching ? "Search results" : "Saved readings"}</h2>}
+        </> : <h2>{searching ? "Search results" : "Saved readings"}</h2>}
         <span className="sp" />
         <button type="button" className="chip fbtn" aria-expanded={panelOpen} onClick={() => setShowFilters(!panelOpen)}>
           <Icon name="filter" />Filters{activeFilters > 0 && <span className="n">{activeFilters}</span>}<Icon name="chevron" />

@@ -10,6 +10,7 @@ import { HighlightPicker, ToneCards } from "../ui/ColourChoices";
 import { LayoutSheet } from "./LayoutSheet";
 import { ReaderMenu } from "./ReaderMenu";
 import { shortcutsName } from "./nav/Shortcuts";
+import { useBackButton } from "./backButton";
 import { editLayout } from "./layouts";
 import { trapTab } from "../ui/focusTrap";
 import { useFocusInside } from "./sheet";
@@ -88,6 +89,7 @@ export function PocketView(props: ViewProps) {
   const panel = usePanel({ props, api, apiRef, list, toast: (m) => toast(m), onLayoutSheet: () => setLayoutOpen(true) });
   panelApi.current = panel;
   const bar = layout.bar;
+  useBackButton(!!(core.sheet || sheet || menuOpen || layoutOpen || (panel.open && panel.placement === "sheet")));
   const setLayout = (patch: Parameters<typeof editLayout>[1]) => props.onLayouts?.({ ...layouts, [screen]: editLayout(layout, patch) });
   const toggleDone = () => { const v = !doc.done; props.onDone(v); toast(v ? "Marked as finished" : "Marked as not finished"); };
   useEffect(() => {

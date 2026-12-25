@@ -9,6 +9,7 @@ import { ReaderProvider, useCommands, useReaderCore, useReaderValue, type Reader
 import { Extras, HelpButton } from "./extras";
 import { ContentsDrawer } from "./nav/Contents";
 import { shortcutsName } from "./nav/Shortcuts";
+import { useBackButton } from "./backButton";
 import { HighlightPicker, ToneCards } from "../ui/ColourChoices";
 import { LayoutSheet } from "./LayoutSheet";
 import { ReaderMenu } from "./ReaderMenu";
@@ -105,6 +106,7 @@ export function StudioView(props: ViewProps) {
   apiRef.current = api;
   const panel = usePanel({ props, api, apiRef, list, toast: (m) => toast(m), onLayoutSheet: () => setLayoutOpen(true) });
   panelApi.current = panel;
+  useBackButton(!!(core.sheet || tocOpen || setOpen || menuOpen || layoutOpen || (panel.open && (panel.placement === "sheet" || panel.placement === "over"))));
   const tocDocked = layout.contents && screen === "wide" && (props.viewport?.width ?? window.innerWidth) >= 1280;
 
   // The map moves once the panel has slid; the contents pane and map follow the layout.

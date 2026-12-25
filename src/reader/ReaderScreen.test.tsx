@@ -741,6 +741,44 @@ describe("Layouts", () => {
   });
 });
 
+describe("The Back button", () => {
+  // What Android's Chrome has: made while something is open, it hears of Back instead of the page being left.
+  const armed: { onclose: (() => void) | null; gone: boolean }[] = [];
+  const back = async () => { const w = armed.filter((x) => !x.gone).at(-1); expect(w).toBeDefined(); w!.gone = true; await act(async () => { w!.onclose?.(); await settle(); }); };
+  const waiting = () => armed.filter((w) => !w.gone).length;
+  beforeEach(() => {
+    armed.length = 0;
+    vi.stubGlobal("CloseWatcher", class { onclose = null; gone = false; constructor() { armed.push(this); } destroy() { this.gone = true; } });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("closes what is open, one step at a time, and only then leaves", async () => {
+    setWidth(375);
+    await render(<ReaderScreen docId="d1" />);
+    expect(waiting()).toBe(0); // nothing is open: Back leaves the reader
+    await click(q('[aria-label="Reading settings"]'));
+    await click(q(".sheet .pill[data-opens=font]"));
+    expect(q(".sheet .back")).not.toBeNull();
+    await back();
+    expect(q(".sheet .back")).toBeNull();
+    expect(q(".sheet.is-open")).not.toBeNull();
+    await back();
+    expect(q(".sheet.is-open")).toBeNull();
+    expect(waiting()).toBe(0);
+  });
+
+  it("closes the panel from inside a text field too", async () => {
+    setWidth(375);
+    await render(<ReaderScreen docId="d1" />);
+    await click(q('.tabbar [aria-label="Ask AI"]'));
+    const field = q<HTMLTextAreaElement>(".rp textarea")!;
+    field.focus();
+    await back();
+    expect(q(".rp-host.is-open")).toBeNull();
+    expect(waiting()).toBe(0);
+  });
+});
+
 describe("Pocket sheets and focus", () => {
   it("Esc closes a sheet first, then leaves focus mode", async () => {
     setWidth(375);

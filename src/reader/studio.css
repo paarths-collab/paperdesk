@@ -182,6 +182,7 @@
 
 [data-focus="on"] .rd-studio .rail,[data-focus="on"] .rd-studio .strip,[data-focus="on"] .rd-studio .minimap,[data-focus="on"] .rd-studio .goalcard{display:none}
 [data-focus="on"] .rd-studio .wrap{margin-left:0}
+[data-focus="on"] .rd-studio .article-body{margin-top:26px}
 /* Focus mode always shows a way out (Esc and F work too); it moves left of the research panel */
 .rd-studio .focus-exit{all:unset;cursor:pointer;position:fixed;top:12px;right:16px;z-index:35;display:none;align-items:center;gap:8px;height:44px;padding:0 16px;border:1px solid var(--rule);border-radius:99px;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--ink);box-shadow:0 8px 24px rgba(0,0,0,.25);font:500 11px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase}
 .rd-studio .focus-exit:hover{border-color:var(--muted)}
