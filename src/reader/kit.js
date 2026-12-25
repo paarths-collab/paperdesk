@@ -80,6 +80,7 @@ export const ICONS = {
   mic: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/>',
   image: '<rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="1.6"/><path d="m4 18 5-5 4 4 3-3 4 4"/>',
   bookmark: '<path d="M6 3h12v18l-6-4-6 4z"/>',
+  tag: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"/><circle cx="7.5" cy="7.5" r="1.2"/>',
   star: '<path d="m12 3 2.7 5.6 6.1.8-4.5 4.3 1.1 6.1L12 16.9 6.6 19.8l1.1-6.1L3.2 9.4l6.1-.8z"/>',
   zap: '<path d="M13 2 4 14h7l-1 8 9-12h-7z"/>',
   person: '<circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/>',
@@ -126,13 +127,14 @@ const BASE_CSS = `
 .kit-toolbar .kit-end{margin-left:auto}
 .kit-sep{width:1px;align-self:stretch;margin:5px 4px;background:var(--kit-sep,rgba(255,255,255,.2))}
 @media (max-width:560px){.kit-toolbar .kit-acts .kit-label{display:none}.kit-toolbar{max-width:calc(100vw - 16px);box-sizing:border-box}.kit-swatches{display:grid;grid-template-columns:repeat(3,1fr)}.kit-acts,.kit-more{justify-content:space-between;flex-wrap:wrap}.kit-toolbar button{padding:11px 10px;min-height:22px}.kit-toolbar .kit-swatch{padding:11px 8px}}
+@media (max-width:560px){.kit-toolbar > .kit-more:not([hidden]){display:grid;grid-template-columns:1fr 1fr}.kit-more > .kit-more{display:contents}}
 .kit-pop .kit-tag{font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:4px}
-.kit-pop .kit-row.wrap{flex-wrap:wrap}
+.kit-pop .kit-row.wrap{display:grid;grid-template-columns:1fr 1fr;gap:0 4px}
 .kit-pop{position:absolute;z-index:62;width:min(320px,calc(100vw - 24px));padding:14px;border-radius:12px;background:var(--surface);color:var(--ink);border:1px solid var(--rule);box-shadow:0 18px 50px rgba(0,0,0,.2);font:14px/1.45 var(--ui-font);box-sizing:border-box}
 .kit-pop textarea{display:block;width:100%;min-height:84px;resize:vertical;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);padding:10px;font:inherit;font-size:16px;box-sizing:border-box;outline-offset:1px}
 .kit-pop .kit-quote{margin:0 0 10px;color:var(--muted);font-family:var(--read-font);font-style:italic;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .kit-pop .kit-row{display:flex;align-items:center;gap:4px;margin-top:10px}
-.kit-pop .kit-colors{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:0 0 10px}
+.kit-pop .kit-colors{display:grid;grid-template-columns:repeat(3,auto);gap:4px;margin:0 0 10px}
 .kit-pop .kit-swatch{all:unset;cursor:pointer;display:flex;align-items:center;gap:6px;min-width:0;padding:7px 8px;border-radius:8px;border:1px solid transparent;font:500 12.5px/1.2 var(--ui-font);color:var(--ink)}
 .kit-pop .kit-swatch span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kit-pop .kit-swatch:hover,.kit-pop .kit-swatch:focus-visible{background:color-mix(in srgb,var(--ink) 7%,transparent)}
@@ -615,12 +617,12 @@ export function create(opts) {
   };
 
   // Markdown export of every highlight and note, in reading order, under its section.
-  api.markdown = (meta) => {
+  api.markdown = (meta, list = api.highlights) => {
     const a = meta || opts.article || {};
     const lines = [`# ${a.title || "Article"}`, "", `${a.author || ""} · ${a.source || ""}`.replace(/^ · | · $/g, "").trim(), ""];
     if (a.goal) lines.push(`**Reading goal:** ${a.goal}`, "");
     let sec = "";
-    for (const h of api.highlights) {
+    for (const h of list) {
       if (h.section !== sec) { sec = h.section; lines.push(`## ${sec || "Introduction"}`, ""); }
       lines.push(`> ${h.text}`, "");
       if (h.note) lines.push(h.note, "");
@@ -849,6 +851,7 @@ export function create(opts) {
     return root.contains(node) ? api.offsetOf(node, off) : -1;
   }
   function hitTest(x, y) {
+    if (html.dataset.marks === "off") return; // highlights are out of sight (after/hide.ts), so nothing here says it can be pressed
     const o = caretOffset(x, y);
     if (o < 0) return;
     const h = api.highlights.find((h) => h._pos && h._pos[0] <= o && o < h._pos[1]);

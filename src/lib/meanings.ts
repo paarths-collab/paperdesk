@@ -56,6 +56,21 @@ export function colorFor(id: MeaningId, meanings: Meanings = DEFAULT_MEANINGS, m
   return [...menu.map(canonColor), ...HL_COLORS.map((c) => c.id)].find((c) => meanings[c]?.does === id);
 }
 
+const PLAIN: HighlightMeaning = { label: "", does: "none" };
+/** Is this colour called what it usually is, and does it do what it usually does? */
+export const isUsual = (color: string, meanings: Meanings): boolean => meaningOf(color, meanings) === meaningOf(color) && !meanings[canonColor(color)]?.label;
+/** The meanings after one colour got another name or does something else; without a change, it is as usual again.
+ *  The usual name isn't kept as the person's own, so it goes on following what the colour does. */
+export function changeMeaning(meanings: Meanings, color: string, change?: Partial<HighlightMeaning>): Meanings {
+  const id = canonColor(color), now = change ? { ...(meanings[id] ?? PLAIN), ...change } : DEFAULT_MEANINGS[id] ?? PLAIN;
+  const label = now.label.replace(/\s+/g, " ").trim().slice(0, LABEL_MAX), usual = labelOf(id, { [id]: { label: "", does: now.does } });
+  return { ...meanings, [id]: { label: label === usual ? "" : label, does: now.does } };
+}
+
+/** A colour that does nothing, for a passage that is only worth keeping: one from the menu if there is one. */
+export const plainColor = (meanings: Meanings = DEFAULT_MEANINGS, menu: string[] = []): string | undefined =>
+  [...menu.map(canonColor), "slate", ...HL_COLORS.map((c) => c.id)].find((c) => !meaningOf(c, meanings));
+
 /** Saved meanings, cleaned: known colours only, short labels; null when there is nothing usable to read. */
 export function validMeanings(v: unknown): Meanings | null {
   if (!v || typeof v !== "object" || Array.isArray(v)) return null;

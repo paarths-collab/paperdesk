@@ -226,7 +226,8 @@ export interface KitApi {
   openNote(anchor: Anchor, rect?: { top: number; bottom: number; left: number; width: number }): void;
   closePopover(): void;
   hideToolbar(): void;
-  markdown(meta?: ArticleMeta): string;
+  /** Highlights and notes as Markdown: all of them, or only these. */
+  markdown(meta?: ArticleMeta, list?: Highlight[]): string;
   /** The spot being read now. */
   position(): SavedSpot;
   /** Page y of a saved spot, or null. */

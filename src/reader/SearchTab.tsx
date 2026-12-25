@@ -7,7 +7,7 @@ import { fold } from "../lib/search";
 import { short, type KitApi } from "./kit";
 import { Icon } from "./shared";
 
-export interface SearchApi { focus(): void }
+export interface SearchApi { focus(): void; /** Searches for these words. */ look(words: string): void }
 const MAX_MATCHES = 300;
 
 /** Every match of q in text (whatever the case or accents), as [start, end] offsets into text. */
@@ -29,7 +29,7 @@ export const SearchTab = forwardRef<SearchApi, { api: KitApi | null; doc: Doc; a
   const [lib, setLib] = useState<{ docs: Doc[]; highlights: Highlight[]; notes: Note[] } | null>(null);
   const [titles, setTitles] = useState<Record<string, string>>({});
   const input = useRef<HTMLInputElement>(null);
-  useImperativeHandle(ref, () => ({ focus: () => { input.current?.focus(); input.current?.select(); } }));
+  useImperativeHandle(ref, () => ({ focus: () => { input.current?.focus(); input.current?.select(); }, look: (words) => { setQ(words); input.current?.focus(); } }));
 
   // Wait for a pause in typing.
   useEffect(() => { const t = setTimeout(() => setQuery(q.trim()), 220); return () => clearTimeout(t); }, [q]);

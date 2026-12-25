@@ -13,11 +13,12 @@ import { messageFor } from "./errors";
 import { ModePicker, saveSettings, useSettings } from "./common";
 import { downloadBlob, stamp } from "./download";
 import { ago, downloadBackup, useLastExport } from "./backup";
-import { HighlightPicker, ToneCards } from "./ColourChoices";
+import { ToneCards } from "./ColourChoices";
 import { VIEW_TONES, themeFor, type ResolvedMode } from "../reader/appearance";
 import type { Route } from "./router";
 import { Section } from "./settings/parts";
 import { CaptureSection } from "./settings/CaptureSection";
+import { ColoursSection } from "./settings/ColoursSection";
 import { ReadingSection } from "./settings/ReadingSection";
 import { LearningSection } from "./settings/LearningSection";
 import { ShortcutsSection } from "./settings/ShortcutsSection";
@@ -61,7 +62,7 @@ export function Settings({ route }: { route: Route }) {
       </nav>
       {group("appearance", <>
       <Appearance settings={settings} />
-      <Colours settings={settings} />
+      <ColoursSection settings={settings} active={tab.sections.includes("colours")} />
       </>)}
       {group("reading", <>
       <ReadingSection settings={settings} />
@@ -191,14 +192,6 @@ function Appearance({ settings }: { settings: SettingsT }) {
           ))}
         </div>
       </div>
-    </Section>
-  );
-}
-
-function Colours({ settings }: { settings: SettingsT }) {
-  return (
-    <Section id="colours" title="Highlight colours" lead="Pick up to 6 of the 10 for your highlight menu. Each one is mixed for the page colour you read on, so the words stay easy to read.">
-      <HighlightPicker colors={settings.colors} onColors={(colors) => saveSettings({ colors })} toast={toast} />
     </Section>
   );
 }

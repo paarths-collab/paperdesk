@@ -75,6 +75,10 @@ export interface ReaderEvents {
   understood: { level: number };
   /** Help was asked for: which kind ("focus", "confused"…). */
   helped: { kind: string };
+  /** Open what a highlight was made into (after/). */
+  made: { card?: string; task?: string };
+  /** Go through these highlights one by one, from the one at `at` (after/Walk.tsx). `clear`: to clear up what was confusing. */
+  walk: { ids: string[]; at: number; clear?: boolean };
 }
 
 /** `n` changes each time something is asked for. */

@@ -1,0 +1,94 @@
+// An action from a book: what to do, and if wanted when, how often and at what time. Without any of that it simply
+// stands in the list of actions.
+import { useId, useState } from "react";
+import { dayKey, dayStart, daysLater } from "../../lib/recall";
+import { addTask, removeTask, updateTask } from "../../lib/study";
+import type { Task } from "../../lib/types";
+import { useReader } from "../reader";
+import { Icon } from "../shared";
+import { Sheet } from "../sheet";
+import { actionFor } from "./make";
+import { theirs } from "./made";
+import type { Subject } from "./subject";
+
+type When = "someday" | "today" | "tomorrow" | "date";
+const WHEN: readonly (readonly [When, string])[] = [["someday", "Some day"], ["today", "Today"], ["tomorrow", "Tomorrow"], ["date", "Pick a date"]];
+const REPEAT: readonly (readonly [Task["repeat"], string])[] = [["", "Once"], ["daily", "Every day"], ["weekdays", "On weekdays"], ["weekly", "Every week"]];
+
+const whenOf = (due: number, now: number): When => (!due ? "someday" : dayKey(due) === dayKey(now) ? "today" : dayKey(due) === dayKey(daysLater(now, 1)) ? "tomorrow" : "date");
+/** "2026-04-09" as the start of that reading day. */
+const dayOf = (key: string) => { const [y, m, d] = key.split("-").map(Number); return y && m && d ? dayStart(new Date(y, m - 1, d, 12).getTime()) : 0; };
+/** Something for weekdays doesn't begin on a Saturday. */
+export function firstDay(due: number, repeat: Task["repeat"]): number {
+  const day = new Date(due).getDay();
+  return due && repeat === "weekdays" && (day === 0 || day === 6) ? daysLater(due, day === 6 ? 2 : 1) : due;
+}
+
+/** A few choices that may take more than one line. */
+function Picks<T extends string>({ name, value, options, onPick }: { name: string; value: T; options: readonly (readonly [T, string])[]; onPick(v: T): void }) {
+  return (
+    <div className="af-picks" role="group" aria-label={name}>
+      {options.map(([v, label]) => <button key={v} type="button" aria-pressed={value === v} onClick={() => onPick(v)}>{label}</button>)}
+    </div>
+  );
+}
+
+export function TaskSheet({ about }: { about: Subject }) {
+  const r = useReader(), { p, h, task } = about, field = useId(), [now] = useState(Date.now);
+  const [text, setText] = useState(() => task?.text ?? actionFor(p));
+  const [when, setWhen] = useState<When>(() => whenOf(task?.due ?? 0, now)), [date, setDate] = useState(() => dayKey(task?.due || daysLater(now, 7)));
+  const [repeat, setRepeat] = useState<Task["repeat"]>(task?.repeat ?? ""), [remind, setRemind] = useState(task?.remind ?? "");
+  const [busy, setBusy] = useState(false), [error, setError] = useState("");
+
+  const planned = when !== "someday";
+  const due = when === "today" ? dayStart(now) : when === "tomorrow" ? daysLater(now, 1) : when === "date" ? dayOf(date) : 0;
+  const ready = !busy && text.trim() !== "" && (when !== "date" || due > 0);
+  const save = async () => {
+    const row = { text: text.trim().replace(/\s+/g, " "), due: firstDay(due, repeat), repeat, remind: planned ? remind : "" };
+    setBusy(true); setError("");
+    try {
+      if (task) await updateTask(task.id, { ...row, ...theirs(task) }); else await addTask({ ...row, docId: r.doc.id, highlightId: h?.id ?? "" });
+      r.setSheet(null);
+      r.toast(task ? "Action saved" : "Added to your actions");
+    } catch (e) { setError(`That couldn’t be saved. ${(e as Error).message}`); setBusy(false); }
+  };
+  const remove = async () => {
+    try {
+      await removeTask(task!.id);
+      r.setSheet(null);
+      r.toast("Action removed", false, { label: "Undo", run: () => { void updateTask(task!.id, {}).then(() => r.toast("The action is back"), () => {}); } });
+    } catch (e) { setError(`That couldn’t be removed. ${(e as Error).message}`); }
+  };
+
+  return (
+    <Sheet
+      id="task" title="Action" lead={task ? undefined : "Something to do from what you read."}
+      footer={<>
+        {task && <button type="button" className="rx-btn is-quiet" onClick={remove}>Remove</button>}
+        <button type="button" className="rx-btn is-main" disabled={!ready} onClick={save}>Save</button>
+      </>}
+    >
+      <div className="af-fields" onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey) && ready) void save(); }}>
+        <label htmlFor={`${field}t`}>What will you do?</label>
+        <textarea id={`${field}t`} className="rx-field" rows={2} value={text} data-first={!text || undefined} onChange={(e) => setText(e.target.value)} />
+        <h3>When</h3>
+        <Picks name="When" value={when} options={WHEN} onPick={(v) => { setWhen(v); if (v === "someday") setRepeat(""); }} />
+        {when === "date" && <input type="date" className="rx-field" aria-label="Date" value={date} min={dayKey(now)} onChange={(e) => setDate(e.target.value)} />}
+        <h3>How often</h3>
+        {/* A habit starts on a day. */}
+        <Picks name="How often" value={repeat} options={REPEAT} onPick={(v) => { setRepeat(v); if (v && !planned) setWhen("today"); }} />
+        {planned && (
+          <>
+            <h3 id={`${field}r`}>Remind me at</h3>
+            <div className="af-time">
+              <input type="time" className="rx-field" aria-labelledby={`${field}r`} aria-describedby={`${field}n`} value={remind} onChange={(e) => setRemind(e.target.value)} />
+              {remind && <button type="button" className="rx-btn is-quiet" onClick={() => setRemind("")}><Icon name="x" />No reminder</button>}
+            </div>
+            <p className="rx-note" id={`${field}n`}>Paperdesk shows it from then on, when it’s open. It can’t ring or wake your device.</p>
+          </>
+        )}
+      </div>
+      {error && <p className="rx-error" role="alert">{error}</p>}
+    </Sheet>
+  );
+}
