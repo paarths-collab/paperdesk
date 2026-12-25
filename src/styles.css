@@ -603,6 +603,8 @@ body:has(.rd-undo) .ui .update { bottom: calc(96px + 64px + env(safe-area-inset-
 .ui .meter-top { display: flex; justify-content: space-between; font-size: 13px; color: var(--muted); margin-bottom: 6px; }
 .ui .adv { margin-top: 8px; }
 .ui .adv summary { font-size: 14px; padding: 6px 0; }
+.ui .set-more { margin: 0; padding-top: 10px; background: var(--dots); }
+.ui .set-more > summary { font-weight: 600; min-height: 32px; }
 .ui .country { width: 64px; text-align: center; text-transform: uppercase; border: 1px solid var(--rule); border-radius: 10px; background: var(--surface); color: var(--ink); padding: 8px; font-size: 15px; }
 
 /* Settings › AI: the Mac helper setup (Claude Code / Codex) */

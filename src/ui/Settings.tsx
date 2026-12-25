@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { AiEffort, AiEngine, Settings as SettingsT } from "../lib/types";
 import {
-  exportNotesMarkdown, importAll, importPrototype, useAiUsage,
+  exportNotesMarkdown, importAll, importPrototype, useAiSettings, useAiUsage,
 } from "./deps";
 import { AiControls } from "./AiControls";
 import { Icon } from "./icons";
@@ -95,7 +95,7 @@ function Meter({ label, c }: { label: string; c: { used: number; limit: number }
 
 function AiSection({ settings, active }: { settings: SettingsT; active: boolean }) {
   const ai = settings.ai;
-  const usage = useAiUsage();
+  const usage = useAiUsage(), { available } = useAiSettings();
   const [country, setCountry] = useState(ai.country);
   useEffect(() => setCountry(ai.country), [ai.country]);
   const set = (patch: Partial<SettingsT["ai"]>) => saveSettings({ ai: { ...ai, ...patch } });
@@ -115,8 +115,16 @@ function AiSection({ settings, active }: { settings: SettingsT; active: boolean 
               ))}
             </div>
           </div>
-          <details className="adv">
-            <summary>Advanced</summary>
+        </>
+      )}
+      {usage && !available && ai.enabled && (
+        <p className="warn-note" role="status">AI isn’t set up on this server yet: it needs an OpenAI key. {isLocalReader() ? "Put OPENAI_API_KEY in .env.local and restart Paperdesk." : "Add OPENAI_API_KEY to the server’s variables and deploy it again."} Everything else works without it.</p>
+      )}
+      {/* What few people need, and never while reading, stays folded away. */}
+      <details className="adv set-more">
+        <summary>Models, spending and limits</summary>
+        {ai.enabled && (
+          <>
             <div className="set-row">
               <div><b>Thinking effort</b><p className="muted">Auto picks a sensible level for each task. Higher levels are slower and cost more.</p></div>
               <div className="seg" role="group" aria-label="Thinking effort">
@@ -129,21 +137,21 @@ function AiSection({ settings, active }: { settings: SettingsT; active: boolean 
                 onChange={(e) => setCountry(e.target.value.toUpperCase())}
                 onBlur={() => { if (/^([A-Z]{2})?$/.test(country)) { if (country !== ai.country) set({ country }); } else setCountry(ai.country); }} />
             </div>
-          </details>
-        </>
-      )}
-      {active && <AiControls />}
-      {usage && (
-        <div className="set-row col">
-          <div><b>Today’s use</b><p className="muted">Attempts count toward daily limits, which reset at midnight UTC.</p></div>
-          <div className="meters">
-            <Meter label="Quick" c={usage.quick} />
-            <Meter label="Deeper" c={usage.deeper} />
-            <Meter label="Web searches" c={usage.web} />
-            {usage.voice && <Meter label="Voice" c={usage.voice} />}
+          </>
+        )}
+        {active && <AiControls />}
+        {usage && (
+          <div className="set-row col">
+            <div><b>Today’s use</b><p className="muted">Attempts count toward daily limits, which reset at midnight UTC.</p></div>
+            <div className="meters">
+              <Meter label="Quick" c={usage.quick} />
+              <Meter label="Deeper" c={usage.deeper} />
+              <Meter label="Web searches" c={usage.web} />
+              {usage.voice && <Meter label="Voice" c={usage.voice} />}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </details>
     </Section>
   );
 }
@@ -293,7 +301,7 @@ function SyncSettings() {
       <p role="status" className="muted">{!enabled ? "Off · Saved in this browser" : busy ? "Syncing…" : error ? "Waiting to retry" : last ? "Last synced " + new Date(last).toLocaleString() : "Waiting for first sync"}</p></div>
       <button type="button" className={enabled ? "btn" : "btn primary"} onClick={() => setAutoSync(!enabled)}>{enabled ? "Turn off sync" : "Turn on sync"}</button>
     </div>
-    <p className="muted">Turning this on merges existing items, including Trash, with your shared library in Neon. Changes sync while Paperdesk is open and when you reconnect. Backups, settings, voice recordings and version history stay on this device.</p>
+    <p className="muted">Turning this on joins the items here, Trash included, with the library on your server. Changes sync while Paperdesk is open and when you reconnect. Backups, settings, voice recordings and version history stay on this device.</p>
     {enabled && <button type="button" className="btn" disabled={busy} onClick={() => void syncNow()}>Sync now</button>}
     {error && <p role="alert" className="status err">{error}</p>}
     {warning && <p role="status">{warning} <a href="#/recovery">Open Recovery</a></p>}

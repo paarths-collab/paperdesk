@@ -205,6 +205,21 @@ describe("AI settings", () => {
     expect(sec.textContent).toContain("12 / 80");
     expect(sec.querySelector('[aria-label="Deeper used today"]')?.getAttribute("aria-valuenow")).toBe("1");
   });
+
+  it("keeps the plain choices in sight, folds the technical ones away, and says when AI isn't set up", async () => {
+    account(false);
+    vi.mocked(deps.useAiUsage).mockReturnValue({ quick: { used: 0, limit: 80 }, deeper: { used: 0, limit: 5 }, web: { used: 0, limit: 4 }, day: "2026-11-10" });
+    const el = await render(<Settings route={parseHash("#/settings?section=ai")} />);
+    const more = byText(el, "summary", "Models, spending and limits")!.closest("details")!;
+    expect(more.open).toBe(false);
+    expect(more.contains(el.querySelector('[aria-label="Thinking effort"]'))).toBe(true);
+    for (const plain of ['button[aria-label="Use AI"]', '[aria-label="Default model"]', '[aria-label="What the AI may see"]']) expect(el.querySelector(plain)!.closest("details")).toBeNull();
+    expect(byText(el, "[role=status]", "AI isn’t set up on this server yet")!.closest("details")).toBeNull();
+    // With a key there is nothing to say; with AI off neither.
+    cleanup();
+    vi.mocked(deps.useAiSettings).mockReturnValue({ ...SETTINGS.ai, available: true });
+    expect((await render(<Settings route={parseHash("#/settings?section=ai")} />)).textContent).not.toContain("isn’t set up");
+  });
 });
 
 describe("colour rules", () => {

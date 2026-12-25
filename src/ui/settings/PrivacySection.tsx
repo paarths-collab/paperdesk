@@ -14,7 +14,7 @@ export function PrivacySection({ settings }: { settings: Settings }) {
   const { ai } = settings;
   return (
     <Section id="privacy" title="Privacy" lead="Your library, highlights, notes and reading history are kept on this device (and on your own server, if you turned Sync on). Nothing is sent to an AI until you ask for something that needs it.">
-      <Row name="What the AI may see" about={ABOUT[ai.share]}>
+      <Row col name="What the AI may see" about={ABOUT[ai.share]}>
         <Choice<Share> name="What the AI may see" value={ai.share} options={[["passage", "My selection"], ["part", "This part"], ["all", "The article"]]} onPick={(share) => saveSettings({ ai: { ...ai, share } })} />
       </Row>
       <Row col name="Good to know" about={<>
