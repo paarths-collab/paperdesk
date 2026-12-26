@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Converted } from "./collect";
 import { epubToResult } from "./epub";
 import { startWork, type Progress } from "./steps";
-import { epubFile, pngOf, prose, type EpubOptions } from "./testing";
+import { epubFile, epubFiles, pngOf, prose, zipFile, type EpubOptions } from "./testing";
 import { openZip } from "./zip";
 
 const open = async (o: EpubOptions, name?: string, seen?: (p: Progress) => void): Promise<Converted> => { const f = epubFile(o, name); return epubToResult(await openZip(f), f, startWork(seen)); };
@@ -13,6 +13,16 @@ const heads = (c: Converted) => [...c.result.html.matchAll(/<h(\d)[^>]*>([\s\S]*
 const P = (n: number) => `<p>${prose(60, n)}</p>`;
 
 describe("epubToResult", () => {
+  it("says how many chapters are missing, and reads a page whose title is never closed", async () => {
+    const contents: [string, string][] = [["One", "1.xhtml"], ["Two", "2.xhtml"], ["Three", "3.xhtml"], ["Four", "4.xhtml"]];
+    const open4 = `<html><head><title>Four</head><body><h1>Four</h1>${P(4)}</body></html>`;
+    const f = epubFiles({ pages: { "1.xhtml": `<h1>One</h1>${P(1)}`, "2.xhtml": `<h1>Two</h1>${P(2)}`, "3.xhtml": "", "4.xhtml": open4 }, contents });
+    delete f["OEBPS/2.xhtml"];
+    const file = zipFile(f, "gaps.epub"), c = await epubToResult(await openZip(file), file, startWork());
+    expect(c.result.notes).toEqual(["2 chapters are missing in this file."]);
+    expect(c.result.text).toContain(prose(60, 4));
+  });
+
   it("reads an EPUB 3 with nested contents, in the order of its spine", async () => {
     const seen: Progress[] = [];
     const c = await open({

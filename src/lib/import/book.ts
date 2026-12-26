@@ -22,6 +22,8 @@ export interface Book {
   /** The cover picture. */
   cover: string;
   styles: string[];
+  /** How many parts of the reading order have no file in the book. */
+  missing: number;
 }
 
 const FONT_ONLY = /idpf\.org\/2008\/embedding|ns\.adobe\.com\/pdf\/enc#RC/i;
@@ -120,7 +122,8 @@ export async function readBook(zip: Zip): Promise<Book> {
   const said = (name: string) => all(meta, name).map((e) => tidy(e.textContent)).filter(Boolean);
   const titles = all(meta, "title"), main = titles.find((t) => about(attr(t, "id"), "title-type") === "main") ?? titles[0], more = titles.find((t) => about(attr(t, "id"), "title-type") === "subtitle");
   const title = tidy(main?.textContent), subtitle = tidy(more?.textContent), subjects = said("subject");
-  const files = all(spine, "itemref").map((r) => ({ path: items.get(attr(r, "idref"))?.path ?? "", aside: attr(r, "linear") === "no" })).filter((f) => f.path && !/\.(jpe?g|png|gif|svg|ncx)$/i.test(f.path));
+  const order = all(spine, "itemref").map((r) => ({ path: items.get(attr(r, "idref"))?.path ?? "", aside: attr(r, "linear") === "no" }));
+  const files = order.filter((f) => f.path && !/\.(jpe?g|png|gif|svg|ncx)$/i.test(f.path)), missing = order.filter((f) => !f.path && !f.aside).length;
   const list = [...items.values()], nav = list.find((i) => i.is.includes("nav"))?.path ?? "";
   const ncx = items.get(attr(spine, "toc"))?.path || list.find((i) => i.type === "application/x-dtbncx+xml")?.path || "";
   // The cover is a picture, or a page with the picture on it.
@@ -134,7 +137,7 @@ export async function readBook(zip: Zip): Promise<Book> {
     author: authorOf(meta, about), people: [...said("creator"), ...said("contributor")].join(" "), lang: said("language")[0] ?? "", published: Number(published.slice(0, 4)) > 1000 ? published : "",
     publisher: gutenberg ? "Project Gutenberg" : said("publisher")[0] ?? "", summary: shorten(all(meta, "description")[0]?.textContent ?? ""),
     tags: tagsFrom(subjects), fiction: subjects.some((s) => /\bfiction\b|\bnovels?\b|\bpoetry\b|\bdrama\b/i.test(s) && !/non-?\s?fiction/i.test(s)), gutenberg,
-    files: [...new Set([...files.filter((f) => !f.aside), ...files.filter((f) => f.aside)].map((f) => f.path))],
+    missing, files: [...new Set([...files.filter((f) => !f.aside), ...files.filter((f) => f.aside)].map((f) => f.path))],
     contentsPage: nav, contents: await contentsOf(zip, nav, ncx), cover, styles: list.filter((i) => i.type === "text/css" && i.path).map((i) => i.path),
   };
 }

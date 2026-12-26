@@ -23,6 +23,12 @@ describe("openZip", () => {
     expect(text(await zip.bytes("oebps/my%20chapter.xhtml"))).toBe("x");
   });
 
+  it("finds a name whose accents are written the other way", async () => {
+    const mac = "Capítulo é.xhtml".normalize("NFD"), zip = await openZip(zipFile({ [mac]: "x" }, "x.zip"));
+    expect(zip.find("Capítulo é.xhtml".normalize("NFC"))).toBe(mac);
+    expect(zip.find(encodeURIComponent("Capítulo é.xhtml".normalize("NFC")))).toBe(mac);
+  });
+
   it("opens archives with something in front of them or a comment behind", async () => {
     const zip = await openZip(zipFile({ a: "hello" }, "x.zip", { before: new Uint8Array(37), comment: "a note PK at the end" }));
     expect(text(await zip.bytes("a"))).toBe("hello");
