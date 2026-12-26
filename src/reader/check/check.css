@@ -67,7 +67,7 @@
   .ck-foot .rx-btn{min-width:150px}
   .ck-foot .pc-grades{flex:1}
 }
-@media (min-width:640px) and (hover:hover) and (pointer:fine){.ck kbd{display:inline;font:500 12px/1 var(--ui-font);opacity:.7;margin-inline-start:2px}}
+@media (min-width:640px) and (hover:hover) and (pointer:fine){.ck kbd{display:inline;font:500 12px/1 var(--ui-font);opacity:.7;margin-inline-start:2px}.ck .is-main kbd{opacity:.92}}
 
 /* On the way to a passage and back */
 .ck-bar .i{width:18px;height:18px}

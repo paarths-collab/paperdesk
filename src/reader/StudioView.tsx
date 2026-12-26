@@ -225,7 +225,7 @@ export function StudioView(props: ViewProps) {
                   [
                     reader.can("session") && { label: "Short session", icon: "clock", run: () => reader.run("session") },
                     reader.can("check") && { label: "Check what you remember", icon: "cards", run: () => reader.run("check") },
-                    { label: doc.done ? "Mark as not finished" : "Mark as read", icon: "check", run: toggleDone },
+                    { label: doc.done ? "Mark as not finished" : "Mark as finished", icon: "check", run: toggleDone },
                   ],
                   [
                     screen === "phone" && { label: "Layout…", icon: "layout", run: () => setLayoutOpen(true) },
@@ -269,7 +269,7 @@ export function StudioView(props: ViewProps) {
             <div className="acts">
               <button className="chip mono" disabled={!goal} title={goal ? "" : "Write a goal first"} onClick={() => panel.ask(`Am I on track for my goal: ${goal}`, "goal")}><Icon name="sparkles" />Am I on track?</button>
               <button className="chip mono" onClick={() => panel.ask(goal ? `List the key points of this article for my goal: ${goal}` : "List the key points of this article.", "goal")}><Icon name="list" />Key points</button>
-              <button className="chip mono" onClick={toggleDone}><Icon name="check" />{doc.done ? "Finished" : "Mark as read"}</button>
+              <button className="chip mono" onClick={toggleDone}><Icon name="check" />{doc.done ? "Finished" : "Mark as finished"}</button>
             </div>
           </details>
 
@@ -278,7 +278,7 @@ export function StudioView(props: ViewProps) {
           <section className="end">
             <p>You reached the end. Did it answer your question?</p>
             <div className="acts">
-              <button className="chip mono" onClick={toggleDone}><Icon name="check" />{doc.done ? "Finished" : "Mark as read"}</button>
+              <button className="chip mono" onClick={toggleDone}><Icon name="check" />{doc.done ? "Finished" : "Mark as finished"}</button>
               {goal && <button className="chip mono" onClick={() => panel.ask(`Did this article answer my goal: ${goal}? What did it say, and what is still open?`, "goal")}><Icon name="sparkles" />Check my goal</button>}
               <button className="chip mono" onClick={() => panel.openPanel("notepad")}><Icon name="note" />Review notes</button>
               <a className="chip mono" href={libraryHref}><Icon name="book" />Back to library</a>

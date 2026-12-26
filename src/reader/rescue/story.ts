@@ -18,21 +18,22 @@ export interface Story {
   enough: boolean;
   /** Their own highlights: the important ones first, then the latest. */
   marked: EngineHighlight[];
-  /** The parts just read, the latest last. */
-  parts: { title: string; places: Place[] }[];
+  /** The parts just read, the latest last. (`now`: they are in it. Of a part that has only just begun there may be nothing to say yet.) */
+  parts: { title: string; now: boolean; places: Place[] }[];
 }
 
 /** Long enough for a chapter's last pages, short enough to be worked out at once. */
 const FAR_BACK = 15_000, MARKED = 5, IMPORTANT = 3;
 
 export function storySoFar(api: KitApi, upTo: number, meanings?: Meanings): Story {
-  const text = api.text(), { lang } = unitsOf(api), sections = api.sections().filter((s) => s.start < upTo), now = sections[sections.length - 1];
+  const text = api.text(), units = unitsOf(api), { lang } = units, sections = api.sections().filter((s) => s.start < upTo), now = sections[sections.length - 1];
   const before = api.highlights.filter((h) => h._pos && h._pos[0] < upTo), important = before.filter((h) => meaningOf(h.color, meanings) === "important").slice(-IMPORTANT);
   const parts = sections.slice(-2).map((s) => {
     const end = Math.min(s.end, upTo), { text: lines, back } = linesOf(api, Math.max(s.start, end - FAR_BACK), end);
     const n = s === now ? 3 : 2, key = keySentences(lines, n, lang);
-    // A poem or a list has no full sentences to choose from: then its last lines.
-    return { title: s.el ? s.title : "", places: (key.length ? key : [...lines.matchAll(/[^\n]+/g)].slice(-n).map((m): Place => [m.index, m.index + m[0].length])).map(back) };
+    // A poem or a list has no full sentences to choose from: then its last lines, without the one they are in the middle of.
+    const rows = [...lines.matchAll(/[^\n]+/g)].map((m): Place => [m.index, m.index + m[0].length]), inside = end === upTo && (units.blockAt(end - 1)?.end ?? 0) > end;
+    return { title: s.el ? s.title : "", now: s === now, places: (key.length ? key : rows.slice(0, inside ? -1 : undefined).slice(-n)).map(back) };
   });
   return {
     section: now?.el ? now.title : "", minutes: Math.round((api.totalMinutes * upTo) / Math.max(1, text.length)), enough: linesOf(api, 0, upTo).text.length > 400,

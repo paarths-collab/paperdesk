@@ -23,7 +23,8 @@ export interface Panel {
   open: boolean;
   tab: TabId;
   placement: Placement;
-  openPanel(tab?: TabId): void;
+  /** Opens it, at a tab. It is open the next time too, unless it is only for this visit (a mood). */
+  openPanel(tab?: TabId, justNow?: boolean): void;
   close(): void;
   toggle(): void;
   /** Opens the search tab with the cursor in it. */
@@ -75,17 +76,17 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
     setTimeout(back, 320);
   }, [apiRef]);
 
-  const setOpen = useCallback((v: boolean) => {
+  const setOpen = useCallback((v: boolean, justNow = false) => {
     if (now.current.open === v) return;
     now.current.open = v;
     const moves = now.current.placement === "right" || now.current.placement === "left";
     if (moves) keepPlace(() => setOpenState(v)); else setOpenState(v);
     // Opening and closing with a button is saved by us, on this device only.
-    saveOpen(now.current.size, v);
+    if (!justNow) saveOpen(now.current.size, v);
     if (v && now.current.placement === "sheet") setFull(layout.sheet === "full");
   }, [keepPlace, layout.sheet]);
 
-  const openPanel = useCallback((t?: TabId) => { if (t) setTab(t); setOpen(true); }, [setOpen]);
+  const openPanel = useCallback((t?: TabId, justNow?: boolean) => { if (t) setTab(t); setOpen(true, justNow); }, [setOpen]);
   const close = useCallback(() => setOpen(false), [setOpen]);
   const toggle = useCallback(() => setOpen(!now.current.open), [setOpen]);
   // A tab that's hidden in the layout still opens when asked for; the first shown tab otherwise.

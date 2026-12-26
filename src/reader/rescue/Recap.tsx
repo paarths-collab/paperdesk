@@ -79,8 +79,8 @@ export function Recap({ moment, ai, onLeave, onGo }: { moment: Moment; ai: AiHel
               </ul>
             </Group>
           )}
-          {story.parts.map((p, i) => (
-            <Group key={p.places[0][0]} title={`${i === story.parts.length - 1 ? "The part you’re in" : "Before that"}${p.title ? `: ${p.title}` : ""}`}>
+          {story.parts.map((p) => (
+            <Group key={p.places[0][0]} title={`${p.now ? "The part you’re in" : "Before that"}${p.title ? `: ${p.title}` : ""}`}>
               <ul className="rescue-places">{p.places.map(link)}</ul>
             </Group>
           ))}

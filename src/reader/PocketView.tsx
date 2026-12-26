@@ -160,7 +160,7 @@ export function PocketView(props: ViewProps) {
                   reader.can("session") && { label: "Short session", icon: "clock", run: () => reader.run("session") },
                   reader.can("check") && { label: "Check what you remember", icon: "cards", run: () => reader.run("check") },
                   { label: "Focus mode", icon: "focus", run: () => setFocus(true) },
-                  { label: doc.done ? "Mark as not finished" : "Mark as read", icon: "check", run: toggleDone },
+                  { label: doc.done ? "Mark as not finished" : "Mark as finished", icon: "check", run: toggleDone },
                 ],
                 [
                   !bar.includes("aa") && { label: "Reading settings", icon: "type", run: () => openSheet("settings") },
@@ -206,7 +206,7 @@ export function PocketView(props: ViewProps) {
           <div>You reached the end of “{doc.title}”.</div>
           <button className="done" onClick={toggleDone}>
             <Icon name="check" />
-            {doc.done ? "Finished" : "Mark as read"}
+            {doc.done ? "Finished" : "Mark as finished"}
           </button>
           {goal && <button className="goal-ask" onClick={() => panel.ask(`Did this article answer my goal: ${goal}? What did it say, and what is still open?`, "goal")}><Icon name="sparkles" />Check my goal</button>}
           <a className="lib" href={libraryHref}>Back to library</a>

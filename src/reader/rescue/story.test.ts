@@ -21,9 +21,14 @@ describe("the story so far", () => {
     show(HTML);
     const upTo = api.text().indexOf("number 2 of the storm"), s = storySoFar(api, upTo);
     expect([s.section, s.enough]).toEqual(["The storm", true]);
-    expect(s.parts.map((p) => p.title)).toEqual(["", "The storm"]);
+    expect(s.parts.map((p) => [p.title, p.now])).toEqual([["", false], ["The storm", true]]);
     for (const [a, b] of s.parts.flatMap((p) => p.places)) { expect(b).toBeLessThanOrEqual(upTo); expect(api.text().slice(a, b)).toMatch(/^The .*\.$/); }
     expect(JSON.stringify(s.parts)).not.toContain("secret");
+  });
+  it("doesn’t call the part before the one they’re in when theirs has only just begun", () => {
+    show(HTML);
+    const s = storySoFar(api, api.text().indexOf("The secret") + 14);
+    expect([s.section, s.parts.map((p) => [p.title, p.now])]).toEqual(["The secret", [["The storm", false]]]);
   });
   it("puts the important highlights first, then the latest, and none from further on", () => {
     show(HTML, [hl("a", "number 0 of the harbour", "yellow"), hl("b", "number 1 of the harbour", "blue"), hl("c", "number 2 of the harbour", "blue"), hl("d", "number 0 of the storm", "yellow"), hl("e", "number 1 of the secret", "yellow")]);

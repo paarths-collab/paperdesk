@@ -53,7 +53,7 @@ export const FIRST: Record<StartView, CommandId | null> = { page: null, sentence
 export function beginPreset(r: Reader, p: Preset): void {
   r.setVisit(visitFor(p, r.settings.modes));
   // On a phone the panel would cover the text.
-  if (p.panel && r.size !== "phone") r.panel.openPanel(p.panel);
+  if (p.panel && r.size !== "phone") r.panel.openPanel(p.panel, true);
   const first = FIRST[p.start];
   // What is on already stays on: "listen" also pauses, and a window can close itself.
   if (first && r.window !== first && !(first === "listen" && r.narr?.playing)) r.run(first);

@@ -285,7 +285,7 @@ describe("ReaderScreen", () => {
 
   it("marks the item finished through the repo", async () => {
     await render(<ReaderScreen docId="d1" />);
-    await click(byText(".goalcard .chip", "Mark as read"));
+    await click(byText(".goalcard .chip", "Mark as finished"));
     expect(repo.updateDoc).toHaveBeenCalledWith("d1", { done: true });
   });
 
@@ -311,6 +311,18 @@ describe("Links into the reader", () => {
     expect(window.scrollTo).toHaveBeenCalledWith(expect.objectContaining({ behavior: "smooth" }));
     await act(async () => { await settle(1200); });
     expect(location.hash).toBe("#/read/d1");
+  });
+
+  it("the panel a mood opens is open for this visit only", async () => {
+    const shown = async () => { await render(<ReaderScreen docId="d1" />); await act(async () => { await settle(50); }); return q('.strip button[title^="Side panel"]')!.getAttribute("aria-expanded"); };
+    history.replaceState(null, "", "#/read/d1?preset=focused");
+    expect(await shown()).toBe("true");
+    await unmount();
+    history.replaceState(null, "", "#/read/d1");
+    expect(await shown()).toBe("false");
+    await click(q('.strip button[title^="Side panel"]')); // opened by hand: open the next time too
+    await unmount();
+    expect(await shown()).toBe("true");
   });
 
   it("?preset= puts a mood's ways to read on for this visit only", async () => {
@@ -742,14 +754,14 @@ describe("Layouts", () => {
     await render(<ReaderScreen docId="d1" />);
     await click(q('.top [aria-label="More"]'));
     for (const there of ["Ways to read", "Notes and highlights", "Ask AI", "Reading settings", "Listen"]) expect(names()).not.toContain(there);
-    expect(names()).toEqual(expect.arrayContaining(["Contents", "Search", "Focus mode", "Mark as read", "Layout…"]));
+    expect(names()).toEqual(expect.arrayContaining(["Contents", "Search", "Focus mode", "Mark as finished", "Layout…"]));
     expect(container.querySelectorAll(".rd-menu [role=separator]").length).toBe(3); // short groups
     await unmount();
     setWidth(1280);
     await render(<ReaderScreen docId="d1" />);
     await click(q('.s-more [aria-label="More"]'));
     for (const there of ["Contents", "Ways to read", "Focus mode", "Layout…"]) expect(names()).not.toContain(there); // in the rail
-    expect(names()).toEqual(expect.arrayContaining(["Search", "Notes and highlights", "Ask AI", "Mark as read"]));
+    expect(names()).toEqual(expect.arrayContaining(["Search", "Notes and highlights", "Ask AI", "Mark as finished"]));
   });
 });
 
