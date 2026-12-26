@@ -1,5 +1,5 @@
 import Dexie from "dexie";
-import { assertCurrentVersion, db, mapStorageError, openUserDB, readStoredSession, onLocalWrite, STUDY_TABLES, type ReaderDB, type Revision, type SyncTable } from "./db";
+import { assertCurrentVersion, db, isQuotaError, keepReserve, mapStorageError, openUserDB, readStoredSession, onLocalWrite, STUDY_TABLES, withRoom, type ReaderDB, type Revision, type SyncTable } from "./db";
 import { putDoc, wholeDoc } from "./content";
 import type { Doc } from "./types";
 
@@ -9,7 +9,9 @@ export async function keepRevision(d: ReaderDB, table: SyncTable, row: Record<st
   const existing = await d.revisions.where("[table+rowId]").equals([table, rowId]).sortBy("savedAt");
   if (reason === "edit" && existing.length && Date.now() - existing.at(-1)!.savedAt < 60_000) return;
   await d.revisions.put({ id: crypto.randomUUID(), table, rowId, savedAt: Date.now(), reason, row: structuredClone(row) });
-  if (existing.length >= 25) await d.revisions.bulkDelete(existing.slice(0, existing.length - 24).map((r) => r.id));
+  // What lost in a clash between devices is kept longer than the everyday versions of a note.
+  const older = [...existing.filter((r) => r.reason !== "sync-conflict"), ...existing.filter((r) => r.reason === "sync-conflict")];
+  if (existing.length >= 25) await d.revisions.bulkDelete(older.slice(0, existing.length - 24).map((r) => r.id));
 }
 
 export async function listRevisions(table?: SyncTable, rowId?: string): Promise<Revision[]> {
@@ -25,7 +27,7 @@ export async function restoreRevision(id: string): Promise<void> {
   const { queue, bumpDocsRev } = await import("./repo");
   const table = d[revision.table] as any;
   try {
-    await d.transaction("rw", [table, d.contents, d.revisions, d.outbox, d.meta], async () => {
+    await withRoom(d, () => d.transaction("rw", [table, d.contents, d.revisions, d.outbox, d.meta], async () => {
       const current = await table.get(revision.rowId);
       const row = normalizeRow(revision.table, { ...revision.row, deleted: false, updatedAt: Math.max(Date.now(), (current?.updatedAt || 0) + 1) });
       // An earlier version without its long text goes with the text that is still here; one that brings its own replaces it.
@@ -34,40 +36,24 @@ export async function restoreRevision(id: string): Promise<void> {
       else await table.put(row);
       await queue(d, revision.table, revision.rowId);
       if (revision.table === "docs") await bumpDocsRev(d);
-    });
+    }));
   } catch (e) { throw mapStorageError(e); }
   const { notifyLocalWrite } = await import("./db"); notifyLocalWrite();
 }
 
 // ── Snapshots ─────────────────────────────────────────────────────────────────
 const MB = 1024 * 1024;
-/** A library bigger than this is not snapshotted (the copy would crowd out everything else). */
-export const SNAPSHOT_LIMIT_BYTES = 32 * MB;
 const SNAPSHOT_TOTAL_BYTES = 96 * MB;
 const SNAPSHOT_COPIES = 5;
 const HOUR = 3_600_000;
-const SNAPSHOT_TOO_LARGE = "This library is larger than the 32 MB snapshot limit, so no snapshot was taken. Export a backup file from Settings instead.";
 
 /** What createRecoverySnapshot did. `warning` is set only when the library was left without a fresh snapshot it should have had. */
-export interface SnapshotResult { saved: boolean; skipped?: "recent" | "unchanged" | "too-large"; warning?: string }
+export interface SnapshotResult { saved: boolean; skipped?: "recent" | "unchanged"; warning?: string }
 
 /** The library's content as one hash, without the export time and the checksum that depends on it. */
 async function contentHash(json: string): Promise<string> {
   const content = json.replace(/"exportedAt":\d+,?/, "").replace(/,"integrity":\{[^}]*\}\}$/, "}");
   return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(content)))].map((n) => n.toString(16).padStart(2, "0")).join("");
-}
-
-/**
- * A cheap lower-bound guess of a snapshot's size: the text of items, notes and versions, without
- * serialising anything (long texts are kept apart and left out of snapshots, so books don't count). Only
- * used to skip the expensive export when the library is clearly too big.
- */
-async function estimateLibraryBytes(d: ReaderDB): Promise<number> {
-  let n = 0;
-  await d.docs.each((x) => { n += (x.html?.length || 0) + (x.text?.length || 0); });
-  await d.notes.each((x) => { n += (x.text?.length || 0) * 2; });
-  await d.revisions.each((x) => { n += (x.row?.html?.length || 0) + (x.row?.text?.length || 0) * 2; });
-  return n;
 }
 
 /**
@@ -90,15 +76,13 @@ export function pickSnapshots(existing: { id: string; createdAt: number; size: n
   return keep;
 }
 
+/** A copy holds no item texts (they stand in the items anyway), so it stays small and is made for any library. */
 async function takeSnapshot(force: boolean): Promise<SnapshotResult> {
   const d = db(); assertCurrentVersion(d);
   const last = await d.snapshots.orderBy("createdAt").last();
   if (!force && last && Date.now() - last.createdAt < 5 * 60_000) return { saved: false, skipped: "recent" };
-  const tooLarge: SnapshotResult = { saved: false, skipped: "too-large", warning: SNAPSHOT_TOO_LARGE };
-  if (await estimateLibraryBytes(d) > SNAPSHOT_LIMIT_BYTES) return tooLarge;
   const { exportAll } = await import("./exporter");
   const blob = await exportAll({ light: true });
-  if (blob.size > SNAPSHOT_LIMIT_BYTES) return tooLarge;
   const json = await blob.text();
   const hash = await contentHash(json);
   // Nothing changed since the latest snapshot (forced or not): another copy would only push an older one out.
@@ -117,20 +101,38 @@ async function takeSnapshot(force: boolean): Promise<SnapshotResult> {
   return { saved: true };
 }
 
+/** Why the last try to copy the library failed ("" when it didn't), for Recovery to say. */
+let problem = "";
+const watching = new Set<() => void>();
+export const snapshotProblem = () => problem;
+export const onSnapshotProblem = (f: () => void) => { watching.add(f); return () => { watching.delete(f); }; };
+function noteProblem(e?: unknown) {
+  const next = !e ? "" : isQuotaError(e) || (e as { code?: unknown }).code === "quota" ? "this device’s storage is full" : e instanceof Error && e.message ? e.message : "something went wrong";
+  if (next === problem) return;
+  problem = next;
+  watching.forEach((f) => f());
+}
+
 // Snapshots run one at a time (startup, the timer, an import and a restore can overlap).
 let snapshotQueue: Promise<unknown> = Promise.resolve();
 /**
  * Saves a snapshot of the whole library and says what happened. Not forced: skipped when the last one is
- * under five minutes old. Skipped either way when nothing changed since the last one, and (with a warning,
- * not an error) when the library is over the size limit. Throws for real failures (a full disk is a ReaderError("quota")).
+ * under five minutes old. Skipped either way when nothing changed since the last one. Throws for real failures
+ * (a full disk is a ReaderError("quota")).
  */
 export function snapshotLibrary(force = false): Promise<SnapshotResult> {
-  const run = snapshotQueue.then(() => takeSnapshot(force));
+  const run = snapshotQueue.then(async () => {
+    try {
+      const r = await takeSnapshot(force);
+      if (r.skipped !== "recent") { noteProblem(); await keepReserve(); }
+      return r;
+    } catch (e) { noteProblem(e); throw e; }
+  });
   snapshotQueue = run.catch(() => {});
   return run;
 }
 
-/** snapshotLibrary without the result, for callers that only wait for it. A library over the size limit no longer throws. */
+/** snapshotLibrary without the result, for callers that only wait for it. */
 export async function createRecoverySnapshot(force = false): Promise<void> { await snapshotLibrary(force); }
 
 /** The snapshot taken before something risky (import, merge). Never throws: a failure comes back as `warning`. */
@@ -143,7 +145,7 @@ export async function safetySnapshot(): Promise<SnapshotResult> {
 }
 
 /**
- * Makes the library what it was in a snapshot. The library as it is now is saved as a snapshot first (if that
+ * Makes the library what it was in a snapshot (item texts excepted: a copy has none, so an item keeps the text it has). The library as it is now is saved as a snapshot first (if that
  * can't be done, nothing is changed). Everything happens in one step: items go back to how they were, notes
  * that get replaced keep their current text in version history, and anything added since moves to Trash.
  * Settings and your reading history stay as they are.
@@ -157,7 +159,7 @@ export async function restoreSnapshot(id: string): Promise<{ restored: number; t
   try { data = JSON.parse(snapshot.json); } catch { throw new Error("That snapshot is damaged. Your library has not been changed."); }
   await checkBackup(data);
   const safety = await safetySnapshot();
-  if (safety.warning) throw new Error("Your library as it is now couldn't be saved first, so nothing was changed. Export a backup from Settings, or download this snapshot and import it there.");
+  if (safety.warning) throw new Error(`Your library as it is now couldn’t be saved first (${problem || "something went wrong"}), so nothing was changed.`);
   const { normalizeRow } = await import("./normalizeRow");
   const { queue, bumpDocsRev } = await import("./repo");
   const content = (row: any) => JSON.stringify({ ...row, updatedAt: 0 });
@@ -180,8 +182,7 @@ export async function restoreSnapshot(id: string): Promise<{ restored: number; t
         for (const [rowId, row] of wanted) {
           const stored = await target.get(rowId);
           const current = table === "docs" && stored && !row.apart ? await wholeDoc(d, stored) : stored;
-          // The text of this item was replaced by a shorter one since: that text is all there is.
-          if (row.apart && !await d.contents.get(rowId)) Object.assign(row, { html: (current as Doc)?.html ?? "", text: (current as Doc)?.text ?? row.text, apart: undefined });
+          if (row.apart) Object.assign(row, { html: (current as Doc)?.html ?? "", text: (current as Doc)?.text ?? row.text, apart: (current as Doc)?.apart });
           if (current && content(normalizeRow(table, current)) === content(row)) continue;
           await write(row, current);
           if (counted && !row.deleted) restored++;
@@ -244,16 +245,13 @@ let started = false;
 /** Automatic snapshots: shortly after a change, every five minutes, and at startup. Failures are reported once, not on every try. */
 export function startRecovery(onError: (message: string) => void) {
   if (started) return; started = true;
-  let timer: ReturnType<typeof setTimeout>; let running: Promise<void> | null = null; let lastFailure = 0; let tooLargeUntil = 0; let reported = false;
+  let timer: ReturnType<typeof setTimeout>; let running: Promise<void> | null = null; let lastFailure = 0; let reported = false;
+  void keepReserve();
   const report = (message: string) => { if (reported) return; reported = true; try { onError(message); } catch { /* the toast must never break recovery */ } };
   const snapshot = () => {
     const now = Date.now();
-    if (running || (lastFailure && now - lastFailure < 5 * 60_000) || now < tooLargeUntil) return;
-    running = snapshotLibrary().then((r) => {
-      lastFailure = 0;
-      if (r.skipped === "too-large") { tooLargeUntil = Date.now() + 60 * 60_000; report(r.warning || "This library is too large for automatic snapshots. Export a backup file from Settings."); }
-      else reported = false;
-    }, () => { lastFailure = Date.now(); report("An automatic recovery snapshot couldn't be saved. Export a backup file from Settings."); }).finally(() => { running = null; });
+    if (running || (lastFailure && now - lastFailure < 5 * 60_000)) return;
+    running = snapshotLibrary().then(() => { lastFailure = 0; reported = false; }, () => { lastFailure = Date.now(); report("An automatic recovery snapshot couldn't be saved. Export a backup file from Settings."); }).finally(() => { running = null; });
   };
   onLocalWrite(() => { clearTimeout(timer); timer = setTimeout(snapshot, 2500); });
   setInterval(snapshot, 5 * 60_000);

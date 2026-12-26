@@ -94,7 +94,7 @@ describe("the sidebar", () => {
     const card = el.querySelector(".nav-card")!;
     expect(card.textContent).toContain("No backup yet.");
     await click(byText(card, "button", "Back up now"));
-    expect(deps.exportAll).toHaveBeenCalledTimes(1);
+    expect(deps.exportFiles).toHaveBeenCalledTimes(1);
     expect(card.textContent).toContain("Last backup just now.");
     expect(Number(localStorage.getItem(KEYS.lastExport))).toBeGreaterThan(0);
   });

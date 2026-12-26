@@ -250,6 +250,14 @@ async function check() {
       await until(async () => assert.equal((await table(page, 'notes'))[0]?.text, 'Look closer'));
       await page.locator('.rp').getByRole('button', { name: /^Close/ }).click();
     });
+    await step('something removed by mistake comes back with Undo', async () => {
+      const { page, go, press } = phone.other;
+      await go(`#/item/${item}?tab=edit`);
+      page.once('dialog', (asked) => asked.accept());
+      await press('Remove from library');
+      await press('Undo');
+      await until(async () => assert.equal((await table(page, 'docs')).find((d) => d.id === item).deleted, false));
+    });
     await step('the flashcard is asked the next day', async () => {
       const { page, go, press } = phone.other;
       await go('#/practice');

@@ -95,7 +95,7 @@ Every way to read has its own switch and can be combined with the others.
 | Undo and redo for highlights and notes | ✅ | |
 | Highlights stay in place when fonts and layout change | ✅ | Checked in a browser with every typeface, size and both looks. |
 | Old libraries upgrade without loss | ✅ | Checked with a library made by the version before this work. |
-| Complete data export | ✅ | One file with everything, and Markdown for highlights and notes. More formats come in milestone 4. |
+| Complete data export | ✅ | One file with your library (in parts if it is too large for one), and Markdown for highlights and notes. The original files you added (EPUB, PDF, Word) aren’t in it: keep your own copies. More formats come in milestone 4. |
 | Control over what AI may see | ✅ | Off, only what I select, the part I'm in, or the whole text; single items can be kept away from AI altogether. AI never runs without being asked. |
 | Right-to-left texts and other languages | ✅ | Hindi and Arabic were tried. The app's own words are English. |
 | Works with the keyboard, a screen reader's names, large text, reduced motion | ✅ | Checked by tools and in Chromium; real screen readers and iPhones still need a person. |
@@ -200,7 +200,7 @@ The links lead to 78 projects (GitHub's lists for note-taking, PDF highlighters 
 | AI | choice of what it may see, items kept away from it, daily limits, answers that are kept, sorting, help with notes | answers with links to the page, conversations that stay, own questions, ask the whole library, a model on one's own computer instead of OpenAI (3) | Agents that work through a folder. Tables of facts from many documents. |
 | Library and notes | folders, tags, reading status, sorting and filters, trash, doubles, notes beside the text with earlier versions | the page of an item as the book's summary (2); links between notes (3) | Canvas, outliner and boards: other apps do that well, and exports lead there. |
 | Habit | short sessions, a daily goal without guilt, time left at one's own pace, what you could finish tonight | insights, reminders through the calendar, habits (2) | Points, levels and rankings: they reward the wrong thing. |
-| Taking it with you | everything in one file, Markdown for highlights and notes, one's own sync server, works offline, no tracking | Obsidian, Notion, Logseq, Anki, Zotero, tables, calendars, EPUB, Shortcuts, Zapier, n8n (4) | Publishing and editing together: Paperdesk belongs to one person. Editing PDF pages. Plugins. Encryption that even one's own server can't read: a decision for the owner, because a lost key would then mean a lost library. |
+| Taking it with you | your library in one file (without the original files), Markdown for highlights and notes, one's own sync server, works offline, no tracking | Obsidian, Notion, Logseq, Anki, Zotero, tables, calendars, EPUB, Shortcuts, Zapier, n8n (4) | Publishing and editing together: Paperdesk belongs to one person. Editing PDF pages. Plugins. Encryption that even one's own server can't read: a decision for the owner, because a lost key would then mean a lost library. |
 | For everyone | keys that can be changed, full keyboard use, names for screen readers, large text, reduced motion, typefaces for easier reading | voice commands (3) | The app's own words in other languages: a wish worth its own step, not started. |
 
 The number in brackets is the milestone.

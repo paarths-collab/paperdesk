@@ -1,19 +1,27 @@
-import { useState } from "react";
+import { useState, useSyncExternalStore } from "react";
 import { db, type Revision } from "../lib/db";
 import { useLive } from "../lib/useLive";
-import { listRevisions, restoreRevision, restoreSnapshot, safetySnapshot, snapshotLibrary } from "../lib/recovery";
-import { snapshotFile } from "../lib/exporter";
-import { listTrash, restoreFromTrash } from "../lib/trash";
-import { downloadBlob, stamp } from "./download";
+import { listRevisions, onSnapshotProblem, restoreRevision, restoreSnapshot, safetySnapshot, snapshotLibrary, snapshotProblem } from "../lib/recovery";
+import { bringBack, listClashes } from "../lib/clashes";
+import { snapshotFiles } from "../lib/exporter";
+import { listTrash, restoreFromTrash, type TrashTable } from "../lib/trash";
+import { stamp } from "./download";
+import { downloadFiles } from "./backup";
 import { useRoute } from "./router";
 import { toast } from "./toast";
 import { DictationRecovery } from "./Dictation";
 
+const KIND: Record<TrashTable, string> = { docs: "Reading", notes: "Note", highlights: "Highlight", cards: "Flashcard", tasks: "Action" };
+/** Only the everyday versions of notes are cut off: there are so many of them. */
+const NOTE_VERSIONS = 60;
+
 export function Recovery() {
   const route = useRoute(); const noteId = route.params.get("note") || "";
   const trash = useLive(listTrash, [], []);
+  const clashes = useLive(() => listClashes(noteId), [noteId], []);
   const versions = useLive(() => listRevisions(noteId ? "notes" : undefined, noteId || undefined), [noteId], []);
   const snapshots = useLive(() => db().snapshots.orderBy("createdAt").reverse().toArray(), [], []);
+  const problem = useSyncExternalStore(onSnapshotProblem, snapshotProblem);
   const [busy, setBusy] = useState(false); const [error, setError] = useState("");
   async function run(work: () => Promise<void>) {
     setBusy(true); setError("");
@@ -27,43 +35,56 @@ export function Recovery() {
     if (snap.warning) toast(snap.warning, true);
   }
   async function restoreLibrary(id: string, createdAt: number) {
-    if (!confirm(`Put your library back to how it was on ${new Date(createdAt).toLocaleString()}?\n\nPaperdesk saves a snapshot of today's library first. Notes changed since then keep their current text in version history, and items added since then move to Trash. Your settings stay as they are.`)) return;
+    if (!confirm(`Put your library back to how it was on ${new Date(createdAt).toLocaleString()}?\n\nPaperdesk saves a snapshot of today's library first. Notes changed since then keep their current text in version history, and items added since then move to Trash. Item texts and your settings stay as they are.`)) return;
     const { restored, trashed } = await restoreSnapshot(id);
     toast(!restored && !trashed ? "Your library already matches that snapshot" : `Library restored: ${restored} put back, ${trashed} moved to Trash`);
   }
   async function snapshotNow() {
     const r = await snapshotLibrary(true);
-    if (r.warning) toast(r.warning, true);
-    else if (r.saved) toast("Snapshot saved");
+    if (r.saved) toast("Snapshot saved");
     else toast(r.skipped === "unchanged" ? "No changes since the last snapshot" : "No snapshot was needed just now");
   }
+  let notes = 0;
+  const history = versions.filter((v) => v.reason !== "sync-conflict" && (v.table !== "notes" || !!noteId || ++notes <= NOTE_VERSIONS));
+  const nameOf = (row: any) => row.title || row.name || row.front || row.text?.slice(0, 80) || "Untitled";
   return <main className="wrap page recovery"><h1>Recovery</h1>
     <p className="lead">Restore deleted work and earlier versions. Recovery snapshots stay on this device; download backups for a separate copy.</p>
     {error && <p role="alert" className="status err">{error}</p>}
+    {clashes.length > 0 && <section className="card panel"><h2>Changed on two devices</h2>
+      <p className="muted">The same thing was changed in two places. This is what was left out.</p>
+      <ul className="recovery-list">{clashes.map((clash) => <li key={clash.id} className="recovery-clash">
+        <div><b>{clash.name}</b><p className="muted small">{new Date(clash.savedAt).toLocaleString()}</p></div>
+        <ul>{clash.differs.map((x) => <li key={x.field}>
+          <div><p className="muted small">{x.label}</p><p className="recovery-preview">{x.value}</p></div>
+          <button className="btn" disabled={busy} aria-label={`Bring back ${x.label.toLowerCase()}: ${clash.name}`} onClick={() => void run(async () => { await bringBack(clash.id, x.field); toast("Brought back"); })}>Bring back</button>
+        </li>)}</ul>
+      </li>)}</ul>
+    </section>}
     <DictationRecovery />
     <section className="card panel"><h2>Trash</h2>
       {!trash.length ? <p className="muted">Nothing in Trash.</p> : <ul className="recovery-list">{trash.map((item) => <li key={`${item.table}:${item.id}`}>
-        <div><b>{item.title}</b><p className="muted small">{item.table === "docs" ? "Reading" : item.table === "notes" ? "Note" : "Highlight"} · {new Date(item.deletedAt).toLocaleString()}</p>
+        <div><b>{item.title}</b><p className="muted small">{KIND[item.table]} · {new Date(item.deletedAt).toLocaleString()}</p>
           {!item.canRestore && <p className="muted small">This older deletion has no saved article text. Reimport the original to recover its kept highlights.</p>}</div>
         <button className="btn" disabled={busy || !item.canRestore} onClick={() => void run(async () => { await restoreFromTrash(item.table, item.id); toast("Restored from Trash"); })}>Restore</button>
       </li>)}</ul>}
     </section>
     <section className="card panel"><h2>{noteId ? "Note history" : "Version history"}</h2>
-      <p className="muted">Earlier note versions are kept as you write. Concurrent edits are preserved here; recovered note copies also appear in Notes.</p>
-      {!versions.length ? <p>No earlier versions yet.</p> : <ul className="recovery-list">{[...versions].sort((a,b) => b.savedAt - a.savedAt).slice(0, 60).map((version) => <li key={version.id}>
-        <div><b>{version.row.title || version.row.text?.slice(0, 80) || "Untitled"}</b>
-          <p className="muted small">{new Date(version.savedAt).toLocaleString()} · {version.reason === "sync-conflict" ? "Concurrent change" : "Earlier version"}</p>
+      <p className="muted">Earlier note versions are kept as you write. Recovered note copies also appear in Notes.</p>
+      {!history.length ? <p>No earlier versions yet.</p> : <ul className="recovery-list">{history.map((version) => <li key={version.id}>
+        <div><b>{nameOf(version.row)}</b>
+          <p className="muted small">{new Date(version.savedAt).toLocaleString()} · Earlier version</p>
           <p className="recovery-preview">{String(version.row.text || "").slice(0, 260)}</p></div>
         <button className="btn" disabled={busy} onClick={() => void run(() => restore(version))}>Restore version</button>
       </li>)}</ul>}
     </section>
     <section className="card panel"><h2>Library snapshots</h2>
-      <p className="muted">Paperdesk saves the whole library as you work and keeps up to five copies, spread over the last day. They share this browser's storage, so keep an exported file outside Paperdesk too.</p>
+      <p className="muted">Paperdesk copies your library as you work and keeps up to five copies, spread over the last day. The texts of your items aren’t copied: they stay with the items. The copies share this browser's storage, so keep an exported file outside Paperdesk too.</p>
+      {problem && <p className="status err" role="status">No new copy could be made: {problem}.</p>}
       <button className="btn" disabled={busy} onClick={() => void run(snapshotNow)}>Create snapshot now</button>
       <ul className="recovery-list">{snapshots.map((snapshot) => <li key={snapshot.id}><div><b>{new Date(snapshot.createdAt).toLocaleString()}</b></div>
         <div className="recovery-actions">
           <button className="btn" disabled={busy} onClick={() => void run(() => restoreLibrary(snapshot.id, snapshot.createdAt))}>Restore this snapshot</button>
-          <button className="btn ghost" onClick={() => void run(async () => downloadBlob(await snapshotFile(snapshot.json), `paperdesk-snapshot-${stamp(new Date(snapshot.createdAt))}.json`))}>Download</button>
+          <button className="btn ghost" onClick={() => void run(async () => downloadFiles(await snapshotFiles(snapshot.json), `paperdesk-snapshot-${stamp(new Date(snapshot.createdAt))}`))}>Download</button>
         </div></li>)}</ul>
     </section>
   </main>;

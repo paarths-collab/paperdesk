@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { AiEffort, AiEngine, Settings as SettingsT } from "../lib/types";
 import {
-  exportNotesMarkdown, importAll, useAiSettings, useAiUsage,
+  exportNotesMarkdown, filesSize, importAll, takeLook, useAiSettings, useAiUsage, useLive,
 } from "./deps";
 import { AiControls } from "./AiControls";
 import { Icon } from "./icons";
@@ -23,7 +23,7 @@ import { ReadingSection } from "./settings/ReadingSection";
 import { LearningSection } from "./settings/LearningSection";
 import { ShortcutsSection } from "./settings/ShortcutsSection";
 import { PrivacySection } from "./settings/PrivacySection";
-import { StorageSection } from "./settings/StorageSection";
+import { count, size, StorageSection } from "./settings/StorageSection";
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 /** "2 items, 3 highlights and 1 note" (notes left out when there are none). */
@@ -200,6 +200,10 @@ function Backup() {
   const [busy, setBusy] = useState<string | null>(null);
   const last = useLastExport();
   const backupFile = useRef<HTMLInputElement>(null);
+  // Said only when there are such files, before anybody relies on the backup.
+  const { files, bytes } = useLive(() => filesSize().catch(() => ({ files: 0, bytes: 0 })), [], { files: 0, bytes: 0 });
+  // The look a backup came with, when it differs from one chosen here: the offer stays until it is answered.
+  const [look, setLook] = useState<SettingsT | null>(null);
 
   async function run(what: string, fn: () => Promise<void>) {
     if (busy) return;
@@ -212,14 +216,23 @@ function Backup() {
     toast("Notes downloaded");
   });
   const importBackup = (file: File) => run("backup", async () => {
+    setLook(null);
     const r = await importAll(file);
-    toast(r.warning ? `Imported ${counted(r)}. ${r.warning}` : `Imported ${counted(r)}`, !!r.warning);
+    const more = [
+      r.inTrash ? `${plural(r.inTrash, "item")} in the file ${r.inTrash === 1 ? "is" : "are"} in Trash here: bring ${r.inTrash === 1 ? "it" : "them"} back in Recovery.` : "",
+      r.needFile ? `${plural(r.needFile, "item")} ${r.needFile === 1 ? "has" : "have"} pictures that are only in the original file: add that file again to see them.` : "",
+      r.warning || "",
+    ].filter(Boolean);
+    toast([`Imported ${counted(r)}${more.length ? "." : ""}`, ...more].join(" "), more.length > 0);
+    setLook(r.look ?? null);
   });
+  const useThatLook = () => run("look", async () => { await takeLook(look!); setLook(null); toast("The look from the backup is on"); });
 
   return (
     <Section id="backup" title="Back up and restore" lead="Sync also shares edits and deletions. Download a separate backup regularly to protect your library.">
       <div className="set-row">
-        <div><b>Everything</b><p className="muted">Articles, highlights, notes, folders and settings in one file. Last full backup: {ago(last)}.</p></div>
+        <div><b>Everything</b><p className="muted">Articles, highlights, notes, folders and settings in one file. Last full backup: {ago(last)}.</p>
+          {files > 0 && <p className="muted">{count(files, "original file")} ({size(bytes)}) {files === 1 ? "isn’t" : "aren’t"} in it. Keep your own copies: larger pictures come from them.</p>}</div>
         <button className="btn primary" type="button" onClick={exportJson} disabled={!!busy}><Icon name="download" />{busy === "json" ? "Preparing…" : "Export everything (JSON)"}</button>
       </div>
       <div className="set-row">
@@ -230,6 +243,12 @@ function Backup() {
         <div><b>Bring a backup in</b><p className="muted">Importing merges: nothing is deleted, and where an item exists in both, the newer copy wins. The file from the first prototype (“Export for the new app”) can be opened here too.</p></div>
         <button className="btn" type="button" onClick={() => backupFile.current?.click()} disabled={!!busy}><Icon name="upload" />{busy === "backup" ? "Importing…" : "Import a backup"}</button>
       </div>
+      {look && (
+        <div className="set-row" role="status">
+          <div><b>Your look was kept</b><p className="muted">The backup has another look. Where you had chosen your own here, yours stayed.</p></div>
+          <button className="btn" type="button" onClick={useThatLook} disabled={!!busy}>Use the look from the backup</button>
+        </div>
+      )}
       <div className="set-row">
         <div><b>Something twice?</b><p className="muted">See what is in your library more than once, and keep the one you want.</p></div>
         <a className="btn" href="#/library?doubles=1"><Icon name="copy" />Look for doubles</a>

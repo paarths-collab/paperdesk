@@ -2,15 +2,20 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db, openUserDB, setCurrentUser } from "./db";
 import { createFolder, getDoc, getNote, getSettings, listDocs, listFolders, listHighlights, listNotes, putHighlight, removeDoc, removeHighlight, saveDoc, saveNote, setSettings, updateDoc, type NewDoc } from "./repo";
-import { SNAPSHOT_LIMIT_BYTES, createRecoverySnapshot, listRevisions, migratePreviousLibrary, pickSnapshots, requestPersistentStorage, restoreRevision, restoreSnapshot, safetySnapshot, snapshotLibrary, startRecovery } from "./recovery";
-import { restoreFromTrash } from "./trash";
+import { createRecoverySnapshot, keepRevision, listRevisions, migratePreviousLibrary, pickSnapshots, requestPersistentStorage, restoreRevision, restoreSnapshot, safetySnapshot, snapshotLibrary, snapshotProblem, startRecovery } from "./recovery";
+import { listTrash, restoreFromTrash } from "./trash";
+import { bringBack, listClashes } from "./clashes";
+import { addCard, addTask, removeCard, removeTask } from "./study";
 import { ReaderError } from "./types";
 
 const docOf = (text: string) => ({ type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text }] }] });
 const note = (text: string) => ({ id: "note", title: text, text, doc: docOf(text) });
 const texts = async () => (await db().snapshots.orderBy("createdAt").toArray()).map((s) => JSON.parse(s.json).notes[0].text);
-/** More than a snapshot can hold. (Long books don't count: their text is kept apart and stays out of snapshots.) */
-const hugeNote = () => saveNote({ id: "huge", title: "Huge", text: "x".repeat(SNAPSHOT_LIMIT_BYTES / 2 + 1), doc: docOf("huge") });
+const full = () => Object.assign(new Error("The quota has been exceeded."), { name: "QuotaExceededError" });
+/** No copy can be written: the one way left for a copy to fail. */
+const noCopies = () => vi.spyOn(db().snapshots, "put").mockRejectedValue(full());
+/** More than the 32 MB that used to be the most a library could have and still be copied. */
+const bigLibrary = async () => { for (let i = 0; i < 180; i++) await saveDoc(article(`Long read ${i}`, { text: `${i} ${"x".repeat(190_000)}`, html: "" })); };
 const article = (title: string, over: Partial<NewDoc> = {}): NewDoc => ({ kind: "article", title, author: "", siteName: "", url: "", sourceKey: `test:${title}`, html: `<p>${title}</p>`, text: title, words: 1, leadImage: "", published: "", summary: "", genre: "Other", tags: [], userSet: {}, previewOnly: false, extractor: "test", ...over });
 beforeEach(() => setCurrentUser(`recovery-${crypto.randomUUID()}`));
 afterEach(() => { vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -70,29 +75,40 @@ describe("snapshots", () => {
     expect([...keep].length).toBeLessThanOrEqual(2); // 20 + 40 + 40 fits under 96; a third 40 would not
   });
 
-  it("estimates size before serialising, skips a too-large library with a warning and never throws", async () => {
-    await hugeNote();
-    const exporter = await import("./exporter");
-    const exportAll = vi.spyOn(exporter, "exportAll");
-    expect(await snapshotLibrary(true)).toMatchObject({ saved: false, skipped: "too-large", warning: expect.stringMatching(/32 MB/) });
-    expect(exportAll).not.toHaveBeenCalled(); // the cheap estimate was enough
-    await expect(createRecoverySnapshot(true)).resolves.toBeUndefined();
-    expect(await safetySnapshot()).toMatchObject({ saved: false, warning: expect.any(String) });
-    expect(await db().snapshots.count()).toBe(0);
+  it("copies a library of any size, without its texts", async () => {
+    await bigLibrary();
+    expect(await snapshotLibrary(true)).toEqual({ saved: true });
+    const [copy] = await db().snapshots.toArray();
+    expect(copy.size).toBeLessThan(1024 * 1024);
+    expect(JSON.parse(copy.json).docs.every((d: any) => d.html === "" && d.text === "" && d.apart)).toBe(true);
   }, 60_000);
 
-  it("restoring a version is not blocked by a library too big to snapshot", async () => {
+  it("a copy holds no item texts; restoring and downloading it give them back", async () => {
+    const doc = await saveDoc(article("Short", { html: "<p>the words of it</p>", text: "the words of it" }));
+    await snapshotLibrary(true);
+    const [copy] = await db().snapshots.toArray();
+    expect(copy.json).not.toContain("the words of it");
+    const { snapshotFiles } = await import("./exporter");
+    const file = JSON.parse(await (await snapshotFiles(copy.json))[0].text());
+    expect(file.docs[0]).toMatchObject({ html: "<p>the words of it</p>", text: "the words of it" });
+    expect(file.docs[0].apart).toBeUndefined();
+    await updateDoc(doc.id, { title: "Renamed" });
+    await removeDoc(doc.id);
+    expect(await restoreSnapshot(copy.id)).toEqual({ restored: 1, trashed: 0 });
+    expect(await getDoc(doc.id)).toMatchObject({ title: "Short", html: "<p>the words of it</p>", text: "the words of it" });
+    expect((await getDoc(doc.id))!.apart).toBeUndefined();
+  });
+
+  it("restoring a version is not blocked when no copy can be made", async () => {
     await saveNote(note("First")); await saveNote(note("Second"));
-    await hugeNote();
     const [version] = await listRevisions("notes", "note");
-    // What Recovery does: a forced snapshot, then the restore.
-    await createRecoverySnapshot(true);
+    noCopies();
+    expect(await safetySnapshot()).toMatchObject({ saved: false, warning: expect.any(String) });
     await restoreRevision(version.id);
     expect((await getNote("note"))?.text).toBe("First");
-  }, 60_000);
+  });
 
   it("maps a full disk to the quota error in snapshots, restores and Trash", async () => {
-    const full = () => Object.assign(new Error("The quota has been exceeded."), { name: "QuotaExceededError" });
     await saveNote(note("First")); await saveNote(note("Second"));
     const [version] = await listRevisions("notes", "note");
     await db().notes.update("note", { deleted: true });
@@ -162,20 +178,127 @@ describe("restoring a snapshot", () => {
   });
 });
 
+describe("a full disk", () => {
+  it("gives up the oldest copy and the reserve, and the removal goes through", async () => {
+    const doc = await saveDoc(article("Big one"));
+    await snapshotLibrary(true);
+    await updateDoc(doc.id, { title: "Bigger one" });
+    await snapshotLibrary(true);
+    expect(await db().meta.get("room-reserve")).toBeDefined();
+    const [oldest, newest] = await db().snapshots.orderBy("createdAt").toArray();
+    // Full until something is given up.
+    const put = db().docs.put.bind(db().docs);
+    const tries = vi.spyOn(db().docs, "put").mockImplementationOnce(() => { throw full(); }).mockImplementation(put);
+    await removeDoc(doc.id);
+    expect(tries).toHaveBeenCalledTimes(2);
+    expect(await getDoc(doc.id)).toBeUndefined();
+    expect((await db().snapshots.toArray()).map((c) => c.id)).toEqual([newest.id]);
+    expect(oldest.id).not.toBe(newest.id);
+    expect(await db().meta.get("room-reserve")).toBeUndefined();
+  });
+
+  it("says what really frees room when there is nothing left to give up", async () => {
+    const doc = await saveDoc(article("Stays"));
+    await db().meta.delete("room-reserve");
+    vi.spyOn(db().docs, "put").mockImplementation(() => { throw full(); });
+    await expect(removeDoc(doc.id)).rejects.toMatchObject({ code: "quota", message: expect.stringMatching(/saved pictures.*old voice recordings/) });
+    expect((await getDoc(doc.id))?.title).toBe("Stays");
+  });
+});
+
+describe("a clash between devices", () => {
+  const mine = { id: "h", docId: "d", color: "yellow", note: "My remark", start: 0, end: 3, text: "abc", prefix: "", suffix: "", created: 1, updatedAt: 1, deleted: false };
+  const lose = (table: "highlights" | "cards" | "kept", row: any) => db().transaction("rw", db().revisions, () => keepRevision(db(), table, row, "sync-conflict"));
+
+  it("is shown with what was left out only, and that alone comes back", async () => {
+    await lose("highlights", mine);
+    await db().highlights.put({ ...mine, color: "mint", note: "", updatedAt: 2 });
+    const [clash] = await listClashes();
+    expect(clash.differs).toEqual([{ field: "note", label: "Remark", value: "My remark" }, { field: "color", label: "Colour", value: "Yellow" }]);
+    await bringBack(clash.id, "note");
+    expect(await db().highlights.get("h")).toMatchObject({ note: "My remark", color: "mint" });
+    expect((await listClashes())[0].differs.map((x) => x.field)).toEqual(["color"]);
+  });
+
+  it("brings one colour name back without the others", async () => {
+    const row = (data: unknown) => ({ id: "library:settings:meanings", docId: "", kind: "settings", key: "meanings", data, by: "", created: 1, updatedAt: 1, deleted: false });
+    await lose("kept", row({ yellow: { label: "Central", does: "important" } }));
+    await db().kept.put(row({ mint: { label: "To do", does: "action" } }) as any);
+    const [clash] = await listClashes();
+    expect(clash.name).toBe("Highlight colours");
+    await bringBack(clash.id, "data.yellow");
+    expect((await db().kept.get("library:settings:meanings"))!.data).toEqual({ yellow: { label: "Central", does: "important" }, mint: { label: "To do", does: "action" } });
+  });
+
+  it("is not pushed out by the everyday versions that follow", async () => {
+    await saveNote(note("v0"));
+    const now = (await getNote("note"))!;
+    await db().transaction("rw", db().revisions, () => keepRevision(db(), "notes", { ...now, title: "Lost title" }, "sync-conflict"));
+    for (let i = 0; i < 30; i++) await db().transaction("rw", db().revisions, () => keepRevision(db(), "notes", now, "restore"));
+    expect((await listRevisions("notes", "note")).length).toBe(25);
+    expect((await listClashes()).map((c) => c.differs[0].value)).toEqual(["Lost title"]);
+  });
+
+  it("travels in a backup for flashcards too", async () => {
+    await lose("cards", { id: "c", docId: "", front: "Q", back: "My answer", updatedAt: 1, deleted: false });
+    await db().cards.put({ id: "c", docId: "", front: "Q", back: "Old", updatedAt: 2, deleted: false } as any);
+    const { exportAll, importAll } = await import("./exporter");
+    const file = new File([await exportAll()], "backup.json");
+    setCurrentUser(`recovery-${crypto.randomUUID()}`);
+    await importAll(file);
+    expect((await listClashes())[0].differs).toEqual([{ field: "back", label: "Answer", value: "My answer" }]);
+  });
+});
+
+describe("Trash", () => {
+  const h = { id: "h", docId: "d", color: "blue" as const, note: "", start: 0, end: 3, text: "abc", prefix: "", suffix: "", created: 1, updatedAt: 0, deleted: false };
+
+  it("brings a highlight back with its card, and a card alone", async () => {
+    await putHighlight(h);
+    await addCard({ id: "h:card", front: "Q from the highlight", back: "A", highlightId: "h" });
+    await addTask({ id: "h:task", text: "Removed long before", highlightId: "h" });
+    await addCard({ id: "own", front: "My own card", back: "A" });
+    await removeTask("h:task");
+    await db().tasks.update("h:task", { updatedAt: Date.now() - 60_000 });
+    await removeHighlight("h");
+    await removeCard("h:card");
+    await removeCard("own");
+    expect((await listTrash()).map((x) => x.title).sort()).toEqual(["My own card", "Removed long before", "abc"]);
+    await restoreFromTrash("highlights", "h");
+    expect((await db().cards.get("h:card"))!.deleted).toBe(false);
+    expect((await db().tasks.get("h:task"))!.deleted).toBe(true); // it was removed on its own, earlier
+    await restoreFromTrash("cards", "own");
+    expect((await db().cards.get("own"))!.deleted).toBe(false);
+  });
+});
+
+describe("a library that had grown past the old limit", () => {
+  it("can still go back to an earlier copy, also one that holds its texts", async () => {
+    const early = await saveDoc(article("Early"));
+    const { exportAll } = await import("./exporter");
+    await db().snapshots.put({ id: "old", createdAt: 1, json: await (await exportAll()).text() });
+    await bigLibrary();
+    await removeDoc(early.id);
+    expect(await restoreSnapshot("old")).toEqual({ restored: 1, trashed: 180 });
+    expect((await getDoc(early.id))?.title).toBe("Early");
+  }, 120_000);
+});
+
 describe("startRecovery", () => {
-  it("tells the person about a library too large for snapshots once, not on every try", async () => {
+  it("tells the person that no copy can be made once, not on every try, and Recovery can say why", async () => {
     vi.useFakeTimers({ toFake: ["setInterval"] });
     try {
-      await hugeNote();
+      await saveNote(note("v1"));
+      noCopies();
       const onError = vi.fn();
       startRecovery(onError);
       await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1));
-      expect(onError.mock.calls[0][0]).toMatch(/32 MB/);
+      expect(snapshotProblem()).toBe("this device’s storage is full");
       for (let i = 0; i < 6; i++) { vi.advanceTimersByTime(5 * 60_000); await new Promise((r) => setTimeout(r, 5)); }
       expect(onError).toHaveBeenCalledTimes(1);
       expect(await db().snapshots.count()).toBe(0);
     } finally { vi.useRealTimers(); }
-  }, 60_000);
+  });
 });
 
 describe("requestPersistentStorage", () => {
@@ -217,14 +340,15 @@ describe("migratePreviousLibrary", () => {
     expect(saved.docs.some((d: any) => d.id === "legacy-doc")).toBe(false); // taken before the merge
   });
 
-  it("still merges when the library is too big to snapshot, and reports it", async () => {
+  it("still merges when no copy can be made, and reports it", async () => {
     const legacyId = `legacy-${crypto.randomUUID()}`;
     const legacy = openUserDB(legacyId);
     await legacy.docs.put({ id: "legacy-doc", kind: "article", title: "From the old library", html: "", text: "old", addedAt: 1, updatedAt: 2, deleted: false } as any);
     legacy.close();
     vi.stubGlobal("localStorage", { getItem: (k: string) => (k === "reader-auth" ? JSON.stringify({ user: { id: legacyId } }) : null) });
-    await hugeNote();
-    expect(await migratePreviousLibrary()).toMatchObject({ warning: expect.stringMatching(/32 MB/) });
+    await saveNote(note("Current library"));
+    noCopies();
+    expect(await migratePreviousLibrary()).toMatchObject({ warning: expect.stringMatching(/storage is full/) });
     expect((await db().docs.get("legacy-doc"))?.title).toBe("From the old library");
-  }, 60_000);
+  });
 });
