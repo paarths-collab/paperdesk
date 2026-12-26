@@ -115,10 +115,6 @@
 .rp-wait{margin:0;color:var(--muted);animation:rp-pulse 1.2s infinite}
 @keyframes rp-pulse{50%{opacity:.45}}
 @media (prefers-reduced-motion:reduce){.rp-wait{animation:none}}
-.rp-answer{font-family:var(--read-font);font-size:16px;line-height:1.6}
-.rp-answer p,.rp-answer ul,.rp-answer ol{margin:0 0 .7em}
-.rp-answer ul,.rp-answer ol{padding-left:1.3em}
-.rp-answer .rp-h{font-weight:700}
 .rp-sources ul{list-style:none;margin:0;padding:0}
 .rp-sources li{margin:0 0 6px}
 .rp-sources a{display:inline-flex;align-items:center;gap:5px;color:var(--ink);text-decoration:underline;text-underline-offset:2px;font-size:14px;overflow-wrap:anywhere}

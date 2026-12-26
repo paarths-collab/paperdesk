@@ -6,6 +6,7 @@ import { stillChecking } from "../lib/aiHold";
 import { docToMarkdown, markdownToDoc, type PMNode } from "../lib/notesMarkdown";
 import { aiByline, aiProblem, articleFor, AWAY_NOTE, isAbort, LEFT_OUT, sendableNote, type AiContextPart, type AiProblem } from "./notesAi";
 import * as nd from "./notesDeps";
+import { blockEls } from "./Answer";
 import { ChatInput, useChatOptions, type ChatOptions } from "./ChatInput";
 import { Icon } from "./icons";
 
@@ -58,45 +59,6 @@ export async function aboutNote(docId: string, title: string, doc: unknown): Pro
 }
 
 // ── Markdown preview ──
-function inlineEls(nodes: PMNode[] | undefined): ReactNode[] {
-  return (nodes || []).map((n, i) => {
-    if (n.type === "hardBreak") return <br key={i} />;
-    let el: ReactNode = n.text || "";
-    for (const m of n.marks || []) {
-      if (m.type === "bold") el = <strong>{el}</strong>;
-      else if (m.type === "italic") el = <em>{el}</em>;
-      else if (m.type === "strike") el = <s>{el}</s>;
-      else if (m.type === "underline") el = <u>{el}</u>;
-      else if (m.type === "highlight") el = <mark>{el}</mark>;
-      else if (m.type === "code") el = <code>{el}</code>;
-      else if (m.type === "link") el = <a href={String(m.attrs?.href || "")} target={String(m.attrs?.href || "").startsWith("#") ? undefined : "_blank"} rel="noopener noreferrer">{el}</a>;
-    }
-    return <Fragment key={i}>{el}</Fragment>;
-  });
-}
-
-function blockEls(nodes: PMNode[] | undefined): ReactNode[] {
-  return (nodes || []).map((n, i) => {
-    const k = n.content;
-    switch (n.type) {
-      case "paragraph": return <p key={i}>{inlineEls(k)}</p>;
-      case "heading": { const H = (`h${Math.min(3, Number(n.attrs?.level) || 1) + 1}`) as "h2"; return <H key={i}>{inlineEls(k)}</H>; }
-      case "bulletList": return <ul key={i}>{(k || []).map((li, j) => <li key={j}>{blockEls(li.content)}</li>)}</ul>;
-      case "orderedList": return <ol key={i} start={Number(n.attrs?.start) || 1}>{(k || []).map((li, j) => <li key={j}>{blockEls(li.content)}</li>)}</ol>;
-      case "taskList": return <ul key={i} className="task">{(k || []).map((li, j) => <li key={j}><input type="checkbox" disabled checked={!!li.attrs?.checked} aria-label={li.attrs?.checked ? "Done" : "To do"} />{blockEls(li.content)}</li>)}</ul>;
-      case "blockquote": return <blockquote key={i}>{blockEls(k)}</blockquote>;
-      case "codeBlock": return <pre key={i}><code>{(k || []).map((t) => t.text).join("")}</code></pre>;
-      case "horizontalRule": return <hr key={i} />;
-      case "table": return (
-        <div key={i} className="tableWrapper"><table><tbody>{(k || []).map((r, j) => <tr key={j}>{(r.content || []).map((c, x) => (c.type === "tableHeader" ? <th key={x}>{blockEls(c.content)}</th> : <td key={x}>{blockEls(c.content)}</td>))}</tr>)}</tbody></table></div>
-      );
-      case "collapsible": return <details key={i} open><summary>{inlineEls(k?.[0]?.content)}</summary>{blockEls(k?.[1]?.content)}</details>;
-      case "quoteCard": return <blockquote key={i}>{String(n.attrs?.text || "")}</blockquote>;
-      default: return <Fragment key={i}>{blockEls(k)}</Fragment>;
-    }
-  });
-}
-
 export function MarkdownPreview({ md }: { md: string }) {
   return <div className="note-ai-md">{blockEls(markdownToDoc(md).content)}</div>;
 }
