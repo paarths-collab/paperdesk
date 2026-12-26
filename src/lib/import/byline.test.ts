@@ -85,6 +85,12 @@ describe("a saved page", () => {
     for (const poem of poems) expect(r.text).toContain(poem);
     for (const name of names) expect(`${r.author} ${r.text}`).toContain(name);
   });
+  it("keeps every short piece when each has an author and a date", async () => {
+    const names = ["Ada Brook", "Sam Lee", "Kim Roe"];
+    const r = await link("Three dated poems", poems.map((poem, i) => `<h2>Poem ${i + 1}</h2><p>By ${names[i]}</p><p>March ${i + 1}, 2024</p><p>${poem}</p>`).join(""));
+    for (const poem of poems) expect(r.text).toContain(poem);
+    for (const name of names) expect(`${r.author} ${r.text}`).toContain(name);
+  });
   it("shows the one author whose line it leaves out, and keeps the line under it", async () => {
     const r = await link("The Flood", paras(["By Jane Doe", "What I learned from a winter on the island.", "March 3, 2024"]));
     expect(r.author).toBe("Jane Doe");

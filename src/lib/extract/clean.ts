@@ -304,7 +304,7 @@ export function trimJunk(root: Element, byline: Element | null = null): number {
       for (let i = cut; i >= 0; i--) {
         const b = blocks[i];
         const junk = isJunkBlock(b, "start");
-        if (junk || (seenJunk && !isMedia(b) && i > 0 && isJunkBlock(blocks[i - 1], "start"))) {
+        if (junk || (seenJunk && !isMedia(b) && !/[.!?…।]["'”’»)]*$/.test(flat(b.textContent)) && i > 0 && isJunkBlock(blocks[i - 1], "start"))) {
           if (b.isConnected) { removeWithWrapper(b, root); removed++; }
         }
         seenJunk = seenJunk || junk;
