@@ -187,6 +187,11 @@ describe("nothing is left out without a word", () => {
     }
   });
 
+  it("keeps a Zotero list item’s own words beside its paragraphs, and those further in", () => {
+    const html = `<div class="zotero-note"><ul><li>outer<ul><li><p>inner</p></li><li>more</li></ul></li><li>bare<p>beside it</p></li></ul></div>`;
+    expect(detectAll("n.html", html, "zotero").books[0].marks.map((m) => m.note)).toEqual(["outer", "inner", "more", "bare", "beside it"]);
+  });
+
   it("keeps the lists and subheadings of a Zotero note, also past a line across", () => {
     const cite = `<span class="citation">(<a href="zotero://select/library/items/AAAA">Woolf, 1925, p. 1</a>)</span>`;
     const html = `<div class="zotero-note"><p><span class="highlight">“A room.”</span> ${cite}</p><p>Own para</p><h2>My own heading</h2><ul><li>list thought<ul><li>under it</li></ul></li><li><p>in a paragraph</p></li></ul></div>`;

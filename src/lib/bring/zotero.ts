@@ -53,11 +53,11 @@ export function readZoteroHtml(html: string, name: string): Read {
   const own = [...doc.querySelectorAll(".zotero-note")];
   const notes = (own.length ? own : [doc.body]).map((root): Note => ({
     heading: oneLine(root.querySelector("h1")?.firstChild?.textContent),
-    // The person's subheadings and lists are their words too. A list item with paragraphs in it is read as those.
-    entries: [...root.querySelectorAll("p, li, h1, h2, h3, h4, h5, h6")].filter((p) => p !== root.querySelector("h1") && !(p.tagName === "LI" && p.querySelector("p"))).map((found) => {
+    // The person's subheadings and lists are their words too.
+    entries: [...root.querySelectorAll("p, li, h1, h2, h3, h4, h5, h6")].filter((p) => p !== root.querySelector("h1")).map((found) => {
       const p = found.cloneNode(true) as Element;
-      // A list inside this one is read item by item.
-      p.querySelectorAll("ul, ol").forEach((e) => e.remove());
+      // Lists and paragraphs inside this one are read by themselves; what is left is its own.
+      p.querySelectorAll("ul, ol, p").forEach((e) => e.remove());
       const quote = p.querySelector(".highlight, .underline"), citation = p.querySelector(".citation");
       const words = clean(quote?.textContent).replace(EDGES, "");
       // What follows the links on the same line is the person's comment.
