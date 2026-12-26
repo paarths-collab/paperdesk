@@ -169,6 +169,21 @@ describe("before reading", () => {
     expect(ai.data).not.toHaveBeenCalled();
   });
 
+  it("picks nothing out of the middle of a book, or of a story that isn't marked as one", async () => {
+    ai.settings.available = false;
+    const told = ["“Where is the necklace?” asked Clara.", "“Gone,” said the constable.", "“Gone where?” cried Alice."].map((t) => `<p>${t}</p>`).join("");
+    for (const o of [{ html: `${told}${ARTICLE}` }, { doc: { kind: "book" as const, genre: "" } }]) {
+      await show(o);
+      await s!.run("overview");
+      await seen(() => expect(texts(".rx-group h3")).toContain("How it begins"));
+      expect(texts(".rx-group h3")).not.toContain("Sentences that say a lot");
+      await s!.close();
+    }
+    await show();
+    await s!.run("overview");
+    await seen(() => expect(texts(".rx-group h3")).toContain("Sentences that say a lot"));
+  });
+
   it("says more when asked, without spoilers, and keeps it", async () => {
     ai.data.mockResolvedValue({ data: { about: "A piece about attention.", points: ["Why minds wander."], good: "Anyone who reads.", minutes: 0 }, by: "Test" });
     await show({ doc: { genre: "Fiction" } });

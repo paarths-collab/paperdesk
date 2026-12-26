@@ -34,6 +34,19 @@ describe("before reading", () => {
     expect(isStory("General", "“Go,” she said. ".repeat(8))).toBe(true);
     expect(isStory("Science", text)).toBe(false);
   });
+  it("knows a story by its talk, in whatever way it is written", () => {
+    const told = (...lines: string[]) => isStory("General", lines.join("\n"));
+    expect(told("“Where were you?” said Alice.", "“Out,” said the constable.", "“Out where?” cried Clara.")).toBe(true);
+    expect(told("‘I sold it,’ said Edwin.", "‘You did what?’ asked his sister.", "‘The farm. It’s gone.’")).toBe(true);
+    expect(told("— Où étais-tu ?", "— Dehors.", "— Tu mens, dit-elle.")).toBe(true);
+    expect(told("«Где ты был?» — спросила она.", "«Гулял».", "«Ты лжёшь!»")).toBe(true);
+    expect(told("„Wo warst du?“, fragte sie.", "„Draußen.“", "„Du lügst!“")).toBe(true);
+  });
+  it("doesn't take a report for a story because it quotes people", () => {
+    const news = ["The council voted on 4 May to close 2 bridges.", ...["the mayor", "a driver", "Anna Hill", "a spokesman", "the engineer", "one resident"].map((who) => `“We will have to wait and see,” said ${who}.`)].join("\n");
+    expect(isStory("General", news)).toBe(false);
+    expect(isStory("Science", "The so-called “spotlight” and the “filter” and the “gate” are three pictures of attention.")).toBe(false);
+  });
 });
 
 describe("a contents list for a text without headings", () => {

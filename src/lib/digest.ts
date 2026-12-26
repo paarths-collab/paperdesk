@@ -55,9 +55,33 @@ export const digestsMarkdown = (title: string, list: readonly Digest[]): string 
   [`# ${title}`, ...list.map((d, i) => pointsMarkdown(d.title || `Part ${i + 1}`, { summary: d.summary, points: d.points.map((p) => p.text), terms: d.terms, by: d.by }))].join("\n\n");
 
 // ── Before reading ──
-/** Much of a story should not be picked out before it is read. */
-export const isStory = (genre: string, text: string): boolean =>
-  genre === "Fiction" || (text.slice(0, 30_000).match(/[”"’],?\s+(?:he|she|they|I|\p{Lu}\p{Ll}+)\s+(?:said|asked|replied)\b/gu)?.length ?? 0) > 5;
+/** Words between quotation marks, in the ways different languages write them. */
+const QUOTED = /“([^“”\n]+)”|„([^“”\n]+)[“”]|«([^«»\n]+)»|»([^«»\n]+)«|「([^」\n]+)」|『([^』\n]+)』|"([^"\n]+)"|(?<![\p{L}\p{N}])‘([^‘\n]+?)’(?![\p{L}\p{N}])/gu;
+/** A line of talk that opens with a dash. */
+const DASHED = /^[ \t]*[—–―][ \t]*\p{L}/gmu;
+/** Ways of speaking that a report seldom uses. */
+const VIVID = /[”’"»][^\n]{0,20}?\b(?:cried|whispered|shouted|muttered|exclaimed|murmured|sighed|thought)\b/u;
+
+/** Is there much talk in it, told the way a story tells it? A report quotes people too, but it has its dates and figures. */
+function talks(text: string): boolean {
+  let said = 0, lively = VIVID.test(text);
+  for (const m of text.matchAll(QUOTED)) {
+    const words = m.slice(1).find(Boolean)!.trim();
+    // A word or two marked out ("so-called") inside a line is not someone speaking.
+    const opens = !m.index || text[m.index - 1] === "\n";
+    if (!opens && !/[,.!?…。！？،؟]$/.test(words) && text[m.index + m[0].length] !== "," && words.split(/\s+/).length < 4 && !m[5] && !m[6]) continue;
+    said++;
+    lively ||= /[!?！？؟]$/.test(words);
+  }
+  const dashed = text.match(DASHED)?.length ?? 0;
+  return said + dashed >= Math.max(3, Math.ceil(text.length / 3000)) && (lively || dashed > 2 || (text.match(/\d+/g)?.length ?? 0) < 2);
+}
+
+/** Much of a story should not be picked out before it is read. When it can't be told, it is taken for one. */
+export function isStory(genre: string, text: string): boolean {
+  const some = text.slice(0, 30_000);
+  return genre === "Fiction" || talks(some) || (some.match(/[”"’],?\s+(?:he|she|they|I|\p{Lu}\p{Ll}+)\s+(?:said|asked|replied)\b/gu)?.length ?? 0) > 5;
+}
 
 export interface Before {
   /** The first sentences. */
@@ -138,7 +162,7 @@ export function addToNote<T extends Pick<Note, "doc" | "text">>(note: T, heading
 }
 
 // ── Once a card ──
-/** The kind of kept row that says the card for a finished item has been shown. */
+/** The kind of kept row about the card for a finished item. */
 export const FINISHED = "finished-card";
 /** `at`: they answered or closed it, and it doesn't come again. Without it the card still waits, with what they had typed. */
 export interface Finished { at?: number; said?: string }
