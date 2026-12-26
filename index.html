@@ -21,7 +21,21 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
 </head>
 <body>
-  <div id="root"></div>
+  <!-- What a white page says when the app doesn't start: a part didn't arrive, or the line is very slow. The app
+       replaces all of it when it starts, and until four seconds have passed nobody sees it. No script, so it works
+       when none does. The button keeps the address, so it opens where you were. -->
+  <div id="root">
+    <style>
+      .starting { visibility: hidden; animation: starting 0s 4s forwards; margin: 30vh auto 0; padding: 0 24px; max-width: 22em; text-align: center; font: 17px/1.5 system-ui, sans-serif; }
+      .starting p { margin: 0 0 12px; }
+      .starting button { font: inherit; color: inherit; background: none; border: 1px solid; border-radius: 10px; min-height: 44px; padding: 0 20px; }
+      @keyframes starting { to { visibility: visible; } }
+    </style>
+    <form class="starting" action="">
+      <p>Paperdesk is taking a long time to open.</p>
+      <button>Try again</button>
+    </form>
+  </div>
   <noscript>Paperdesk needs JavaScript turned on.</noscript>
   <script type="module" src="/src/main.tsx"></script>
 </body>

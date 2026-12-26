@@ -42,6 +42,13 @@ test("installs the typefaces both looks start with, and lists the others to be k
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 
+test("the page has words and a way on for when the app's script can't start", async () => {
+  const page = await readFile(resolve(dirname(fileURLToPath(import.meta.url)), "../index.html"), "utf8");
+  const root = /<div id="root">([\s\S]*?)<\/div>/.exec(page)[1];
+  assert.match(root, /<form class="starting" action="">\s*<p>[^<]+\.<\/p>\s*<button>Try again<\/button>/);
+  assert.doesNotMatch(root, /<script|\son\w+=/, "it needs no script");
+});
+
 // ---- behaviour of public/sw.js, run against a small in-memory Cache Storage ----
 const SW = await readFile(resolve(dirname(fileURLToPath(import.meta.url)), "../public/sw.js"), "utf8");
 const O = "https://reader.test";
