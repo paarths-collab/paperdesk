@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { db, dbNameFor, isQuotaError, mapStorageError, onLocalWrite, QUOTA_MESSAGE, setCurrentUser } from "./db";
 import {
   DEFAULT_SETTINGS, allHighlights, docFolders, findBySource, getDoc, getPosition, getSettings, listDocs, listHighlights,
-  createFolder, moveDocs, putHighlight, removeDoc, removeHighlight, saveDoc, searchAll, setPosition, setSettings, updateDoc, type NewDoc,
+  createFolder, dropOtherPlace, moveDocs, putHighlight, removeDoc, removeHighlight, saveDoc, searchAll, setPosition, setSettings, updateDoc, type NewDoc,
 } from "./repo";
 import { ReaderError, type Highlight } from "./types";
 
@@ -155,6 +155,18 @@ describe("highlights and positions", () => {
     expect(p).toMatchObject({ docId: "d1", offset: 121, snippet: "next words" });
     expect(p!.updatedAt).toBeGreaterThan(0);
     expect(await outboxKeys()).toEqual(["positions:d1"]);
+  });
+});
+
+describe("the further place kept beside a position", () => {
+  const other = { offset: 9000, snippet: "far on", progress: 0.9, updatedAt: 1, by: "phone" };
+  it("goes once this place has reached it, or when someone stays here", async () => {
+    await setPosition({ docId: "d1", offset: 2000, snippet: "here", updatedAt: 0, other });
+    expect((await getPosition("d1"))!.other).toMatchObject({ offset: 9000 });
+    await dropOtherPlace("d1");
+    expect((await getPosition("d1"))!.other).toBeUndefined();
+    await setPosition({ docId: "d1", offset: 8500, snippet: "nearly", updatedAt: 0, other });
+    expect((await getPosition("d1"))!.other).toBeUndefined();
   });
 });
 

@@ -281,6 +281,9 @@ export interface Position {
   openedAt?: number;
   /** Which browser saved it (a random name kept on that device), to offer a place from another one. */
   by?: string;
+  /** A place further on, saved by another device, that this one took over without having been there. It is offered
+   *  until the reading gets there or it is put away. */
+  other?: Pick<Position, "offset" | "snippet" | "progress" | "by" | "updatedAt">;
   updatedAt: number;
 }
 
