@@ -20,7 +20,7 @@ export interface Row {
   /** Share of the work that is done, 0 to 1. */
   part: number;
   /** The item it became, the one that was already there, or the one it looks like. */
-  doc?: Pick<Doc, "id" | "title">;
+  doc?: Pick<Doc, "id" | "title" | "lang">;
   /** Add it even if it looks like something in the library. */
   anyway?: boolean;
   /** Worth keeping the original of, and how many pictures are only in it. */
@@ -47,7 +47,7 @@ export const isBusy = (r: Row) => r.state === "waiting" || r.state === "working"
 
 const NO_ROOM = "There was no room to keep the original file too.";
 /** All the list needs of an item. The rest would keep a whole shelf of books in memory. */
-const light = ({ id, title }: Doc) => ({ id, title });
+const light = ({ id, title, lang }: Doc) => ({ id, title, lang });
 
 async function add(row: Row, signal: AbortSignal): Promise<Partial<Row>> {
   const have = async (doc: Doc): Promise<Partial<Row>> => ({ state: "known", doc: light(doc), text: (await bringOriginal(doc, row.file)) ? "Its original file is now on this device too." : "" });

@@ -245,7 +245,7 @@ export function StudioView(props: ViewProps) {
             <div>
               <p className="kick mono">{[kind, doc.genre, doc.author].filter(Boolean).join(" · ")}</p>
               <h1 lang={lang} dir="auto">{doc.title}</h1>
-              {doc.summary && <p className="dek" dir="auto">{doc.summary}</p>}
+              {doc.summary && <p className="dek" lang={lang} dir="auto">{doc.summary}</p>}
               {!!tags.length && <div className="tags">{tags.map((t) => <span key={t} className="tag mono">{t}</span>)}</div>}
               {doc.previewOnly && <p className="preview-note">Only the start of this article was available: the site keeps the rest for subscribers.</p>}
             </div>

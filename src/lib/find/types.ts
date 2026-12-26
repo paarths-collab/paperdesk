@@ -28,9 +28,9 @@ export interface PlaceHit {
   rank: 1 | 2 | 3;
 }
 export interface InsideHit { id: string; doc: Doc; title: Piece[]; places: PlaceHit[]; total: number }
-export interface HighlightHit { id: string; docId: string; title: string; color: string; text: Piece[]; note: Piece[]; label: Piece[] }
-export interface NoteHit { id: string; title: Piece[]; text: Piece[]; label: Piece[]; /** The item it is the notepad of. */ about: string; updatedAt: number }
-export interface CardHit { id: string; type: "card" | "task"; front: Piece[]; back: Piece[]; docId: string; highlightId: string; about: string; done: boolean }
+export interface HighlightHit { id: string; docId: string; title: string; lang?: string; color: string; text: Piece[]; note: Piece[]; label: Piece[] }
+export interface NoteHit { id: string; title: Piece[]; text: Piece[]; label: Piece[]; /** The item it is the notepad of. */ about: string; aboutLang?: string; /** Of the note’s own words. */ lang?: string; updatedAt: number }
+export interface CardHit { id: string; type: "card" | "task"; front: Piece[]; back: Piece[]; docId: string; highlightId: string; about: string; /** Of the item it comes from. */ aboutLang?: string; /** Of its own words. */ lang?: string; done: boolean }
 
 export interface FolderHit { id: string; name: Piece[]; path: string; n: number }
 

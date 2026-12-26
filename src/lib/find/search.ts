@@ -1,6 +1,7 @@
 // One search over everything: items by name, passages inside them, highlights, notes, flashcards and actions.
 // Every word has to be there, in any order. What is found is told as it is found, the best first.
 import { NO_FOLDER, countItems, flatten, folderOfDoc, pathLabel, subtree } from "../folders";
+import { languageOf } from "../import/language";
 import { canonColor } from "../palette";
 import type { Card, Task } from "../types";
 import { bestOf, countUpTo, has, inTurn, nameScore, nextHit, passages, placeIn, readQuery, searchable, tooShort, type Passage, type Searchable, type Term } from "./match";
@@ -153,7 +154,7 @@ export async function search(shelf: Shelf, { q, scope, limits, keep = {} }: Ques
       colors[color] = (colors[color] || 0) + 1;
       if (scope.meaning && canonColor(scope.meaning) !== color) continue;
       highlights.add(h.id, here.length ? rank(s, here, terms) : 0, scope.item && listing ? -h.start : h.created,
-        () => ({ id: h.id, docId: h.docId, title: item.doc.title, color, text: brief(h.text, terms), note: brief(h.note, terms), label: label(h.tags, `${h.text}\n${h.note}`, terms) }));
+        () => ({ id: h.id, docId: h.docId, title: item.doc.title, lang: item.doc.lang, color, text: brief(h.text, terms), note: brief(h.note, terms), label: label(h.tags, `${h.text}\n${h.note}`, terms) }));
       if (await pause()) return;
     }
     for (const { row: n, s } of scope.meaning ? [] : shelf.notes) {
@@ -164,7 +165,7 @@ export async function search(shelf: Shelf, { q, scope, limits, keep = {} }: Ques
       const title = searchable(n.title).folded, named = !listing && terms.every((t) => has(title, t));
       notes.add(n.id, (here.length ? rank(s, here, terms) : 0) + (named ? 300 : 0), n.updatedAt, () => {
         const text = n.title && n.text.startsWith(n.title) ? n.text.slice(n.title.length).trim() : n.text; // the first line of a note is its title
-        return { id: n.id, title: marked(n.title, terms), text: brief(text, terms), label: label(n.tags, `${n.title}\n${n.text}`, terms), about: item?.doc.title ?? "", updatedAt: n.updatedAt };
+        return { id: n.id, title: marked(n.title, terms), text: brief(text, terms), label: label(n.tags, `${n.title}\n${n.text}`, terms), about: item?.doc.title ?? "", aboutLang: item?.doc.lang, lang: languageOf("", `${n.title} ${text}`) || undefined, updatedAt: n.updatedAt };
       });
       if (await pause()) return;
     }
@@ -172,12 +173,12 @@ export async function search(shelf: Shelf, { q, scope, limits, keep = {} }: Ques
     const wanted = (docId: string) => !scope.meaning && (!docId || shelf.items.has(docId)) && (!about(scope) || fits(madeOf(docId)));
     for (const { row: c, s } of shelf.cards) {
       const here = wanted(c.docId) && (listing ? [] : partly(s.folded, madeOf(c.docId), terms));
-      if (here) cards.add(c.id, here.length ? rank(s, here, terms) : 0, c.created, () => cardHit(c, shelf.title(c.docId), terms));
+      if (here) cards.add(c.id, here.length ? rank(s, here, terms) : 0, c.created, () => cardHit(c, shelf.title(c.docId), madeOf(c.docId)?.doc.lang, terms));
       if (await pause()) return;
     }
     for (const { row: t, s } of shelf.tasks) {
       const here = wanted(t.docId) && (listing ? [] : partly(s.folded, madeOf(t.docId), terms));
-      if (here) cards.add(t.id, here.length ? rank(s, here, terms) : 0, t.created, () => taskHit(t, shelf.title(t.docId), terms));
+      if (here) cards.add(t.id, here.length ? rank(s, here, terms) : 0, t.created, () => taskHit(t, shelf.title(t.docId), madeOf(t.docId)?.doc.lang, terms));
       if (await pause()) return;
     }
   }
@@ -219,9 +220,10 @@ function itemHit(shelf: Shelf, item: Item, terms: Term[]): ItemHit {
   const doc = shelf.doc(item);
   return { id: doc.id, doc, title: marked(doc.title, terms), author: marked(doc.author || doc.siteName, terms), label: label([doc.genre, ...doc.tags, doc.siteName], `${doc.title}\n${doc.author || doc.siteName}`, terms) };
 }
-function cardHit(c: Card, title: string, terms: Term[]): CardHit {
+function cardHit(c: Card, title: string, lang: string | undefined, terms: Term[]): CardHit {
   const [front, ...back] = cardText({ ...c, context: "" }).split("\n");
-  return { id: c.id, type: "card", front: brief(front, terms), back: brief(back.join("\n"), terms), docId: c.docId, highlightId: c.highlightId, about: title, done: false };
+  return { id: c.id, type: "card", front: brief(front, terms), back: brief(back.join("\n"), terms), docId: c.docId, highlightId: c.highlightId, about: title, aboutLang: lang, lang, done: false };
 }
-const taskHit = (t: Task, title: string, terms: Term[]): CardHit =>
-  ({ id: t.id, type: "task", front: brief(t.text, terms), back: [], docId: t.docId, highlightId: t.highlightId, about: title, done: t.done });
+// An action is in the person's own words, whatever language the book was in.
+const taskHit = (t: Task, title: string, aboutLang: string | undefined, terms: Term[]): CardHit =>
+  ({ id: t.id, type: "task", front: brief(t.text, terms), back: [], docId: t.docId, highlightId: t.highlightId, about: title, aboutLang, lang: languageOf("", t.text) || undefined, done: t.done });

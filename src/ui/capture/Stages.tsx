@@ -4,6 +4,7 @@ import type { Doc } from "../../lib/types";
 import { DraftEditor, type Draft } from "../DraftEditor";
 import { hostOf, type Captured } from "../capture-logic";
 import { Icon } from "../icons";
+import { otherLang } from "../common";
 import { hrefFor, navigate } from "../router";
 import { toast } from "../toast";
 import { captureNow, prepare, whyNot, type Outcome } from "./save";
@@ -88,7 +89,7 @@ function Ended({ from, outcome, onRetry }: { from: Captured; outcome: Outcome; o
       {outcome.like && <a className="btn" href={hrefFor.read(outcome.like.id)}>Open that one</a>}
       <a className="btn" href={hrefFor.library()}>Go to your library</a>
     </>}>
-      <p className="lead">“{doc.title}”</p>
+      <p className="lead">“<span lang={otherLang(doc.lang)}>{doc.title}</span>”</p>
       {state === "saved" && noteOn(doc, from) && <p className="warn-note">{noteOn(doc, from)}</p>}
       {outcome.like && <p className="warn-note">{outcome.like.said}</p>}
     </Says>

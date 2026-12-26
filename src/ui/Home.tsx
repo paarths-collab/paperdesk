@@ -198,7 +198,7 @@ export function Home() {
                   <button className="feed-open" onClick={() => open(article)}>
                     <span className="feed-source">{article.siteName || article.genre} · {left ? `${inMinutes(left.min)} left` : `${lengthLabel(article)} read`}</span>
                     <strong lang={otherLang(article.lang)}>{article.title}</strong>
-                    <span className="feed-intro">{article.summary || text.slice(0, 350).split("\n")[0]}</span>
+                    <span className="feed-intro" lang={otherLang(article.lang)}>{article.summary || text.slice(0, 350).split("\n")[0]}</span>
                   </button>
                   <button className="feed-mark" aria-label={article.id ? "View in library" : "Save to library"} disabled={saving}
                     onClick={() => article.id ? navigate(hrefFor.item(article.id)) : void save(article)}>

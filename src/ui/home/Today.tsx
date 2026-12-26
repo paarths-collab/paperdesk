@@ -34,7 +34,7 @@ function Reading({ d, begun, pace }: { d: Doc; begun: boolean; pace: number }) {
         <p className="today-left">{begun && <span className="sr">{read}% read{left && ", "}</span>}{left}{begun && left && " left"}</p>
       </div>
       {/* The button's area covers the whole card, so a tap on the cover or the title works too. */}
-      <a className="btn primary" href={hrefFor.read(d.id)}>{begun ? "Continue" : "Start reading"}<span className="sr"> “{d.title}”</span></a>
+      <a className="btn primary" href={hrefFor.read(d.id)}>{begun ? "Continue" : "Start reading"}<span className="sr" lang={otherLang(d.lang)}> “{d.title}”</span></a>
     </div>
   );
 }

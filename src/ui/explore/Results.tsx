@@ -120,8 +120,8 @@ function HighlightRow({ hit }: { hit: HighlightHit }) {
   const { meanings } = useSettings();
   return (
     <a className="xp-passage is-hl" data-hit href={hrefFor.highlight(hit.docId, hit.id)} style={{ "--c": `var(--sw-${hit.color})` } as CSSProperties}>
-      <small><span className="xp-meaning">{labelOf(hit.color, meanings)}</span> · <span dir="auto">{hit.title}</span><Label pieces={hit.label} /></small>
-      <span className="xp-text" dir="auto"><Marked pieces={hit.text} /></span>
+      <small><span className="xp-meaning">{labelOf(hit.color, meanings)}</span> · <span dir="auto" lang={otherLang(hit.lang)}>{hit.title}</span><Label pieces={hit.label} /></small>
+      <span className="xp-text" dir="auto" lang={otherLang(hit.lang)}><Marked pieces={hit.text} /></span>
       {hit.note.length > 0 && <span className="xp-note"><Icon name="note" /><span dir="auto"><Marked pieces={hit.note} /></span></span>}
     </a>
   );
@@ -131,9 +131,9 @@ function NoteRow({ hit }: { hit: NoteHit }) {
     <a className="xp-row" data-hit href={hrefFor.notes(hit.id)}>
       <span className="xp-icon"><Icon name="note" /></span>
       <span className="xp-body">
-        <b dir="auto">{hit.title.length ? <Marked pieces={hit.title} /> : "Untitled note"}</b>
-        {hit.text.length > 0 && <span className="xp-text" dir="auto"><Marked pieces={hit.text} /></span>}
-        {(hit.about || hit.label.length > 0) && <small>{hit.about && <>Notepad of <span dir="auto">{hit.about}</span></>}<Label pieces={hit.label} /></small>}
+        <b dir="auto" lang={otherLang(hit.title.length ? hit.lang : undefined)}>{hit.title.length ? <Marked pieces={hit.title} /> : "Untitled note"}</b>
+        {hit.text.length > 0 && <span className="xp-text" dir="auto" lang={otherLang(hit.lang)}><Marked pieces={hit.text} /></span>}
+        {(hit.about || hit.label.length > 0) && <small>{hit.about && <>Notepad of <span dir="auto" lang={otherLang(hit.aboutLang)}>{hit.about}</span></>}<Label pieces={hit.label} /></small>}
       </span>
     </a>
   );
@@ -148,9 +148,9 @@ function CardRow({ hit }: { hit: CardHit }) {
     <a className="xp-row" data-hit href={madeFrom(hit)}>
       <span className="xp-icon"><Icon name={hit.type === "card" ? "cards" : "task"} /></span>
       <span className="xp-body">
-        <b dir="auto"><Marked pieces={hit.front} /></b>
-        {hit.back.length > 0 && <span className="xp-text" dir="auto"><Marked pieces={hit.back} /></span>}
-        <small>{hit.type === "card" ? "Flashcard" : hit.done ? "Action, done" : "Action"}{hit.about && <> · <span dir="auto">{hit.about}</span></>}</small>
+        <b dir="auto" lang={otherLang(hit.lang)}><Marked pieces={hit.front} /></b>
+        {hit.back.length > 0 && <span className="xp-text" dir="auto" lang={otherLang(hit.lang)}><Marked pieces={hit.back} /></span>}
+        <small>{hit.type === "card" ? "Flashcard" : hit.done ? "Action, done" : "Action"}{hit.about && <> · <span dir="auto" lang={otherLang(hit.aboutLang)}>{hit.about}</span></>}</small>
       </span>
     </a>
   );

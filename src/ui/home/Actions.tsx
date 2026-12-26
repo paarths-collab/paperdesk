@@ -3,6 +3,7 @@ import { useState } from "react";
 import { dayStart } from "../../lib/recall";
 import { isForToday, isTicked, tick } from "../../lib/tasks";
 import type { Doc, Task } from "../../lib/types";
+import { otherLang } from "../common";
 import { updateTask } from "../deps";
 import { messageFor } from "../errors";
 import { Icon } from "../icons";
@@ -42,7 +43,7 @@ function ActionRow({ t, actions: { now, set }, full, from }: { t: Task; actions:
     <li className={ticked ? "is-done" : undefined}>
       <label>
         <input type="checkbox" checked={ticked} onChange={(e) => set(t, e.target.checked)} />
-        <span className="today-words"><span>{t.text}</span>{from && <small><span className="sr">, from </span>{from.title}</small>}</span>
+        <span className="today-words"><span>{t.text}</span>{from && <small><span className="sr">, from </span><span lang={otherLang(from.lang)}>{from.title}</span></small>}</span>
       </label>
       {ticked
         ? <button type="button" className="btn ghost" onClick={(e) => { set(t, false); e.currentTarget.closest("li")?.querySelector("input")?.focus(); }}>Undo</button>

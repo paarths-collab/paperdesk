@@ -311,3 +311,17 @@ describe("when nothing is found", () => {
     expect([distance("tea", "tea", 2), distance("atention", "attention", 2), distance("tesitng", "testing", 2), distance("lamp", "harbour", 2), distance("abc", "xyz", 2)]).toEqual([0, 1, 1, 3, 3]);
   });
 });
+
+describe("the language of what is found", () => {
+  it("is told with highlights, cards and actions, and a note's by its own words", async () => {
+    const d = await saveDoc(doc("सुबह की सैर", "पढ़ना एक आदत है।", { lang: "hi" }));
+    await mark({ id: "h1", docId: d.id, text: "पढ़ना एक आदत है।" });
+    await addCard({ docId: d.id, front: "आदत क्या है?", back: "पढ़ना" });
+    await saveNote({ ...newArticleNote(d.id), title: "आदत", text: "My own words about it" });
+    const found = await last("आदत");
+    expect(found.highlights.hits[0].lang).toBe("hi");
+    expect(found.cards.hits[0]).toMatchObject({ lang: "hi", aboutLang: "hi" });
+    expect(found.notes.hits[0].aboutLang).toBe("hi");
+    expect(found.notes.hits[0].lang).toBeUndefined(); // mostly English words
+  });
+});
