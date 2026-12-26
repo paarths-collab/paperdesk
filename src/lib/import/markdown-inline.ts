@@ -63,7 +63,8 @@ function endOfMath(s: string, i: number): number {
       if (s[k] === "\\") k++;
       else if (s[k] === "$") {
         const held = s.slice(i + 1, k);
-        return !SPACE.test(s[k - 1]) && !/[\p{L}\p{N}]/u.test(s[k + 1] ?? "") && !WORDED.test(held) && !LINKED.test(held) ? k + 1 : -1;
+        // Only a Latin letter behind it speaks against a formula: Chinese, Japanese and Korean words follow one without a space.
+        return !SPACE.test(s[k - 1]) && !/[\p{Script=Latin}\p{N}]/u.test(s[k + 1] ?? "") && !WORDED.test(held) && !LINKED.test(held) ? k + 1 : -1;
       }
     }
     return -1;

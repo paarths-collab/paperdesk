@@ -48,6 +48,12 @@ describe("markdownToResult", () => {
     expect(await html("$5 at [the shop](https://a.com), or 10$")).toContain(">the shop</a>");
   });
 
+  it("leaves formulas as they are where words are written without spaces", async () => {
+    const zh = "集合$\\{x\\}$是集合$\\{y\\}$的子集。设$a*b$和$c*d$为要。";
+    expect(await html(zh)).toBe(`<p>${zh}</p>`);
+    expect(await html("행렬 $\\|x\\|$는 크다.")).toBe("<p>행렬 $\\|x\\|$는 크다.</p>");
+  });
+
   it("takes pictures at http addresses by https, and leaves out those that only watch", async () => {
     const c = await open('A ![sea](http://a.example/sea.jpg) <img src="http://a.example/p.gif" width="1" height="1"> ![t](https://b.doubleclick.net/x.gif) view.');
     expect(c.result.html).toContain('src="https://a.example/sea.jpg"');
