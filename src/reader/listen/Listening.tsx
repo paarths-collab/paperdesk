@@ -13,6 +13,7 @@ import { useOffers } from "./offers";
 import { inSight, startAt } from "./place";
 import { LowPlayer } from "./Player";
 import { VoiceSheet, markFor, type StopAfter } from "./VoiceSheet";
+import { useWaitsForWriting } from "./writing";
 import "./listen.css";
 
 /** A second press this soon is a slip of the finger (or a key held down), not "start and stop". */
@@ -25,6 +26,7 @@ export function Listening() {
   const { away, back } = useFollow(), playing = !!narr?.playing;
   useDevice();
   useOffers();
+  useWaitsForWriting();
   const pressed = useRef(0);
   useCommand("listen", (arg) => {
     if (!api) return false;

@@ -109,6 +109,30 @@ describe("after help, what was on is on again", () => {
   });
 });
 
+describe("a sheet for writing", () => {
+  it("has the voice wait, and it goes on afterwards", async () => {
+    await show();
+    await s.run("listen");
+    await s.act(() => s.r.setSheet("card"));
+    expect(state().playing).toBe(false);
+    await escape();
+    expect(state().playing).toBe(true);
+  });
+
+  it("so does a note on a highlight, once something is typed, until they leave it", async () => {
+    await show();
+    await s.run("listen");
+    await s.act(() => s.api.openNote({ start: 0, end: 3, text: "One", prefix: "", suffix: "", section: "" }));
+    expect(state().playing).toBe(false); // a window for a new note is there to be written in
+    const n = said.length;
+    await wait(2000);
+    expect([state().playing, said.length]).toEqual([false, n]);
+    await s.act(() => s.api.closePopover());
+    await wait(500);
+    expect(state().playing).toBe(true);
+  });
+});
+
 describe("when the time of a short session is up", () => {
   const stopOffer = () => s.r.offers.find((o) => o.id === "stop");
   const pass = (seconds: number) => s.act(() => { for (let i = 0; i < seconds; i++) { if (i % 30 === 0) window.dispatchEvent(new Event("keydown")); vi.advanceTimersByTime(1000); } });

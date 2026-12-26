@@ -8,7 +8,7 @@ import type { Place } from "../../lib/search";
 import { useAiHelp } from "../aiHelp";
 import { beginPreset } from "../extras";
 import { selected, type Here } from "../passage";
-import { useCommand, usePassageAction, useReader, type CommandArg } from "../reader";
+import { useCommand, usePassageAction, useReader, type CommandArg, type SheetId } from "../reader";
 import { Sheet, Tile } from "../sheet";
 import { backWords, furtherBack, momentOf, showPlace, wayBack, type Moment, type WayBack } from "./about";
 import { Explain } from "./Explain";
@@ -17,6 +17,8 @@ import { Visual } from "./Visual";
 import "./rescue.css";
 
 const MINE = ["rescue", "explain", "recap", "digest", "visual"] as const;
+/** Other sheets that ask for reading or writing: listening and writing at once is hard, so the voice waits for them too. */
+const WRITING = new Set<SheetId>(["card", "task", "define", "saynote", "act", "overview"]);
 type Mine = (typeof MINE)[number];
 interface Asked { n: number; moment: Moment; /** “Draw it for me” was pressed. */ draw: boolean; /** A part picked in the contents, for its main points. */ offset?: number }
 
@@ -40,12 +42,13 @@ export function Rescue() {
 
   // The voice waits while someone reads in one of these sheets, and goes on from there afterwards.
   const mine = MINE.find((id) => id === r.sheet), voiceAt = useRef<number | null>(null);
+  const waits = !!mine || (!!r.sheet && WRITING.has(r.sheet));
   useEffect(() => {
     const voice = api?.narrator;
     if (!voice) return;
-    if (mine) { if (voice.state().playing) { voiceAt.current = voice.at()?.[0] ?? 0; voice.pause(); } }
-    else if (voiceAt.current !== null) { const at = voiceAt.current; voiceAt.current = null; voice.playAt(at); }
-  }, [api, mine]);
+    if (waits) { if (voice.state().playing) { voiceAt.current = voice.at()?.[0] ?? 0; voice.pause(); } }
+    else if (voiceAt.current !== null) { const at = voiceAt.current; voiceAt.current = null; if (!voice.state().playing) voice.playAt(at); }
+  }, [api, waits]);
   /** They are off to something else: neither the voice nor what moved by itself is to go on. */
   const drop = () => { voiceAt.current = null; r.emit("rest", "forget"); };
 
