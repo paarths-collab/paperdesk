@@ -185,6 +185,38 @@ Verify:
 
 Looking up a word (`/api/lookup`, signed-in people only) sends the word, and nothing else, to `en.wiktionary.org` or to Wikipedia in the text’s language. Their text is shown with its source and the CC BY-SA 4.0 licence. Answers are kept in memory for an hour and the server asks at most 30 times a minute. Each person can switch look-ups off in Settings → AI and privacy.
 
+## Optional: newsletters by email, and other apps
+
+Without any of this, saved letters (.eml) are added as files, and everything else works. Letters sent to an address
+pass through the mail provider and your server before they reach your device, unlike the rest of Paperdesk. The server
+keeps the letter untouched until a device has it (30 days at most) and writes no address, subject or text to its logs.
+
+Set these on the Railway service:
+
+| Variable | What it is |
+|---|---|
+| `MAIL_DOMAIN` | The domain your addresses end in |
+| `MAIL_PROVIDER` | `cloudflare`, `resend` or `postmark` |
+| `MAIL_INBOUND_SECRET` | The secret shared with the mail service |
+| `MAIL_API_KEY` | Resend only: its API key, to fetch each letter |
+| `READER_SECRETS_KEY` | 32 or more random characters; locks Telegram and Discord tokens. Without it those are not offered |
+
+The mail service posts to the Railway host itself (`https://…up.railway.app/api/mail/in`), not through Vercel, which
+takes at most 4.5 MB. Letters over 10 MB are refused.
+
+- **Cloudflare, with a domain of its own.** Free to receive; follow `services/mail-worker/README.md`. Records (MX, SPF,
+  DKIM) are added by Cloudflare's Email Routing. A domain that receives mail elsewhere can't be shared.
+- **Resend, without a domain.** Its ready address `…@<id>.resend.app` needs no records. Free plan: 100 letters a day and
+  3,000 a month, sent and received together. Set `MAIL_DOMAIN=<id>.resend.app`, add a webhook for `email.received` to
+  `/api/mail/in`, and put the webhook's `whsec_…` secret in `MAIL_INBOUND_SECRET`.
+- **Postmark.** Inbound needs a paid plan beyond 100 letters a month. It signs nothing: give the webhook the address
+  `https://paperdesk:YOUR_SECRET@your-server/api/mail/in` and switch on "Include raw email content".
+
+Prices and limits were read in December 2026; check them again. None of the three has been tried with a real account.
+
+Sending things in and out (keys, the highlight feed, webhooks, Telegram, Discord) needs no setting beyond the above;
+see `docs/connect.md`.
+
 ## Local checks and troubleshooting
 
 Install PostgreSQL 15 or later with `pg_config` on PATH for the test suite. Run checks as a regular user. The tests use disposable loopback databases with generated passwords. They never use your live database.

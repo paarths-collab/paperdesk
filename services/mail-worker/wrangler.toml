@@ -1,0 +1,9 @@
+name = "paperdesk-mail"
+main = "worker.js"
+compatibility_date = "2026-12-01"
+
+[vars]
+# Your server itself (Railway), not the web page in front of it, which takes at most 4.5 MB.
+INBOUND_URL = "https://YOUR-SERVER.up.railway.app/api/mail/in"
+
+# The shared secret is not written here:  npx wrangler secret put MAIL_INBOUND_SECRET

@@ -678,9 +678,18 @@ async function check() {
       assert.equal(await page.locator('rd-beside').count(), 0);
       await context.close();
     });
+    await step('a saved letter comes in like any file, and its pictures wait to be allowed', async () => {
+      await go('#/add?tab=file');
+      const letter = 'From: The Weekly <news@a.example>\r\nList-Id: <weekly.a.example>\r\nSubject: The tide tables\r\nContent-Type: text/html; charset=utf-8\r\n\r\n<h1>The tide tables</h1><p>' + 'The sea rises and falls twice a day. '.repeat(20) + '</p><img src="https://a.example/chart.png" alt="A chart" width="400" height="200">';
+      await page.locator('main input[type=file]').first().setInputFiles({ name: 'week.eml', mimeType: 'message/rfc822', buffer: Buffer.from(letter) });
+      await page.locator('.result').waitFor();
+      await press('Save & read');
+      await page.getByText('Pictures tell the sender that you opened it.').waitFor();
+      assert.equal(await page.locator('article img[src]').count(), 0, 'no picture before being asked');
+    });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
-      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/explore?ask=street', `#/explore?compare=${item}`, '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/map', '#/map?c=attention', '#/bring', '#/recovery', '#/setup', `${read}?do=overview`, `${read}?do=podcast`, read];
+      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/explore?ask=street', `#/explore?compare=${item}`, '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/map', '#/map?c=attention', '#/bring', '#/letters', '#/recovery', '#/setup', `${read}?do=overview`, `${read}?do=podcast`, read];
       const over = { w: 'Ways to read', r: 'Reading help', c: 'Contents', t: 'Reading settings', o: 'One sentence at a time', q: 'Quick check', p: 'Main points', '?': 'Keyboard shortcuts', '\\': 'Side panel', l: 'Listening' };
       const wrong = new Map();
       let looked = 0;

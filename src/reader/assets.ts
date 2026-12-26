@@ -69,7 +69,7 @@ function explain(pictures: HTMLImageElement[], synced: boolean): () => void {
 export function usePictures(engine: KitApi | null, doc: Doc | null): void {
   const { enabled: synced } = useSyncStatus(), id = doc?.id;
   useEffect(() => {
-    const pictures = engine ? [...engine.root.querySelectorAll<HTMLImageElement>("img[data-asset]:not([src])")] : [];
+    const pictures = engine ? [...engine.root.querySelectorAll<HTMLImageElement>('img[data-asset]:not([src]):not([data-asset^="letter:"])')] : [];
     if (!pictures.length || !id) return;
     let live = true, end = () => {};
     getFile(id).catch(() => undefined).then((file) => { if (live) end = file ? show(pictures, file.blob) : explain(pictures, synced); });

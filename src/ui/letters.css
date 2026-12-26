@@ -1,0 +1,21 @@
+.ui .letters ul { list-style: none; margin: 0 0 16px; padding: 0; }
+.ui .letter-list a { display: flex; flex-direction: column; min-height: 44px; padding: 10px 0; border-bottom: 1px solid var(--rule); color: var(--ink); text-decoration: none; overflow-wrap: anywhere; }
+.ui .letter-new { padding: 16px; margin-bottom: 12px; overflow-wrap: anywhere; }
+.ui .letter-new h3 { margin: 0 0 2px; }
+.ui .letter-code { font-size: 1.1rem; }
+.ui .letter-code strong { display: block; font-size: 2rem; letter-spacing: 0.08em; }
+.ui .letter-body { font-family: var(--read-font); max-height: 60vh; overflow: auto; padding: 8px 0; }
+.ui .letter-body img { max-width: 100%; height: auto; }
+.ui .letter-body table { border-collapse: collapse; }
+.ui .letter-body :is(td, th) { border: 1px solid var(--rule); padding: 4px 8px; }
+.ui .letters summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; }
+.ui .letter-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-top: 10px; }
+.ui .letter-acts .btn { min-height: 44px; }
+.ui .letter-sender label { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0; }
+.ui .letters :is(select, input) { min-height: 44px; min-width: 0; max-width: 100%; }
+.ui .addr-list { list-style: none; margin: 0; padding: 0; }
+.ui .addr-list li { border-bottom: 1px solid var(--rule); padding-bottom: 10px; }
+.ui .addr-list code { overflow-wrap: anywhere; }
+.ui .letters p a { text-decoration: underline; }
+.ui #letters input:not([type="checkbox"], [role="switch"]), .ui .letters :is(input, select) { min-height: 44px; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); }
+.ui #letters form input { flex: 1; min-width: 0; }
