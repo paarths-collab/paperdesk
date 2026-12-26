@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // Made-up files in the shape of real exports, with words from books long out of copyright.
+import { looseDate } from "./dates";
 import { describe, expect, it } from "vitest";
 import { detectAll } from "./testing";
 
@@ -114,5 +115,65 @@ describe("the e-mailed table", () => {
       { text: 'Call me Ishmael; "some years" ago.', note: "Mine", color: "yellow", place: "Page 7" },
       { text: "", cut: "limit", color: "blue", place: "Location 384" },
     ]);
+  });
+});
+
+describe("Kindle files that used to go wrong", () => {
+  const added = "Added on Monday, March 5, 2024 2:12:00 PM";
+  const titles = (...names: string[]) => detectAll("My Clippings.txt", clip(names.map((n, i) => [`${n} (A Writer)`, `Your Highlight on Location ${i * 10 + 1}-${i * 10 + 2} | ${added}`, `words ${i}`]))).books.map((b) => b.title);
+
+  it("keeps the books of a series apart, and only joins titles that are the same after tidying", () => {
+    expect(titles("Mistborn: The Final Empire", "Mistborn: The Hero of Ages")).toHaveLength(2);
+    expect(titles("Les Misérables (Volume 1)", "Les Misérables (Volume 2)")).toHaveLength(2);
+    expect(titles("Dune", "Dune: House Atreides")).toHaveLength(2);
+    expect(titles("Emma: A Novel", "Emma (Penguin Classics)", "Emma")).toHaveLength(1);
+    expect(titles("The Fellowship of the Ring", "Fellowship of the Ring, The")).toHaveLength(1);
+    // Only the words about the edition go; what else the subtitle or bracket says still tells volumes apart.
+    expect(titles("The Lord of the Rings: The Fellowship of the Ring, Illustrated Edition", "The Lord of the Rings: The Two Towers, Illustrated Edition")).toHaveLength(2);
+    expect(titles("Les Misérables (Volume One, Unabridged)", "Les Misérables (Volume Two, Unabridged)")).toHaveLength(2);
+    expect(titles("Emma", "Emma (Second Edition)", "Emma (Oxford World’s Classics)", "Emma (English Edition)", "Emma: Complete and Unabridged")).toHaveLength(1);
+  });
+
+  it("keeps one of a highlight that was stretched or made twice in a PDF", () => {
+    const entry = (page: number, text: string): [string, string, string] => ["scan", `Your Highlight on page ${page}-${page} | ${added}`, text];
+    const [book] = detectAll("My Clippings.txt", clip([entry(13, "Readers tire sooner"), entry(13, "Readers tire sooner on long lines."), entry(14, "Short lines help."), entry(14, "Short lines help."), entry(14, "Something else")])).books;
+    expect(book.marks.map((m) => m.text)).toEqual(["Readers tire sooner on long lines.", "Short lines help.", "Something else"]);
+  });
+
+  it.each([
+    ["Dutch", "Uw markering op pagina 5 | locatie 62-63 | Toegevoegd op maandag 5 maart 2024 14:12:00", "Uw notitie op pagina 5 | locatie 63 | Toegevoegd op maandag 5 maart 2024 14:13:00"],
+    ["Russian", "Ваш выделенный отрывок на странице 5 | Место 62–63 | Добавлено: понедельник, 5 марта 2024 г. в 14:12:00", "Ваша заметка на странице 5 | Место 63 | Добавлено: понедельник, 5 марта 2024 г. в 14:13:00"],
+  ])("knows a note from the book’s words in %s", (_, highlight, note) => {
+    const read = detectAll("My Clippings.txt", clip([[MOBY, highlight, "Words"], [MOBY, note, "Mine"]]));
+    expect(read.books[0].marks).toMatchObject([{ kind: "highlight", text: "Words", note: "Mine", place: "Page 5", range: [62, 63] }]);
+    expect(read.notes).toEqual([]);
+  });
+
+  it("says so when it doesn’t know the language", () => {
+    const read = detectAll("My Clippings.txt", clip([[MOBY, "Twoja zakreślona pozycja 62", "Words"]]));
+    expect(read.notes[0]).toMatch(/language Paperdesk doesn’t know well/);
+  });
+
+  it("reads a two-figure year, and leaves a date it can’t read unknown", () => {
+    const read = detectAll("My Clippings.txt", clip([[MOBY, "Highlight Loc. 143-46 | Added on Friday, 6 July 12 07:37:42 GMT+01:00", "Old words"], [MOBY, "Highlight Loc. 200 | Added on 01/02/03", "Others"]]));
+    const [old, unknown] = read.books[0].marks;
+    expect([new Date(old.created).getFullYear(), new Date(old.created).getMonth(), new Date(old.created).getDate()]).toEqual([2012, 6, 6]);
+    expect(unknown.created).toBe(0);
+    // A year after a hyphen is a year, not a time zone.
+    for (const said of ["6-Jul-2012", "Friday, 6-July-2012 07:37:42", "6 July 2012 07:37 +0100", "6 July 2012, 07:37 GMT+1"]) {
+      const day = new Date(looseDate(said));
+      expect([said, day.getFullYear(), day.getMonth(), day.getDate()]).toEqual([said, 2012, 6, 6]);
+    }
+  });
+
+  it("leaves out books that only have bookmarks, and says how many", () => {
+    const read = detectAll("My Clippings.txt", clip([[MOBY, `Your Bookmark on Location 9 | ${added}`, ""]]));
+    expect(read.books).toEqual([]);
+    expect(read.notes).toEqual(["One book had only bookmarks, so it was left out."]);
+  });
+
+  it("reads a file whose lines end in CR alone", () => {
+    const read = detectAll("My Clippings.txt", clip([[MOBY, `Your Highlight on Location 1-2 | ${added}`, "Words"]]).replace(/\r\n/g, "\r"));
+    expect(read.books[0].marks[0].text).toBe("Words");
   });
 });

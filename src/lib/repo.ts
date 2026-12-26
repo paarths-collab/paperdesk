@@ -524,6 +524,12 @@ export function moveDocs(ids: string[], folderId: string): Promise<number> {
 }
 
 // ── Highlights ────────────────────────────────────────────────────────
+/** A highlight by its id alone, whichever item it is in now; nothing once removed. */
+export async function getHighlight(id: string): Promise<Highlight | undefined> {
+  const h = await db().highlights.get(id);
+  return h && !h.deleted ? h : undefined;
+}
+
 export async function listHighlights(docId: string): Promise<Highlight[]> {
   const rows = await db().highlights.where("docId").equals(docId).toArray();
   return rows.filter((h) => !h.deleted).sort((a, b) => a.start - b.start || a.created - b.created);
@@ -536,7 +542,7 @@ export function putHighlight(h: Highlight, opts: { spare?: boolean } = {}): Prom
       const old = await d.highlights.get(h.id);
       // A new highlight has a list of tags. One stored without stays without, unless this change names them:
       // named but empty takes them off (Undo of a first tag); not named leaves what is there.
-      const row = normalizeHighlight({ ...h, tags: "tags" in h ? h.tags ?? [] : old ? old.tags : [], created: h.created || old?.created || Date.now(), updatedAt: stamp(old?.updatedAt), deleted: false });
+      const row = normalizeHighlight({ ...h, tags: "tags" in h ? h.tags ?? [] : old ? old.tags : [], created: h.created || (old ? old.created : Date.now()), updatedAt: stamp(old?.updatedAt), deleted: false });
       if (!row.id || !row.docId) throw new Error("A highlight needs an id and a docId.");
       await d.highlights.put(row);
       await queue(d, "highlights", row.id);

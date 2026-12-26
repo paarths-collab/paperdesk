@@ -31,6 +31,8 @@ export interface Mark {
   /** The words just before and after, when the source gives them. */
   prefix?: string;
   suffix?: string;
+  /** The tags the person gave it in the other app. */
+  tags?: string[];
 }
 
 export interface BookIn {
@@ -41,6 +43,8 @@ export interface BookIn {
   /** A link back to the book in the reader it came from, when the address is known. */
   url: string;
   lang?: string;
+  /** What this is when the title can't say: a web page's address, a paper's own name in Zotero. */
+  key?: string;
 }
 
 /** A word saved on the reader for learning. */

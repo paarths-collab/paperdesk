@@ -477,6 +477,11 @@ async function check() {
       await bring();
       await page.getByText('Already here').waitFor();
       assert.equal((await table(page, 'highlights')).filter((h) => h.text.startsWith('I went to the woods')).length, 1);
+      // Undo takes back the import and nothing else.
+      await go('#/inbox');
+      await go('#/bring');
+      await press('Undo your last import');
+      await until(async () => assert.equal((await table(page, 'highlights')).filter((h) => !h.deleted && h.text.startsWith('I went to the woods')).length, 0));
     });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);

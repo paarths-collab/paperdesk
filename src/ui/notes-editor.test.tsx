@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./notesDeps", async () => ({
   ...(await import("./test-utils")).makeDeps(),
   listHighlights: vi.fn(async () => []),
+  getHighlight: vi.fn(async () => undefined),
   setNoteTags: vi.fn(async () => undefined),
   getArticleNote: vi.fn(async () => undefined),
 }));
@@ -162,7 +163,7 @@ describe("the note editor", () => {
 
 describe("quote cards", () => {
   it("insertBlocks drops a linked card in the highlight's colour at the end, and the note's quotes follow the cards", async () => {
-    vi.mocked(deps.listHighlights).mockResolvedValue([hl()]);
+    vi.mocked(deps.getHighlight).mockResolvedValue(hl());
     const { el, handle, editor } = await open(makeNote({ id: "n9", doc, text: "Plan\nfirst words", docId: "d1" }));
     await act$(() => handle.current!.insertBlocks(quoteCards([hl({ note: "My thought" })], { title: "The Article", docId: "d1" })));
     const card = el.querySelector(".note-prose .note-quote")!;
@@ -185,8 +186,18 @@ describe("quote cards", () => {
     expect(draft.quotes).toEqual([]);
   });
 
+  it("finds a highlight that has moved to another item, and leads there", async () => {
+    vi.mocked(deps.getHighlight).mockResolvedValue(hl({ docId: "book" }));
+    const { el, handle } = await open();
+    await act$(() => handle.current!.insertBlocks(quoteCards([hl()], { title: "The Article", docId: "d1" })));
+    await flush();
+    const card = el.querySelector(".note-quote")!;
+    expect(card.classList.contains("is-gone")).toBe(false);
+    expect(card.querySelector("a")?.getAttribute("href")).toBe("#/read/book?h=h1");
+  });
+
   it("says so when the highlight has been deleted, keeping the words", async () => {
-    vi.mocked(deps.listHighlights).mockResolvedValue([]);
+    vi.mocked(deps.getHighlight).mockResolvedValue(undefined);
     const { el, handle } = await open();
     await act$(() => handle.current!.insertBlocks(quoteCards([hl()], { title: "Gone Article", docId: "d1" })));
     await flush();

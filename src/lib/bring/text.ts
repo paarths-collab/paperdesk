@@ -31,6 +31,10 @@ export function unmark(s: string): string {
     .trim();
 }
 
+/** Tags from another app, tidied as typed ones are. */
+export const tagsOf = (tags: unknown): string[] =>
+  Array.isArray(tags) ? [...new Set(tags.map((t) => oneLine(String(t)).replace(/^#+/, "").trim().slice(0, 40)).filter(Boolean))] : [];
+
 /** For comparing two texts: letters and figures only, without case or accents. */
 export const same = (s: string): string => fold(s).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
 
@@ -51,11 +55,11 @@ export const count = (s: string | undefined): number => Number(String(s ?? "").r
 export function shelf(source: Source) {
   const books = new Map<string, BookIn>();
   return {
-    book(title: string, author = "", url = ""): BookIn {
+    book(title: string, author = "", url = "", own = ""): BookIn {
       const t = oneLine(title).slice(0, 300) || "Untitled book", a = oneLine(author).slice(0, 200);
-      const key = `${same(t)}|${same(a)}`;
+      const key = own || `${same(t)}|${same(a)}`;
       let b = books.get(key);
-      if (!b) books.set(key, (b = { title: t, author: a, source, marks: [], url }));
+      if (!b) books.set(key, (b = { title: t, author: a, source, marks: [], url, ...(own ? { key: own } : {}) }));
       if (url && !b.url) b.url = url;
       return b;
     },

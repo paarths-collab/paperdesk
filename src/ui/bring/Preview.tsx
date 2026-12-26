@@ -2,6 +2,7 @@
 // A book can be left out, renamed, or joined with another one.
 import { useState } from "react";
 import { counted } from "../../lib/bring/book";
+import { alike } from "../../lib/bring/match";
 import { changes, type Plan } from "../../lib/bring/save";
 import { SOURCE_NAMES, type Read } from "../../lib/bring/types";
 import { ShowMore } from "../common";
@@ -22,17 +23,26 @@ export const worth = (p: Plan): boolean => !p.known || p.known.removed || change
 
 function state(p: Plan): string {
   if (!p.known) return "New";
-  if (p.known.removed) return "You removed this one";
-  const added = p.merged.added.length, fuller = p.merged.grown.length + p.merged.noted.length;
-  return added ? `${many(added, "new one", "new ones")} since last time` : fuller ? `${many(fuller, "passage")} now fuller` : "Already here";
+  if (p.known.removed) return p.known.record.undone ? "New" : "You removed this one";
+  const added = p.merged.added.length, changed = new Set([...p.merged.grown, ...p.merged.noted]).size;
+  return added ? `${many(added, "new one", "new ones")} since last time` : changed ? `${many(changed, "passage")} changed` : "Already here";
 }
 
-function Book(props: { at: number; choices: Choice[]; onInclude: (on: boolean) => void; onRename: (title: string) => void; onJoin: (into: number) => void }) {
+/** Another book in the list that may be this one: asked on the one whose title says more. */
+function twin(choices: Choice[], at: number): number {
+  const { plan } = choices[at];
+  if (plan.known) return -1;
+  return choices.findIndex((c, i) => i !== at && c.plan.book.source === plan.book.source && c.plan.keys[0].length < plan.keys[0].length && alike(c.plan.keys[0], plan.keys[0]));
+}
+
+function Book(props: { at: number; choices: Choice[]; onInclude: (on: boolean) => void; onRename: (title: string) => void; onJoin: (into: number) => void; onSame: () => void }) {
   const { plan, include } = props.choices[props.at];
   const [editing, setEditing] = useState(false);
   const marks = plan.merged.marks;
   const kept = marks.filter((m) => m.cut === "limit").length, short = marks.filter((m) => m.cut === "short").length;
   const can = worth(plan);
+  const other = twin(props.choices, props.at);
+  const near = other >= 0 ? props.choices[other].plan.title : plan.maybe?.title;
   return (
     <li className="bring-book" data-off={!include || undefined}>
       <label className="bring-tick"><input type="checkbox" checked={include && can} disabled={!can} aria-label={`Bring ${plan.title}`} onChange={(e) => props.onInclude(e.target.checked)} /></label>
@@ -43,6 +53,11 @@ function Book(props: { at: number; choices: Choice[]; onInclude: (on: boolean) =
         <span className="small">{counted(marks)} · <em>{state(plan)}</em></span>
         {kept > 0 && <span className="muted small">{many(kept, "passage")} kept back by the publisher’s limit: only the place comes over.</span>}
         {short > 0 && <span className="muted small">{many(short, "passage")} cut short by the source.</span>}
+        {near !== undefined && (
+          <span className="small bring-ask">The same book as “{near}”{other < 0 ? ", which you have already" : ""}? They stay two unless you say so.
+            <button type="button" className="btn sm ghost" onClick={() => (other >= 0 ? props.onJoin(other) : props.onSame())}>Yes, the same</button>
+          </span>
+        )}
         {editing ? (
           <span className="bring-acts" role="group" aria-label={`Change ${plan.title}`}>
             <input className="bring-title" defaultValue={plan.title} aria-label="Title" autoFocus
@@ -66,7 +81,7 @@ function Book(props: { at: number; choices: Choice[]; onInclude: (on: boolean) =
 
 export function Preview(props: {
   choices: Choice[]; read: Read; words: boolean; files: number; busy: boolean;
-  onInclude: (at: number, on: boolean) => void; onRename: (at: number, title: string) => void; onJoin: (at: number, into: number) => void;
+  onInclude: (at: number, on: boolean) => void; onRename: (at: number, title: string) => void; onJoin: (at: number, into: number) => void; onSame: (at: number) => void;
   onWords: (on: boolean) => void; onSave: () => void; onCancel: () => void;
 }) {
   const { choices, read } = props;
@@ -81,7 +96,7 @@ export function Preview(props: {
       <ul className="bring-books">
         {choices.slice(0, shown).map((c, i) => (
           <Book key={`${c.plan.keys[0]}|${c.plan.book.source}`} at={i} choices={choices}
-            onInclude={(on) => props.onInclude(i, on)} onRename={(t) => props.onRename(i, t)} onJoin={(into) => props.onJoin(i, into)} />
+            onInclude={(on) => props.onInclude(i, on)} onRename={(t) => props.onRename(i, t)} onJoin={(into) => props.onJoin(i, into)} onSame={() => props.onSame(i)} />
         ))}
       </ul>
       {choices.length > shown && <ShowMore left={choices.length - shown} onMore={() => setShown(shown + PAGE)} />}

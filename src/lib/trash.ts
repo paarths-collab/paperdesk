@@ -21,6 +21,8 @@ export async function listTrash(): Promise<TrashItem[]> {
       if (!row.deleted) continue;
       // It comes back with its highlight, so it isn't listed a second time.
       if (along.has(`${table}:${row.id}`)) continue;
+      // Highlights that went with their item when an import was undone come back with it.
+      if (table === "docs") for (const h of await d.highlights.where("docId").equals(row.id).toArray()) if (h.deleted && (h as any).wentWithImport) along.add(`highlights:${h.id}`);
       if (table === "highlights") {
         for (const [t, kind] of MADE) if (wentWith(await (d[t] as any).get(`${row.id}:${kind}`), row)) along.add(`${t}:${row.id}:${kind}`);
       }
@@ -53,6 +55,9 @@ export async function restoreFromTrash(table: TrashTable, id: string): Promise<v
           const made = await (d[t] as any).get(`${id}:${kind}`);
           if (wentWith(made, row)) await back(t, made);
         }
+      }
+      if (table === "docs") {
+        for (const { wentWithImport, ...h } of (await d.highlights.where("docId").equals(id).toArray()) as any[]) if (h.deleted && wentWithImport) await back("highlights", h);
       }
       await back(table, row);
       if (table === "docs") await bumpDocsRev(d);

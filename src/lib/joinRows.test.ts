@@ -81,6 +81,28 @@ describe("joining what the server had, this device and the server", () => {
     expect(join("kept", row("", ""), row("Central", ""), row("", "To do")).row.data).toEqual({ yellow: "Central", mint: "To do" });
   });
 
+  it("keeps the notes of a highlight brought in on two devices before they synced", () => {
+    const made = (o: Partial<Highlight>) => mark({ id: "bh-x", ...o });
+    expect(joinRows("highlights", made({ note: "Mine" }), made({ note: "" })).row.note).toBe("Mine");
+    expect(joinRows("highlights", made({ note: "Mine" }), made({ note: "Theirs" })).row.note).toBe("Theirs\nMine");
+  });
+
+  it("takes a highlight's item and place from the same side, and from the one that moved it", () => {
+    const at = (docId: string, start: number, updatedAt = 1) => mark({ docId, start, end: start + 3, updatedAt });
+    const was = at("list", 1), moved = at("book", 40, 2), shifted = at("list", 7, 3);
+    for (const [mine, theirs] of [[moved, shifted], [shifted, moved]]) expect(join("highlights", was, mine, theirs).row).toMatchObject({ docId: "book", start: 40, end: 43 });
+    // Moved on neither side, or on both: place and item still come together.
+    const both = join("highlights", was, moved, at("other", 90)).row;
+    expect([both.docId, both.start]).toEqual(["other", 90]);
+  });
+
+  it("forgets no marks when two devices added to one brought-in item", () => {
+    const m = (text: string) => ({ kind: "highlight", text, note: "", place: text, chapter: "", color: "", order: 0, created: 0, cut: "", hl: text });
+    const row = (keys: string[], ...marks: string[]) => ({ id: "d:bring:", kind: "bring", key: "", data: { source: "kindle", url: "", keys, marks: marks.map(m) }, updatedAt: 1 });
+    const data = join("kept", row(["a"], "one"), row(["a"], "one", "two"), row(["b"], "one", "three")).row.data as { keys: string[]; marks: { text: string }[] };
+    expect([data.keys.sort(), data.marks.map((x) => x.text).sort()]).toEqual([["a", "b"], ["one", "three", "two"]]);
+  });
+
   it("keeps what an older version doesn't mention", () => {
     const theirs = { ...doc({ done: true }), noAi: false };
     const { noAi: _, ...raw } = theirs;
