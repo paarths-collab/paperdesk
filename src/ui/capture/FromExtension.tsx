@@ -12,7 +12,7 @@ import { wayOf } from "./ways";
 const EVERY = 400, TIMES = 25;
 
 /** What the extension is told: enough for its popup, nothing about the rest of the library. */
-const newsOf = (o: Outcome, page: Captured) => (o.state === "failed" ? { state: o.state, note: o.why } : { state: o.state, id: o.doc.id, title: o.doc.title, note: o.state === "saved" ? noteOn(o.doc, page) : "" });
+const newsOf = (o: Outcome, page: Captured) => (o.state === "failed" ? { state: o.state, note: o.why } : { state: o.state, id: o.doc.id, title: o.doc.title, note: o.state === "saved" ? [noteOn(o.doc, page), o.like?.said].filter(Boolean).join(" ") : "" });
 
 export function FromExtension({ params }: { params: URLSearchParams }) {
   const [{ key, way }] = useState(() => ({ key: params.get("key") || "", way: wayOf(params.get("then")) }));

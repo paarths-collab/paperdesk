@@ -3,7 +3,8 @@
 import type { Doc, ExtractResult } from "../../lib/types";
 import type { Draft } from "../DraftEditor";
 import { textToResult } from "../../lib/extract/index";
-import { classify, extractArticle, extractPasted, fetchPage, findBySource, saveDoc } from "../deps";
+import { classify, extractArticle, extractPasted, fetchPage, findBySource, findDoubles, saveDoc } from "../deps";
+import { saidDouble } from "../draft-logic";
 import { errorCode, messageFor } from "../errors";
 import { keyForLink } from "../Add";
 import { hostOf, type Captured } from "../capture-logic";
@@ -53,7 +54,17 @@ export function saveDraft({ result: r, kind, sourceKey }: Draft): Promise<Doc> {
   });
 }
 
-export type Outcome = { state: "saved" | "known"; doc: Doc } | { state: "failed"; why: string };
+/** Something in the library that what was just saved looks like. */
+export interface Like { id: string; said: string }
+export type Outcome = { state: "saved" | "known"; doc: Doc; like?: Like } | { state: "failed"; why: string };
+
+/** One press saves all the same, but a double is told, as the preview tells it. */
+async function likeness(doc: Doc): Promise<Like | undefined> {
+  try {
+    const [first] = await findDoubles(doc);
+    return first && { id: first.doc.id, said: await saidDouble(first.doc) };
+  } catch { return undefined; } // a hint only
+}
 
 /** Failures of a link that the person's own browser can get around. */
 const OPEN_IT = new Set(["blocked", "robots", "too-big", "timeout"]);
@@ -72,7 +83,9 @@ export function whyNot(from: Captured, err: unknown): string {
 export async function captureNow(from: Captured): Promise<Outcome> {
   try {
     const { draft, known: doc } = await prepare(from);
-    return doc ? { state: "known", doc } : { state: "saved", doc: await saveDraft(draft) };
+    if (doc) return { state: "known", doc };
+    const saved = await saveDraft(draft);
+    return { state: "saved", doc: saved, like: await likeness(saved) };
   } catch (err) {
     return { state: "failed", why: whyNot(from, err) };
   }

@@ -289,6 +289,18 @@ describe("from the extension to the library", () => {
     expect(deps.saveDoc).toHaveBeenCalledTimes(1);
   });
 
+  it("saves what looks like a double all the same, and says so with a way to the other one", async () => {
+    openPopup();
+    vi.mocked(deps.findDoubles).mockResolvedValueOnce([{ doc: makeDoc({ id: "old", title: "Story" }), why: "title" }]);
+    await save("later");
+    const el = await openTab();
+    expect(deps.saveDoc).toHaveBeenCalledTimes(1);
+    expect(el.textContent).toContain("Saved");
+    expect(el.textContent).toContain("This looks like “Story”, which you already have");
+    expect(byText(el, "a", "Open that one")!.getAttribute("href")).toBe("#/read/old");
+    await vi.waitFor(() => expect(heard).toEqual([expect.objectContaining({ state: "saved", note: expect.stringContaining("This looks like “Story”") })]));
+  });
+
   it("says what went wrong, here and in the popup", async () => {
     openPopup();
     vi.mocked(deps.extractArticle).mockRejectedValueOnce(Object.assign(new Error("none"), { code: "no-article" }));
