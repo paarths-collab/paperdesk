@@ -1,6 +1,8 @@
 import { useRef, useState, type ClipboardEvent as ReactClipboardEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { Doc } from "../lib/types";
 import { useOnline } from "../lib/online";
+import { tidyPasted } from "../lib/extract/paste";
+import { textToHTML } from "../lib/extract/text";
 import { extractArticle, extractPasted, fetchPage, findBySource, findFreeCopy, sanitizeArticle, sourceKeyForUrl } from "./deps";
 import { Icon } from "./icons";
 import { errorCode, messageFor } from "./errors";
@@ -38,7 +40,7 @@ const FREE_COPY_CODES = new Set(["blocked", "robots", "no-article", "timeout", "
 
 /** An AI web summary as a draft: clearly labelled, with its sources listed at the end. */
 export function webSummaryResult(found: { title: string; html?: string; text?: string; sources: { title: string; url: string }[] }, link: string) {
-  const body = found.html ? found.html : textToHtml(found.text || "");
+  const body = found.html ? found.html : textToHTML(found.text || "");
   const box = document.createElement("div");
   if (found.sources.length) {
     const h = document.createElement("h2");
@@ -62,17 +64,6 @@ export function webSummaryResult(found: { title: string; html?: string; text?: s
     words: text.split(/\s+/).filter(Boolean).length, leadImage: "", previewOnly: false, extractor: "web-summary",
     notes: ["This is an AI summary written from a web search, not the original article. Check the sources at the end."],
   };
-}
-
-function textToHtml(text: string): string {
-  const box = document.createElement("div");
-  for (const para of text.split(/\n\s*\n/)) {
-    if (!para.trim()) continue;
-    const p = document.createElement("p");
-    p.textContent = para.trim();
-    box.append(p);
-  }
-  return box.innerHTML;
 }
 
 export function Add({ route }: { route: Route }) {
@@ -191,8 +182,8 @@ export function Add({ route }: { route: Route }) {
     const text = e.clipboardData.getData("text/plain");
     e.preventDefault();
     const box = pasteBox.current!;
-    const raw = html || textToHtml(text);
-    box.innerHTML = sanitizeArticle(raw);
+    const raw = html || textToHTML(text);
+    box.innerHTML = sanitizeArticle(tidyPasted(raw));
     rawPaste.current = { raw, shown: box.innerHTML };
     setPasteStatus({ text: `Pasted ${box.querySelectorAll("img").length} images and ${box.querySelectorAll("p").length} paragraphs. Press Preview.` });
   }

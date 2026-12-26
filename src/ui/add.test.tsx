@@ -111,6 +111,16 @@ describe("Add by pasting", () => {
     expect(el.querySelector(".result")).toBeNull();
   });
 
+  it("reads pasted plain text as the files are read: a title line, lists and verse", async () => {
+    const el = await render(<Add route={parseHash("#/add?tab=paste")} />), box = visiblePanel(el).querySelector('[aria-label="Paste the article here"]')!;
+    const ev = new Event("paste", { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown };
+    ev.clipboardData = { getData: (t: string) => (t === "text/plain" ? "Shopping\n\n- bread\n- milk\n\nRoses are red,\nviolets are blue." : "") };
+    await act(async () => { box.dispatchEvent(ev); });
+    expect([...box.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["bread", "milk"]);
+    expect(box.querySelector("h2")?.textContent).toBe("Shopping");
+    expect(box.querySelector("p br")).not.toBeNull();
+  });
+
   it("asks for something to paste first", async () => {
     const el = await render(<Add route={parseHash("#/add?tab=paste")} />);
     await click(byText(visiblePanel(el), "button", "Preview"));

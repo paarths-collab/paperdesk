@@ -162,10 +162,10 @@ describe("extractPasted and textToResult", () => {
     await expect(extractPasted("<p>  </p>")).rejects.toMatchObject({ code: "no-article" });
   });
   it("turns plain text into paragraphs and headings", () => {
-    const r = textToResult("A Title Line\n\nFirst paragraph, with words.\nSame paragraph.\n\nSection Two\n\nLast one.");
+    const r = textToResult("A Title Line\n\nFirst paragraph, with words, and a line that a program broke to\nmake it fit, so it is put back together.\n\nSection Two\n\nLast one.");
     expect(r.title).toBe("A Title Line");
-    expect(r.html).toBe("<p>First paragraph, with words. Same paragraph.</p>\n<h2>Section Two</h2>\n<p>Last one.</p>");
-    expect(r.words).toBe(10);
+    expect(r.html).toBe("<p>First paragraph, with words, and a line that a program broke to make it fit, so it is put back together.</p>\n<h2>Section Two</h2>\n<p>Last one.</p>");
+    expect(r.words).toBe(25);
     expect(textToResult("Just one sentence here. And more.", "Given").title).toBe("Given");
     expect(r.siteName).toBe("Pasted");
   });
