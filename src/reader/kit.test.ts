@@ -344,6 +344,49 @@ describe("keys", () => {
     expect(onToggleFocus).toHaveBeenCalledTimes(1);
   });
 
+  it("an open window or menu keeps the keys to itself, except Esc", () => {
+    const onEscape = vi.fn(), onToggleFocus = vi.fn();
+    mount({ onEscape, onToggleFocus });
+    for (const open of ['<div role="dialog" aria-modal="true"></div>', '<div role="menu"></div>']) {
+      const box = document.createElement("div");
+      box.innerHTML = open;
+      document.body.append(box);
+      press("f");
+      box.remove();
+    }
+    expect(onToggleFocus).not.toHaveBeenCalled();
+    // One that is closed stays in the page as inert, and the card of reading settings isn't over the page.
+    const closed = document.createElement("div");
+    closed.innerHTML = '<div role="dialog" aria-modal="true" inert></div><div role="dialog"></div>';
+    document.body.append(closed);
+    press("f");
+    expect(onToggleFocus).toHaveBeenCalledTimes(1);
+    closed.remove();
+  });
+
+  it("nothing acts behind the window of a highlight, and Esc closes it", () => {
+    const onHighlightsChange = vi.fn();
+    const a = mount({ onHighlightsChange, highlights: [hl("small sound")] });
+    a.openHighlight(a.highlights[0].id);
+    select("paperback");
+    press("m");
+    press("1");
+    expect(onHighlightsChange).not.toHaveBeenCalled();
+    press("Escape");
+    expect(document.querySelector(".kit-pop")).toBeNull();
+  });
+
+  it("puts the cursor in the note of a highlight that was clicked with a mouse", () => {
+    const a = mount({ highlights: [hl("small sound", { note: "Old" })] });
+    a.openHighlight(a.highlights[0].id);
+    const ta = document.querySelector<HTMLTextAreaElement>(".kit-pop textarea")!;
+    expect([document.activeElement === ta, ta.selectionStart]).toEqual([true, 3]);
+    a.closePopover();
+    document.dispatchEvent(Object.assign(new Event("pointerdown"), { pointerType: "touch" }));
+    a.openHighlight(a.highlights[0].id);
+    expect(document.activeElement).not.toBe(document.querySelector(".kit-pop textarea"));
+  });
+
   it("a note being typed is kept when the reader closes", () => {
     const onHighlightsChange = vi.fn();
     const a = mount({ onHighlightsChange });

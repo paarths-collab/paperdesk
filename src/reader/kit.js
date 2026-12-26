@@ -997,6 +997,9 @@ export function create(opts) {
     if (e.defaultPrevented) return;
     if (t && t.closest("input, textarea, select, [contenteditable=true], [contenteditable='']")) { if (e.key === "Escape") { if (pop && pop.contains(t)) closePop(); else t.blur(); } return; }
     if (e.key === "Escape" && !(e.metaKey || e.ctrlKey || e.altKey)) { closePop(); toolbar.classList.remove("is-open"); opts.onEscape && opts.onEscape(); return; }
+    // An open window or menu keeps the keys to itself: nothing happens unseen on the page behind it. (Closed sheets stay
+    // in the page as inert. The desktop's small card of reading settings lies beside the page, so it isn't one of these.)
+    if (doc.querySelector('[aria-modal="true"]:not([inert]), [role=menu], .kit-pop, dialog[open]')) return;
     const press = pressed(e), selected = !!currentRange();
     // 1–6: the colours of the menu, for the selected words or else the sentence being read.
     const color = press && /^[1-9]$/.test(press) ? chosen[press - 1] : undefined;

@@ -866,9 +866,9 @@ describe("Pocket sheets and focus", () => {
     setWidth(375);
     await render(<ReaderScreen docId="d1" />);
     const ds = document.documentElement.dataset;
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "f", bubbles: true })); });
     await click(q('[aria-label="Reading settings"]'));
     expect(q(".sheet.is-open")).not.toBeNull();
-    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "f", bubbles: true })); });
     expect(ds.focus).toBe("on");
     await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     expect(q(".sheet.is-open")).toBeNull();
