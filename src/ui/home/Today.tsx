@@ -3,7 +3,7 @@
 import { useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { ownPace } from "../../lib/habit";
 import { genreColor } from "../../lib/palette";
-import { MOODS } from "../../lib/presets";
+import { MOODS, type MoodId } from "../../lib/presets";
 import type { Doc } from "../../lib/types";
 import { Cover } from "../Cover";
 import { Icon } from "../icons";
@@ -47,6 +47,9 @@ function Reading({ d, begun, pace }: { d: Doc; begun: boolean; pace: number }) {
 /** "5 cards to practise, about 2 minutes" */
 const cardsText = (n: number, min = minutesFor(n)) => `${n} card${n === 1 ? "" : "s"} to practise, about ${min} minute${min === 1 ? "" : "s"}`;
 
+/** What each mood does, in a few words under its name: a touch screen never shows a title, and one of them reads aloud. */
+const DOES: Record<MoodId, string> = { tired: "Reads to you", distracted: "One sentence", focused: "Quiet page", busy: "5 minutes", studying: "Questions", revising: "Recall" };
+
 /** The six moods: each opens the item in a way that suits. */
 function Moods({ d, begun, cards }: { d: Doc; begun: boolean; cards: number }) {
   return (
@@ -56,7 +59,7 @@ function Moods({ d, begun, cards }: { d: Doc; begun: boolean; cards: number }) {
       <ul className="today-moods" aria-labelledby="today-moods">
         {MOODS.map((m) => {
           const href = moodHref(m.id, d, begun, cards);
-          return <li key={m.id}><a href={href} title={href === hrefFor.practice() ? cardsText(cards) : m.note}><span aria-hidden="true">{m.emoji}</span>{m.name}</a></li>;
+          return <li key={m.id}><a href={href} title={href === hrefFor.practice() ? cardsText(cards) : m.note}><span aria-hidden="true">{m.emoji}</span>{m.name}<small><span className="sr">: </span>{DOES[m.id]}</small></a></li>;
         })}
       </ul>
     </section>

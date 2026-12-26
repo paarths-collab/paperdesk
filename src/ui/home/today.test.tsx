@@ -85,7 +85,8 @@ describe("how are you feeling today", () => {
   it("opens the last item in a way that suits", async () => {
     const el = await home({ docs: [{ id: "a", openedAt: 5, progress: 0.5 }], cards: 3 });
     const moods = [...el.querySelectorAll(".today-moods a")];
-    expect(moods.map((a) => a.textContent!.replace(/^\P{L}+/u, ""))).toEqual(["Tired", "Distracted", "Focused", "Busy", "Studying", "Revising"]);
+    // Each says what it does under its name: a touch screen never shows a title.
+    expect(moods.map((a) => a.textContent!.replace(/^\P{L}+/u, ""))).toEqual(["Tired: Reads to you", "Distracted: One sentence", "Focused: Quiet page", "Busy: 5 minutes", "Studying: Questions", "Revising: Recall"]);
     expect(moods.map((a) => a.getAttribute("href"))).toEqual(["tired", "distracted", "focused", "busy", "studying", "revising"].map((m) => `#/read/a?preset=${m}`));
     expect(moods[0].getAttribute("title")).toBe("Listen, with the words marked as they’re read");
   });
