@@ -94,6 +94,27 @@ describe("the Actions screen", () => {
     asked.mockRestore();
   });
 
+  it("keeps the words in the dialog and the focus on a box when an action changes", async () => {
+    await addTask({ text: "Alpha", docId: "", due: daysLater(Date.now(), 0) });
+    const other = await addTask({ text: "Beta", docId: "", due: daysLater(Date.now(), 0) });
+    const el = await render(<Actions />);
+    await until(() => under(el, "today").length === 2);
+    const box = el.querySelector<HTMLInputElement>("#act-today ~ ul input")!;
+    box.focus();
+    await click(box);
+    await until(() => el.querySelector(".is-done"));
+    await flush(10);
+    expect(document.activeElement).toBe(box);
+    await click(button(el, "Add an action"));
+    const words = el.querySelector<HTMLTextAreaElement>(".dlg textarea")!;
+    await type(words, "Ring the dentist");
+    // As another tab or a sync changes one.
+    await updateTask(other.id, { text: "Gamma" });
+    await until(() => el.textContent!.includes("Gamma"));
+    expect(el.querySelector(".dlg textarea")).toBe(words);
+    expect(words.value).toBe("Ring the dentist");
+  });
+
   it("takes back only yesterday’s tick when today’s came after it", async () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date(2026, 5, 17, 8));

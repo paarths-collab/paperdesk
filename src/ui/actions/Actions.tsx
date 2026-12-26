@@ -112,8 +112,9 @@ const UNDO_MS = 12_000;
 export default function Actions() {
   const now = useNow();
   const tasks = useLive<Task[] | null>(() => allTasks().catch(() => []), [], null);
-  const places = useLive<Items | null>(() => docPlaces().then((all) => new Map(all.map((d) => [d.id, d]))).catch(() => new Map()), [tasks], null);
-  const passages = useLive(() => placesOf(tasks ?? []).catch(() => new Map<string, At>()), [tasks], new Map<string, At>());
+  // Both follow what is saved without starting again from nothing: the screen, an open dialog and the focus stay.
+  const places = useLive<Items | null>(() => docPlaces().then((all) => new Map(all.map((d) => [d.id, d]))).catch(() => new Map()), [], null);
+  const passages = useLive(() => allTasks().then(placesOf).catch(() => new Map<string, At>()), [], new Map<string, At>());
   const back = useRef<HTMLButtonElement>(null), header = useRef<HTMLButtonElement>(null), added = useRef(false);
   const [editing, setEditing] = useState<Task | "new" | null>(null), [undo, setUndo] = useState<Undo | null>(null);
   /** What was ticked on this visit stays where it was, so that a slip is undone where it happened. */
