@@ -684,9 +684,19 @@ describe("places", () => {
 
   it("opens an item marked as not started at the beginning, whatever place it had", async () => {
     const page = layOut();
-    mount({ position: { offset: 150, snippet: "", progress: 0 } });
+    expect(mount().restore({ offset: 150, snippet: "", progress: 0, restart: true })).toBe(false);
     await settle(60);
     expect(page.y()).toBe(0);
+    page.off();
+  });
+
+  // Progress is only kept in steps of 1%: the first pages of a long book are read while it still says 0.
+  it("opens a place saved by reading even while its share is still 0", async () => {
+    root.insertAdjacentHTML("beforeend", `<p>${"A long book goes on and on. ".repeat(600)}</p>`);
+    const page = layOut(), a = mount();
+    expect(a.restore({ offset: 8000, snippet: "", progress: 0 })).toBe(true);
+    await settle(60);
+    expect(page.y()).toBeGreaterThan(8000 * 20 - 200);
     page.off();
   });
 

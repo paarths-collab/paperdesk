@@ -158,6 +158,19 @@ describe("highlights and positions", () => {
   });
 });
 
+describe("an item marked as not started", () => {
+  it("begins at its beginning again, and keeps no place from elsewhere", async () => {
+    const d = await saveDoc(newDoc({ title: "A long book" }));
+    await setPosition({ docId: d.id, offset: 9000, snippet: "far on", progress: 0.99, updatedAt: 0, other: { offset: 20000, snippet: "further", progress: 1, updatedAt: 1, by: "phone" } });
+    await updateDoc(d.id, { done: false, progress: 0 });
+    const row = await db().positions.get(d.id);
+    expect(row).toMatchObject({ offset: 9000, snippet: "far on", progress: 0, restart: true });
+    expect(row?.other).toBeUndefined();
+    await setPosition({ docId: d.id, offset: 40, snippet: "again", progress: 0, updatedAt: 0 });
+    expect((await db().positions.get(d.id))?.restart).toBeUndefined();
+  });
+});
+
 describe("the further place kept beside a position", () => {
   const other = { offset: 9000, snippet: "far on", progress: 0.9, updatedAt: 1, by: "phone" };
   it("goes once this place has reached it, or when someone stays here", async () => {

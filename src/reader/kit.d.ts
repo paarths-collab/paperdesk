@@ -22,8 +22,10 @@ export interface HighlightOp {
 export interface SavedSpot {
   offset: number;
   snippet: string;
-  /** How far through, when it is known; 0 is an item marked as not started. */
+  /** How far through, when it is known. */
   progress?: number;
+  /** Marked as not started: open at the beginning, whatever the offset says. */
+  restart?: boolean;
 }
 
 export interface NarrationState {

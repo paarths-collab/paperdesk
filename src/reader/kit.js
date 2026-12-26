@@ -1137,8 +1137,8 @@ export function create(opts) {
   /** A window has put the page at the sentence it reached: that is the place now, though it isn't the top line. */
   api.placed = (offset) => { placedAt = offset; placedY = win.scrollY; tabDone(); savePlace(); };
   function resume(p) {
-    // Marked as not started: from the beginning. (Where they were stays in the row.)
-    if (p && p.progress === 0) return false;
+    // Marked as not started: from the beginning. (Not told by progress 0: it says that for the first 1% too.)
+    if (p?.restart) return false;
     const y = farY(p);
     if (y == null) {
       // So near the start that the page opens at the top: it is still where they stopped.

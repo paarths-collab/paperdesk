@@ -147,9 +147,10 @@ export function normalizePosition(x: unknown): Position {
     ...(num(p.openedAt) > 0 ? { openedAt: num(p.openedAt) } : {}),
     ...(str(p.by) ? { by: str(p.by).slice(0, 40) } : {}),
     ...(p.other ? { other: otherPlace(p.other) } : {}),
+    ...(p.restart === true ? { restart: true } : {}),
     updatedAt: num(p.updatedAt),
   };
-  return { ...out, ...unknown(p, out, ["progress", "openedAt", "by", "other"]) };
+  return { ...out, ...unknown(p, out, ["progress", "openedAt", "by", "other", "restart"]) };
 }
 
 /** Saved settings over the defaults (nested page colours and fonts merged field by field). */
@@ -378,10 +379,14 @@ export function updateDoc(id: string, patch: Partial<Doc>): Promise<Doc> {
       await putDoc(d, doc);
       await queue(d, "docs", id);
       await bumpDocsRev(d);
-      // The place carries the progress to the other devices: keep it in step.
+      // The place carries the progress to the other devices: keep it in step. Marked as not started (progress 0),
+      // the item opens at its beginning until it is read again; where they were stays in the row.
       const place = patch.progress === undefined ? undefined : await d.positions.get(id);
-      if (place?.progress !== undefined && place.progress !== doc.progress) {
-        await d.positions.put({ ...place, progress: doc.progress, updatedAt: stamp(place.updatedAt) });
+      const restart = patch.progress === 0;
+      if (place && (restart || (place.progress !== undefined && place.progress !== doc.progress))) {
+        const next = { ...place, progress: doc.progress, ...(restart ? { restart: true } : {}), updatedAt: stamp(place.updatedAt) };
+        if (restart) delete next.other;
+        await d.positions.put(next);
         await queue(d, "positions", id);
       }
       return doc;
@@ -610,6 +615,7 @@ export function setPosition(p: Position): Promise<void> {
       const old = await d.positions.get(p.docId);
       const moved = p.progress !== undefined && movedOn(old?.progress, p.progress);
       const row = normalizePosition({ ...old, ...p, openedAt: p.openedAt ?? old?.openedAt, progress: moved ? p.progress : old?.progress, by: p.by ?? deviceName(), updatedAt: stamp(old?.updatedAt) });
+      delete row.restart; // being read again: this is the place now
       // Read that far (or further): the place set aside has nothing more to say.
       if (row.other && row.offset >= row.other.offset - PLACE_APART) delete row.other;
       await d.positions.put(row);
