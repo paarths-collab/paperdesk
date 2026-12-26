@@ -39,6 +39,20 @@ describe("extractArticle", () => {
     expect(odd.html).toContain('href="https://www.example.com/deep/notes/one"');
   });
 
+  it("keeps a formula's value in an article that gives no TeX for it", async () => {
+    const extra = `<p>${sentence(500)} Take <math><mfrac><mn>1</mn><mn>2</mn></mfrac></math> of it.</p><math display="block"><msup><mi>x</mi><mn>2</mn></msup></math>`;
+    const r = await extractArticle(page({ extra }), "https://www.example.com/sums");
+    expect(r.text).toContain("Take 1/2 of it.");
+    expect(r.text).toContain("x²");
+  });
+
+  it("gives an article and a pasted text their language, so that they are said in it", async () => {
+    const french = "<p>Le bateau est parti ce matin et la mer est calme dans le port pour la nuit qui vient avec nous.</p>".repeat(8);
+    expect((await extractArticle(`<html lang="fr"><body><article><h1>La mer</h1>${french}</article></body></html>`, "https://www.example.com/mer")).lang).toBe("fr");
+    expect((await extractPasted(french)).lang).toBe("fr");
+    expect(textToResult("नदी के किनारे एक पुराना घर था और उसमें एक बूढ़ा आदमी रहता था।").lang).toBe("hi");
+  });
+
   it("extracts the article with metadata from JSON-LD, the sponsored words and the real caption", async () => {
     const r = await extractArticle(page(), "https://www.example.com/world/island");
     expect(r.title).toBe("The Island Story");
@@ -56,6 +70,21 @@ describe("extractArticle", () => {
     expect(r.previewOnly).toBe(false);
     expect(r.extractor).toMatch(/^(defuddle@0\.19\.6|readability@0\.6\.0)$/);
     expect(r).not.toHaveProperty("candidates");
+  });
+
+  it("keeps a page's own list of contents working", async () => {
+    const extra = `<ul><li><a href="#food">On food</a></li><li><a href="#boats">On boats</a></li></ul><h2 id="food">Food on the island</h2><p>${"The baker opens early and closes when the bread is gone. ".repeat(8)}</p><h2 id="boats">The boats</h2><p>${"Two boats run each day when the weather allows them to. ".repeat(8)}</p>`;
+    const r = await extractArticle(page({ extra }), "https://www.example.com/world/island"), out = new DOMParser().parseFromString(r.html, "text/html");
+    const lead = [...out.querySelectorAll('a[href^="#"]')].map((a) => out.getElementById(a.getAttribute("href")!.slice(1))?.textContent?.trim());
+    expect(lead).toEqual(["Food on the island", "The boats"]);
+  });
+
+  it.each(["li", "p"])("leads to the headings when the entries of the list (%s) have the same words", async (tag) => {
+    const list = `<${tag}><a href="#tea">Tea</a></${tag}><${tag}><a href="#price">The price</a></${tag}>`;
+    const extra = `${tag === "li" ? `<ul>${list}</ul>` : list}<h2 id="tea">Tea</h2><p>${"The kettle is on from early in the morning until dark. ".repeat(8)}</p><h2 id="price">The price</h2><p>${"A cup costs little and the second one costs nothing at all. ".repeat(8)}</p>`;
+    const r = await extractArticle(page({ extra }), "https://www.example.com/world/island"), out = new DOMParser().parseFromString(r.html, "text/html");
+    const lead = [...out.querySelectorAll('a[href^="#"]')].map((a) => out.getElementById(a.getAttribute("href")!.slice(1)));
+    expect(lead.map((e) => [e?.tagName, e?.textContent?.trim()])).toEqual([["H2", "Tea"], ["H2", "The price"]]);
   });
 
   it("trims a newsletter box at the end", async () => {

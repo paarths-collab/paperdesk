@@ -1,6 +1,8 @@
 // Web page → article: Defuddle and Readability both run, and the better result wins on quality.
 import { allShown, isSentence } from "./byline";
 import Defuddle from "defuddle";
+import { languageOf } from "../import/language";
+import { formulaText } from "./formula";
 import { Readability } from "@mozilla/readability";
 import { ReaderError, type ExtractResult } from "../types";
 import { isBlockPage } from "./blocked";
@@ -82,26 +84,54 @@ export function preparePage(doc: Document): void {
   namedAnchorsToIds(doc);
 }
 
+/** What a link can lead to in an article. */
+const PLACES = "h2, h3, h4, h5, h6, p, li, dt, blockquote, figure, table, pre";
+const lettersOf = (el: Element) => (el.textContent ?? "").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+
 /**
- * Defuddle drops footnote targets such as <a name="f1n">1</a>, leaving links that go nowhere. For each
- * "#rd-…" link without a target, look up the original target in the page: when it is just a number N, give
- * the id to the first later paragraph that starts with "[N]", "N." or "N)".
+ * The extractors drop the ids that a page's own links lead to (its list of contents, footnote targets such as
+ * <a name="f1n">1</a>). For each "#rd-…" link without a target, look up the original one in the page. When it is just
+ * a number N, give the id to the first later paragraph that starts with "[N]", "N." or "N)"; otherwise to the block
+ * with the same words (see placeOf). A link whose place can't be found is left as words: pressing it would do nothing.
  */
-export function restoreFootnoteTargets(html: string, source: Document): string {
+export function restoreTargets(html: string, source: Document): string {
   if (!html.includes('href="#rd-')) return html;
   const out = new DOMParser().parseFromString(`<!doctype html><html><body>${html}</body></html>`, "text/html");
   let changed = false;
   out.body.querySelectorAll('a[href^="#rd-"]').forEach((a) => {
     const id = (a.getAttribute("href") || "").slice(1);
-    if (!id || out.getElementById(id)) return;
-    const n = (source.getElementById(id.slice(3))?.textContent || "").trim();
-    if (!/^\d{1,3}$/.test(n)) return;
-    const starts = new RegExp(`^\\s*(\\[${n}\\]|${n}[.)])\\s`);
-    const paras = Array.from(out.body.querySelectorAll("p, li"));
-    const target = paras.find((p) => !p.id && (a.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING) && starts.test(p.textContent || ""));
-    if (target) { target.id = id; changed = true; }
+    if (out.getElementById(id)) return;
+    changed = true;
+    let from: Element | null = source.getElementById(id.slice(3));
+    // An empty anchor stands right before what it names, or inside it.
+    if (from && !lettersOf(from)) from = from.nextElementSibling ?? from.parentElement;
+    const n = (from?.textContent || "").trim(), blocks = [...out.body.querySelectorAll(PLACES)];
+    let target: Element | undefined;
+    if (/^\d{1,3}$/.test(n)) {
+      const starts = new RegExp(`^\\s*(\\[${n}\\]|${n}[.)])\\s`);
+      target = blocks.find((p) => !p.id && (a.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING) && starts.test(p.textContent || ""));
+    } else if (from) {
+      target = placeOf(a, from.matches(`h1, ${PLACES}`) ? from : from.querySelector(`h1, ${PLACES}`) ?? from, blocks);
+    }
+    if (!target) return a.replaceWith(...a.childNodes);
+    if (target.id) a.setAttribute("href", `#${target.id}`); else target.id = id;
   });
   return changed ? out.body.innerHTML.trim() : html;
+}
+
+/** Is this block only a way to somewhere else, like an entry in a list of contents? A heading may link to itself. */
+const onlyLinks = (b: Element) => !/^H\d$/.test(b.tagName) && [...b.querySelectorAll('a[href^="#"]')].map(lettersOf).join("") === lettersOf(b);
+
+/**
+ * The block with the words of `original` that the link `a` means. The entry that holds the link, and other entries like
+ * it, often have the very same words, so they don't count. A heading is sought for a heading, and what comes after the
+ * link before what comes before it.
+ */
+function placeOf(a: Element, original: Element, blocks: Element[]): Element | undefined {
+  const words = lettersOf(original), kind = (e: Element) => (/^H\d$/.test(e.tagName) ? "H" : e.tagName);
+  if (!words) return;
+  const rank = (b: Element) => (kind(b) === kind(original) ? 2 : 0) + (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? 1 : 0);
+  return blocks.filter((b) => lettersOf(b) === words && !b.contains(a) && !onlyLinks(b)).sort((x, y) => rank(y) - rank(x))[0];
 }
 
 /** Old-style footnote targets (<a name="f1n">) become ids, so "#f1n" links still have somewhere to land. */
@@ -297,17 +327,19 @@ export interface Extracted extends ExtractResult {
 }
 
 /** Extracts the article from downloaded page HTML. Throws ReaderError("blocked" | "no-article"). */
-export async function extractArticle(html: string, pageUrl: string): Promise<ExtractResult> {
+export async function extractArticle(html: string, pageUrl: string, own = false): Promise<ExtractResult> {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { candidates, ...result } = extractArticleDetailed(html, pageUrl);
+  const { candidates, ...result } = extractArticleDetailed(html, pageUrl, own);
   return result;
 }
 
-export function extractArticleDetailed(html: string, pageUrl: string): Extracted {
+export function extractArticleDetailed(html: string, pageUrl: string, own = false): Extracted {
   const doc = parsePage(html, pageUrl);
-  if (isBlockPage(doc, html)) throw new ReaderError("blocked", "The site showed a bot check instead of the article. Try opening it in your browser and pasting the text.");
+  if (isBlockPage(doc, html, own)) throw new ReaderError("blocked", "The site showed a bot check instead of the article. Try opening it in your browser and pasting the text.");
   const meta = readMeta(doc);
   preparePage(doc);
+  // The extractors keep of a formula only its letters, unless it says itself how it reads.
+  doc.querySelectorAll("math").forEach((m) => { const said = formulaText(m); if (said) m.setAttribute("data-latex", said); });
   const base = baseOf(doc, pageUrl);
   const caps = collectCaptions(doc, base);
   const ref = meta.articleBodyWords >= 50 ? meta.articleBody : "";
@@ -351,7 +383,7 @@ export function extractArticleDetailed(html: string, pageUrl: string): Extracted
   if (leadImage && meta.isArticle && !/<img/i.test(htmlOut) && /^https?:/i.test(leadImage)) {
     htmlOut = sanitizeArticle(`<figure><img src="${esc(leadImage)}" alt=""></figure>\n` + htmlOut, pageUrl);
   }
-  htmlOut = restoreFootnoteTargets(htmlOut, doc);
+  htmlOut = restoreTargets(htmlOut, doc);
   const previewOnly = isPreviewOnly(meta, text, words);
   if (previewOnly) notes.push("This looks like a preview: the site only sent the start of the article.");
   if (best && best.embeds > 0) notes.push("Videos and embedded content are shown as links.");
@@ -365,9 +397,10 @@ export function extractArticleDetailed(html: string, pageUrl: string): Extracted
     html: htmlOut,
     text,
     words,
-    leadImage: /^https?:/i.test(leadImage) ? leadImage : "",
+    leadImage: /^https?:/i.test(leadImage) ? leadImage.replace(/^http:/i, "https:") : "",
     previewOnly,
     extractor,
+    lang: languageOf(doc.documentElement.getAttribute("lang"), text) || undefined,
     notes,
     candidates: { defuddle: d, readability: r },
   };

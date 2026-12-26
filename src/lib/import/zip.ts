@@ -98,14 +98,16 @@ async function inflate(packed: Bytes, max: number, most: number): Promise<Bytes>
 }
 
 export async function openZip(file: Blob): Promise<Zip> {
-  const list = await readList(file), loose = new Map([...list.keys()].map((n) => [n.toLowerCase(), n]));
+  // A name is compared in small letters and with its accents in one form: a Mac writes "é" as an e and a mark.
+  const alike = (n: string) => n.normalize("NFC").toLowerCase();
+  const list = await readList(file), loose = new Map([...list.keys()].map((n) => [alike(n), n]));
   const counted = new Map<string, number>();
   let total = 0;
   const find = (name: string): string => {
     if (list.has(name)) return name;
     let plain = name;
     try { plain = decodeURIComponent(name); } catch { /* a real % in the name */ }
-    return list.has(plain) ? plain : loose.get(plain.toLowerCase()) ?? "";
+    return list.has(plain) ? plain : loose.get(alike(plain)) ?? "";
   };
   return {
     names: [...list.keys()],

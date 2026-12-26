@@ -75,7 +75,7 @@ describe("Capture screen", () => {
 
     await send(page, "https://news.example", opener);
     await flush();
-    expect(deps.extractArticle).toHaveBeenCalledWith(page.html, page.url);
+    expect(deps.extractArticle).toHaveBeenCalledWith(page.html, page.url, true);
     expect(el.querySelector(".preview")).not.toBeNull();
     expect(el.querySelector(".preview .kick")?.textContent).toContain("Captured");
 
@@ -100,6 +100,6 @@ describe("Capture screen", () => {
     const el = await render(<Capture route={parseHash("#/capture?from=clipboard")} />);
     expect(el.textContent).toContain("Your Shortcut copied the page");
     await click(byText(el, "button", "Paste captured page"));
-    expect(deps.extractArticle).toHaveBeenCalledWith(expect.stringContaining("<p>Hi</p>"), "https://news.example/story");
+    expect(deps.extractArticle).toHaveBeenCalledWith(expect.stringContaining("<p>Hi</p>"), "https://news.example/story", true);
   });
 });

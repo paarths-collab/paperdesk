@@ -28,6 +28,55 @@ describe("markdownToResult", () => {
     expect((await open("# Tides\n\nBy the sea it was quiet.\n\nText.")).result).toMatchObject({ author: "", html: "<p>By the sea it was quiet.</p>\n<p>Text.</p>" });
   });
 
+  it("leaves formulas in TeX as they were typed, those on lines of their own line by line", async () => {
+    expect(await html("So $\\{a_1\\, *b*\\} \\\\ c$ and \\(a_b\\) hold.")).toBe("<p>So $\\{a_1\\, *b*\\} \\\\ c$ and \\(a_b\\) hold.</p>");
+    expect(await html("Then:\n$$\ny\n= x_1 \\\\\n- 2\n$$\nDone.")).toBe("<p>Then:</p>\n<p>$$<br>y<br>= x_1 \\\\<br>- 2<br>$$</p>\n<p>Done.</p>");
+    expect(await html("\\[\nx^2 < 4\n\\]")).toBe("<p>\\[<br>x^2 &lt; 4<br>\\]</p>");
+  });
+
+  it("keeps italics, notes and code in brackets that have a backslash, and still sees TeX there", async () => {
+    expect(await html("I seen it \\[_sic_\\] and \\[_emphasis added_\\] \\(see __this__\\).")).toBe("<p>I seen it [<em>sic</em>] and [<em>emphasis added</em>] (see <strong>this</strong>).</p>");
+    expect(await html("A claim.\\[[^1]\\] Then \\[`a_b`\\].\n\n[^1]: The note.")).toMatch(/^<p>A claim\.\[<sup.*<\/sup>\] Then \[<code>a_b<\/code>\]\.<\/p>/);
+    const tex = "\\(x_1\\), \\(x^2\\), \\[\\sum_{i} a\\], \\(R^*\\) and \\(|x|_2\\)";
+    expect(await html(tex)).toBe(`<p>${tex}</p>`);
+  });
+
+  it("keeps the marks of words that begin with a dollar sign", async () => {
+    expect(await html("Shares of **$AAPL** and **$TSLA** rose.")).toBe("<p>Shares of <strong>$AAPL</strong> and <strong>$TSLA</strong> rose.</p>");
+    expect(await html("*$NVDA* and *$AMD*, **$HOME** or **$PATH**")).toBe("<p><em>$NVDA</em> and <em>$AMD</em>, <strong>$HOME</strong> or <strong>$PATH</strong></p>");
+    expect(await html("Costs $5 a **month**, or 10$ a year.")).toBe("<p>Costs $5 a <strong>month</strong>, or 10$ a year.</p>");
+    expect(await html("$5 at [the shop](https://a.com), or 10$")).toContain(">the shop</a>");
+  });
+
+  it("leaves formulas as they are where words are written without spaces", async () => {
+    const zh = "集合$\\{x\\}$是集合$\\{y\\}$的子集。设$a*b$和$c*d$为要。";
+    expect(await html(zh)).toBe(`<p>${zh}</p>`);
+    expect(await html("행렬 $\\|x\\|$는 크다.")).toBe("<p>행렬 $\\|x\\|$는 크다.</p>");
+  });
+
+  it("takes pictures at http addresses by https, and leaves out those that only watch", async () => {
+    const c = await open('A ![sea](http://a.example/sea.jpg) <img src="http://a.example/p.gif" width="1" height="1"> ![t](https://b.doubleclick.net/x.gif) view.');
+    expect(c.result.html).toContain('src="https://a.example/sea.jpg"');
+    expect(c.result.html).not.toMatch(/p\.gif|doubleclick/);
+    expect(c.result.notes).toEqual([]);
+  });
+
+  it("reads money and brackets with a backslash as words", async () => {
+    expect(await html("It costs $5 and *not* $10, see \\[1\\] \\(below\\).")).toBe("<p>It costs $5 and <em>not</em> $10, see [1] (below).</p>");
+  });
+
+  it("keeps links and marks in brackets that have a backslash, as programs that copy web pages write them", async () => {
+    const a = (to: string, t: string) => `<a href="${to}" target="_blank" rel="noopener noreferrer">${t}</a>`;
+    expect(await html("# Snow\n\n## History \\[[edit](https://w.org/i?title=Snow&action=edit)\\]\n\nSnow falls.")).toBe(`<h2>History [${a("https://w.org/i?title=Snow&amp;action=edit", "edit")}]</h2>\n<p>Snow falls.</p>`);
+    expect(await html("It fell early.\\[[1](https://w.org/wiki/Snow#cite_note-1)\\]")).toBe(`<p>It fell early.[${a("https://w.org/wiki/Snow#cite_note-1", "1")}]</p>`);
+    expect(await html("\\[[2](#cite_note-2)\\] then")).not.toContain("\\");
+    expect(await html("A \\[link\\_name\\] and \\(see *also* a=b\\).")).toBe("<p>A [link_name] and (see <em>also</em> a=b).</p>");
+    expect(await html("from US$7 to **nine** and then CA$, she said")).toBe("<p>from US$7 to <strong>nine</strong> and then CA$, she said</p>");
+    expect(await html("\\[[3](#three)\\] then\n- one \\[b\\]")).toContain("<li>one [b]</li>");
+    // Real TeX is still left as typed.
+    expect(await html("\\(a = b\\), \\[\\frac{1}{2}\\] and \\[E[X](t) = 0^2\\]")).toBe("<p>\\(a = b\\), \\[\\frac{1}{2}\\] and \\[E[X](t) = 0^2\\]</p>");
+  });
+
   it.each([
     ["emphasis", "*a* _b_ **c** __d__ ***e*** ~~f~~ **bold *and* slanted**", "<em>a</em> <em>b</em> <strong>c</strong> <strong>d</strong> <em><strong>e</strong></em> <s>f</s> <strong>bold <em>and</em> slanted</strong>"],
     ["signs that are only signs", "2 * 3 * 4, snake_case_name, 5*4, a_ b, ~x~, a == b", "2 * 3 * 4, snake_case_name, 5*4, a_ b, ~x~, a == b"],

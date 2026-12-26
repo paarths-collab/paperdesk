@@ -2,6 +2,7 @@
 // from the menus around it. A page that is a text of its own (a book from Project Gutenberg, a document saved as a web
 // page) is taken whole, like a chapter of a book.
 import { extractArticle } from "../extract/article";
+import { isTrackingPixel } from "../extract/images";
 import { flat, normalizeDate, textOfNode } from "../extract/text";
 import { ReaderError, type ExtractResult } from "../types";
 import { absolutize, hostOf } from "../extract/url";
@@ -22,6 +23,8 @@ import { asHtml, titleFromName } from "./xml";
 const LONG = 1_500_000;
 /** Stands for a picture that was written into the page itself. */
 const HERE = "https://picture.invalid/";
+/** Stands in for the address of a page that names none. Without one, its links would be read as Paperdesk's own. */
+const NOWHERE = "https://page.invalid/";
 /** Smaller ones only keep the place of a picture that comes later. */
 const TINY = 1500;
 /** What pages on a site have around their text. */
@@ -49,9 +52,18 @@ export function addressIn(html: string, page: Document): string {
   return said.find((u) => u && /^https?:\/\/[^/\s]+\.[^/\s]+/i.test(u)) ?? "";
 }
 
+/** A page with no address of its own: what led to another file keeps its words only, and no site is named. */
+function unplaced(r: ExtractResult): ExtractResult {
+  const page = new DOMParser().parseFromString(r.html, "text/html"), there = `^="${NOWHERE}"`;
+  page.body.querySelectorAll(`a[href${there}]`).forEach((a) => a.replaceWith(...a.childNodes));
+  page.body.querySelectorAll(`img[src${there}]`).forEach((img) => img.remove());
+  const at = (value: string) => value.startsWith(NOWHERE);
+  return { ...r, url: "", siteName: r.siteName === hostOf(NOWHERE) ? "" : r.siteName, leadImage: at(r.leadImage) ? "" : r.leadImage, html: page.body.innerHTML };
+}
+
 /** The extractor's result, with the pictures from the page in their places again. */
 async function fromSite(html: string, address: string, pics: Pictures, work: Work): Promise<ExtractResult> {
-  const result = await extractArticle(html, address), tags = new Map<string, string>();
+  const found = await extractArticle(html, address || NOWHERE, true), result = address ? found : unplaced(found), tags = new Map<string, string>();
   await work.step();
   for (const [tag] of result.html.matchAll(PICTURES)) {
     const name = nameIn(/ src="([^"]*)"/.exec(tag)?.[1]);
@@ -72,6 +84,7 @@ async function wholePage(html: string, page: Document, address: string, pics: Pi
   preparePage(page);
   const pictures = new Map<Element, string>();
   for (const el of page.querySelectorAll("img")) {
+    if (isTrackingPixel(el)) continue;
     const src = el.getAttribute("src") ?? "", name = nameIn(src), alt = flat(el.getAttribute("alt")), at = /^data:image\//i.test(src) ? (src.length > 400 ? src : "") : absolutize(src, address);
     if (name) pictures.set(el, await pics.tag(name, alt)); else if (/^(https?|data):/i.test(at)) pictures.set(el, `<img src="${escAttr(at)}" alt="${escAttr(alt)}">`);
     await work.step();

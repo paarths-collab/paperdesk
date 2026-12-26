@@ -6,7 +6,7 @@ import type { Zip } from "./zip";
 const VOID = /^(area|base|br|col|embed|hr|img|input|link|meta|param|source|track|wbr)$/i;
 
 /** XHTML as HTML. The HTML parser forgives much, but there <title/> or <a/> would swallow what comes after it. */
-export const asHtml = (s: string): string => s
+export const asHtml = (s: string): string => (/<\/title\s*>/i.test(s) ? s : s.replace(/<title\b[^>]*>[^<]*/i, ""))
   .replace(/<\?xml[^>]*\?>/, "")
   .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, (_, t: string) => escText(t))
   .replace(/<([a-zA-Z][\w:.-]*)((?:\s+[\w:.-]+(?:\s*=\s*(?:"[^"]*"|'[^']*'))?)*)\s*\/>/g, (all, tag: string, rest: string) => (VOID.test(tag) ? all : `<${tag}${rest}></${tag}>`))

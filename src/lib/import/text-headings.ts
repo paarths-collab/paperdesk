@@ -11,7 +11,7 @@ const PARTS = set("part book volume vol partie livre tome teil buch band parte l
 const CHAPTERS = set("chapter chap letter act scene canto stave section lesson sermon fable tale chapitre kapitel capitulo capitolo hoofdstuk kapittel rozdzial bolum bab глава अध्याय पाठ परिच्छेद प्रकरण सर्ग অধ্যায় পরিচ্ছেদ અધ્યાય அத்தியாயம் అధ్యాయం ಅಧ್ಯಾಯ അധ്യായം ਅਧਿਆਇ باب فصل פרק κεφαλαιο 제");
 /** What stands before and after the chapters. */
 const ALONE = set("prologue epilogue preface foreword introduction afterword conclusion appendix postscript dedication acknowledgements acknowledgments notes glossary bibliography contents prolog epilog vorwort nachwort einleitung anhang inhalt avant-propos postface prologo epilogo prefacio introduccion introducao introduzione conclusion prefazione voorwoord forord предисловие пролог эпилог введение प्रस्तावना भूमिका उपसंहार परिचय ভূমিকা");
-const ORDINAL = set("first second third fourth fifth sixth seventh eighth ninth tenth last erster erstes zweiter zweites drittes viertes premier premiere deuxieme troisieme primera primero segunda segundo tercera primo prima seconda पहला दूसरा तीसरा चौथा पांचवा प्रथम द्वितीय तृतीय চতুর্থ প্রথম দ্বিতীয় তৃতীয়");
+const ORDINAL = set("first second third fourth fifth sixth seventh eighth ninth tenth last erster erstes zweiter zweites drittes viertes premier premiere deuxieme troisieme primera primero segunda segundo tercera primo prima seconda पहला दूसरा तीसरा चौथा पांचवा पांचवां छठा सातवां आठवां नौवां दसवां पहले दुसरे तिसरे एक दो तीन चार पांच छह सात आठ नौ दस ग्यारह बारह प्रथम द्वितीय तृतीय চতুর্থ প্রথম দ্বিতীয় তৃতীয়");
 const CJK = /^第\s*[\d０-９一二三四五六七八九十百千〇零两]{1,6}\s*([部卷篇编編]|[章回节節话話集])/;
 
 export interface Heading {
@@ -134,6 +134,23 @@ function takeContents(parts: Part[]): Part[] {
   return parts.filter((p) => !drop.has(p));
 }
 
+/** "The letter", "A lesson": words that begin such a line are not numbers. */
+const ARTICLES = set("the a an his her my our their this that no one le la les un une el los der die das ein eine il lo");
+
+/** The word for "chapter" or "part" a short line that stands by itself starts with, or has in second place ("Глава первая", "Zweites Kapitel"). */
+function chapterWord(line: string): { key: string; level: 1 | 2 } | null {
+  const text = line.trim(), words = titleWords(text).map(fold), at = [0, 1].find((i) => PARTS.has(words[i] ?? "") || CHAPTERS.has(words[i] ?? ""));
+  if (at === undefined || words.length < 2 || words.length > 6 || text.length > 60 || /[.!?,;]$/.test(text) || (at ? ARTICLES.has(words[0]) : startsSmall(after(text, 1)))) return null;
+  return { key: `${at} ${words[at]}`, level: PARTS.has(words[at]) ? 1 : 2 };
+}
+
+/** Numbers in words are written in more ways than can be listed: three lines alike in this are chapters, whatever their number. */
+function alike(parts: Part[]): void {
+  const found = parts.map((p) => (p.group.lines.length === 1 && p.kind !== "list" ? chapterWord(p.group.lines[0]) : null)), texts = new Map<string, Set<string>>();
+  found.forEach((f, i) => { if (f) texts.set(f.key, (texts.get(f.key) ?? new Set()).add(flat(parts[i].group.lines[0]))); });
+  found.forEach((f, i) => { if (f && parts[i].kind === "lines" && texts.get(f.key)!.size > 2) parts[i] = { kind: "h", text: flat(parts[i].group.lines[0]), found: { level: f.level, sure: true, n: 0, titled: true }, group: parts[i].group }; });
+}
+
 /** Settles which of the possible headings are some: numbers have to go up one by one, capitals mustn't be everywhere. */
 function settle(parts: Part[]): void {
   const heads = parts.flatMap((p, i) => (p.kind === "h" && !p.found.sure ? [{ p, i }] : [])), keep = new Set<Part>();
@@ -145,8 +162,9 @@ function settle(parts: Part[]): void {
     if (inTurn.length > 2 && inTurn.length > some.length * 0.6 && cuts < inTurn.length / 3) for (const x of inTurn) keep.add(x.p);
   }
   // Capitals count once the text has begun: in front there are the names of printers and places.
-  const begins = parts.findIndex((p) => (p.kind === "h" ? p.found.sure || keep.has(p) : p.group.lines.length > 2 && flat(p.group.lines.join(" ")).length > 200)), chapters = keep.size > 0 || parts.some((p) => p.kind === "h" && p.found.sure);
-  const shouted = heads.filter((x) => !x.p.found.n && x.i >= begins && begins >= 0), texts = parts.filter((p) => p.kind === "lines").length;
+  const begins = parts.findIndex((p) => (p.kind === "h" ? p.found.sure || keep.has(p) : flat(p.group.lines.join(" ")).length > 200)), chapters = keep.size > 0 || parts.some((p) => p.kind === "h" && p.found.sure);
+  // Where the text begins with words to read, the heading right above them is the first chapter's.
+  const from = parts[begins]?.kind === "lines" ? begins - 1 : begins, shouted = heads.filter((x) => !x.p.found.n && x.i >= from && begins >= 0), texts = parts.filter((p) => p.kind === "lines").length;
   if (chapters || (shouted.length > 1 && new Set(shouted.map((x) => x.p.text)).size > shouted.length * 0.7 && shouted.length < texts / 2)) for (const x of shouted) keep.add(x.p);
   for (const { p, i } of heads) if (!keep.has(p)) parts[i] = { kind: "lines", group: p.group };
 }
@@ -166,6 +184,7 @@ function joinTitles(parts: Part[]): Part[] {
 /** The parts of a text: what is a heading in it, and what is there to read. */
 export function outline(groups: Group[], each: boolean): Part[] {
   const parts = takeContents(groups.flatMap((g) => headingsApart(g, each)).map(partOf));
+  alike(parts);
   settle(parts);
   return joinTitles(parts);
 }
