@@ -2,7 +2,7 @@
 // take it away everywhere.
 import { useState } from "react";
 import { fold } from "../../lib/search";
-import { listDocs, useLive, allHighlights } from "../notesDeps";
+import { docPlaces, listDocs, useLive, allHighlights } from "../notesDeps";
 import { messageFor } from "../errors";
 import { Dialog } from "../Folders";
 import { Icon } from "../icons";
@@ -13,7 +13,11 @@ import { TAG_MAX, cleanTag, countTags, retag, type TagCount } from "./tags";
 const uses = (t: TagCount) => [t.highlights && `${t.highlights} highlight${t.highlights === 1 ? "" : "s"}`, t.items && `${t.items} item${t.items === 1 ? "" : "s"}`].filter(Boolean).join(", ");
 
 export function TagsDialog({ onClose, say, onRenamed }: { onClose(): void; say(s: Said): void; onRenamed(from: string, to: string): void }) {
-  const tags = useLive(async () => countTags(await allHighlights(), await listDocs()), [], null as TagCount[] | null);
+  // Not counted: highlights of an item in Trash.
+  const tags = useLive(async () => {
+    const gone = new Set((await docPlaces()).filter((d) => d.deleted).map((d) => d.id));
+    return countTags((await allHighlights()).filter((h) => !gone.has(h.docId)), await listDocs());
+  }, [], null as TagCount[] | null);
   const [editing, setEditing] = useState<{ from: string; to: string } | null>(null), [busy, setBusy] = useState(false);
   const change = async (from: string, to: string) => {
     if (busy) return;

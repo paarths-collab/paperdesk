@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { findings, findingText, sittings, type Finding } from "./learn";
+import { findings, findingText, questionsAlone, sittings, type Finding } from "./learn";
 import type { Session } from "./types";
 
 const DAY = 86_400_000, NOW = new Date("2026-06-15T12:00:00Z").getTime();
@@ -81,10 +81,18 @@ describe("sittings", () => {
     const at = (m: number) => ({ start: NOW + m * 60_000, end: NOW + (m + 5) * 60_000, docId: "d" });
     const list = sittings([
       row(1, { ...at(0), modes: ["ruler"], understood: 4 }), row(2, { ...at(6), kind: "listen", asked: 2, right: 1 }),
-      row(3, { ...at(12), kind: "recall", asked: 1, right: 1 }), row(4, { ...at(200) }), row(5, { ...at(0), kind: "recall", docId: "", asked: 4 }), row(6, { ...at(2), deleted: true }),
+      row(3, { ...at(12), kind: "recall", asked: 1, right: 1, from: 100, to: 900 }),
+      // Flashcards practised ten minutes later: no place in the text, so not questions about what was read.
+      row(7, { ...at(15), kind: "recall", asked: 2, right: 1 }), row(4, { ...at(200) }), row(5, { ...at(0), kind: "recall", docId: "", asked: 4 }), row(6, { ...at(2), deleted: true }),
     ]);
     expect(list).toHaveLength(2);
     expect(list[0]).toMatchObject({ read: 600_000, listen: 600_000, ms: 1_200_000, asked: 3, right: 2, understood: 4 });
+  });
+  it("keeps the answers of a visit that was only questions, and not those of practice", () => {
+    const later = { docId: "d", start: NOW, end: NOW + 90_000 };
+    const rows = [row(1, { docId: "d", start: NOW - DAY, end: NOW - DAY + 600_000 }), row(2, { ...later, kind: "recall", asked: 4, right: 4, from: 2238, to: 2634 }), row(3, { ...later, kind: "recall", asked: 3, right: 1 })];
+    expect(questionsAlone(rows).map((r) => r.id)).toEqual(["s2"]);
+    expect(sittings(rows)).toHaveLength(1);
   });
   it("needs no day or time zone to tell them apart", () => {
     for (const zone of ["Pacific/Kiritimati", "America/Los_Angeles", "Asia/Kolkata"]) {

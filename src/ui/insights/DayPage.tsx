@@ -37,10 +37,13 @@ export function DayPage({ day, data }: { day: string; data: Data }) {
 function Held({ d, titles }: { d: DayOf; titles: Map<string, string> }) {
   const named = (id: string) => titles.get(id) ?? "An item you removed";
   const words = roundWords(d.words), about = words ? `, about ${many(words, "word")}` : "";
-  const heard = d.sittings.some((s) => s.listen > s.read);
+  const read = d.sittings.reduce((t, s) => t + s.read, 0), listen = d.sittings.reduce((t, s) => t + s.listen, 0);
+  // The same three ways of saying it as the week's sentence.
+  const did = listen >= 60_000 ? (read >= 60_000 ? "read and listened" : "listened") : "read";
   return (
     <>
-      {d.ms >= 60_000 && <p className="in-say">You {heard ? "read and listened" : "read"} for {minutesText(minutes(d.ms))}{about}.</p>}
+      {d.ms >= 60_000 && <p className="in-say">You {did} for {minutesText(minutes(d.ms))}{about}.</p>}
+      {d.asked > 0 && <p className="in-say">Questions: {d.right} of {d.asked} right.</p>}
       {d.sittings.length > 0 && <Part id="read" name="Read">
         {d.sittings.map((s) => (
           <li key={s.start}>

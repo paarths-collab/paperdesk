@@ -392,6 +392,8 @@ async function check() {
       const sheet = page.getByRole('dialog', { name: 'What can I do with this?' });
       await press('Make this an action', sheet);
       await sheet.getByRole('textbox', { name: 'What will you do?' }).fill('Look again at a face I know');
+      await page.keyboard.press('Escape'); // words of one's own are asked about first, and the answer here is no
+      assert.equal(await sheet.getByRole('textbox', { name: 'What will you do?' }).inputValue(), 'Look again at a face I know');
       await press('Add', sheet);
       await sheet.getByText('In your actions').waitFor();
       await go('#/actions');

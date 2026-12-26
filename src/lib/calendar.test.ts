@@ -99,4 +99,13 @@ describe("the Google Calendar link", () => {
       details: "An action from your reading, in Paperdesk.", recur: "RRULE:FREQ=WEEKLY;BYDAY=MO",
     });
   });
+
+  it("numbers a later file of the same entry higher, though the action wasn't saved in between", () => {
+    const t = task({ remind: "18:00" }), now = Date.UTC(2026, 11, 26, 10);
+    const sequence = (file: string) => Number(/SEQUENCE:(\d+)/.exec(file)![1]);
+    const first = sequence(ics(t, { now })), second = sequence(ics({ ...t, remind: "20:00" }, { now: now + 5000 }));
+    expect(second).toBeGreaterThan(first);
+    expect(first).toBeGreaterThan(30_000_000); // above what files made before this carry
+    expect(second).toBeLessThan(2 ** 31);
+  });
 });

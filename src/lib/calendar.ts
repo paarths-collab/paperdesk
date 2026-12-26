@@ -118,6 +118,10 @@ export function timeZoneLines(zone: string, year: number, years = 6): string[] {
 
 export interface Entry { now?: number; zone?: string; /** The item it came from. */ from?: string }
 
+/** A later file of the same entry must carry a higher number, also when the form wasn't saved in between: the seconds
+ *  since 2020 (above the numbers given out before, and within what a calendar can hold for decades). */
+const sequence = (now: number) => Math.max(0, Math.floor((now - Date.UTC(2020, 0, 1)) / 1000));
+
 /** The action as a calendar file with its time, how it repeats, and an alarm. */
 export function ics(t: Task, { now = Date.now(), zone = zoneHere(), from = "" }: Entry = {}): string {
   const first = firstTime(t, now), end = new Date(first + MINUTES * 60_000), rule = repeatRule(t, first), plain = zone === "UTC";
@@ -126,7 +130,7 @@ export function ics(t: Task, { now = Date.now(), zone = zoneHere(), from = "" }:
   const lines = [
     "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Paperdesk//Actions 1.0//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
     ...(plain ? [] : timeZoneLines(zone, new Date(first).getFullYear())),
-    "BEGIN:VEVENT", `UID:${t.id}@paperdesk`, `DTSTAMP:${utc(now)}`, `SEQUENCE:${Math.max(0, Math.floor((t.updatedAt || 0) / 60_000))}`,
+    "BEGIN:VEVENT", `UID:${t.id}@paperdesk`, `DTSTAMP:${utc(now)}`, `SEQUENCE:${sequence(now)}`,
     when("DTSTART", new Date(first)), when("DTEND", end), ...(rule ? [`RRULE:${rule}`] : []),
     `SUMMARY:${escapeText(t.text)}`, `DESCRIPTION:${escapeText(about)}`, "TRANSP:TRANSPARENT",
     "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${escapeText(t.text)}`, "TRIGGER:PT0S", "END:VALARM",

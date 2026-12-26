@@ -16,6 +16,18 @@ export function bodyOf(note: Pick<Note, "doc">): string | null {
   const lines = ((note.doc as Node).content ?? []).map(plain);
   return lines.includes(null) ? null : lines.slice(1).join("\n");
 }
+/** What was typed here and what was written elsewhere since `base`, the last text both had. Nothing of either is
+ *  dropped: what can't be told apart stands one under the other. */
+export function joinBodies(base: string, theirs: string, mine: string): string {
+  if (!mine.trim() || mine === base || mine === theirs) return theirs;
+  if (!theirs.trim() || mine.startsWith(theirs)) return mine;
+  const added = base && theirs.startsWith(base) && mine.startsWith(base) ? mine.slice(base.length).trim() : mine;
+  return `${theirs}\n${added}`;
+}
+/** Lines added under a note that holds more than a box of text can, which stays as it is. */
+export function addedTo(note: Pick<Note, "doc">, body: string) {
+  return { type: "doc", content: [...((note.doc as Node).content ?? []), ...noteDoc("", body).content.slice(1)] };
+}
 export const noteDoc = (title: string, body: string) => ({
   type: "doc",
   content: [

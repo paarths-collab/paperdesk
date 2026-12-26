@@ -17,7 +17,7 @@ const STORY = `<h2>The road</h2><p>The baker opened early. “You should go home
 
 let s: Shown | null = null;
 beforeEach(() => { setCurrentUser(`act-${crypto.randomUUID()}`); localStorage.clear(); ai.settings.available = false; ai.settings.share = "all"; ai.data.mockReset(); });
-afterEach(async () => { await s?.close(); s = null; });
+afterEach(async () => { await s?.close(); s = null; localStorage.clear(); });
 const open = async (html: string, o: Parameters<typeof showPart>[1] = {}) => { s = await showPart(<ReaderActions />, { html, ...o }); await s.run("actions"); await until(() => sheet()?.querySelector(".ra-list, .ra-none")); return s; };
 const until = async (so: () => unknown) => { for (let i = 0; i < 200 && !so(); i++) await s!.act(() => new Promise((r) => setTimeout(r, 10))); };
 const sheet = () => document.querySelector<HTMLElement>(".rx-sheet.ra");
@@ -25,6 +25,41 @@ const cards = () => [...document.querySelectorAll<HTMLElement>(".ra-list li")];
 const press = async (where: Element, name: string) => { const b = [...where.querySelectorAll<HTMLElement>("button")].find((x) => x.textContent === name || x.getAttribute("aria-label")?.startsWith(name)); if (!b) throw new Error(`no ${name}`); await s!.act(() => b.click()); };
 
 describe("what can I do with this", () => {
+  it("marks only the sentence an action was made from, when one highlight holds several", async () => {
+    const html = "<p>Put the phone in another room before bed. You should write down tomorrow’s first task. Try reading for two minutes.</p>";
+    const all = "Put the phone in another room before bed. You should write down tomorrow’s first task. Try reading for two minutes.";
+    const mark = { id: "h1", docId: "d1", kind: "text", color: "yellow", start: 0, end: all.length, text: all, prefix: "", suffix: "", note: "", tags: [], created: 1, updatedAt: 1, deleted: false } as unknown as Highlight;
+    await open(html, { highlights: [mark] });
+    await press(cards()[0], "Make this an action");
+    await press(cards()[0], "Add");
+    await until(() => cards()[0].querySelector(".ra-in"));
+    await s!.run("actions");
+    await until(() => cards()[0]?.querySelector(".ra-in"));
+    expect(cards().map((c) => !!c.querySelector(".ra-in"))).toEqual([true, false, false]);
+    expect((await listTasks())[0]).toMatchObject({ highlightId: "h1", text: "Put the phone in another room before bed" });
+  });
+
+  it("asks before words typed in the form are lost", async () => {
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await open(ADVICE);
+    await press(cards()[0], "Make this an action");
+    await s!.act(() => typeInto(cards()[0].querySelector("textarea"), "Phone in the kitchen"));
+    const box = () => cards()[0]?.querySelector("textarea");
+    await s!.act(() => { box()!.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    await s!.act(() => { document.querySelector(".rx-scrim")!.dispatchEvent(new MouseEvent("pointerdown", { bubbles: true })); });
+    await s!.act(() => document.querySelector<HTMLElement>(".rx-x")!.click());
+    await press(cards()[0], "Cancel");
+    await press(cards()[1], "Make this an action");
+    expect(asked).toHaveBeenCalledTimes(5);
+    expect(box()!.value).toBe("Phone in the kitchen");
+    asked.mockReturnValue(true);
+    await s!.act(() => document.querySelector<HTMLElement>(".rx-x")!.click());
+    expect(sheet()).toBeNull();
+    // Thrown away on purpose, so they aren't there again. (Words the app was closed over are: typed.test.tsx.)
+    expect(Object.keys(localStorage).filter((k) => k.startsWith("reader:typed:"))).toEqual([]);
+    asked.mockRestore();
+  });
+
   it("shows the sentences that read like advice, as they stand", async () => {
     await open(ADVICE);
     expect(cards().map((c) => c.querySelector(".ra-words")!.textContent)).toEqual(["Put the phone in another room before bed.", "You should write down tomorrow’s first task."]);
@@ -71,7 +106,7 @@ describe("what can I do with this", () => {
   it("says so kindly when there is no advice, and stops", async () => {
     await open(STORY);
     expect(cards()).toHaveLength(0);
-    expect(sheet()!.textContent).toContain("No advice to act on in this part. That’s fine");
+    expect(sheet()!.textContent).toContain("Nothing here reads like advice at first sight.");
     expect(sheet()!.querySelector("textarea")).toBeNull();
   });
 

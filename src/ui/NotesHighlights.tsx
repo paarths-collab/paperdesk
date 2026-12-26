@@ -75,7 +75,11 @@ const NONE: ReadonlySet<string> = new Set();
 
 export function HighlightsView({ params }: { params: URLSearchParams }) {
   // Deferred, so that thousands of rows are drawn in slices and a tap is still answered meanwhile.
-  const hs = useDeferredValue(useLive(() => allHighlights(), [], undefined as Highlight[] | undefined));
+  // Those of an item in Trash are out of the list until it comes back.
+  const hs = useDeferredValue(useLive(() => Promise.all([allHighlights(), docPlaces()]).then(([all, places]) => {
+    const gone = new Set(places.filter((d) => d.deleted).map((d) => d.id));
+    return all.filter((h) => !gone.has(h.docId));
+  }), [], undefined as Highlight[] | undefined));
   const items = useLive(async () => (await docPlaces()).filter((d) => !d.deleted), [], undefined as Awaited<ReturnType<typeof docPlaces>> | undefined);
   const settings = useLive(() => getSettings(), [], undefined as Awaited<ReturnType<typeof getSettings>> | undefined);
   const folders = useLive(() => listFolders(), [], []);

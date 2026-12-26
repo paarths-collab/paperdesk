@@ -2,14 +2,15 @@
 // with a small picture under it, and only shows when there is something to show.
 import { useMemo } from "react";
 import { byDay, minutes } from "../../lib/habit";
-import { sittings } from "../../lib/learn";
+import { questionsAlone, sittings } from "../../lib/learn";
 import { dayNamed } from "../../reader/session/words";
 import { downloadBlob, stamp } from "../download";
 import { countToday } from "../practice/sitting";
+import { inDays } from "../practice/wording";
 import { hrefFor } from "../router";
 import { Columns, dayHref, Key, Numbers, type Column } from "./charts";
 import { Helps } from "./Helps";
-import { came, daysCsv, fading, finishing, following, stays, titleMap, week, type Came, type Finishing, type Following, type Fading, type Stays, type Week, since, WEEKS } from "./logic";
+import { came, daysCsv, daysToWait, fading, finishing, following, stays, titleMap, week, type Came, type Finishing, type Following, type Fading, type Stays, type Week, since, WEEKS } from "./logic";
 import type { Data } from "./useData";
 import { dateShort, listed, longDay, many, minutesText, shortDay } from "./words";
 import { Year } from "./Year";
@@ -67,7 +68,7 @@ function WhatStays({ s, due }: { s: Stays; due: number }) {
   return (
     <section className="in-part" aria-labelledby="in-stays">
       <h2 id="in-stays">What stays</h2>
-      <p className="in-say">{s.firm ? `${many(s.firm, "idea")} remembered${s.learned ? `, ${s.learned} new this month` : ""}.`
+      <p className="in-say">{s.firm ? `${many(s.firm, "idea")} remembered.${s.learned ? ` ${many(s.learned, "idea")} answered right for the first time this month.` : ""}`
         : `${many(s.total, "idea")} on the way. None sits firmly yet: that takes a few weeks of being asked.`}</p>
       {s.answers > 0 && <p>In the last month you got {s.remembered} of {many(s.answers, "answer")} right.</p>}
       <div className="in-split" role="img" aria-label={parts.map(([, name, n]) => `${name}: ${n}`).join(", ")}>
@@ -79,17 +80,21 @@ function WhatStays({ s, due }: { s: Stays; due: number }) {
   );
 }
 
-function Slipping({ list, titles }: { list: Fading[]; titles: Map<string, string> }) {
+function Slipping({ list, titles, wait }: { list: Fading[]; titles: Map<string, string>; wait(docId: string): number }) {
   return (
     <section className="in-part" aria-labelledby="in-slip">
       <h2 id="in-slip">Slipping away</h2>
       <ul className="in-rows">
-        {list.slice(0, 4).map((x) => (
-          <li key={x.docId}>
-            <span>{many(x.count, "idea")} from {titles.get(x.docId) ?? (x.docId ? "an item you removed" : "your own cards")} {x.count === 1 ? "is" : "are"} fading.</span>
-            <a className="btn" href={hrefFor.practice(x.docId ? { doc: x.docId } : undefined)}>Practise these<span className="sr"> from {titles.get(x.docId) ?? "your cards"}</span></a>
-          </li>
-        ))}
+        {list.slice(0, 4).map((x) => {
+          const days = wait(x.docId);
+          return (
+            <li key={x.docId}>
+              <span>{many(x.count, "idea")} from {titles.get(x.docId) ?? (x.docId ? "an item you removed" : "your own cards")} {x.count === 1 ? "is" : "are"} fading.</span>
+              {days ? <span className="muted">{x.count === 1 ? "It" : "The first"} comes back {inDays(days)}.</span>
+                : <a className="btn" href={hrefFor.practice(x.docId ? { doc: x.docId } : undefined)}>Practise these<span className="sr"> from {titles.get(x.docId) ?? "your cards"}</span></a>}
+            </li>
+          );
+        })}
       </ul>
     </section>
   );
@@ -124,7 +129,8 @@ function Finish({ list, now }: { list: Finishing[]; now: number }) {
 export function Overview({ data }: { data: Data }) {
   const { sessions, cards, tasks, highlights, notes, docs, settings, now } = data;
   const all = useMemo(() => ({
-    week: week(sessions, now), follow: following(sittings(since(sessions, now, WEEKS * 7 + 1)), now), stays: stays(cards, now), fading: fading(cards, now),
+    week: week(sessions, now), follow: following(sittings(since(sessions, now, WEEKS * 7 + 1)), now, questionsAlone(since(sessions, now, WEEKS * 7 + 1))),
+    stays: stays(cards, now, data.past), fading: fading(cards, now),
     came: came(tasks, highlights, notes, now), finishing: finishing(docs, sessions, now), days: byDay(since(sessions, now, 372).filter((s) => s.kind !== "recall")),
     titles: titleMap(docs),
   }), [data]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -142,19 +148,19 @@ export function Overview({ data }: { data: Data }) {
       {read && <ThisWeek w={all.week} goal={settings.goal.minutes} />}
       {rated && <Follow f={follow} />}
       {all.stays.total > 0 && <WhatStays s={all.stays} due={countToday(cards, settings.recall.perDay, now)} />}
-      {all.fading.length > 0 && <Slipping list={all.fading} titles={all.titles} />}
+      {all.fading.length > 0 && <Slipping list={all.fading} titles={all.titles} wait={(id) => daysToWait(cards, id, settings.recall.perDay, now)} />}
       {(read || settings.needs.length > 0) && <Helps data={data} />}
       {made && <CameOfIt c={all.came} />}
       {all.finishing.length > 0 && <Finish list={all.finishing} now={now} />}
       {read && <Year days={all.days} now={now} />}
       {coming.length > 0 && (
         <section className="in-part" aria-labelledby="in-coming">
-          <h2 id="in-coming">{read || made ? "Still to come" : "Nothing to show yet"}</h2>
+          <h2 id="in-coming">{read || made || rated ? "Still to come" : "Nothing to show yet"}</h2>
           <ul className="in-reasons">{coming.map((c) => <li key={c}>{c}</li>)}</ul>
           {!read && <p className="btns"><a className="btn primary" href={hrefFor.library()}>Go to your library</a></p>}
         </section>
       )}
-      {(read || made || all.stays.total > 0) && <p className="btns in-end"><button type="button" className="btn" onClick={download}>Download as CSV</button><a className="btn ghost" href={dayHref(all.week.days[6].day)}>Today</a></p>}
+      {(read || made || rated || all.stays.total > 0) && <p className="btns in-end"><button type="button" className="btn" onClick={download}>Download as CSV</button><a className="btn ghost" href={dayHref(all.week.days[6].day)}>Today</a></p>}
     </>
   );
 }

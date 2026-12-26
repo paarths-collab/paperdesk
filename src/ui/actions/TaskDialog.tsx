@@ -2,19 +2,20 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { googleLink, ics } from "../../lib/calendar";
 import { dayKey, dayStart, daysLater } from "../../lib/recall";
-import { firstDay, isVague, VAGUE_HINT, withCue } from "../../lib/tasks";
+import { changeRepeat, dayMark, dayOf, firstDay, isVague, startDay, VAGUE_HINT, withCue } from "../../lib/tasks";
 import type { Task } from "../../lib/types";
 import { addTask, updateTask } from "../deps";
 import { downloadBlob } from "../download";
 import { messageFor } from "../errors";
 import { Dialog } from "../Folders";
 import { Icon } from "../icons";
+import { mayLose, useAsksToLeave } from "../leave";
 import { canNotify, notifyOn, setNotify, skipPassed } from "./reminders";
 
 type When = "someday" | "today" | "tomorrow" | "date";
 const WHEN: readonly (readonly [When, string])[] = [["today", "Today"], ["tomorrow", "Tomorrow"], ["someday", "Some day"], ["date", "Pick a date"]];
 const REPEAT: readonly (readonly [Task["repeat"], string])[] = [["", "Once"], ["daily", "Every day"], ["weekdays", "Weekdays"], ["weekly", "Every week"]];
-const whenOf = (due: number, now: number): When => (!due ? "someday" : dayKey(due) === dayKey(now) ? "today" : dayKey(due) === dayKey(daysLater(now, 1)) ? "tomorrow" : "date");
+const whenOf = (due: number, now: number): When => (!due ? "someday" : dayKey(dayOf(due)) === dayKey(now) ? "today" : dayKey(dayOf(due)) === dayKey(daysLater(now, 1)) ? "tomorrow" : "date");
 /** "2026-04-09" as the start of that reading day (0 for none). */
 const dayFrom = (key: string) => { const [y, m, d] = key.split("-").map(Number); return y && m && d ? dayStart(new Date(y, m - 1, d, 12).getTime()) : 0; };
 
@@ -32,31 +33,39 @@ interface Props {
   from?: string;
   now: number;
   onClose(): void;
+  /** Saved: the action as it was before, or nothing for a new one. */
+  onSaved(was?: Task): void;
   onRemove(t: Task): void;
   onPause(t: Task, paused: boolean): void;
   onEnd(t: Task): void;
 }
 
-export function TaskDialog({ task, from = "", now, onClose, onRemove, onPause, onEnd }: Props) {
+export function TaskDialog({ task, from = "", now, onClose, onSaved, onRemove, onPause, onEnd }: Props) {
   const field = useId(), [id] = useState(() => task?.id ?? crypto.randomUUID()), first = useRef<HTMLTextAreaElement>(null);
   const [text, setText] = useState(task?.text ?? ""), [cue, setCue] = useState("");
   const [repeat, setRepeat] = useState<Task["repeat"]>(task?.repeat ?? "");
   const [when, setWhen] = useState<When>(() => (task ? whenOf(task.due, now) : "today"));
-  const [date, setDate] = useState(() => dayKey(task?.due || (task?.repeat ? task.created : daysLater(now, 7))));
+  const [date, setDate] = useState(() => dayKey(task?.due ? dayOf(task.due) : task?.repeat ? task.created : daysLater(now, 7)));
   /** A habit's first day; left alone, an old one keeps the day it has. */
-  const [start, setStart] = useState(() => dayKey(task?.due || task?.created || now));
+  const [start, setStart] = useState(() => dayKey(task ? startDay(task) : now));
   const [remind, setRemind] = useState(task?.remind ?? ""), [notify, setNotifying] = useState(notifyOn), [refused, setRefused] = useState(false);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  // What it opened with: closing asks only about what was changed from that.
+  const [was] = useState(() => ({ text, cue, repeat, when, date, start, remind }));
+  const changed = () => text !== was.text || cue !== was.cue || repeat !== was.repeat || remind !== was.remind || (repeat ? start !== was.start : when !== was.when || (when === "date" && date !== was.date));
+  const close = () => { if (mayLose(changed())) onClose(); };
+  useAsksToLeave(changed, () => false);
   // After the dialog has put the focus where it does.
   useEffect(() => { const t = setTimeout(() => { if (!task) first.current?.focus(); }); return () => clearTimeout(t); }, [task]);
 
   const due = (() => {
-    if (repeat) return task?.repeat && start === dayKey(task.due || task.created) ? task.due : firstDay(dayFrom(start), repeat);
-    if (when === "today") return task && task.due && task.due < dayStart(now) ? task.due : dayStart(now);
-    return when === "tomorrow" ? daysLater(now, 1) : when === "date" ? dayFrom(date) : 0;
+    // A day that was left alone stays as it is stored.
+    if (repeat) return task?.repeat && start === was.start ? task.due : dayMark(firstDay(dayFrom(start), repeat));
+    if (task && !task.repeat && when === was.when && (when !== "date" || date === was.date)) return task.due;
+    return dayMark(when === "today" ? dayStart(now) : when === "tomorrow" ? daysLater(now, 1) : when === "date" ? dayFrom(date) : 0);
   })();
   const ready = !busy && text.trim() !== "" && (!!repeat || when !== "date" || due > 0);
-  const row = () => ({ text: task ? text.trim().replace(/\s+/g, " ") : withCue(text, cue), repeat, due, remind });
+  const row = () => ({ text: task ? text.trim().replace(/\s+/g, " ") : withCue(text, cue), repeat, due, remind, ...(task && changeRepeat(task, repeat, Date.now())) });
   /** The action as it stands in the form, for the calendar. */
   const asTask = (): Task => ({ id, docId: "", highlightId: "", done: false, doneAt: 0, log: [], created: now, updatedAt: now, deleted: false, ...task, ...row() });
 
@@ -67,6 +76,7 @@ export function TaskDialog({ task, from = "", now, onClose, onRemove, onPause, o
       const patch = row();
       if (task) await updateTask(task.id, patch); else await addTask({ ...patch, id });
       skipPassed({ id, remind });
+      onSaved(task);
       onClose();
     } catch (e) { setError(`That couldn’t be saved. ${messageFor(e)}`); setBusy(false); }
   };
@@ -77,10 +87,10 @@ export function TaskDialog({ task, from = "", now, onClose, onRemove, onPause, o
   };
 
   return (
-    <Dialog title={task ? "Change this action" : "New action"} onClose={onClose} onSubmit={() => void save()}
+    <Dialog title={task ? "Change this action" : "New action"} onClose={close} onSubmit={() => void save()}
       foot={<>
         {task && <button type="button" className="btn ghost danger act-remove" onClick={() => { onRemove(task); onClose(); }}><Icon name="trash" />Remove</button>}
-        <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
+        <button type="button" className="btn ghost" onClick={close}>Cancel</button>
         <button type="submit" className="btn primary" disabled={!ready}>{task ? "Save" : "Add"}</button>
       </>}>
       <div className="act-form" onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) { e.preventDefault(); void save(); } }}>
@@ -125,8 +135,8 @@ export function TaskDialog({ task, from = "", now, onClose, onRemove, onPause, o
           <fieldset>
             <legend>This habit</legend>
             <div className="act-picks">
-              <button type="button" className="btn" onClick={() => { onPause(task, !task.paused); onClose(); }}>{task.paused ? "Take it up again" : "Pause it"}</button>
-              <button type="button" className="btn" onClick={() => { onEnd(task); onClose(); }}>End it</button>
+              <button type="button" className="btn" onClick={() => { if (!mayLose(changed())) return; onPause(task, !task.paused); onClose(); }}>{task.paused ? "Take it up again" : "Pause it"}</button>
+              <button type="button" className="btn" onClick={() => { if (!mayLose(changed())) return; onEnd(task); onClose(); }}>End it</button>
             </div>
           </fieldset>
         )}

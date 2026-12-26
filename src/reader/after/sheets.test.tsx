@@ -10,6 +10,7 @@ import { useCommand, useReader } from "../reader";
 import { selectWords, showPart, typeInto, type ShowOptions, type Shown } from "../test-reader";
 import { AfterHighlight } from "./AfterHighlight";
 import { firstDay } from "./TaskSheet";
+import { dayMark } from "../../lib/tasks";
 import { patient } from "./test-patient";
 
 const ai = vi.hoisted(() => ({ on: false, asked: vi.fn() }));
@@ -171,7 +172,7 @@ describe("Action", () => {
     expect(sheet()!.textContent).toContain("Paperdesk shows it from then on, when it’s open. It can’t ring or wake your device.");
     await s!.act(() => typeInto(document.querySelector('input[type="time"]'), "18:30"));
     await s!.press("Save");
-    expect((await tasks())[0]).toMatchObject({ due: daysLater(Date.now(), 1), remind: "18:30" });
+    expect((await tasks())[0]).toMatchObject({ due: dayMark(daysLater(Date.now(), 1)), remind: "18:30" });
   });
   it("a habit starts today, and some day has no time and no rhythm", async () => {
     await show();

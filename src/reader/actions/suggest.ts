@@ -105,10 +105,17 @@ export function placed(api: KitApi, data: DataOf<"actions">, near: number, marks
   });
 }
 
-/** The action there already is for a suggestion, if it was added before. */
-export function addedFor(s: Suggestion, tasks: readonly Task[], places: ReadonlyMap<string, At>): Task | undefined {
-  const words = s.text && fold(s.text);
-  return tasks.find((t) => (words ? fold(t.text) === words : false)
-    || (!!s.highlightId && !s.text && t.highlightId === s.highlightId)
-    || (!s.text && (places.get(t.id)?.offset ?? -1) >= s.start && places.get(t.id)!.offset < s.end));
+const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/** The action there already is for a suggestion, if it was added before. `shown`: the suggestions beside it. */
+export function addedFor(s: Suggestion, tasks: readonly Task[], places: ReadonlyMap<string, At>, shown: readonly Suggestion[], lang: string): Task | undefined {
+  if (s.text) return tasks.find((t) => fold(t.text) === fold(s.text));
+  return tasks.find((t) => {
+    const at = places.get(t.id);
+    // Made from words that lie within these. One made from a whole highlight says more than any sentence of it.
+    if (at) return at.offset >= s.start && at.offset < s.end && (!t.highlightId || oneLine(s.words).includes(at.snippet));
+    // Without a place (made from the highlight itself, or before places were kept): the one sentence that says it.
+    if (!s.highlightId || t.highlightId !== s.highlightId) return false;
+    return fold(t.text) === fold(draftFor(s, lang)) || shown.filter((x) => x.highlightId === s.highlightId).length === 1;
+  });
 }

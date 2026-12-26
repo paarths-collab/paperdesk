@@ -2,13 +2,15 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
-import { dayKey } from "../../lib/recall";
+import { dayKey, daysLater } from "../../lib/recall";
 import { useLive } from "../../lib/useLive";
 import { db } from "../../lib/db";
 import { getNote, removeNote, saveNote, newNote } from "../../lib/repo";
 import { listSessions, saveSession } from "../../lib/study";
 import type { Note } from "../../lib/types";
-import { click, render, type } from "../test-utils";
+import { cleanup, click, render, type } from "../test-utils";
+import { noteDoc } from "./noteText";
+import { useData, type Data } from "./useData";
 import { parseHash } from "../router";
 import Insights from "./Insights";
 
@@ -21,13 +23,13 @@ vi.mock("../deps", async () => {
 const DAY = 86_400_000;
 const show = (hash = "#/insights") => render(<Insights route={parseHash(hash)} />);
 /** Waits for what is looked for: the database and the thinking take a moment. */
-const until = async (check: () => void) => vi.waitFor(async () => { await act(async () => { await new Promise((done) => setTimeout(done, 20)); }); check(); }, { timeout: 5000 });
+const until = async (check: () => unknown) => vi.waitFor(async () => { await act(async () => { await new Promise((done) => setTimeout(done, 20)); }); await check(); }, { timeout: 5000 });
 const sitting = (i: number) => {
   const start = Date.now() - i * DAY - 3_600_000;
   return saveSession({ id: `s${i}`, kind: "read", docId: "gone", start, end: start + 600_000, ms: 600_000, words: 2000, modes: i % 2 ? ["spotlight"] : [], understood: i % 2 ? 5 : 2 });
 };
 
-beforeEach(async () => { await Promise.all([db().sessions.clear(), db().kept.clear(), db().notes.clear(), db().cards.clear(), db().outbox.clear()]); });
+beforeEach(async () => { await Promise.all([db().sessions.clear(), db().kept.clear(), db().notes.clear(), db().cards.clear(), db().outbox.clear(), db().tasks.clear(), db().highlights.clear(), db().docs.clear()]); });
 
 describe("Insights", () => {
   it("says what will appear when there is nothing yet, without empty charts", async () => {
@@ -97,11 +99,166 @@ describe("Insights", () => {
     expect(await db().notes.count()).toBe(1);
   });
 
+  const answers = (over: object) => saveSession({ id: "q", kind: "recall", docId: "gone", start: Date.now() - 60_000, end: Date.now(), ms: 14_000, words: 0, from: 2238, to: 2634, asked: 4, right: 4, ...over });
+  it("shows the answers of a visit that was only questions, here and on the day", async () => {
+    await answers({});
+    let el = await show();
+    await until(() => expect(el.textContent).toContain("You answered 4 of 4 questions right."));
+    expect(el.textContent).toContain("Download as CSV");
+    el = await show(`#/insights?day=${today()}`);
+    await until(() => expect(el.textContent).toContain("Questions: 4 of 4 right."));
+    expect(el.textContent).not.toContain("Nothing that day");
+  });
+
+  it("says what was done with a day, listening as listening", async () => {
+    const start = Date.now() - 3_600_000;
+    await saveSession({ id: "l", kind: "listen", docId: "gone", start, end: start + 1_200_000, ms: 1_200_000, words: 2000 });
+    const el = await show(`#/insights?day=${dayKey(start)}`);
+    await until(() => expect(el.textContent).toContain("You listened for 20 minutes"));
+  });
+
+  it("counts remembered ideas and first right answers as two things", async () => {
+    const at = Date.now() - 3_600_000, history = [{ at, grade: "good" }];
+    for (let i = 0; i < 3; i++) await db().cards.put({ id: `c${i}`, kind: "basic", docId: "", highlightId: "", front: "q", back: "a", context: "", source: "me", step: i ? 0 : 3, due: at + 9 * DAY, last: at, reviews: 1, right: 1, lapses: 0, suspended: false, history, created: at, updatedAt: at, deleted: false } as never);
+    const el = await show();
+    await until(() => expect(el.textContent).toContain("1 idea remembered. 3 ideas answered right for the first time this month."));
+  });
+
+  it("offers practice only when there is a card to practise, and else says when", async () => {
+    const now = Date.now();
+    await db().cards.put({ id: "m", kind: "basic", docId: "", highlightId: "", front: "q", back: "a", context: "", source: "me", step: -1, due: daysLater(now, 1), last: now, reviews: 3, right: 2, lapses: 1, suspended: false, history: [{ at: now, grade: "again" }], created: now, updatedAt: now, deleted: false } as never);
+    const el = await show();
+    await until(() => expect(el.textContent).toContain("It comes back tomorrow."));
+    expect(el.textContent).not.toContain("Practise these");
+  });
+
+  it("doesn’t say nothing stands out after someone said no thanks", async () => {
+    for (let i = 0; i < 20; i++) await sitting(i);
+    const lib = await import("../../lib/learnState"), repo = await import("../../lib/repo");
+    await repo.setSettings({ modes: repo.DEFAULT_SETTINGS.modes });
+    let el = await show();
+    await until(() => expect(el.textContent).toContain("you followed more"));
+    await click([...el.querySelectorAll("button")].find((b) => b.textContent === "No thanks")!);
+    await until(async () => expect(Object.keys((await lib.learnState()).no)).toHaveLength(1));
+    el = await show();
+    await until(() => expect(el.textContent).toContain("Nothing else stands out. You said no thanks to one suggestion."));
+    expect(el.textContent).not.toContain("Nothing stands out yet");
+  });
+
+  it("takes the highlights of an item in Trash out, and keeps what was done", async () => {
+    const at = Date.now() - 60_000;
+    await db().docs.put({ id: "binned", title: "Old book", deleted: true, updatedAt: 1 } as never);
+    await db().meta.put({ key: "docsRev", value: Date.now() });
+    await db().highlights.put({ id: "h1", docId: "binned", text: "Gone with it", note: "", color: "yellow", created: at, updatedAt: at, deleted: false } as never);
+    await db().tasks.put({ id: "t1", docId: "binned", highlightId: "", text: "Finished long ago", done: true, doneAt: at, due: 0, repeat: "", remind: "", log: [], created: at, updatedAt: at, deleted: false });
+    const el = await show(`#/insights?day=${dayKey(at)}`);
+    await until(() => expect(el.textContent).toContain("Finished long ago"));
+    expect(el.textContent).not.toContain("Gone with it");
+  });
+
+  const open = async () => {
+    const el = await show(`#/insights?day=${today()}`);
+    await until(() => expect(el.querySelector("textarea")).not.toBeNull());
+    return el;
+  };
+  const write = async (el: Element, words: string) => {
+    await type(el.querySelector("textarea")!, words);
+    await act(async () => { el.querySelector("textarea")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
+  };
+  /** As another tab writes it: the same note, with these lines under the date. */
+  const elsewhere = async (body: string) => {
+    const old = await getNote(`day:${today()}`);
+    await saveNote({ ...newNote(), ...old, id: `day:${today()}`, title: "T", text: `T\n${body}`, doc: { type: "doc", content: [{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "T" }] }, ...body.split("\n").map((l) => ({ type: "paragraph", content: [{ type: "text", text: l }] }))] } });
+  };
+
+  it("shows what was written elsewhere while nothing is typed here", async () => {
+    const el = await open();
+    await elsewhere("Alpha words");
+    await until(() => expect(el.querySelector("textarea")!.value).toBe("Alpha words"));
+  });
+
+  it("keeps both when something was written elsewhere at the same time, without a copy", async () => {
+    const el = await open();
+    // Typed here before the other tab's words arrive.
+    await type(el.querySelector("textarea")!, "Beta words");
+    await elsewhere("Alpha words");
+    await act(async () => { el.querySelector("textarea")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
+    await until(() => expect(el.querySelector("textarea")!.value).toBe("Alpha words\nBeta words"));
+    for (const more of [" one", " two", " three"]) {
+      await write(el, el.querySelector("textarea")!.value + more);
+      await until(async () => expect((await noteNow())!.text).toContain(more));
+    }
+    expect((await noteNow())!.text).toMatch(/Alpha words\nBeta words one two three$/);
+    expect(await db().notes.count()).toBe(1);
+  });
+
+  it("brings a correction that wasn’t saved back once, not under what it corrects", async () => {
+    const el = await open();
+    await write(el, "Slept badly but read teh book on the train");
+    await until(async () => expect((await noteNow())?.text).toContain("teh book"));
+    // The page goes before the correction reaches the database.
+    const stuck = vi.spyOn(db(), "transaction").mockImplementation((() => Promise.reject(new Error("gone"))) as never);
+    await type(el.querySelector("textarea")!, "Slept badly but read the book");
+    await act(async () => { window.dispatchEvent(new Event("pagehide")); });
+    cleanup();
+    await act(async () => { await new Promise((done) => setTimeout(done, 50)); });
+    stuck.mockRestore();
+    const again = await open();
+    // Past the pause, so that it is saved.
+    await act(async () => { await new Promise((done) => setTimeout(done, 900)); });
+    expect(again.querySelector("textarea")!.value).toBe("Slept badly but read the book");
+    expect((await noteNow())!.text.split("\n").slice(1)).toEqual(["Slept badly but read the book"]);
+  });
+
+  it("doesn’t put words in Trash that this box never showed", async () => {
+    const el = await open();
+    await write(el, "One word");
+    await until(async () => expect((await noteNow())?.text).toContain("One word"));
+    await type(el.querySelector("textarea")!, "");
+    await elsewhere("One word\nAnd a long sentence");
+    await act(async () => { el.querySelector("textarea")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
+    await until(() => expect(el.querySelector("textarea")!.value).toBe("One word\nAnd a long sentence"));
+    expect((await noteNow())!.deleted).toBeFalsy();
+  });
+
+  it("adds under a note that has become more than plain lines, and leaves that as it is", async () => {
+    const el = await open();
+    await type(el.querySelector("textarea")!, "Typed here");
+    await saveNote({ ...newNote(), id: `day:${today()}`, title: "T", text: "T\nitem", doc: { type: "doc", content: [{ type: "heading", content: [{ type: "text", text: "T" }] }, { type: "bulletList", content: [] }] } });
+    await act(async () => { el.querySelector("textarea")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
+    await until(() => expect(el.textContent).toContain("Edit in Notes"));
+    const note = (await noteNow())!;
+    expect(note.text).toBe("T\nitem\nTyped here");
+    expect(JSON.stringify(note.doc)).toContain("bulletList");
+  });
+
+  it("adds words that weren’t saved under a note that has become more than plain lines since", async () => {
+    const rich = { type: "doc", content: [{ type: "heading", content: [{ type: "text", text: "T" }] }, { type: "paragraph", content: [{ type: "text", text: "From the phone", marks: [{ type: "bold" }] }] }] };
+    await saveNote({ ...newNote(), id: `day:${today()}`, title: "T", text: "T\nFrom the phone", doc: rich });
+    localStorage.setItem(`reader:unsaved-note:day:${today()}`, JSON.stringify({ doc: noteDoc("T", "Call Priya"), text: "T\nCall Priya", quotes: [], at: Date.now() + 60_000 }));
+    const el = await show(`#/insights?day=${today()}`);
+    await until(async () => expect((await noteNow())!.text).toBe("T\nFrom the phone\nCall Priya"));
+    expect(JSON.stringify((await noteNow())!.doc)).toContain("bold");
+    await until(() => expect(el.textContent).toContain("Call Priya"));
+    expect(localStorage.getItem(`reader:unsaved-note:day:${today()}`)).toBeNull();
+  });
+
   it("leaves a note that holds more than plain lines to the notes editor", async () => {
     await saveNote({ ...newNote(), id: `day:${today()}`, title: "T", text: "T\nitem", doc: { type: "doc", content: [{ type: "heading", content: [{ type: "text", text: "T" }] }, { type: "bulletList", content: [] }] } });
     const el = await show(`#/insights?day=${today()}`);
     await until(() => expect(el.textContent).toContain("Edit in Notes"));
     expect(el.querySelector("textarea")).toBeNull();
+  });
+});
+
+describe("what is kept between visits", () => {
+  it("holds no item’s words", async () => {
+    await db().docs.put({ id: "d", title: "Long", html: "<p>Many words</p>", text: "Many words", leadImage: "data:x", addedAt: 1, updatedAt: 1, deleted: false } as never);
+    let data: Data | Error | null = null;
+    function Look() { data = useData(); return null; }
+    await render(<Look />);
+    await until(() => expect(data).not.toBeNull());
+    expect((data as unknown as Data).docs).toMatchObject([{ title: "Long", html: "", text: "", leadImage: "" }]);
   });
 });
 

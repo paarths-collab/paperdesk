@@ -45,6 +45,16 @@ describe("advice without AI", () => {
   it("reads Hindi", () => {
     expect(found(HINDI)).toEqual(["हर रात सोने से पहले दस मिनट पढ़ें।", "फ़ोन को दूसरे कमरे में रखें।", "आपको रोज़ थोड़ा टहलना चाहिए।"]);
   });
+  it("finds the common ways of giving advice", () => {
+    const text = "You shouldn’t check your phone in bed. Eat slowly. Consider keeping a journal. Replace the habit with a better one. Exercise for thirty minutes each morning. You mustn't skip breakfast.";
+    expect(found(text)).toHaveLength(6);
+    expect(found("हर सुबह टहलने जाएँ। पानी ज़्यादा पिएँ। रोज़ सुबह उठकर ध्यान लगाएँ।")).toHaveLength(3);
+  });
+  it("leaves a reason alone, which only says why", () => {
+    expect(found("The gaps do the work, because each time you have to reach a little further.")).toEqual([]);
+    expect(found("It is hard when you need to concentrate.")).toEqual([]);
+    expect(found("When you feel tired, you need to rest.")).toHaveLength(1);
+  });
   it("keeps the plainest when there are many, in the order of the text", () => {
     const many = Array.from({ length: 30 }, (_, i) => `Write down thing number ${i + 1} today.`).join("\n");
     expect(found(many)).toHaveLength(10);
