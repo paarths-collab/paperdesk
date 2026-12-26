@@ -591,6 +591,75 @@ describe("places", () => {
     page.off();
   });
 
+  describe("while the page finds its shape", () => {
+    const taller = "<p>" + "Twenty letters here. ".repeat(4) + "</p>", MORE = 84 * 20; // (each letter is 20 pixels here)
+    const scroll = (to: number) => { window.scrollTo(0, to); window.dispatchEvent(new Event("scroll")); };
+    const turn = (width: number) => { vi.spyOn(window, "innerWidth", "get").mockReturnValue(width); window.dispatchEvent(new Event("resize")); };
+    beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true }); });
+    afterEach(() => { vi.useRealTimers(); });
+
+    it("holds your place through a turned phone, also there and back", async () => {
+      const page = layOut(), onPosition = vi.fn(); mount({ onPosition });
+      scroll(2000);
+      await vi.advanceTimersByTimeAsync(500);
+      expect(onPosition).toHaveBeenCalledTimes(1);
+      root.insertAdjacentHTML("afterbegin", taller); turn(400);
+      expect(page.y()).toBe(2000 + MORE);
+      window.dispatchEvent(new Event("scroll"));
+      root.firstElementChild!.remove(); turn(900);
+      expect(page.y()).toBe(2000);
+      window.dispatchEvent(new Event("scroll"));
+      await vi.advanceTimersByTimeAsync(500);
+      expect(onPosition).toHaveBeenCalledTimes(1); // nobody read on, so there is nothing to save
+      page.off();
+    });
+
+    it("holds it through a picture and a typeface that arrive late", async () => {
+      const fonts = Object.assign(new EventTarget(), { ready: Promise.resolve() });
+      Object.defineProperty(document, "fonts", { value: fonts, configurable: true });
+      try {
+        root.insertAdjacentHTML("beforeend", "<img>");
+        const page = layOut(); mount();
+        scroll(2000);
+        await vi.advanceTimersByTimeAsync(500);
+        root.insertAdjacentHTML("afterbegin", taller); root.querySelector("img")!.dispatchEvent(new Event("load"));
+        expect(page.y()).toBe(2000 + MORE);
+        root.insertAdjacentHTML("afterbegin", taller); fonts.dispatchEvent(new Event("loadingdone"));
+        expect(page.y()).toBe(2000 + 2 * MORE);
+        page.off();
+      } finally { delete (document as { fonts?: unknown }).fonts; }
+    });
+
+    it("never pulls you back while you scroll or touch the page", async () => {
+      root.insertAdjacentHTML("beforeend", "<img>");
+      const page = layOut(); mount();
+      scroll(2000);
+      await vi.advanceTimersByTimeAsync(500);
+      for (const type of ["wheel", "touchstart", "pointerdown", "keydown"]) {
+        window.dispatchEvent(new Event(type));
+        root.insertAdjacentHTML("afterbegin", taller); root.querySelector("img")!.dispatchEvent(new Event("load"));
+        expect(page.y()).toBe(2000);
+        await vi.advanceTimersByTimeAsync(500); // at rest again: held again
+        root.firstElementChild!.remove(); root.querySelector("img")!.dispatchEvent(new Event("load"));
+        expect(page.y()).toBe(2000 - MORE);
+        scroll(2000);
+        await vi.advanceTimersByTimeAsync(500);
+      }
+      page.off();
+    });
+
+    it("leaves the page to the keyboard: only another width moves the words", async () => {
+      const page = layOut(); mount();
+      scroll(2000);
+      await vi.advanceTimersByTimeAsync(500);
+      window.scrollTo(0, 2300); // the browser brings the text field into view
+      window.dispatchEvent(new Event("resize"));
+      window.dispatchEvent(new Event("scroll"));
+      expect(page.y()).toBe(2300);
+      page.off();
+    });
+  });
+
   it("counts the very bottom of the page as all of it, however tall the window is", async () => {
     const page = layOut(), a = mount(), tall = vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(3000);
     window.scrollTo(0, 3000 - window.innerHeight - 40);

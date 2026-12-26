@@ -151,7 +151,7 @@ export function ReaderScreen({ docId }: { docId: string }) {
   const look = settings ? (size !== "phone" && layout.look !== "auto" ? layout.look : pickLook(settings.look, width)) : null;
 
   // Saving hands the same settings back as new objects. A long book isn't laid out again for that.
-  const applied = useRef(""), copied = useRef("");
+  const applied = useRef(""), copied = useRef(""), placed = useRef("");
   useLayoutEffect(() => {
     if (!settings || !look) return;
     const now = JSON.stringify([look, { ...settings, updatedAt: 0 }]);
@@ -245,7 +245,9 @@ export function ReaderScreen({ docId }: { docId: string }) {
     position: positionRef.current,
     settings,
     libraryHref: LIBRARY,
-    onReady: (api) => { apiRef.current = api; setEngine(api); },
+    // Another look (a phone that was turned) is a new page at the same place. That needs no words.
+    positionNote: placed.current === docId ? "" : undefined,
+    onReady: (api) => { apiRef.current = api; setEngine(api); if (api) placed.current = docId; },
     onSettings: saveSettings,
     visit,
     onVisit: setVisit,

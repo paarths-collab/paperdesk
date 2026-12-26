@@ -131,7 +131,7 @@ export interface CreateOptions {
   line?: number;
   /** A keyboard command the engine doesn't do itself. Return false when nothing took it. */
   onCommand?(id: CommandId, arg?: CommandArg): boolean | void;
-  /** What to say on going back to `position` ("Picked up where you left off"). */
+  /** What to say on going back to `position`, instead of "Picked up where you left off". "" says nothing. */
   positionNote?: string;
 }
 

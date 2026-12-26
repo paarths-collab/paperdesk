@@ -536,6 +536,7 @@ export function create(opts) {
     const at = () => { const r = place(); if (!r) return null; const b = r.getBoundingClientRect(); return win.scrollY + b.top - win.innerHeight * share; };
     const top = at();
     if (top == null) return false;
+    letGo();
     const to = place();
     emit("jump", api.offsetOf(to.startContainer, to.startOffset));
     const far = Math.abs(top - win.scrollY) > win.innerHeight * 3;
@@ -770,8 +771,11 @@ export function create(opts) {
     // the toolbar comes up a moment after the selection stops changing. With a mouse, on release.
     selT = later(() => { if (touchy || !pointerDown) updateToolbar(); }, touchy ? 250 : 180);
   });
+  let wide = win.innerWidth;
   on(win, "resize", () => {
     if (selRange && toolbar.classList.contains("is-open")) place(toolbar, selRange.getBoundingClientRect());
+    // (Only another width moves the words. Another height is mostly the keyboard, and the browser then brings the text field into view.)
+    if (win.innerWidth !== wide) { wide = win.innerWidth; turned = Date.now() + 500; if (held) settle(); }
     layoutMoved();
   });
 
@@ -1028,45 +1032,59 @@ export function create(opts) {
   api.offsetAt = caretOffset;
   /** The same, whatever lies over the article: a sheet, a window, a card. */
   api.textAt = textAt;
-  /** Remembers the line being read. Call what it returns once the page has changed shape (text size, spacing,
-   *  typeface): the same words are put back where they were on the screen. */
-  api.holdPlace = () => {
-    const r = root.getBoundingClientRect();
-    if (dead || r.top >= LINE || !r.height) return () => {};
-    const p = spotNow(), y0 = spotY(p), from = y0 == null ? 0 : y0 - win.scrollY;
-    return () => {
-      if (dead || y0 == null) return;
-      fitParts(root);
-      const put = () => { const y = spotY(p); if (y != null && Math.abs(y - from - win.scrollY) > 1) jumpTo(y - from); };
-      put(); frame(() => { put(); frame(put); });
-    };
-  };
-  // Back to where you were, unless that's near the start. Images above the spot can finish loading
-  // later and push the text down, so the spot is held in place until you scroll, tap or type.
+  // ── Keeping your place ──
+  // On opening, the page goes back to where you were. From then on the words at the reading line stay where they are
+  // on the screen when the page changes shape: another text size, a phone that is turned, a picture or a typeface that
+  // arrives late. They are let go when you scroll, touch or type, and held again where you come to rest.
   // (Scrolling there ourselves isn't reading, so it saves nothing: see placedY.)
-  let placedY = -1, placedAt = -1, opening = true;
+  let held = null, restT = 0, turned = 0, framesLeft = 0, placedY = -1, placedAt = -1;
   const jumpTo = (y) => { win.scrollTo(0, y); placedY = win.scrollY; };
+  /** Puts the held words back in their place. */
+  function pin() {
+    const y = held ? spotY(held.p) : null;
+    if (y == null) return;
+    held.y = y;
+    if (Math.abs(y - held.from - win.scrollY) > 1) jumpTo(y - held.from);
+  }
+  /** The same for the moments in which a page finds its shape: a long book's parts settle over the first frames. */
+  function settle() {
+    const again = () => { pin(); if (--framesLeft > 0) frame(again); }, idle = framesLeft <= 0;
+    framesLeft = root.querySelector(".rd-part") ? 6 : 2;
+    pin();
+    if (idle) frame(again);
+  }
+  /** Did the browser scroll by itself? It does so to make up for something above that became taller, and when a phone is turned. */
+  const byItself = () => !!held && (Date.now() < turned || Math.abs((spotY(held.p) ?? held.y) - held.y) > 1);
+  const reading = () => { const r = root.getBoundingClientRect(); return r.height > 0 && r.top < LINE && r.bottom > LINE; };
+  function keep() {
+    const p = !held && reading() ? spotNow() : null, y = p && spotY(p);
+    if (y != null) held = { p, from: y - win.scrollY, y };
+  }
+  function letGo() { held = null; cancel(restT); restT = later(keep, 400); }
+  ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"].forEach((t) => on(win, t, letGo, { passive: true }));
+  on(root, "load", pin, true); // pictures: this event only passes by on its way down
+  if (doc.fonts && doc.fonts.addEventListener) on(doc.fonts, "loadingdone", () => { fitParts(root); if (held) settle(); });
+  /** Call what this returns once the page has changed shape (text size, spacing, typeface): the words at the reading
+   *  line are put back where they were on the screen. */
+  api.holdPlace = () => {
+    if (dead) return () => {};
+    keep();
+    const was = held;
+    return () => { if (dead) return; fitParts(root); if (was) { held = was; settle(); } };
+  };
   /** Where a saved spot is on the page, or null when it's so near the start that the page opens at the top. */
   const farY = (p) => { const y = p && +p.offset > 0 ? spotY(p) : null; return y == null || y - LINE < win.innerHeight / 2 ? null : y; };
-  /** The place the page was opened at (or is about to be), for as long as nobody has scrolled. */
-  api.openedAt = () => {
-    if (opening) return farY(opts.position) == null ? null : spotOffset(opts.position);
-    return placedAt >= 0 && win.scrollY === placedY ? placedAt : null;
-  };
+  /** The place the page was opened at, for as long as nobody has scrolled. */
+  api.openedAt = () => (placedAt >= 0 && win.scrollY === placedY ? placedAt : null);
   function resume(p) {
     const y = farY(p);
     if (y == null) return false;
     jumpTo(y - LINE);
     placedAt = spotOffset(p);
-    toast(opts.positionNote || "Picked up where you left off");
-    let hold = true, frames = 6; // a long book's parts settle over the first frames
-    const settle = () => { pin(); if (hold && --frames > 0) frame(settle); };
-    const stop = () => { hold = false; };
-    const pin = () => { const y = hold ? spotY(p) : null; if (y != null) jumpTo(y - LINE); };
-    ["wheel", "touchstart", "pointerdown", "keydown"].forEach((t) => on(win, t, stop, { once: true, passive: true }));
-    later(stop, 8000);
-    root.querySelectorAll("img").forEach((img) => { if (!img.complete) on(img, "load", pin, { once: true }); });
-    if (root.querySelector(".rd-part")) frame(settle);
+    held = { p, from: LINE, y };
+    settle();
+    const note = opts.positionNote ?? "Picked up where you left off";
+    if (note) toast(note);
     return true;
   }
   api.restore = resume;
@@ -1099,7 +1117,10 @@ export function create(opts) {
   }
   // Called with the scroll event, or with nothing to just update the progress (which saves nothing).
   function onScroll(e) {
-    if (e && win.scrollY !== placedY) { moved = true; placedAt = -1; still = false; }
+    if (e && win.scrollY !== placedY) {
+      if (byItself()) pin();
+      else { letGo(); moved = true; placedAt = -1; still = false; }
+    }
     if (ticking) return;
     ticking = true;
     frame(() => {
@@ -1160,13 +1181,13 @@ export function create(opts) {
   });
   fitParts(root);
   adopt((opts.highlights || []).filter((h) => h && !h.deleted).map((h) => ({ ...h })));
+  resume(opts.position);
   (doc.fonts && doc.fonts.ready ? doc.fonts.ready : Promise.resolve()).then(() => {
     if (dead) return;
     fitParts(root);
     paint();
     emitChange();
-    opening = false;
-    resume(opts.position);
+    if (held) settle();
     onScroll();
   });
   if (!hasHL) later(() => toast("This browser can’t draw highlights yet"), 800);

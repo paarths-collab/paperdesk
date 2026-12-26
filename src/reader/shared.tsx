@@ -59,7 +59,7 @@ export interface ViewProps {
   onVisit?(v: Visit | null): void;
   /** What the link asked for: a preset or a command, once the text is on the page. */
   start?: Start | null;
-  /** What to say on going back to `position`, when it isn't simply where you stopped. */
+  /** What to say on going back to `position`, instead of "Picked up where you left off". "" says nothing. */
   positionNote?: string;
 }
 

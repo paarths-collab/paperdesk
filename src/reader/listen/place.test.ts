@@ -16,7 +16,9 @@ function layOut() {
   y = 0;
   vi.spyOn(window, "scrollY", "get").mockImplementation(() => y);
   vi.spyOn(window, "scrollTo").mockImplementation(((o: ScrollToOptions | number, top?: number) => { y = typeof o === "object" ? o.top ?? 0 : top ?? 0; }) as typeof window.scrollTo);
-  vi.spyOn(Range.prototype, "getBoundingClientRect").mockImplementation(function (this: Range) { return box(api.offsetOf(this.startContainer, this.startOffset) * TALL - y, 18); });
+  // (Counted from the page itself: the engine asks for places while it is still being made.)
+  const letters = (r: Range) => { const before = document.createRange(); before.setStart(root, 0); before.setEnd(r.startContainer, r.startOffset); return before.toString().length; };
+  vi.spyOn(Range.prototype, "getBoundingClientRect").mockImplementation(function (this: Range) { return box(letters(this) * TALL - y, 18); });
   Range.prototype.getClientRects = function (this: Range) { return [this.getBoundingClientRect()] as unknown as DOMRectList; };
   vi.spyOn(root, "getBoundingClientRect").mockImplementation(() => box(-y, root.textContent!.length * TALL));
   vi.spyOn(document.documentElement, "scrollHeight", "get").mockReturnValue(root.textContent!.length * TALL + 400);

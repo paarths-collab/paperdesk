@@ -235,6 +235,18 @@ describe("ReaderScreen", () => {
     expect(document.querySelectorAll(".kit-toolbar").length).toBe(1); // the old engine is gone
   });
 
+  it("says where you go on when an item opens, and not again when only the look changes", async () => {
+    // (jsdom has no layout: the saved words are far down the page.)
+    Range.prototype.getClientRects = () => [{ top: 5000, bottom: 5020, left: 0, right: 10, width: 10, height: 20 }] as unknown as DOMRectList;
+    repo.getPosition.mockResolvedValue({ docId: "d1", offset: 5, snippet: "is a small", updatedAt: 5 });
+    setWidth(375);
+    await render(<ReaderScreen docId="d1" />);
+    expect(document.querySelector(".kit-toast")!.textContent).toBe("Picked up where you left off");
+    await resize(1100);
+    expect(q(".rd-studio")).not.toBeNull();
+    expect(document.querySelector(".kit-toast")).toBeNull();
+  });
+
   it.each([["studio", 1280], ["pocket", 375]])("gives the text its language and its direction, in %s", async (_, width) => {
     setWidth(width);
     repo.getDoc.mockResolvedValue({ ...DOC, lang: "ar", title: "عادة القراءة", html: "<p>القراءة عادة يومية.</p>" });

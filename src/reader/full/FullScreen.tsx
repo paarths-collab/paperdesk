@@ -32,15 +32,11 @@ export function FullScreen() {
   function show(id: "sentence" | "speed", arg: CommandArg): boolean {
     if (!api) return false;
     if (r.sheet === id && arg.offset === undefined) { setSheet(null); return true; }
-    // On opening an item the page first goes to where it was left, once its fonts are there (kit.js): wait for that.
-    void (document.fonts?.ready ?? Promise.resolve()).then(() => {
-      if (api.isDestroyed()) return;
-      const offset = startOf(api, arg.offset);
-      window.getSelection()?.removeAllRanges();
-      api.hideToolbar(); api.closePopover();
-      setFrom((f) => ({ n: (f?.n ?? 0) + 1, api, offset }));
-      setSheet(id);
-    });
+    const offset = startOf(api, arg.offset);
+    window.getSelection()?.removeAllRanges();
+    api.hideToolbar(); api.closePopover();
+    setFrom((f) => ({ n: (f?.n ?? 0) + 1, api, offset }));
+    setSheet(id);
     return true;
   }
   useCommand("sentence", (arg) => show("sentence", arg));
