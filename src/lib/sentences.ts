@@ -12,19 +12,24 @@ const DATED = /^\s*(Januar|Jänner|Februar|März|April|Mai|Juni|Juli|August|Sept
 /** Words a sentence begins with and a surname doesn't: after "plan B." they say that the sentence has ended. */
 const BEGINS = /^\s*(It|Its|He|She|His|Her|They|Their|We|Our|You|I|My|The|This|That|These|Those|Then|There|Here|But|And|So|Or|If|When|While|After|Before|Now|In|On|At|For|As|A|An|No|Yes|Not|Some|Many|Most|All|Each)(?![\p{L}\p{M}.])/u;
 
+/** What "No." goes before: figures, a Roman numeral or a letter with figures. A lone "I" that words follow is the person speaking. */
+const NUMBERED = /^\s*(\d|([IVXLC]{2,}|[VXLC])(?![\p{L}\p{M}])|I(?![\p{L}\p{M}’']|\s+\p{L})|\p{Lu}-?\d)/u;
+
 /** Does a cut here split one sentence in two? (After "Dr.", an initial, "e.g.", or before a small letter.) */
 function falseEnd(before: string, after: string, lang: string): boolean {
   if (!after) return false;
   if (/^[\s"'“”‘’([]*\p{Ll}/u.test(after)) return true; // “Why?” she asked.
   const word = /(\S+?)\.\s*$/.exec(before)?.[1]?.replace(/^[("'“‘[]+/, "");
   if (!word) return false;
+  // “A.”, “IV.” or “12.” with nothing before it labels what follows: “A. The cat sat on the mat.”
+  if (/^(\d+|[ivxlc]+|\p{L})$/iu.test(word) && !/\S\s+\S+\.\s*$/.test(before)) return true;
   const low = word.toLowerCase();
   if (lang.startsWith("de") && (GERMAN.has(low) || /(^|\s)([zZ]\. ?B|[dD]\. ?h|[uU]\. ?a)\.\s*$/.test(before) || (/^\d{1,4}$/.test(word) && DATED.test(after)))) return true;
-  // "No. 5" and "Jan. 3", but "No. It is not."
-  if (ALWAYS.has(low) || ((low === "no" || low === "nos" || MONTH.has(low)) && /^\s*\d/.test(after))) return true;
+  // "No. 5", "No. IV", "No. A12" and "Jan. 3", but "No. It is not." and "No. I am not."
+  if (ALWAYS.has(low) || ((low === "no" || low === "nos") && NUMBERED.test(after)) || (MONTH.has(low) && /^\s*\d/.test(after))) return true;
   // An initial or "U.S.": a name goes on after it, a new sentence doesn't.
   if (/^\p{Lu}$/u.test(word) || /^(\p{Lu}\.)+\p{Lu}$/u.test(word)) return /^\s*\p{Lu}\./u.test(after) || !BEGINS.test(after);
-  return /^(\d+|[ivxlc]+|[a-z])$/i.test(word) && !/\S\s+\S+\.\s*$/.test(before); // "1." at the start of a line
+  return false;
 }
 
 /** Closing marks that stand apart ("Bonjour ! »", "end.*") belong to the sentence before them, and a Chinese opening

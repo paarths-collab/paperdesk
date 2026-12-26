@@ -36,6 +36,13 @@ describe("sentences in other turns of speech", () => {
     ["en", "We chose plan B. Then we left. No. It is not. Vitamin C. It helps.", ["We chose plan B.", "Then we left.", "No.", "It is not.", "Vitamin C.", "It helps."]],
     ["en", "He lives in the U.S. She met George W. Bush and A. A. Milne at No. 10.", ["He lives in the U.S.", "She met George W. Bush and A. A. Milne at No. 10."]],
     ["en", "It is small.* Its author says so.", ["It is small.*", "Its author says so."]],
+    ["en", "A. The cat sat on the mat.", ["A. The cat sat on the mat."]],
+    ["en", "B. He was wrong about the whole of it.", ["B. He was wrong about the whole of it."]],
+    ["en", "I. The beginning of the war.", ["I. The beginning of the war."]],
+    ["en", "C. All of the above.", ["C. All of the above."]],
+    ["en", "Symphony No. IV was next.", ["Symphony No. IV was next."]],
+    ["en", "See No. A12 for more.", ["See No. A12 for more."]],
+    ["en", "Did she go? No. I stayed. No. 5 is here.", ["Did she go?", "No.", "I stayed.", "No. 5 is here."]],
   ])("%s: %s", (lang, text, want) => expect(s(text, lang)).toEqual(want));
 });
 
