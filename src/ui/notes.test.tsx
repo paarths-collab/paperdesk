@@ -293,6 +293,14 @@ describe("tags, article notepads and the Highlights view", () => {
     expect(byText(again, ".hl-view a.btn", "Try it now")!.getAttribute("href")).toBe("#/read/going");
   });
 
+  it("leaves out the highlights of an item in Trash until it comes back", async () => {
+    vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "d1", title: "Kept" }), makeDoc({ id: "d2", title: "Binned", deleted: true })]);
+    vi.mocked(deps.allHighlights).mockResolvedValue([hl({ id: "x", docId: "d1", text: "Stays" }), hl({ id: "y", docId: "d2", text: "Gone with it" })] as never);
+    const el = await render(<Screen />);
+    await go("#/notes?view=highlights");
+    expect([...el.querySelectorAll(".hl-row blockquote")].map((x) => x.textContent)).toEqual(["Stays"]);
+  });
+
   it("draws a long list of highlights in steps, and selects all of them, drawn or not", async () => {
     vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "d1", title: "First article" })]);
     vi.mocked(deps.allHighlights).mockResolvedValue(Array.from({ length: 230 }, (_, i) => hl({ id: `h${i}`, docId: "d1", text: `Bit ${i}`, start: i * 10, created: 230 - i, color: i % 2 ? "mint" : "yellow" })) as never);
