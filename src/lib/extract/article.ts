@@ -81,24 +81,38 @@ export function preparePage(doc: Document): void {
   namedAnchorsToIds(doc);
 }
 
+/** What a link can lead to in an article. */
+const PLACES = "h2, h3, h4, h5, h6, p, li, dt, blockquote, figure, table, pre";
+const lettersOf = (el: Element) => (el.textContent ?? "").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+
 /**
- * Defuddle drops footnote targets such as <a name="f1n">1</a>, leaving links that go nowhere. For each
- * "#rd-…" link without a target, look up the original target in the page: when it is just a number N, give
- * the id to the first later paragraph that starts with "[N]", "N." or "N)".
+ * The extractors drop the ids that a page's own links lead to (its list of contents, footnote targets such as
+ * <a name="f1n">1</a>). For each "#rd-…" link without a target, look up the original one in the page. When it is just
+ * a number N, give the id to the first later paragraph that starts with "[N]", "N." or "N)"; otherwise to the block
+ * with the same words. A link whose place can't be found is left as words: pressing it would do nothing.
  */
-export function restoreFootnoteTargets(html: string, source: Document): string {
+export function restoreTargets(html: string, source: Document): string {
   if (!html.includes('href="#rd-')) return html;
   const out = new DOMParser().parseFromString(`<!doctype html><html><body>${html}</body></html>`, "text/html");
   let changed = false;
   out.body.querySelectorAll('a[href^="#rd-"]').forEach((a) => {
     const id = (a.getAttribute("href") || "").slice(1);
-    if (!id || out.getElementById(id)) return;
-    const n = (source.getElementById(id.slice(3))?.textContent || "").trim();
-    if (!/^\d{1,3}$/.test(n)) return;
-    const starts = new RegExp(`^\\s*(\\[${n}\\]|${n}[.)])\\s`);
-    const paras = Array.from(out.body.querySelectorAll("p, li"));
-    const target = paras.find((p) => !p.id && (a.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING) && starts.test(p.textContent || ""));
-    if (target) { target.id = id; changed = true; }
+    if (out.getElementById(id)) return;
+    changed = true;
+    let from: Element | null = source.getElementById(id.slice(3));
+    // An empty anchor stands right before what it names, or inside it.
+    if (from && !lettersOf(from)) from = from.nextElementSibling ?? from.parentElement;
+    const n = (from?.textContent || "").trim(), blocks = [...out.body.querySelectorAll(PLACES)];
+    let target: Element | undefined;
+    if (/^\d{1,3}$/.test(n)) {
+      const starts = new RegExp(`^\\s*(\\[${n}\\]|${n}[.)])\\s`);
+      target = blocks.find((p) => !p.id && (a.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING) && starts.test(p.textContent || ""));
+    } else if (from) {
+      const words = lettersOf(from.matches(`h1, ${PLACES}`) ? from : from.querySelector(`h1, ${PLACES}`) ?? from);
+      if (words) target = blocks.find((b) => lettersOf(b) === words);
+    }
+    if (!target) return a.replaceWith(...a.childNodes);
+    if (target.id) a.setAttribute("href", `#${target.id}`); else target.id = id;
   });
   return changed ? out.body.innerHTML.trim() : html;
 }
@@ -347,7 +361,7 @@ export function extractArticleDetailed(html: string, pageUrl: string, own = fals
   if (leadImage && meta.isArticle && !/<img/i.test(htmlOut) && /^https?:/i.test(leadImage)) {
     htmlOut = sanitizeArticle(`<figure><img src="${esc(leadImage)}" alt=""></figure>\n` + htmlOut, pageUrl);
   }
-  htmlOut = restoreFootnoteTargets(htmlOut, doc);
+  htmlOut = restoreTargets(htmlOut, doc);
   const previewOnly = isPreviewOnly(meta, text, words);
   if (previewOnly) notes.push("This looks like a preview: the site only sent the start of the article.");
   if (best && best.embeds > 0) notes.push("Videos and embedded content are shown as links.");

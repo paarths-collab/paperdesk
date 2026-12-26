@@ -72,6 +72,13 @@ describe("extractArticle", () => {
     expect(r).not.toHaveProperty("candidates");
   });
 
+  it("keeps a page's own list of contents working", async () => {
+    const extra = `<ul><li><a href="#food">On food</a></li><li><a href="#boats">On boats</a></li></ul><h2 id="food">Food on the island</h2><p>${"The baker opens early and closes when the bread is gone. ".repeat(8)}</p><h2 id="boats">The boats</h2><p>${"Two boats run each day when the weather allows them to. ".repeat(8)}</p>`;
+    const r = await extractArticle(page({ extra }), "https://www.example.com/world/island"), out = new DOMParser().parseFromString(r.html, "text/html");
+    const lead = [...out.querySelectorAll('a[href^="#"]')].map((a) => out.getElementById(a.getAttribute("href")!.slice(1))?.textContent?.trim());
+    expect(lead).toEqual(["Food on the island", "The boats"]);
+  });
+
   it("trims a newsletter box at the end", async () => {
     const r = await extractArticle(page({ tail: `<div class="promo"><p>Sign up for our daily newsletter.</p><p>Enter your email</p></div>` }), "https://example.com/a");
     expect(r.text).not.toMatch(/newsletter|Enter your email/);
