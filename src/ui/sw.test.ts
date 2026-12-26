@@ -12,8 +12,8 @@ const get = (path: string, mode = "cors") => strategyFor({ url: O + path, method
 
 afterEach(() => vi.unstubAllGlobals());
 
-const { networkFirst, cacheFirst } = new Function(`${src}; return { networkFirst, cacheFirst };`)() as {
-  networkFirst: (request: Request) => Promise<Response>;
+const { installedPage, cacheFirst } = new Function(`${src}; return { installedPage, cacheFirst };`)() as {
+  installedPage: (request: Request) => Promise<Response>;
   cacheFirst: (request: Request) => Promise<Response>;
 };
 
@@ -22,22 +22,15 @@ describe("service worker resilience", () => {
   it("still serves a successful network response when cache storage is unavailable", async () => {
     vi.stubGlobal("caches", { open: vi.fn().mockRejectedValue(new Error("storage denied")) });
     vi.stubGlobal("fetch", vi.fn(async () => new Response("online")));
-    expect(await (await networkFirst(req())).text()).toBe("online");
+    expect(await (await installedPage(req())).text()).toBe("online");
     expect(await (await cacheFirst(req())).text()).toBe("online");
   });
-  it("does not replace a successful network response with old content when caching fails", async () => {
-    vi.stubGlobal("caches", { open: async () => ({ put: async () => { throw new Error("full"); }, match: async () => new Response("old") }) });
-    const res = new Response("new", { headers: { "content-type": "text/html" } });
-    Object.defineProperty(res, "type", { value: "basic" });
-    vi.stubGlobal("fetch", vi.fn(async () => res));
-    expect(await (await networkFirst(req())).text()).toBe("new");
-  });
-  it("serves the installed shell during network failure or a hosting outage", async () => {
+  it("serves the installed shell without asking the network, whatever it would say", async () => {
     vi.stubGlobal("caches", { open: async () => ({ match: async () => new Response("offline app") }) });
-    vi.stubGlobal("fetch", vi.fn().mockRejectedValue(new Error("offline")));
-    expect(await (await networkFirst(req())).text()).toBe("offline app");
-    vi.stubGlobal("fetch", vi.fn(async () => new Response("outage", { status: 503 })));
-    expect(await (await networkFirst(req())).text()).toBe("offline app");
+    const fetch = vi.fn(async () => new Response("outage", { status: 503 }));
+    vi.stubGlobal("fetch", fetch);
+    expect(await (await installedPage(req())).text()).toBe("offline app");
+    expect(fetch).not.toHaveBeenCalled();
   });
   it("serves precached lazy chunks without using the network", async () => {
     vi.stubGlobal("caches", { open: async () => ({ match: async () => new Response("editor chunk") }) });
@@ -56,13 +49,15 @@ describe("service worker routing", () => {
     expect(get("/api/fetch", "navigate")).toBeNull();
     expect(strategyFor({ url: O + "/api/x", method: "POST" }, O)).toBeNull();
   });
-  it("network first for pages, cache first for built assets", () => {
+  it("the installed page for pages, cache first for built assets", () => {
     expect(get("/", "navigate")).toBe("shell");
     expect(get("/index.html")).toBe("shell");
     expect(get("/assets/index-abc123.js")).toBe("asset");
     expect(get("/icons/icon-192.png")).toBe("static");
     expect(get("/manifest.webmanifest")).toBe("static");
     expect(get("/covers/book.svg")).toBe("static");
+    expect(get("/read", "navigate")).toBe("shell");
+    expect(get("/licences.txt", "navigate")).toBeNull();
   });
   it("looks for its own copy of a picture from another site, and only of a picture", () => {
     const from = (url: string, destination: string, method = "GET") => strategyFor({ url, method, destination }, O);

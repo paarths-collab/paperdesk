@@ -19,7 +19,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 describe("Pictures in Settings → Backup and storage", () => {
   async function show(kept: Partial<pictures.Kept> = {}, pause: keeper.Pause = "") {
-    vi.mocked(pictures.keptPictures).mockResolvedValue({ items: 0, pictures: 0, bytes: 0, todo: 0, asked: 0, ...kept });
+    vi.mocked(pictures.keptPictures).mockResolvedValue({ items: 0, pictures: 0, bytes: 0, todo: 0, asked: 0, later: 0, laterAsked: 0, ...kept });
     vi.mocked(keeper.usePicturePause).mockReturnValue(pause);
     const el = await render(<StorageSection />), row = byText(el, ".set-row", "Pictures on this device")!;
     return { el, says: () => row.querySelector("p")!.textContent!.trim(), buttons: () => [...row.querySelectorAll("button")].map((b) => b.textContent), press: (name: string) => click(byText(row, "button", name)) };
@@ -50,9 +50,21 @@ describe("Pictures in Settings → Backup and storage", () => {
   it("says why none come in, only when some are still to come", async () => {
     expect((await show({ todo: 1 })).says()).toBe("None yet. Getting the pictures of 1 item.");
     expect((await show({ todo: 1 }, "offline")).says()).toBe("None yet. More pictures come when you’re connected again.");
-    expect((await show({ todo: 1 }, "saving")).says()).toContain("when this device stops saving data");
+    expect((await show({ todo: 1 }, "saving")).says()).toContain("the connection is very slow, or this device is saving data");
     expect((await show({ todo: 1 }, "off")).says()).toBe("None yet.");
     expect((await show({}, "offline")).says()).toBe("None yet.");
+  });
+
+  it("says it is getting only what it is getting now", async () => {
+    // Its site didn't answer: the next try is some while away. Stop still has something to stop.
+    const waiting = await show({ items: 1, pictures: 2, bytes: MB, todo: 1, asked: 1, later: 1, laterAsked: 1 });
+    expect(waiting.says()).not.toContain("Getting");
+    expect(waiting.buttons()).toEqual(["Stop", "Remove them"]);
+    expect((await show({ todo: 3, later: 1 })).says()).toBe("None yet. Getting the pictures of 2 items.");
+    // Data saving holds what nobody asked for, also while something asked for is on its way.
+    vi.mocked(pictures.keptPictures).mockResolvedValue({ items: 0, pictures: 0, bytes: 0, todo: 3, asked: 1, later: 0, laterAsked: 0 });
+    vi.mocked(keeper.usePicturePause).mockImplementation((asked) => (asked ? "" : "saving"));
+    expect((await render(<StorageSection />)).textContent).toContain("Getting the pictures of 1 item.");
   });
 
   it("offers nothing that can't work here", async () => {
@@ -95,7 +107,8 @@ describe("The offline line on an item's page", () => {
   const doc = makeDoc({ id: "a", html: [1, 2, 3].map((n) => `<img src="https://pictures.example.com/${n}.jpg">`).join("") });
   async function line(now: Awaited<ReturnType<typeof pictures.itemOffline>>, pause: keeper.Pause = "", d = doc) {
     vi.mocked(pictures.itemOffline).mockResolvedValue(now);
-    vi.mocked(keeper.usePicturePause).mockReturnValue(pause);
+    // As the real one: saving data and the switch don't count for what someone asked for.
+    vi.mocked(keeper.usePicturePause).mockImplementation((asked) => (asked && (pause === "saving" || pause === "off") ? "" : pause));
     return render(<ItemOffline doc={d} />);
   }
   it("says in a few words what is here", async () => {
@@ -108,6 +121,17 @@ describe("The offline line on an item's page", () => {
     expect(await says({ here: 0, not: 0 }, "offline")).toBe("Text ready");
     expect(await says({ here: 0, not: 0 }, "no-server")).toBe("Text ready, pictures need a connection");
   });
+  it("never says it is getting what it isn't, and offers the button instead", async () => {
+    for (const pause of ["saving", "off"] as const) {
+      const el = await line({ here: 0, not: 0, todo: "auto" }, pause);
+      expect(el.textContent).toBe("Text ready · Keep the pictures too");
+      expect((await line({ here: 0, not: 0, todo: "asked" }, pause)).textContent).toBe("Getting pictures, 0 of 3");
+    }
+    // A site didn't answer: the next try is a while away.
+    expect((await line({ here: 1, not: 1, todo: "auto", later: true })).textContent).toBe("Ready, except for 2 pictures · Try again");
+    expect((await line({ here: 1, not: 1, todo: "asked", later: true })).textContent).toBe("Ready, except for 2 pictures · Try again");
+  });
+
   it("offers to keep the pictures, or to try those again that didn't come", async () => {
     await click(byText(await line({ here: 0, not: 0 }), "button", "Keep the pictures too"));
     await click(byText(await line({ here: 1, not: 2 }), "button", "Try again"));

@@ -10,7 +10,7 @@ import { Row, Section, Switch } from "./parts";
 const MB = 1024 * 1024;
 export const size = (bytes: number) => (bytes < MB ? "less than 1 MB" : `${Math.round(bytes / MB).toLocaleString()} MB`);
 export const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
-const NOTHING: Kept = { items: 0, pictures: 0, bytes: 0, todo: 0, asked: 0 };
+const NOTHING: Kept = { items: 0, pictures: 0, bytes: 0, todo: 0, asked: 0, later: 0, laterAsked: 0 };
 
 /** Why no pictures come in at the moment. */
 const WHY: Record<Exclude<Pause, "off">, string> = {
@@ -19,7 +19,7 @@ const WHY: Record<Exclude<Pause, "off">, string> = {
   "no-server": "Keeping pictures needs Paperdesk’s own server, and there is none here. You see them while you’re connected.",
   "signed-out": "Pictures come when you’re signed in.",
   offline: "More pictures come when you’re connected again.",
-  saving: "More pictures come when this device stops saving data.",
+  saving: "More pictures wait: the connection is very slow, or this device is saving data.",
 };
 
 export function StorageSection() {
@@ -37,17 +37,19 @@ export function StorageSection() {
 function Pictures() {
   const keeps = useKeepsPictures();
   const kept = useLive(() => keptPictures().catch(() => NOTHING), [], NOTHING);
-  const pause = usePicturePause(kept.asked > 0);
+  // What waits for its next try isn't being fetched, and data saving and the switch still hold what nobody asked for.
+  const due = kept.asked - kept.laterAsked, pause = usePicturePause(due > 0), others = usePicturePause();
+  const getting = others === "saving" || others === "off" ? due : kept.todo - kept.later;
   const never = pause === "unsupported" || pause === "no-server";
   const run = (what: () => Promise<void>) => void what().catch((e) => toast(messageFor(e), true));
   const here = kept.pictures ? `${count(kept.pictures, "picture")} from ${count(kept.items, "item")}. They take ${size(kept.bytes)}, and never more than ${size(MOST)}.` : "None yet.";
-  const coming = pause === "off" || !(kept.todo || never) ? "" : WHY[pause] || `Getting the pictures of ${count(kept.todo, kept.pictures ? "more item" : "item")}.`;
+  const coming = pause === "off" || !(kept.todo || never) ? "" : WHY[pause] || (getting ? `Getting the pictures of ${count(getting, kept.pictures ? "more item" : "item")}.` : "");
   function remove() {
     if (!confirm(`Remove ${count(kept.pictures, "picture")} from this device?\n\nYour articles stay as they are. You see their pictures while you’re connected.`)) return;
     run(async () => { await forgetPictures(); toast("Pictures removed from this device"); });
   }
   return <>
-    <Row name="Keep pictures for offline reading" about="Pictures in what you save or open are copied to this device. You see them without a connection, and their websites don’t see when you read.">
+    <Row name="Keep pictures for offline reading" about="Pictures in what you save or open are copied to this device. A copy shows without a connection, and its website doesn’t see when you read. A picture with no copy here loads from its own site.">
       <Switch name="Keep pictures for offline reading" on={keeps} onChange={setKeepsPictures} />
     </Row>
     {/* A screen reader says why they don't come, but doesn't count along. The second click of a double-click doesn't stop what the first began. */}

@@ -1,13 +1,14 @@
 /* Paperdesk's service worker, written by hand.
    - App shell cached at install, so the app opens offline. An update takes the files it already has from the older version.
-   - Navigations and index.html: network first, falling back to the cached shell, also when the network doesn't answer.
+   - The page itself: the installed one, at once. It was installed together with its scripts and is only ever replaced
+     together with them, by a newer worker, so it never names a file that isn't here. The network's is never stored.
    - /assets/* (hashed by Vite, never change): cache first, looking in every reader-* cache so a page from
      a newer build still finds its files while an older worker is in control. Typefaces that aren't installed
      with the app are kept when they are first used, and go along to the next version.
    - Pictures from other sites: from the app's own copies (src/lib/pictures.ts) when it has one, else left to the browser.
    - /api/* and anything else from another site: never touched, never cached.
-   - A new version waits until the page asks it to take over ("Update available — Reload"). Opened with a connection, the
-     page often is the new version already: then it takes over at once, unless another window still uses the older one.
+   - A new version waits until the page asks it to take over ("Update available — Reload"). Where the page is the new
+     version already (an older worker fetched it fresh), it takes over at once, unless another window uses the older one.
    scripts/build-sw.mjs stamps VERSION, SHELL and LATER with this build's content and file lists. */
 const VERSION = "v1";
 const SHELL_CACHE = "reader-shell-" + VERSION;
@@ -18,10 +19,7 @@ const LATER = [];
 const MAX_ASSETS = 160;
 /** The app's copies of pictures. Not "reader-…": a worker from before this one removes every such cache it doesn't know. */
 const PICTURES = "paperdesk-pictures";
-/** How long a page waits for the network before the installed one is shown instead. */
-const PATIENCE = 4000;
-
-/** How to answer a request: "shell" (network first), "asset" (cache first), "static" (stale while
+/** How to answer a request: "shell" (the installed page), "asset" (cache first), "static" (stale while
  *  revalidate, for icons, covers and the manifest), "picture" (the app's copy, if there is one) or null
  *  (leave it to the browser). Pure, for tests. */
 function strategyFor(request, scopeOrigin) {
@@ -31,10 +29,11 @@ function strategyFor(request, scopeOrigin) {
   if (url.origin !== scopeOrigin) return request.destination === "image" && url.protocol === "https:" ? "picture" : null;
   const path = url.pathname;
   if (path === "/api" || path.startsWith("/api/")) return null;
-  if (request.mode === "navigate" || path === "/" || path === "/index.html") return "shell";
+  if (path === "/" || path === "/index.html") return "shell";
   if (path.startsWith("/assets/")) return "asset";
   if (path.startsWith("/icons/") || path.startsWith("/covers/") || path === "/manifest.webmanifest" || path === "/boot.js") return "static";
-  return null;
+  // An address without a file's ending is a place in the app. A file opened in a tab of its own (the licences) is not.
+  return request.mode === "navigate" && !/\.\w+$/.test(path) ? "shell" : null;
 }
 
 async function trim(cache, max) {
@@ -43,15 +42,6 @@ async function trim(cache, max) {
 }
 
 const isHtml = (res) => (res.headers.get("content-type") || "").includes("text/html");
-
-/** True while a newer worker is installing or waiting. It owns the files of the newer build, so this
- *  (older) worker must not replace its cached index.html with the newer page. */
-function newerWorkerPending() {
-  try {
-    const reg = typeof self !== "undefined" ? self.registration : null;
-    return !!(reg && (reg.waiting || reg.installing));
-  } catch (e) { return false; }
-}
 
 /** Look for a request in every Paperdesk cache, whichever version of the worker wrote it. */
 async function matchAnyReaderCache(request) {
@@ -91,28 +81,11 @@ async function takeOver() {
   }
 }
 
-async function networkFirst(request, event) {
+/** The installed page, without asking the network: on a weak line that only delays it, and a newer page would name
+ *  scripts this device may never get. Only where none is installed is the network asked. */
+async function installedPage(request) {
   const cache = await caches.open(SHELL_CACHE).catch(() => null);
-  const installed = async () => (await cache?.match("/index.html")) || (await cache?.match("/"));
-  const fresh = fetch(request).then(async (res) => {
-    if (res.ok && res.type === "basic" && isHtml(res) && !newerWorkerPending()) await cache?.put("/index.html", res.clone()).catch(() => {});
-    return res;
-  });
-  // A connection that is there but doesn't answer (a train, a hotel) is as good as none. A late answer still counts next time.
-  const settled = fresh.catch(() => {});
-  event?.waitUntil?.(settled);
-  let timer;
-  const late = new Promise((done) => { timer = setTimeout(done, PATIENCE); }).then(installed);
-  try {
-    const res = await Promise.race([fresh, late.then((page) => page || fresh)]);
-    if (res.status >= 500) {
-      const fallback = await cache?.match("/index.html");
-      if (fallback) return fallback;
-    }
-    return res;
-  } catch (e) {
-    return (await installed()) || Response.error();
-  } finally { clearTimeout(timer); }
+  return (await cache?.match("/")) || (await cache?.match("/index.html")) || fetch(request);
 }
 
 async function cacheFirst(request) {
@@ -138,7 +111,10 @@ async function cacheFirst(request) {
 async function staleWhileRevalidate(request, event) {
   const cache = await caches.open(SHELL_CACHE).catch(() => null);
   const hit = await cache?.match(request);
-  const update = fetch(request).then(async (res) => {
+  // With a copy at hand the refresh gets a few seconds and no more: a new version can't take over while this worker
+  // still has a request open, so on a line that never answers "Reload" would do nothing.
+  const limit = hit && typeof AbortSignal !== "undefined" && AbortSignal.timeout ? { signal: AbortSignal.timeout(5000) } : undefined;
+  const update = fetch(request, limit).then(async (res) => {
     if (res.ok && res.type === "basic" && !isHtml(res)) await cache?.put(request, res.clone()).catch(() => {});
     return res;
   });
@@ -194,7 +170,7 @@ if (typeof self !== "undefined" && typeof self.addEventListener === "function" &
   self.addEventListener("fetch", (event) => {
     const how = strategyFor(event.request, self.location.origin);
     // Shared from the phone's menu ("/?share-text=…"): the words stay on this device, the page reads them from its address.
-    if (how === "shell") event.respondWith(networkFirst(/[?&]share-/.test(event.request.url) ? new Request("/") : event.request, event));
+    if (how === "shell") event.respondWith(installedPage(/[?&]share-/.test(event.request.url) ? new Request("/") : event.request));
     else if (how === "asset") event.respondWith(cacheFirst(event.request));
     else if (how === "static") event.respondWith(staleWhileRevalidate(event.request, event));
     else if (how === "picture") picture(event);

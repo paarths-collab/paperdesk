@@ -15,12 +15,19 @@ export function registerServiceWorker() {
     try {
       const reg = await sw.register("/sw.js");
       // A new version is waiting only if a page was already controlled (not on the very first install).
-      const offer = async (w: ServiceWorker | null) => { if (w && sw.controller && !(await isThisPage(w))) { waiting = w; notify(); } };
-      offer(reg.waiting);
-      reg.addEventListener("updatefound", () => {
-        const next = reg.installing;
-        next?.addEventListener("statechange", () => { if (next.state === "installed") offer(next); });
+      const offer = async (w: ServiceWorker | null) => {
+        // Asking takes a moment: only one that still waits after it is offered.
+        if (w && sw.controller && !(await isThisPage(w)) && w.state === "installed") { waiting = w; notify(); }
+      };
+      const watch = (w: ServiceWorker | null) => w?.addEventListener("statechange", () => {
+        if (w.state === "installed") offer(w);
+        // A still newer one took its place before anybody asked for it.
+        else if (w.state === "redundant" && waiting === w) { waiting = null; notify(); }
       });
+      offer(reg.waiting);
+      watch(reg.waiting);
+      watch(reg.installing); // found before we could listen
+      reg.addEventListener("updatefound", () => watch(reg.installing));
       // Check for a new version when the app comes back to the front.
       document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reg.update().catch(() => {}); });
     } catch { /* no offline support then; the app still works */ }
@@ -49,15 +56,20 @@ function isThisPage(w: ServiceWorker): Promise<boolean> {
 
 /** The new service worker takes over only when the person asks (it waits for this message). */
 export function applyUpdate() {
-  if (!waiting) return location.reload();
+  // Another window may have let it take over already: then no change of worker follows, and reloading is all it takes.
+  if (waiting?.state !== "installed") return location.reload();
   wantReload = true;
   waiting.postMessage({ type: "SKIP_WAITING" });
+  // The new one can't take over while the old one has a request open, and Chrome can miss the moment when it is free.
+  // Loading the page again settles that, so the button is never without an answer.
+  setTimeout(() => location.reload(), 10_000);
 }
 
-export function UpdateToast() {
+/** `quiet`: someone is reading. The message would lie over a bar or a sheet, so it waits until they leave. */
+export function UpdateToast({ quiet }: { quiet?: boolean }) {
   const ready = useSyncExternalStore((f) => { subs.add(f); return () => subs.delete(f); }, () => !!waiting, () => false);
   const [hidden, setHidden] = useState(false);
-  if (!ready || hidden) return null;
+  if (!ready || hidden || quiet) return null;
   return (
     <div className="update" role="status">
       <span>Update available</span>
