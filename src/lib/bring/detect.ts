@@ -188,11 +188,23 @@ export async function readFiles(files: File[], options: { hint?: Source; onProgr
       say(file, `couldn’t be read. ${(e as Error).message}`);
     }
   }
-  return sorted;
+  return { ...sorted, read: leaveEmpty(sorted.read) };
+}
+
+/** A book in which only a place was kept would be an empty item: it is left out, and that is said. */
+export function leaveEmpty(read: Read): Read {
+  const books = read.books.filter((b) => b.marks.some((m) => m.kind !== "bookmark"));
+  const n = read.books.length - books.length;
+  if (!n) return read;
+  return { ...read, books, notes: [...read.notes, n === 1 ? "One book had only bookmarks, so it was left out." : `${n} books had only bookmarks, so they were left out.`] };
 }
 
 /** Text pasted into the page: Apple Books' mail keeps its shape as HTML, so that is looked at first. */
 export function readPasted(html: string, text: string, hint?: Source): Read | string {
-  if (html && (isAppleHtml(html) || isKindleHtml(html))) return readHtml("pasted", html);
-  return readText("pasted.txt", text, hint);
+  if (html && (isAppleHtml(html) || isKindleHtml(html))) {
+    const read = readHtml("pasted", html);
+    return typeof read === "string" ? read : leaveEmpty(read);
+  }
+  const read = readText("pasted.txt", text, hint);
+  return typeof read === "string" ? read : leaveEmpty(read);
 }

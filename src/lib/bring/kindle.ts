@@ -2,8 +2,8 @@
 import { count, pagePlace, same } from "./text";
 import type { Mark } from "./types";
 
-const LOCATION = /(?:location|loc\.|position|posición|posizione|posição|emplacement|位置(?:\s*No\.)?)\s*#?\s*(\d[\d.,]*)(?:\s*-\s*(\d[\d.,]*))?/i;
-const PAGE = /(?:\bpage|\bseite|página|\bpagina)\s+([ivxlcdm]+\b|\d[\d.,]*)(?:\s*-\s*(?:[ivxlcdm]+\b|\d[\d.,]*))?|(\d+)\s*ページ|ページ\s*(\d+)|第\s*(\d+)\s*页/i;
+const LOCATION = /(?:location|loc\.|position|posición|posizione|posição|emplacement|locatie|[Мм]есто|位置(?:\s*No\.)?)\s*#?\s*(\d[\d.,]*)(?:\s*[-–]\s*(\d[\d.,]*))?/i;
+const PAGE = /(?:\bpage|\bseite|página|\bpagina|[Сс]траниц[еа])\s+([ivxlcdm]+\b|\d[\d.,]*)(?:\s*-\s*(?:[ivxlcdm]+\b|\d[\d.,]*))?|(\d+)\s*ページ|ページ\s*(\d+)|第\s*(\d+)\s*页/i;
 
 /** The page and location a heading names, with the words shown below the quote. */
 export function kindlePlace(said: string): Pick<Mark, "place" | "order" | "range"> & { location: number } {
@@ -31,9 +31,16 @@ export const kindleColour = (said: string): string => COLOURS.find(([r]) => r.te
 
 const overlaps = (a: Mark, b: Mark) => !!a.range && !!b.range && a.range[0] <= b.range[1] && b.range[0] <= a.range[1];
 
-/** Is `a` an earlier or shorter go at `b`? A Kindle keeps every try when a highlight is stretched. */
+/**
+ * Is `a` an earlier or shorter go at `b`? A Kindle keeps every try when a highlight is stretched. In a PDF there is
+ * only the page to go by, so there the shorter words must start or end the longer ones.
+ */
 function repeats(a: Mark, b: Mark, aText: string, bText: string): boolean {
-  if (!overlaps(a, b)) return false;
+  if (a.range || b.range) { if (!overlaps(a, b)) return false; }
+  else if (aText !== bText) {
+    const [short, long] = aText.length < bText.length ? [aText, bText] : [bText, aText];
+    return short.includes(" ") && (long.startsWith(`${short} `) || long.endsWith(` ${short}`));
+  }
   if (!aText || !bText) return aText === bText;
   return bText.includes(aText) || aText.includes(bText);
 }
@@ -43,11 +50,19 @@ export function joinKindle(marks: Mark[]): Mark[] {
   const kept: Mark[] = [], words = new Map<Mark, string>(), byStart = new Map<number, Mark[]>(), loose: Mark[] = [];
   // Only marks starting near each other can repeat one another, so they are looked up in buckets of places.
   const bucket = (n: number) => Math.floor(n / 50);
+  const byPage = new Map<string, Mark[]>();
   const near = (m: Mark): Mark[] => {
-    if (!m.range) return [];
+    if (!m.range) return byPage.get(m.place) ?? [];
     const out: Mark[] = [];
     for (let b = bucket(m.range[0]) - 2; b <= bucket(m.range[1]) + 1; b++) out.push(...(byStart.get(b) ?? []));
     return out;
+  };
+  const listed = (m: Mark): Mark[] | undefined => {
+    if (!m.range && !m.place) return undefined;
+    const map: Map<unknown, Mark[]> = m.range ? byStart : byPage, key = m.range ? bucket(m.range[0]) : m.place;
+    let list = map.get(key);
+    if (!list) map.set(key, (list = []));
+    return list;
   };
   for (const m of marks) {
     if (m.kind === "note") { loose.push(m); continue; }
@@ -57,12 +72,12 @@ export function joinKindle(marks: Mark[]): Mark[] {
       // The later entry is the one the person ended with.
       kept[kept.indexOf(old)] = { ...m, note: m.note || old.note, color: m.color || old.color };
       words.delete(old);
-      const list = byStart.get(bucket(old.range![0]))!;
+      const list = listed(old)!;
       list.splice(list.indexOf(old), 1);
     } else kept.push(m);
     const now = old ? kept.find((k) => k.range === m.range && k.text === m.text)! : m;
     words.set(now, text);
-    if (now.range) byStart.set(bucket(now.range[0]), [...(byStart.get(bucket(now.range[0])) ?? []), now]);
+    listed(now)?.push(now);
   }
   return [...kept, ...placeNotes(lastOfTyping(loose), near)];
 }
