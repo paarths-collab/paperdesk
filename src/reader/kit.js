@@ -1104,7 +1104,8 @@ export function create(opts) {
   }
   api.savePosition = savePlace;
   function tellProgress(pct) {
-    const left = speaking ? api.narrator.state().minutesLeft : Math.max(0, Math.ceil((totalWords * (1 - pct)) / pace));
+    // Rounded like totalMinutes, so a text that takes 2 minutes has 2 minutes left when one begins.
+    const left = speaking ? api.narrator.state().minutesLeft : pct >= 1 ? 0 : Math.max(1, Math.round((totalWords * (1 - pct)) / pace));
     api.progress = pct;
     opts.onProgress && opts.onProgress(pct, left);
     emit("move", { pct, left });

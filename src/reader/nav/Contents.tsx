@@ -35,7 +35,7 @@ function useHere(entries: Entry[]): Here {
   const look = (): Here => {
     const at = placeNow(r), i = indexAt(entries, at), e = entries[i], length = r.api?.text().length ?? 0;
     if (!e || !length) return { i, left: 0 };
-    return { i, left: Math.ceil(((e.end - Math.max(at, e.start)) / length) * (r.api?.totalMinutes ?? 1)) };
+    return { i, left: Math.max(1, Math.round(((e.end - Math.max(at, e.start)) / length) * (r.api?.totalMinutes ?? 1))) };
   };
   const [here, set] = useState(look);
   useFollow(() => set((old) => { const now = look(); return now.i === old.i && now.left === old.left ? old : now; }));
