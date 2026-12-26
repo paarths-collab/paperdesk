@@ -9,7 +9,7 @@ import { stripImages } from "./DraftEditor";
 import { parseHash } from "./router";
 import { byText, cleanup, click, flush, imported, makeDoc, makeFolder, render, result, SETTINGS, submit, type } from "./test-utils";
 
-afterEach(() => { cleanup(); vi.resetAllMocks(); location.hash = ""; });
+afterEach(() => { cleanup(); vi.resetAllMocks(); location.hash = ""; sessionStorage.clear(); });
 
 const tab = (el: HTMLElement, name: string) => byText(el, '[role="tab"]', name)!;
 const visiblePanel = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>("section.panel")].find((s) => !s.hidden)!;
@@ -83,6 +83,20 @@ describe("Add from a link", () => {
   });
 });
 
+describe("an address the way people write it", () => {
+  it.each([
+    ["news.example.org/library-saved", "https://news.example.org/library-saved"],
+    ["www.example.org", "https://www.example.org"],
+    ["How a library was saved https://news.example.org/saved.", "https://news.example.org/saved"],
+    ["How a library was saved: news.example.org/saved", "https://news.example.org/saved"],
+  ])("opens “%s”", async (typed, fetched) => {
+    const el = await render(<Add route={parseHash("#/add")} />), field = el.querySelector<HTMLInputElement>('input[aria-label="Article link"]')!;
+    expect(field.type).toBe("text"); // a "url" field would refuse it with the browser's own bubble
+    await extractLink(el, typed);
+    expect(deps.fetchPage).toHaveBeenCalledWith(fetched);
+  });
+});
+
 describe("Add by pasting", () => {
   function paste(box: Element, html: string) {
     const ev = new Event("paste", { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown };
@@ -119,6 +133,31 @@ describe("Add by pasting", () => {
     expect([...box.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["bread", "milk"]);
     expect(box.querySelector("h2")?.textContent).toBe("Shopping");
     expect(box.querySelector("p br")).not.toBeNull();
+  });
+
+  it("keeps what was pasted until it is saved or cleared", async () => {
+    const boxOf = (el: HTMLElement) => visiblePanel(el).querySelector<HTMLElement>('[aria-label="Paste the article here"]')!;
+    const titleOf = (el: HTMLElement) => byText(visiblePanel(el), "label", "Title")!.querySelector("input")!;
+    let el = await render(<Add route={parseHash("#/add?tab=paste")} />);
+    await paste(boxOf(el), "<p>Words to keep</p>");
+    await type(titleOf(el), "My own title");
+    cleanup(); // a look at the Library, or a reload
+    el = await render(<Add route={parseHash("#/add")} />);
+    expect(tab(el, "Paste").getAttribute("aria-selected")).toBe("true");
+    expect(boxOf(el).innerHTML).toBe("<p>Words to keep</p>");
+    expect(titleOf(el).value).toBe("My own title");
+
+    await click(byText(visiblePanel(el), "button", "Clear"));
+    cleanup();
+    el = await render(<Add route={parseHash("#/add?tab=paste")} />);
+    expect([boxOf(el).innerHTML, titleOf(el).value]).toEqual(["", ""]);
+
+    await paste(boxOf(el), "<p>Words to save</p>");
+    await click(byText(visiblePanel(el), "button", "Preview"));
+    await click(byText(el, ".side button", "Save to library"));
+    cleanup();
+    el = await render(<Add route={parseHash("#/add?tab=paste")} />);
+    expect(boxOf(el).innerHTML).toBe("");
   });
 
   it("asks for something to paste first", async () => {
@@ -368,6 +407,7 @@ describe("AI on save and Find a free copy", () => {
     const el = await render(<Add route={parseHash("#/add")} />);
     await extractLink(el, "https://example.com/a");
     await click(byText(el, "button", "Find a free copy / AI summary"));
+    for (let i = 0; i < 200 && !el.querySelector(".preview"); i++) await act(() => new Promise((r) => setTimeout(r, 20))); // the Markdown reader is loaded when asked for
     expect(el.querySelector(".preview h2")?.textContent).toBe("Web summary (AI): Moon base plans");
     expect(el.textContent).toContain("not the original article");
     expect([...el.querySelectorAll(".preview .prose li")].map((li) => li.textContent)).toContain("Small steps help.");

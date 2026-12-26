@@ -1,4 +1,4 @@
-import { useRef, useState, type ClipboardEvent as ReactClipboardEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { Doc } from "../lib/types";
 import { useOnline } from "../lib/online";
 import { tidyPasted } from "../lib/extract/paste";
@@ -8,6 +8,8 @@ import { extractArticle, extractPasted, fetchPage, findBySource, findFreeCopy, s
 import { Icon } from "./icons";
 import { errorCode, messageFor } from "./errors";
 import { articleLink } from "./library-logic";
+import { linkIn } from "./capture-logic";
+import { forgetPaste, keepPaste, keptPaste } from "./paste-kept";
 import { DraftEditor, type Draft } from "./DraftEditor";
 import { fileLink } from "./draft-logic";
 import { FilePanel } from "./FilePanel";
@@ -32,6 +34,12 @@ export function keyForLink(url: string): string {
 async function twinFor(key: string): Promise<Doc | undefined> {
   if (!key) return undefined;
   try { return await findBySource(key); } catch { return undefined; }
+}
+
+/** The address in what was typed or pasted: a link among other words, else the words as they are. */
+export function linkTyped(words: string): string {
+  const typed = words.trim();
+  return linkIn(typed) || (/\s/.test(typed) && /(?:^|\s)((?:[\p{L}\p{N}-]+\.)+\p{Ll}{2,}(?:\/\S*?)?)(?=[.,;:!?)]?(?:\s|$))/u.exec(typed)?.[1]) || typed;
 }
 
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
@@ -71,7 +79,8 @@ export async function webSummaryResult(found: { title: string; html?: string; te
 export function Add({ route }: { route: Route }) {
   // "pdf" is the name of this tab in older links. A list of files that is still there is shown again.
   const asked = route.params.get("tab");
-  const [tab, setTab] = useState<Tab>(asked === "paste" ? "paste" : asked === "file" || asked === "pdf" || (!asked && queueNow().rows.length) ? "file" : "link");
+  const [kept] = useState(keptPaste);
+  const [tab, setTab] = useState<Tab>(asked === "paste" ? "paste" : asked === "file" || asked === "pdf" || (!asked && queueNow().rows.length) ? "file" : !asked && kept.raw && !route.params.get("url") ? "paste" : "link");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [draftKey, setDraftKey] = useState(0);
   const online = useOnline();
@@ -84,14 +93,32 @@ export function Add({ route }: { route: Route }) {
   const [fileAt, setFileAt] = useState(""); // a link to a file, which has to be downloaded first
 
   // Paste
-  const [pTitle, setPTitle] = useState("");
-  const [pAuthor, setPAuthor] = useState("");
-  const [pUrl, setPUrl] = useState("");
-  const autoLink = useRef(""); // the Paste form's Link when the page filled it in (not the person)
+  const [pTitle, setPTitle] = useState(kept.title || "");
+  const [pAuthor, setPAuthor] = useState(kept.author || "");
+  const [pUrl, setPUrl] = useState(kept.link || "");
+  const autoLink = useRef(kept.auto ? kept.link || "" : ""); // the Paste form's Link when the page filled it in (not the person)
   const pasteBox = useRef<HTMLDivElement>(null);
   const rawPaste = useRef<{ raw: string; shown: string } | null>(null);
   const [pasteStatus, setPasteStatus] = useState<Status>(null);
   const [pasteBusy, setPasteBusy] = useState(false);
+
+  // What was pasted and not saved is put back.
+  useEffect(() => {
+    if (!kept.raw) return;
+    pasteBox.current!.innerHTML = sanitizeArticle(tidyPasted(kept.raw));
+    rawPaste.current = { raw: kept.raw, shown: pasteBox.current!.innerHTML };
+  }, [kept]);
+
+  function clearPaste() {
+    pasteBox.current!.innerHTML = "";
+    rawPaste.current = null;
+    autoLink.current = "";
+    setPTitle("");
+    setPAuthor("");
+    setPUrl("");
+    setPasteStatus(null);
+    forgetPaste();
+  }
 
   /** To a tab, and the keyboard with it. */
   const goTo = (t: Tab) => { setTab(t); document.getElementById(`add-tab-${t}`)?.focus(); };
@@ -107,8 +134,9 @@ export function Add({ route }: { route: Route }) {
 
   async function fromLink(e: FormEvent) {
     e.preventDefault();
-    const typed = url.trim();
+    const typed = linkTyped(url);
     if (!typed || linkBusy) return;
+    setUrl(typed);
     const full = /^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : "https://" + typed, file = fileLink(typed);
     setFailed("");
     setFileAt(file ? full : "");
@@ -136,7 +164,7 @@ export function Add({ route }: { route: Route }) {
       const code = errorCode(err);
       if (code && FREE_COPY_CODES.has(code)) setFailed(full);
       if (code === "not-html") setFileAt(full);
-      if (cur ? cur === autoLink.current : code === "no-server") { setPUrl(typed); autoLink.current = typed; }
+      if (cur ? cur === autoLink.current : code === "no-server") { setPUrl(typed); autoLink.current = typed; keepPaste({ link: typed, auto: true }); }
       if (code === "no-server") {
         setTab("paste");
         setPasteStatus({ text: msg });
@@ -187,6 +215,7 @@ export function Add({ route }: { route: Route }) {
     const raw = html || textToHTML(text);
     box.innerHTML = sanitizeArticle(tidyPasted(raw));
     rawPaste.current = { raw, shown: box.innerHTML };
+    keepPaste({ raw });
     setPasteStatus({ text: `Pasted ${box.querySelectorAll("img").length} images and ${box.querySelectorAll("p").length} paragraphs. Press Preview.` });
   }
 
@@ -211,7 +240,7 @@ export function Add({ route }: { route: Route }) {
         siteName: result.siteName || site,
       };
       setPasteStatus(null);
-      show({ result: full, kind: "article", sourceKey: key, kick: `Article · ${full.siteName || "Pasted"}` });
+      show({ result: full, kind: "article", sourceKey: key, kick: `Article · ${full.siteName || "Pasted"}`, forget: forgetPaste });
     } catch (err) {
       setPasteStatus({ text: messageFor(err), err: true });
     } finally {
@@ -234,7 +263,7 @@ export function Add({ route }: { route: Route }) {
 
       <section className="card panel" role="tabpanel" id="add-panel-link" aria-labelledby="add-tab-link" hidden={tab !== "link"}>
         <form className="urlrow" onSubmit={fromLink}>
-          <input type="url" inputMode="url" value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste a link here" aria-label="Article link" required />
+          <input type="text" inputMode="url" autoCapitalize="none" autoCorrect="off" spellCheck={false} value={url} onChange={(e) => setUrl(e.target.value)} placeholder="Paste a link here" aria-label="Article link" required />
           <button className="btn primary" type="submit" disabled={linkBusy}>{linkBusy ? "Opening…" : "Preview"}</button>
         </form>
         <p className="note">{online ? <>If a site blocks the link, try <a href={hrefFor.settings() + "?section=capture"}>Capture from my browser</a>, or use Paste.</>
@@ -256,17 +285,17 @@ export function Add({ route }: { route: Route }) {
 
       <section className="card panel" role="tabpanel" id="add-panel-paste" aria-labelledby="add-tab-paste" hidden={tab !== "paste"}>
         <div className="row">
-          <label className="field">Title<input value={pTitle} onChange={(e) => setPTitle(e.target.value)} placeholder="Optional · Use the article title" /></label>
+          <label className="field">Title<input value={pTitle} onChange={(e) => { setPTitle(e.target.value); keepPaste({ title: e.target.value }); }} placeholder="Optional · Use the article title" /></label>
         </div>
         <details className="adv optional-fields" open={!!autoLink.current}>
           <summary>Author and source link</summary>
-          <label className="field">Author<input value={pAuthor} onChange={(e) => setPAuthor(e.target.value)} placeholder="Optional" /></label>
-          <label className="field">Link<input value={pUrl} onChange={(e) => setPUrl(e.target.value)} placeholder="Optional: where it came from" /></label>
+          <label className="field">Author<input value={pAuthor} onChange={(e) => { setPAuthor(e.target.value); keepPaste({ author: e.target.value }); }} placeholder="Optional" /></label>
+          <label className="field">Link<input value={pUrl} onChange={(e) => { setPUrl(e.target.value); keepPaste({ link: e.target.value, auto: false }); }} placeholder="Optional: where it came from" /></label>
         </details>
         <div ref={pasteBox} className="paste prose" contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true"
-          aria-label="Paste the article here" onPaste={onPaste} />
+          aria-label="Paste the article here" onPaste={onPaste} onInput={(e) => keepPaste({ raw: e.currentTarget.textContent?.trim() || e.currentTarget.querySelector("img") ? e.currentTarget.innerHTML : "" })} />
         <div className="row end">
-          <button className="btn" type="button" onClick={() => { pasteBox.current!.innerHTML = ""; rawPaste.current = null; setPasteStatus(null); }}>Clear</button>
+          <button className="btn" type="button" onClick={clearPaste}>Clear</button>
           <button className="btn primary" type="button" disabled={pasteBusy} onClick={previewPaste}>Preview</button>
         </div>
         <StatusLine status={pasteStatus} />

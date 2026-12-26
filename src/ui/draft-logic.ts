@@ -18,6 +18,8 @@ export interface Draft {
   said?: { summary: string; tags: string[]; genre: string };
   /** The file it came from. `keep`: worth keeping on this device; `left`: pictures that are only in it. */
   original?: { file: File; keep: boolean; left: number };
+  /** Forgets what was kept of it while it wasn't saved. */
+  forget?: () => void;
 }
 
 export const draftOf = (made: Imported, file: File): Draft => ({

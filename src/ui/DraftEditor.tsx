@@ -105,6 +105,7 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER 
     setSaving(true);
     try {
       const saved = await saveDoc(doc);
+      draft.forget?.();
       if (original?.keep && keepOriginal && !(await keepFile(saved.id, original.file))) toast("Saved. There was no room to keep the original file too.", true);
       navigate(andRead ? hrefFor.read(saved.id) : hrefFor.library({ added: saved.id, ...(inFolder ? { folder: inFolder } : {}) }));
     } catch (err) {
