@@ -1,3 +1,4 @@
+import { otherLang } from "./common";
 import { useVoiceInput, VoiceCard } from "./VoiceInput";
 import { WorkspaceStatus } from "./WorkspaceStatus";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -210,8 +211,8 @@ export function Home() {
                   {image && <img alt="" className="feed-image" src={image} loading="lazy" referrerPolicy="no-referrer" onError={e => { e.currentTarget.hidden = true; }} />}
                   <button className="feed-open" onClick={() => open(article)}>
                     <span className="feed-source">{article.siteName || article.genre} · {left ? `${inMinutes(left.min)} left` : `${lengthLabel(article)} read`}</span>
-                    <strong>{article.title}</strong>
-                    <span className="feed-intro">{article.summary || text.slice(0, 350).split("\n")[0]}</span>
+                    <strong lang={otherLang(article.lang)}>{article.title}</strong>
+                    <span className="feed-intro" lang={otherLang(article.lang)}>{article.summary || text.slice(0, 350).split("\n")[0]}</span>
                   </button>
                 </div>}
                 {note && <a className="feed-text" href={hrefFor.notes(note.id)}>{text || note.title || "Untitled note"}</a>}
@@ -234,12 +235,12 @@ export function Home() {
         {docs.length > 0 && <section>
           <h2>Library</h2>
           <div className="feed-shelf">
-            {shelf.map(d => <button key={postKey(d)} className={statusOf(d) === "unread" ? "unread" : ""} onClick={() => open(d)} title={d.title}><Cover d={d} /><span>{d.title}</span></button>)}
+            {shelf.map(d => <button key={postKey(d)} className={statusOf(d) === "unread" ? "unread" : ""} onClick={() => open(d)} title={d.title}><Cover d={d} /><span lang={otherLang(d.lang)}>{d.title}</span></button>)}
           </div>
           {moreTonight && <>
             <h3>Finish tonight{tonight.length > 5 && <button type="button" onClick={() => seeAll("Finish tonight")}>See all</button>}</h3>
             <div className="feed-shelf">
-              {tonight.slice(0, 5).map(({ d, min }) => <button key={d.id} onClick={() => open(d)} title={d.title}><Cover d={d} /><span>{d.title}</span><small>{min} min</small></button>)}
+              {tonight.slice(0, 5).map(({ d, min }) => <button key={d.id} onClick={() => open(d)} title={d.title}><Cover d={d} /><span lang={otherLang(d.lang)}>{d.title}</span><small>{min} min</small></button>)}
             </div>
           </>}
         </section>}
@@ -247,7 +248,7 @@ export function Home() {
           <h2>Recommended for you<button type="button" onClick={() => seeAll("Recommended")}>See all</button></h2>
           <div className="feed-recs">
             {suggestions.map(d => <div key={postKey(d)}>
-              <button onClick={() => open(d)}><Cover d={d} /><span>{d.title}<small>{d.author || d.siteName || d.genre}</small></span></button>
+              <button onClick={() => open(d)}><Cover d={d} /><span lang={otherLang(d.lang)}>{d.title}<small>{d.author || d.siteName || d.genre}</small></span></button>
               <button className="feed-action" disabled={saving} onClick={() => void save(d)}>Save</button>
             </div>)}
           </div>

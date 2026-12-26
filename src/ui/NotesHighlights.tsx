@@ -6,7 +6,7 @@ import { docToText, quoteHref, quotesInDoc, titleFromText } from "../lib/notesMa
 import { allHighlights, docTitles, newNote, saveNote, useLive } from "./notesDeps";
 import { labelOf } from "../lib/meanings";
 import { HL_COLORS, canonColor } from "../lib/palette";
-import { ShowMore, useSettings } from "./common";
+import { ShowMore, otherLang, useSettings } from "./common";
 import { cardColor, quoteAttrs } from "./quoteCard";
 import { useAiOn } from "./NotesAiUi";
 import { useShelf } from "./practice/shelf";
@@ -14,7 +14,7 @@ import { hrefFor, navigate } from "./router";
 import { toast } from "./toast";
 import { Icon } from "./icons";
 
-export interface HlRow { h: Highlight; title: string; docGone: boolean }
+export interface HlRow { h: Highlight; title: string; docGone: boolean; lang?: string }
 /** This many at a time: the list grows as someone scrolls. */
 const PAGE = 100;
 const byName = new Intl.Collator().compare;
@@ -75,7 +75,8 @@ export function HighlightsView() {
   const [busy, setBusy] = useState(false);
 
   const titles = useMemo(() => new Map(docs.map((d) => [d.id, d.title || "Untitled"])), [docs]);
-  const rows: HlRow[] = useMemo(() => (hs || []).map((h) => ({ h, title: titles.get(h.docId) || "Removed article", docGone: !titles.has(h.docId) })), [hs, titles]);
+  const langs = useMemo(() => new Map(docs.map((d) => [d.id, d.lang])), [docs]);
+  const rows: HlRow[] = useMemo(() => (hs || []).map((h) => ({ h, title: titles.get(h.docId) || "Removed article", docGone: !titles.has(h.docId), lang: langs.get(h.docId) })), [hs, titles, langs]);
   const shown = useMemo(() => filterHighlights(rows, { color, docId, q }, meanings), [rows, color, docId, q, meanings]);
   /** What the colours in use are called, in the order of the menu they were picked from. */
   const kinds = useMemo(() => {
@@ -157,16 +158,16 @@ export function HighlightsView() {
             </div>
           ) : (
             <ul className="hl-rows">
-              {shown.slice(0, many).map(({ h, title, docGone }) => (
+              {shown.slice(0, many).map(({ h, title, docGone, lang }) => (
                 <li key={h.id} className={`hl-row${picked.has(h.id) ? " is-picked" : ""}`} style={{ "--q": cardColor(h.color) } as React.CSSProperties}>
                   <label className="hl-pick">
                     <input type="checkbox" checked={picked.has(h.id)} onChange={() => toggle(h.id)} aria-label={`Select: ${h.text.slice(0, 60)}`} />
                   </label>
                   <div className="hl-body">
-                    <blockquote>{h.text}</blockquote>
+                    <blockquote lang={otherLang(lang)}>{h.text}</blockquote>
                     {h.note.trim() ? <p className="hl-note">{h.note}</p> : null}
                     <p className="hl-src">
-                      <span><b>{labelOf(h.color, meanings)}</b> · {title}</span>
+                      <span><b>{labelOf(h.color, meanings)}</b> · <bdi lang={otherLang(lang)}>{title}</bdi></span>
                       {!docGone ? <a href={quoteHref(h.docId, h.id)} aria-label={`Show in ${title}`} title="Show in the article">↗</a> : null}
                     </p>
                   </div>

@@ -3,7 +3,8 @@
 import type { Doc, ExtractResult } from "../../lib/types";
 import type { Draft } from "../DraftEditor";
 import { textToResult } from "../../lib/extract/index";
-import { classify, extractArticle, extractPasted, fetchPage, findBySource, saveDoc } from "../deps";
+import { classify, extractArticle, extractPasted, fetchPage, findBySource, findDoubles, saveDoc } from "../deps";
+import { saidDouble } from "../draft-logic";
 import { errorCode, messageFor } from "../errors";
 import { keyForLink } from "../Add";
 import { hostOf, type Captured } from "../capture-logic";
@@ -53,7 +54,17 @@ export function saveDraft({ result: r, kind, sourceKey }: Draft): Promise<Doc> {
   });
 }
 
-export type Outcome = { state: "saved" | "known"; doc: Doc } | { state: "failed"; why: string };
+/** Something in the library that what was just saved looks like. */
+export interface Like { id: string; said: string }
+export type Outcome = { state: "saved" | "known"; doc: Doc; like?: Like } | { state: "failed"; why: string };
+
+/** One press saves all the same, but a double is told, as the preview tells it. */
+async function likeness(doc: Doc): Promise<Like | undefined> {
+  try {
+    const [first] = await findDoubles(doc);
+    return first && { id: first.doc.id, said: await saidDouble(first.doc) };
+  } catch { return undefined; } // a hint only
+}
 
 /** Failures of a link that the person's own browser can get around. */
 const OPEN_IT = new Set(["blocked", "robots", "too-big", "timeout"]);
@@ -64,14 +75,17 @@ export function whyNot(from: Captured, err: unknown): string {
   if (code === "no-article" && from.part === "page") return "Paperdesk couldn’t find an article on this page. Select the words you want there and save only the selection.";
   if (from.part === "link" && code && OPEN_IT.has(code)) return `This site didn’t let Paperdesk download the page. ${from.shared ? "Open it, select the words you want and share those with Paperdesk." : "Open it in your browser, where you can see it, and save it from there."}`;
   if (from.part === "link" && code === "no-server") return "Saving a link needs the Paperdesk server, which can’t be reached right now. Try again when you’re online.";
-  return messageFor(err);
+  // These screens offer "Try again" with what they hold; reloading the page would lose it.
+  return messageFor(err).replace("reload the page, ", "");
 }
 
 /** Saves at once, for somebody who already pressed Save. */
 export async function captureNow(from: Captured): Promise<Outcome> {
   try {
     const { draft, known: doc } = await prepare(from);
-    return doc ? { state: "known", doc } : { state: "saved", doc: await saveDraft(draft) };
+    if (doc) return { state: "known", doc };
+    const saved = await saveDraft(draft);
+    return { state: "saved", doc: saved, like: await likeness(saved) };
   } catch (err) {
     return { state: "failed", why: whyNot(from, err) };
   }

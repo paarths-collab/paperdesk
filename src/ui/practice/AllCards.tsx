@@ -3,7 +3,7 @@ import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type RefO
 import { searchWords } from "../../lib/search";
 import type { Card } from "../../lib/types";
 import { removeCard, updateCard } from "../deps";
-import { ShowMore, useLoadedSettings } from "../common";
+import { ShowMore, otherLang, useLoadedSettings } from "../common";
 import { messageFor } from "../errors";
 import { Icon } from "../icons";
 import { markPieces } from "../library-logic";
@@ -125,21 +125,21 @@ export function AllCards({ view, params }: { view: "all" | "words"; params: URLS
 
 const Marked = ({ text, words }: { text: string; words: string[] }) => <>{words.length ? markPieces(text, words).map((p, i) => (p.mark ? <mark key={i}>{p.text}</mark> : p.text)) : text}</>;
 
-const Line = memo(function Line({ row: { card, ask, answer, title }, words, sentence, onEdit, onRemove, leave }: {
+const Line = memo(function Line({ row: { card, ask, answer, title, lang }, words, sentence, onEdit, onRemove, leave }: {
   row: Row; words: string[]; sentence: boolean; onEdit(c: Card): void; onRemove(c: Card, button: HTMLElement): void; leave: RefObject<(c: Card) => void>;
 }) {
   const at = sentence && card.context ? wordIn(card.context, card.front) : null, short = ask.slice(0, 80);
   return (
     <li data-id={card.id} tabIndex={-1}>
       <div>
-        <p className="pr-q" dir="auto"><Marked text={ask} words={words} /></p>
-        {(answer || card.kind === "word") && <p className="pr-a" dir="auto">{answer ? <Marked text={answer} words={words} /> : "No meaning yet"}</p>}
-        {sentence && card.context && <p className="pr-c" dir="auto">{at ? <>{card.context.slice(0, at[0])}<b>{card.context.slice(...at)}</b>{card.context.slice(at[1])}</> : card.context}</p>}
+        <p className="pr-q" lang={otherLang(lang)} dir="auto"><Marked text={ask} words={words} /></p>
+        {(answer || card.kind === "word") && <p className="pr-a" lang={answer ? otherLang(lang) : undefined} dir="auto">{answer ? <Marked text={answer} words={words} /> : "No meaning yet"}</p>}
+        {sentence && card.context && <p className="pr-c" lang={otherLang(lang)} dir="auto">{at ? <>{card.context.slice(0, at[0])}<b>{card.context.slice(...at)}</b>{card.context.slice(at[1])}</> : card.context}</p>}
         <p className="pr-meta">
           <span>{STAGES.find(([s]) => s === stageOf(card))![1]}</span>
           {!card.suspended && <span>{whenText(card, Date.now())}</span>}
           {card.source === "ai" && <span>Written by AI</span>}
-          {title && <a href={linkOf(card)} onClick={async (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); leave.current(card); location.hash = await placeOf(card); }}>{title}</a>}
+          {title && <a lang={otherLang(lang)} href={linkOf(card)} onClick={async (e) => { if (e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return; e.preventDefault(); leave.current(card); location.hash = await placeOf(card); }}>{title}</a>}
         </p>
       </div>
       <button className="pr-icon" type="button" aria-label={`Change “${short}”`} title="Change" onClick={() => onEdit(card)}><Icon name="pencil" /></button>

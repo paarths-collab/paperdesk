@@ -13,7 +13,7 @@ export const ACCEPT = ".epub,.pdf,.docx,.md,.markdown,.txt,.html,.htm,.xhtml,app
 export interface Imported {
   result: ExtractResult;
   kind: DocKind;
-  /** The same file always has the same key: "file:" and the SHA-256 of its bytes, or a PDF's name and size. */
+  /** The same file always has the same key: "file:" and the SHA-256 of its bytes. */
   sourceKey: string;
   /** What it is, for the line above the title: "Book · emma.epub". */
   kick: string;
@@ -41,13 +41,13 @@ async function reading<T>(work: () => Promise<T>): Promise<T> {
   }
 }
 
-/** Files are read whole to make their key, and a phone doesn't have room for more than this. PDFs are known by name and size instead. */
+/** Files are read whole to make their key, and a phone doesn't have room for more than this. Larger PDFs are known by name and size. */
 const FILE_MAX = 300 * 1024 * 1024;
 
 /** The key a file is known by in the library. */
 export const fileKey = (file: File): Promise<string> => reading(async () => {
-  if (new TextDecoder("latin1").decode(await file.slice(0, 1024).arrayBuffer()).includes("%PDF-")) return pdfSourceKey(file);
   if (file.size > FILE_MAX) {
+    if (new TextDecoder("latin1").decode(await file.slice(0, 1024).arrayBuffer()).includes("%PDF-")) return pdfSourceKey(file);
     await (await import("./sniff")).sniff(file); // a film or a disk image is told what it is
     throw new ReaderError("too-big", "This file is larger than Paperdesk can open. It can take files of up to 300 MB.");
   }

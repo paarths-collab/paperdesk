@@ -1,4 +1,5 @@
 // Small pieces that the results, the ways to look around and the quick switch share.
+import { otherLang } from "../common";
 import type { CSSProperties, ReactNode } from "react";
 import { genreColor } from "../../lib/palette";
 import type { Doc } from "../../lib/types";
@@ -29,7 +30,7 @@ export function ItemLine({ d, title, about }: { d: Doc; title?: ReactNode; about
   return <>
     <Thumb d={d} />
     <span className="xp-body">
-      <b dir="auto">{title ?? (d.title || "Untitled")}</b>
+      <b dir="auto" lang={otherLang(d.lang)}>{title ?? (d.title || "Untitled")}</b>
       <small>{about ?? facts(d)}</small>
     </span>
   </>;

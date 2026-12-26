@@ -191,10 +191,10 @@ describe("extractPasted and textToResult", () => {
     await expect(extractPasted("<p>  </p>")).rejects.toMatchObject({ code: "no-article" });
   });
   it("turns plain text into paragraphs and headings", () => {
-    const r = textToResult("A Title Line\n\nFirst paragraph, with words.\nSame paragraph.\n\nSection Two\n\nLast one.");
+    const r = textToResult("A Title Line\n\nFirst paragraph, with words, and a line that a program broke to\nmake it fit, so it is put back together.\n\nSection Two\n\nLast one.");
     expect(r.title).toBe("A Title Line");
-    expect(r.html).toBe("<p>First paragraph, with words. Same paragraph.</p>\n<h2>Section Two</h2>\n<p>Last one.</p>");
-    expect(r.words).toBe(10);
+    expect(r.html).toBe("<p>First paragraph, with words, and a line that a program broke to make it fit, so it is put back together.</p>\n<h2>Section Two</h2>\n<p>Last one.</p>");
+    expect(r.words).toBe(25);
     expect(textToResult("Just one sentence here. And more.", "Given").title).toBe("Given");
     expect(r.siteName).toBe("Pasted");
   });
@@ -210,4 +210,10 @@ it("gives both extractors whole addresses, also where the app's policy lets no p
     expect(html).toContain('href="https://news.example.com/2026/next.html"');
     expect(html).not.toContain("localhost:3000/images");
   } finally { Object.defineProperty(Node.prototype, "baseURI", own); }
+});
+
+it("tells the language a page is in", async () => {
+  const hindi = "राम नदी के किनारे रहता था और वह हर दिन वहाँ जाता था। उसने पानी को देखा और सोचा कि यह कहाँ से आता है। ".repeat(8);
+  const r = await extractArticle(`<html lang="hi"><head><title>नदी</title></head><body><article><h1>नदी</h1><p>${hindi}</p><p>${hindi}</p></article></body></html>`, "https://news.example.com/nadi");
+  expect(r.lang).toBe("hi");
 });

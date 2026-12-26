@@ -151,6 +151,9 @@ async function check() {
     await step('a file is brought in and opens the way the answers asked for', async () => {
       await page.getByRole('tab', { name: 'Upload a file' }).click();
       await page.locator('main input[type=file]').first().setInputFiles({ name: 'habit.md', mimeType: 'text/markdown', buffer: Buffer.from(HABIT) });
+      await page.locator('.result').waitFor();
+      await go('#/inbox');
+      await go('#/add'); // what isn't saved yet is still there
       await press('Save & read');
       await page.waitForURL(/#\/read\//);
       item = /#\/read\/([^?]+)/.exec(page.url())[1];

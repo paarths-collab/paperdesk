@@ -1,7 +1,7 @@
 import { useRef, useState } from "react";
 import type { NewDoc } from "../lib/repo";
 import type { Doc, Note } from "../lib/types";
-import { saveSettings } from "./common";
+import { saveSettings, otherLang } from "./common";
 import { editions } from "./editions";
 import { findBySource, saveDoc } from "./deps";
 import { messageFor } from "./errors";
@@ -47,7 +47,7 @@ function StarterShelf() {
           <button type="button" key={d.sourceKey} aria-haspopup="dialog" disabled={saving}
             onClick={() => { setArticle(d); setError(""); dialog.current?.showModal(); }}>
             <img alt="" src={d.leadImage} />
-            <span>{d.title}</span>
+            <span lang={otherLang(d.lang)}>{d.title}</span>
           </button>
         ))}
       </div>
@@ -55,7 +55,7 @@ function StarterShelf() {
         <button type="button" className="btn ghost icon" aria-label="Close preview" onClick={() => dialog.current?.close()}><Icon name="x" /></button>
         {article && <>
           <div className="muted">{article.genre} · {lengthLabel(article)}</div>
-          <h2 id="story-title">{article.title}</h2>
+          <h2 id="story-title" lang={otherLang(article.lang)}>{article.title}</h2>
           <p>{article.text.split("\n")[0]}</p>
           {error && <p className="danger" role="alert">{error}</p>}
           <button type="button" className="btn primary" disabled={saving} onClick={() => void read(article)}>{saving ? "Saving…" : "Save and read"}</button>
@@ -124,7 +124,7 @@ export function PickUp({ docs, notes }: { docs: Doc[]; notes: Note[] }) {
   return (
     <section className="pick-up" aria-label="Pick up where you left off">
       {reading && <a href={hrefFor.read(reading.id)}>
-        <Icon name="book" /><span><small>Continue reading · {Math.round(reading.progress * 100)}%</small>{reading.title}</span><Icon name="chevron" />
+        <Icon name="book" /><span><small>Continue reading · {Math.round(reading.progress * 100)}%</small><span lang={otherLang(reading.lang)}>{reading.title}</span></span><Icon name="chevron" />
       </a>}
       {note && <a className="last-note" href={hrefFor.notes(note.id)}>
         <Icon name="note" /><span><small>Last note</small>{note.title || "Untitled note"}</span><Icon name="chevron" />

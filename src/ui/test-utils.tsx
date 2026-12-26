@@ -67,6 +67,7 @@ export function makeDeps() {
     docFolders: vi.fn(async () => [] as Pick<Doc, "id" | "folderId">[]),
     getDoc: vi.fn(async () => undefined),
     findBySource: vi.fn(async (_key: string): Promise<Doc | undefined> => undefined),
+    findRemoved: vi.fn(async (_key: string): Promise<Doc | undefined> => undefined),
     saveDoc: vi.fn(async (d: Partial<Doc>) => makeDoc({ ...d, id: "new1" })),
     updateDoc: vi.fn(async (id: string, p: Partial<Doc>) => makeDoc({ id, ...p })),
     removeDoc: vi.fn(async () => {}),
@@ -146,7 +147,7 @@ function studyDeps() {
 function fileDeps() {
   return {
     ACCEPT: ".epub,.pdf",
-    fileKey: vi.fn(async (f: File) => (/\.pdf$/i.test(f.name) ? `pdf:${f.name}:${f.size}` : `file:${f.name}`)),
+    fileKey: vi.fn(async (f: File) => `file:${f.name}`),
     importFile: vi.fn(async (f: File, _onProgress?: (p: Progress) => void, _o?: { signal?: AbortSignal; key?: string }) => imported(f)),
     wasStopped: (e: unknown) => (e as Error | null)?.name === "AbortError",
     findDoubles: vi.fn(async () => [] as Double[]), findGroups: vi.fn(async (_not: Set<string>) => [] as Group[]),

@@ -10,14 +10,14 @@ export const KINDS: readonly (readonly [Card["kind"], string])[] = [["basic", "Q
 export const STAGES: readonly (readonly [Stage, string])[] = [["new", "New"], ["learning", "Learning"], ["remembered", "Known"], ["paused", "Not asked for now"]];
 export const stageOf = (c: Card): Stage => (c.suspended ? "paused" : cardStage(c));
 
-export interface Row { card: Card; ask: string; answer: string; title: string; /** Everything about it, to search in. */ find: string }
+export interface Row { card: Card; ask: string; answer: string; title: string; /** The language of the item it comes from. */ lang?: string; /** Everything about it, to search in. */ find: string }
 /** Every card newest first; or only the words, from A to Z. */
 export function rowsOf({ cards, items }: Pick<Shelf, "cards" | "items">, words: boolean): Row[] {
   const by = new Intl.Collator(undefined, { sensitivity: "base", numeric: true });
   const picked = words ? cards.filter((c) => c.kind === "word").sort((a, b) => by.compare(a.front, b.front)) : [...cards].sort((a, b) => b.created - a.created);
   return picked.map((card) => {
-    const { ask, answer } = asText(card), title = items[card.docId]?.title ?? "";
-    return { card, ask, answer, title, find: fold(`${ask}\n${answer}\n${card.context}\n${title}`) };
+    const { ask, answer } = asText(card), { title = "", lang } = items[card.docId] ?? {};
+    return { card, ask, answer, title, lang, find: fold(`${ask}\n${answer}\n${card.context}\n${title}`) };
   });
 }
 export interface Filter { docId: string; kind: string; stage: string }

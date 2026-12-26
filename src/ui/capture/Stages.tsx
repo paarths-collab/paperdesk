@@ -4,6 +4,7 @@ import type { Doc } from "../../lib/types";
 import { DraftEditor, type Draft } from "../DraftEditor";
 import { hostOf, type Captured } from "../capture-logic";
 import { Icon } from "../icons";
+import { otherLang } from "../common";
 import { hrefFor, navigate } from "../router";
 import { toast } from "../toast";
 import { captureNow, prepare, whyNot, type Outcome } from "./save";
@@ -38,6 +39,7 @@ export function useCapture() {
     else if (way === "listen" && !navigator.userActivation?.hasBeenActive) setStage({ at: "listen", doc: found.doc });
     else {
       if (found.state === "known") toast("Already in your library");
+      else if (found.state === "saved" && found.like) toast(found.like.said, true);
       navigate(hrefIn(way, found.doc.id), { replace: true });
     }
     return found;
@@ -84,10 +86,12 @@ function Ended({ from, outcome, onRetry }: { from: Captured; outcome: Outcome; o
   return (
     <Says title={state === "saved" ? <><Icon name="check" className="ok" />Saved</> : "Already in your library"} actions={<>
       <a className="btn primary" href={hrefFor.read(doc.id)}><Icon name="book" />Read now</a>
+      {outcome.like && <a className="btn" href={hrefFor.read(outcome.like.id)}>Open that one</a>}
       <a className="btn" href={hrefFor.library()}>Go to your library</a>
     </>}>
-      <p className="lead">“{doc.title}”</p>
+      <p className="lead">“<span lang={otherLang(doc.lang)}>{doc.title}</span>”</p>
       {state === "saved" && noteOn(doc, from) && <p className="warn-note">{noteOn(doc, from)}</p>}
+      {outcome.like && <p className="warn-note">{outcome.like.said}</p>}
     </Says>
   );
 }
