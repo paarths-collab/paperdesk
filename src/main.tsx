@@ -21,6 +21,7 @@ import { moveLongTexts } from "./lib/content";
 import { startPictures } from "./lib/pictureKeeper";
 import { toast } from "./ui/toast";
 import { sharedRoute } from "./ui/capture-logic";
+import { raiseStyles } from "./ui/raiseStyles";
 
 startTypefaces();
 startMissingPictures();
@@ -45,6 +46,7 @@ function Workspace() {
   return <WorkspaceBoundary><App /></WorkspaceBoundary>;
 }
 
+raiseStyles();
 const hlStyle = document.createElement("style");
 hlStyle.textContent = highlightVarsCss();
 document.head.append(hlStyle);

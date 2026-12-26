@@ -6,6 +6,7 @@ import { join, dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import vm from "node:vm";
 import { buildServiceWorker, FIRST_FONTS } from "./build-sw.mjs";
+import { sheetsLast } from "./late-styles.mjs";
 
 test("precaches built assets and changes version only when the shipped app changes", async () => {
   const dir = await mkdtemp(join(tmpdir(), "reader-sw-test-"));
@@ -59,6 +60,12 @@ test("\u201cTry again\u201d asks for the page again, whatever the address says",
   assert.deepEqual([reloads, kept], [2, 2]);
   press("another-form");
   assert.deepEqual([reloads, kept], [2, 2], "the app's own forms are left alone");
+});
+
+test("the built page ends with its stylesheet, so its words don't wait for it", () => {
+  const built = sheetsLast('<head>\n  <link rel="stylesheet" crossorigin href="/assets/index-1.css">\n</head>\n<body>\n  <div id="root">words</div>\n</body>');
+  assert.equal(built, '<head>\n</head>\n<body>\n  <div id="root">words</div>\n  <link rel="stylesheet" crossorigin href="/assets/index-1.css">\n</body>');
+  assert.throws(() => sheetsLast("<head></head><body></body>"), /no stylesheet/);
 });
 
 // ---- behaviour of public/sw.js, run against a small in-memory Cache Storage ----
