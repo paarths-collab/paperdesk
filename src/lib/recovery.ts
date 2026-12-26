@@ -1,6 +1,7 @@
 import Dexie from "dexie";
 import { assertCurrentVersion, db, isQuotaError, keepReserve, mapStorageError, openUserDB, readStoredSession, onLocalWrite, STUDY_TABLES, withRoom, type ReaderDB, type Revision, type SyncTable } from "./db";
 import { putDoc, wholeDoc } from "./content";
+import { keepUnsaid } from "./joinRows";
 import type { Doc } from "./types";
 
 /** `dropped` names what of this row was lost in a clash between devices (see joinRows); a shared setting's entries as "data.yellow". */
@@ -30,7 +31,9 @@ export async function restoreRevision(id: string): Promise<void> {
   try {
     await withRoom(d, () => d.transaction("rw", [table, d.contents, d.revisions, d.outbox, d.meta], async () => {
       const current = await table.get(revision.rowId);
-      const row = normalizeRow(revision.table, { ...revision.row, deleted: false, updatedAt: Math.max(Date.now(), (current?.updatedAt || 0) + 1) });
+      let row = normalizeRow(revision.table, { ...revision.row, deleted: false, updatedAt: Math.max(Date.now(), (current?.updatedAt || 0) + 1) });
+      // A version from the former app says nothing of some things, the lock among them: they stay as they are now.
+      if (current) row = keepUnsaid(revision.table, row, current, revision.row);
       // An earlier version without its long text goes with the text that is still here; one that brings its own replaces it.
       if (current) await keepRevision(d, revision.table, revision.table === "docs" && !row.apart ? await wholeDoc(d, current) : current, "restore");
       if (revision.table === "docs") await putDoc(d, row);
@@ -172,7 +175,7 @@ export async function restoreSnapshot(id: string): Promise<{ restored: number; t
       for (const table of ["folders", "docs", "notes", "highlights", "positions", ...learning] as const) {
         const target = d[table] as any; const key = table === "positions" ? "docId" : "id";
         const counted = table === "docs" || table === "notes" || table === "highlights";
-        const wanted = new Map<string, any>((data[table] || []).map((raw: any) => { const row = normalizeRow(table, raw); return [row[key], row]; }));
+        const wanted = new Map<string, any>((data[table] || []).map((raw: any) => { const row = normalizeRow(table, raw); return [row[key], { row, raw }]; }));
         const write = async (row: any, current: any) => {
           if (current && table === "notes" && !current.deleted) await keepRevision(d, "notes", current, "restore");
           const next = { ...row, updatedAt: Math.max(Date.now(), (current?.updatedAt || 0) + 1) };
@@ -180,9 +183,11 @@ export async function restoreSnapshot(id: string): Promise<{ restored: number; t
           else await target.put(next);
           await queue(d, table, row[key]);
         };
-        for (const [rowId, row] of wanted) {
+        for (let [rowId, { row, raw }] of wanted) {
           const stored = await target.get(rowId);
           const current = table === "docs" && stored && !row.apart ? await wholeDoc(d, stored) : stored;
+          // What a copy from the former app doesn't mention, the lock among it, stays as it is now.
+          if (current) row = keepUnsaid(table, row, current, raw);
           if (row.apart) Object.assign(row, { html: (current as Doc)?.html ?? "", text: (current as Doc)?.text ?? row.text, apart: (current as Doc)?.apart });
           if (current && content(normalizeRow(table, current)) === content(row)) continue;
           await write(row, current);

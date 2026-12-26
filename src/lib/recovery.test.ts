@@ -279,14 +279,25 @@ describe("a clash between devices", () => {
     expect(value.length).toBeLessThan(170);
   });
 
-  it("shows a gap card without the marks round its hidden words", async () => {
+  it("shows a gap card's gap as a blank, without the marks round its hidden words", async () => {
     const card = { id: "c", docId: "", front: "{{Working memory}} holds the last line", back: "", updatedAt: 1, deleted: false };
     await clashed("cards", card, { ...card, front: "What holds the last line?" });
     await db().cards.put({ ...card, front: "What holds the last line?" } as any);
     const [clash] = await listClashes();
-    expect(clash.differs).toEqual([{ field: "front", label: "Question", value: "Working memory holds the last line" }]);
+    expect(clash.differs).toEqual([{ field: "front", label: "Question", value: "_____ holds the last line (hidden: Working memory)" }]);
     await db().cards.put({ ...card, deleted: true } as any);
-    expect((await listTrash()).map((x) => x.title)).toEqual(["Working memory holds the last line"]);
+    expect((await listTrash()).map((x) => x.title)).toEqual(["_____ holds the last line"]);
+  });
+
+  it("never takes the lock off when what was left out says nothing of it", async () => {
+    const d = await saveDoc(article("Locked"));
+    await updateDoc(d.id, { noAi: true });
+    const { noAi: _, ...former } = (await db().docs.get(d.id))!;
+    await db().transaction("rw", db().revisions, () => keepRevision(db(), "docs", { ...former, title: "Old title" }, "sync-conflict"));
+    const [clash] = await listClashes();
+    expect(clash.differs.map((x) => x.field)).toEqual(["title"]);
+    await bringBack(clash.id, "title");
+    expect(await getDoc(d.id)).toMatchObject({ title: "Old title", noAi: true });
   });
 
   it("brings one colour name back without the others", async () => {
@@ -419,5 +430,33 @@ describe("migratePreviousLibrary", () => {
     noCopies();
     expect(await migratePreviousLibrary()).toMatchObject({ warning: expect.stringMatching(/storage is full/) });
     expect((await db().docs.get("legacy-doc"))?.title).toBe("From the old library");
+  });
+});
+
+describe("restoring what the former version wrote", () => {
+  const former = async (id: string) => { const { noAi: _, ...row } = (await db().docs.get(id))!; return row; };
+
+  it("keeps the lock as it is now, for a version and for a snapshot", async () => {
+    const d = await saveDoc(article("Private"));
+    const old = { ...(await former(d.id)), title: "Before" };
+    await db().transaction("rw", db().revisions, () => keepRevision(db(), "docs", old, "restore"));
+    await db().docs.put(old);
+    await createRecoverySnapshot(true);
+    await updateDoc(d.id, { noAi: true, title: "After" });
+    await restoreRevision((await listRevisions("docs", d.id))[0].id);
+    expect(await getDoc(d.id)).toMatchObject({ title: "Before", noAi: true });
+    await updateDoc(d.id, { title: "After" });
+    const [snapshot] = await db().snapshots.orderBy("createdAt").toArray();
+    await restoreSnapshot(snapshot.id);
+    expect(await getDoc(d.id)).toMatchObject({ title: "Before", noAi: true });
+  });
+
+  it("still takes the lock off when the version says it was off", async () => {
+    const d = await saveDoc(article("Open"));
+    const open = (await db().docs.get(d.id))!;
+    await db().transaction("rw", db().revisions, () => keepRevision(db(), "docs", open, "restore"));
+    await updateDoc(d.id, { noAi: true });
+    await restoreRevision((await listRevisions("docs", d.id))[0].id);
+    expect((await getDoc(d.id))!.noAi).toBe(false);
   });
 });

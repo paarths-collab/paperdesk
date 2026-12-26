@@ -3,7 +3,7 @@ import { db, type Revision } from "../lib/db";
 import { useLive } from "../lib/useLive";
 import { listRevisions, onSnapshotProblem, restoreRevision, restoreSnapshot, safetySnapshot, snapshotLibrary, snapshotProblem } from "../lib/recovery";
 import { bringBack, keepAsNow, listClashes } from "../lib/clashes";
-import { fillGap } from "../lib/recall";
+import { hideGap } from "../lib/recall";
 import { snapshotFiles } from "../lib/exporter";
 import { listTrash, restoreFromTrash, type TrashTable } from "../lib/trash";
 import { stamp } from "./download";
@@ -47,7 +47,7 @@ export function Recovery() {
   }
   let notes = 0;
   const history = versions.filter((v) => v.reason !== "sync-conflict" && (v.table !== "notes" || !!noteId || ++notes <= NOTE_VERSIONS));
-  const nameOf = (row: any) => row.title || row.name || fillGap(row.front || "") || row.text?.slice(0, 80) || "Untitled";
+  const nameOf = (row: any) => row.title || row.name || hideGap(row.front || "") || row.text?.slice(0, 80) || "Untitled";
   return <main className="wrap page recovery"><h1>Recovery</h1>
     <p className="lead">Restore deleted work and earlier versions. Recovery snapshots stay on this device; download backups for a separate copy.</p>
     {error && <p role="alert" className="status err">{error}</p>}
@@ -75,7 +75,7 @@ export function Recovery() {
       {!history.length ? <p>No earlier versions yet.</p> : <ul className="recovery-list">{history.map((version) => <li key={version.id}>
         <div><b>{nameOf(version.row)}</b>
           <p className="muted small">{new Date(version.savedAt).toLocaleString()} · Earlier version</p>
-          <p className="recovery-preview">{String(version.row.text || "").slice(0, 260)}</p></div>
+          <p className="recovery-preview">{String(version.row.text || version.row.back || "").slice(0, 260)}</p></div>
         <button className="btn" disabled={busy} onClick={() => void run(() => restore(version))}>Restore version</button>
       </li>)}</ul>}
     </section>

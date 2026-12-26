@@ -2,9 +2,10 @@
 // is held against the row there is today, so that the person reads only what differs and can bring just that back.
 import { assertCurrentVersion, db, mapStorageError, notifyLocalWrite, withRoom, type ReaderDB, type Revision, type SyncTable } from "./db";
 import { putDoc, wholeDoc } from "./content";
+import { keepUnsaid } from "./joinRows";
 import { normalizeRow } from "./normalizeRow";
 import { keepRevision } from "./recovery";
-import { fillGap } from "./recall";
+import { hideGap } from "./recall";
 import { bumpDocsRev, queue } from "./repo";
 import { HL_COLORS } from "./palette";
 
@@ -77,9 +78,11 @@ const at = (row: any, key: string) => (key.startsWith("data.") ? row.data?.[key.
 async function both(d: ReaderDB, revision: Revision) {
   const stored = await (d[revision.table] as any).get(revision.rowId);
   if (!stored) return null;
-  const lost = normalizeRow(revision.table, revision.row);
+  let lost = normalizeRow(revision.table, revision.row);
   // A losing item without its text had the same text as today's.
   const now = normalizeRow(revision.table, revision.table === "docs" && !lost.apart ? await wholeDoc(d, stored) : stored);
+  // What the losing row doesn't mention at all (it is from the former app) wasn't lost, and can't be brought back.
+  lost = keepUnsaid(revision.table, lost, now, revision.row);
   return { stored, lost, now };
 }
 
@@ -97,8 +100,12 @@ function compare(table: SyncTable, lost: any, now: any, folders: Map<string, str
     if (p.field === "text" && table === "docs" && lost.apart) return false;
     return p.keys.some((k) => !same(lost[k], now[k]));
   }).map((p) => {
-    // A gap card reads as its sentence, without the marks round the hidden words.
-    const read = (row: any) => (p.field === "front" ? fillGap(String(row.front ?? "")) : row[p.field]);
+    // A gap card's question has a blank. Hidden words that its answer doesn't say are added, so they can be seen.
+    const read = (row: any) => {
+      if (p.field !== "front") return row[p.field];
+      const front = String(row.front ?? ""), unsaid = [...front.matchAll(/\{\{(.+?)\}\}/g)].map((m) => m[1]).filter((w) => !String(row.back ?? "").includes(w));
+      return unsaid.length ? `${hideGap(front)} (hidden: ${unsaid.join(", ")})` : hideGap(front);
+    };
     return { field: p.field, label: p.label, keys: p.keys, value: p.say ? p.say(lost[p.field], lost, folders) : excerpt(read(lost), read(now)) || "Empty" };
   });
 }
@@ -119,7 +126,7 @@ async function nameOf(d: ReaderDB, table: SyncTable, row: any): Promise<string> 
     const doc = await d.docs.get(row.docId);
     return `“${short(row.text, 80)}”${doc?.title ? ` in ${doc.title}` : ""}`;
   }
-  return short(row.title || row.name || fillGap(row.front || "") || row.text || row.snippet, 100) || "Untitled";
+  return short(row.title || row.name || hideGap(row.front || "") || row.text || row.snippet, 100) || "Untitled";
 }
 
 const folderNames = async (d: ReaderDB) => new Map((await d.folders.toArray()).map((f) => [f.id, f.name]));
