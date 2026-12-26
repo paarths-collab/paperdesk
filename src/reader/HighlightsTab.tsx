@@ -19,6 +19,7 @@ import type { ArticleMeta } from "./kit";
 import { lookingAt } from "./passage";
 import { useReader } from "./reader";
 import { Icon } from "./shared";
+import { Also } from "../ui/map/Also";
 import "./after/tab.css";
 
 interface Props extends Ways {
@@ -44,7 +45,7 @@ export function HighlightsTab({ quoted, meta, ...ways }: Props) {
   const places = useMemo(() => new Map(api?.highlights.map((h) => [h.id, h._pos])), [api, list]); // eslint-disable-line react-hooks/exhaustive-deps
   const lost = shown.filter((h) => places.get(h.id) === null), found = lost.length ? shown.filter((h) => !lost.includes(h)) : shown;
   const cardless = useMemo(() => (api ? withoutCard(shown, made.cards, meanings) : []), [api, shown, made.cards, meanings]);
-  if (!list.length) return <Nothing />;
+  if (!list.length) return <><Nothing /><Also docId={doc.id} /></>;
 
   /** On from the place being read. Clearing up starts at the first one, so that none is left over at the end. */
   const goThrough = (clear?: boolean) => {
@@ -95,6 +96,7 @@ export function HighlightsTab({ quoted, meta, ...ways }: Props) {
           {lost.map((h) => draw(h, "lost"))}
         </section>
       )}
+      <Also docId={doc.id} />
     </div>
   );
 }

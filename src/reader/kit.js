@@ -913,7 +913,7 @@ export function create(opts) {
     closePop();
     pop = el(doc, `<div class="kit-pop" role="dialog" aria-label="Note">
       <p class="kit-quote">“${esc(passageWords(anchor))}”</p>
-      <textarea placeholder="What do you think about this?">${esc(existing ? existing.note : "")}</textarea>
+      <textarea data-wiki placeholder="What do you think about this?">${esc(existing ? existing.note : "")}</textarea>
       <div class="kit-row"><span class="kit-spacer"></span><button class="kit-btn" data-x="cancel">Cancel</button><button class="kit-btn primary" data-x="save">Save note</button></div>
     </div>`);
     doc.body.append(pop);
@@ -990,7 +990,7 @@ export function create(opts) {
     pop = el(doc, `<div class="kit-pop" role="dialog" aria-label="Highlight">
       <div class="kit-colors" role="group" aria-label="What this highlight is">${[...new Set([...chosen, canonColor(h.color)])].filter(isColor).map((c) => `<button class="kit-swatch" data-c="${esc(c)}" style="--sw:var(--sw-${esc(c)})" aria-label="${esc(swatchName(c))}" title="${esc(swatchName(c))}" aria-pressed="${canonColor(h.color) === c}"><span>${esc(shortLabelOf(c, meanings))}</span></button>`).join("")}</div>
       ${h.section ? `<p class="kit-tag" style="margin:0 0 8px">${esc(h.section)}</p>` : ""}
-      <textarea placeholder="Add a note…">${esc(h.note || "")}</textarea>
+      <textarea data-wiki placeholder="Add a note…">${esc(h.note || "")}</textarea>
       ${marked.has(h.id) ? `<p class="kit-tag" style="margin:8px 0 0">${icon("notepad")}In notes</p>` : ""}
       <div class="kit-row wrap">
         ${opts.onToNotepad ? `<button class="kit-btn" data-x="tonotepad">${icon("notepad")}To notepad</button>` : ""}

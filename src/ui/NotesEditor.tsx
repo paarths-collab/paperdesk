@@ -27,6 +27,8 @@ import { AiCard, ask, keptAway, useAiOn, type AiRunView } from "./NotesAiUi";
 import { toast } from "./toast";
 import { Icon } from "./icons";
 import { Dictation } from "./Dictation";
+import { WikiLink } from "./map/wikiNode";
+import { OPENING, openLinkMenu, type LinkMenu } from "./map/linkMenu";
 
 // The last save of a note that was just closed, by id. Opening the same note again waits for it, so the editor
 // never starts from what was stored before the closing save landed (A, then B, then A again, quickly).
@@ -156,6 +158,7 @@ const EXTENSIONS = [
   CollapsibleSummary,
   CollapsibleContent,
   UnknownBlock,
+  WikiLink,
   Placeholder.configure({
     includeChildren: true,
     showOnlyCurrent: false,
@@ -333,6 +336,7 @@ export function NotesEditor(props: {
   const [slash, setSlash] = useState<(SlashMatch & { x: number; y: number; up: boolean }) | null>(null);
   const slashKeys = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const dismissedAt = useRef(-1);
+  const linkKeys = useRef<((e: KeyboardEvent) => boolean) | null>(null);
   const hadFocus = useRef(!!props.fresh);
 
   const editor = useEditor({
@@ -342,7 +346,7 @@ export function NotesEditor(props: {
     editorProps: {
       attributes: { class: "note-prose", role: "textbox", "aria-multiline": "true", "aria-label": "Note" },
       handleKeyDown: (_view, e) => {
-        if (slashKeys.current?.(e)) return true;
+        if (linkKeys.current?.(e) || slashKeys.current?.(e)) return true;
         return false;
       },
     },
@@ -416,6 +420,32 @@ export function NotesEditor(props: {
     editor.on("selectionUpdate", check);
     editor.on("blur", hide);
     return () => { editor.off("update", check); editor.off("selectionUpdate", check); editor.off("blur", hide); };
+  }, [editor]);
+
+  // "[[" typed: items, notes and ideas to link to.
+  useEffect(() => {
+    if (!editor) return;
+    let menu: LinkMenu | null = null, dismissed = -1;
+    const end = () => { menu?.close(); menu = null; linkKeys.current = null; };
+    const check = () => {
+      const { $from, empty } = editor.state.selection;
+      const m = empty && $from.parent.isTextblock && $from.parent.type.name !== "codeBlock" ? OPENING.exec($from.parent.textBetween(Math.max(0, $from.parentOffset - 44), $from.parentOffset, undefined, "\ufffc")) : null;
+      const from = m ? $from.pos - m[0].length : -1;
+      if (!m || from === dismissed) { if (!m) dismissed = -1; return end(); }
+      menu ??= openLinkMenu((t) => {
+        const name = t.name.replace(/[[\]\n]/g, " ").trim(), to = editor.state.selection.from;
+        end();
+        editor.chain().focus().insertContentAt({ from: to - (to - from), to }, [{ type: "wikiLink", attrs: { kind: t.kind, id: t.id, name } }, { type: "text", text: " " }]).run();
+      }, () => { dismissed = from; end(); });
+      linkKeys.current = (e) => menu?.key(e) ?? false;
+      let at = { left: 12, top: 80, bottom: 100 };
+      try { at = editor.view.coordsAtPos(from); } catch { /* no layout (tests) */ }
+      menu.update(m[1], { x: at.left, top: at.top, bottom: at.bottom });
+    };
+    editor.on("update", check);
+    editor.on("selectionUpdate", check);
+    editor.on("blur", end);
+    return () => { end(); editor.off("update", check); editor.off("selectionUpdate", check); editor.off("blur", end); };
   }, [editor]);
 
   // ── AI runs ──

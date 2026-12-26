@@ -1,4 +1,5 @@
 // Pocket: the quiet, phone-first reading view (prototypes/b-pocket.html).
+import { AlsoAtEnd } from "../ui/map/AlsoAtEnd";
 import { useEffect, useRef, useState, useMemo } from "react";
 import { inMinutes } from "../lib/reading";
 import type { Highlight, Settings } from "../lib/types";
@@ -229,6 +230,7 @@ export function PocketView(props: ViewProps) {
           </button>
           {goal && <button className="goal-ask" onClick={() => panel.ask(`Did this article answer my goal: ${goal}? What did it say, and what is still open?`, "goal")}><Icon name="sparkles" />Check my goal</button>}
           <a className="lib" href={libraryHref}>Back to library</a>
+          <AlsoAtEnd docId={doc.id} />
         </div>
       </main>
 

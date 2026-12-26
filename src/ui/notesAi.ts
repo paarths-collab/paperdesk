@@ -130,7 +130,10 @@ export const namesAway = (heading: PMNode, doc: unknown, away: Kept): boolean =>
 export function sendableNote<T>(doc: T, title: string, away: Kept): { doc: T; title: string; left: boolean } {
   const titles = new Set(keptTitles(doc, away));
   const unnamed = (n: PMNode): PMNode => (Array.isArray(n?.content) ? { ...n, content: n.content.filter((c) => !(c.type === "heading" && names(docToText(c), titles))).map(unnamed) } : n);
-  const clean = unnamed(withoutQuotesFrom(doc, away) as PMNode) as T;
+  // A link says the name of what it leads to: one to a kept-away item, or by its name, goes without it.
+  const unlinked = (n: PMNode): PMNode => (n?.type === "wikiLink" && (away.has(String(n.attrs?.id ?? "")) || names(String(n.attrs?.name ?? ""), titles)) ? { type: "text", text: "(a link)" }
+    : Array.isArray(n?.content) ? { ...n, content: n.content.map(unlinked) } : n);
+  const clean = unlinked(unnamed(withoutQuotesFrom(doc, away) as PMNode)) as T;
   const left = JSON.stringify(clean) !== JSON.stringify(doc), renamed = left || names(title, titles);
   const own = renamed ? titleFromText(docToText(clean)) : title;
   return { doc: clean, title: renamed ? (own && !names(own, titles) ? own : "Untitled") : title, left: renamed };

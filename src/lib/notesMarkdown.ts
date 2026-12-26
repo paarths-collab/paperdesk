@@ -5,6 +5,26 @@
 export interface PMMark { type: string; attrs?: Record<string, any> }
 export interface PMNode { type?: string; text?: string; attrs?: Record<string, any>; marks?: PMMark[]; content?: PMNode[] }
 
+/** A link to an item, a note or an idea: `[[Name]]` in Markdown. It holds the id; the name is only what is shown. */
+export interface WikiRef { kind: "item" | "note" | "idea"; id: string; name: string }
+const wikiName = (n: PMNode) => String(n.attrs?.name || "").replace(/[[\]\n]/g, " ").replace(/\s+/g, " ").trim() || "Untitled";
+/** The note with each link under the name its thing has now ("kind:id" → name). */
+export function withNames(doc: unknown, names: ReadonlyMap<string, string>): PMNode {
+  const n = asNode(doc), now = n.type === "wikiLink" ? names.get(`${n.attrs?.kind}:${n.attrs?.id}`) : undefined;
+  if (now) return { ...n, attrs: { ...n.attrs, name: now } };
+  return Array.isArray(n.content) ? { ...n, content: kids(n).map((c) => withNames(c, names)) } : n;
+}
+/** The links of a note, in order. */
+export function linksInDoc(doc: unknown): WikiRef[] {
+  const out: WikiRef[] = [];
+  const walk = (n: PMNode) => {
+    if (n.type === "wikiLink") out.push({ kind: n.attrs?.kind, id: String(n.attrs?.id || ""), name: wikiName(n) });
+    else kids(n).forEach(walk);
+  };
+  walk(asNode(doc));
+  return out;
+}
+
 const kids = (n: PMNode | undefined): PMNode[] => (n && Array.isArray(n.content) ? n.content.filter((c) => c && typeof c === "object") : []);
 const asNode = (doc: unknown): PMNode => (doc && typeof doc === "object" ? (doc as PMNode) : {});
 
@@ -44,7 +64,7 @@ function wrapMark(type: string, mark: PMMark, inner: string): string {
 
 function inline(nodes: PMNode[], br: string, depth = 0): string {
   if (depth >= MARK_ORDER.length) {
-    return nodes.map((n) => (n.type === "hardBreak" ? br : n.type === "text" ? (markOf(n, "code") ? n.text || "" : escapeText(n.text || "")) : inline(kids(n), br))).join("");
+    return nodes.map((n) => (n.type === "hardBreak" ? br : n.type === "wikiLink" ? `[[${wikiName(n)}]]` : n.type === "text" ? (markOf(n, "code") ? n.text || "" : escapeText(n.text || "")) : inline(kids(n), br))).join("");
   }
   const type = MARK_ORDER[depth];
   let out = "";
@@ -139,6 +159,7 @@ function block(node: PMNode): string {
     }
     case "text":
     case "hardBreak":
+    case "wikiLink":
       return inline([node], "  \n");
     default:
       return blocks(kids(node));
@@ -213,6 +234,7 @@ export function docToText(doc: unknown): string {
   const walk = (n: PMNode) => {
     if (n.type === "text") { cur += n.text || ""; return; }
     if (n.type === "hardBreak") { flush(); return; }
+    if (n.type === "wikiLink") { cur += wikiName(n); return; }
     if (n.type === "quoteCard") {
       flush();
       const a = n.attrs || {};
@@ -228,7 +250,7 @@ export function docToText(doc: unknown): string {
     if (cell) {
       if (cur) cur += "\t";
       // A cell's own paragraphs stay on the row's line.
-      const inner = (c: PMNode) => { if (c.type === "text") cur += c.text || ""; else if (c.type === "hardBreak") cur += " "; else { kids(c).forEach(inner); if (BLOCKS.has(c.type || "")) cur += " "; } };
+      const inner = (c: PMNode) => { if (c.type === "text") cur += c.text || ""; else if (c.type === "hardBreak") cur += " "; else if (c.type === "wikiLink") cur += wikiName(c); else { kids(c).forEach(inner); if (BLOCKS.has(c.type || "")) cur += " "; } };
       kids(n).forEach(inner);
       cur = cur.replace(/ +$/, "");
       return;
@@ -265,7 +287,7 @@ export function isEmptyDoc(doc: unknown): boolean {
   let solid = false;
   const walk = (n: PMNode) => {
     if (solid) return;
-    if ((n.type === "text" && (n.text || "").trim()) || n.type === "table" || n.type === "horizontalRule" || n.type === "quoteCard" || n.type === "collapsible") { solid = true; return; }
+    if ((n.type === "text" && (n.text || "").trim()) || n.type === "table" || n.type === "horizontalRule" || n.type === "quoteCard" || n.type === "collapsible" || n.type === "wikiLink") { solid = true; return; }
     kids(n).forEach(walk);
   };
   walk(asNode(doc));

@@ -49,6 +49,9 @@ describe("what is for today", () => {
     expect(pick("only=missed")).toEqual(["c"]);
     expect(pick("only=nonsense")).toHaveLength(4);
     expect(paramsOf(whichFrom(new URLSearchParams("doc=d1&only=words")))).toEqual({ doc: "d1", only: "words" });
+    // Only the cards about one idea, as the map asks for them.
+    expect(pick("ids=a,d")).toEqual(["a", "d"]);
+    expect(paramsOf(whichFrom(new URLSearchParams("ids=a,d")))).toEqual({ ids: "a,d" });
   });
 
   it("counts what each choice would ask, without going over the day’s worth", () => {

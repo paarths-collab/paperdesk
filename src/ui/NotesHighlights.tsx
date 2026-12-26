@@ -259,6 +259,7 @@ export function HighlightsView({ params }: { params: URLSearchParams }) {
             </ul>
           )}
           {drawn.left > 0 && <ShowMore left={drawn.left} onMore={(everything) => setGrown({ address, many: everything ? shown.length : room + PAGE })} />}
+          <p><a className="btn ghost" href={hrefFor.map()}><Icon name="map" />Your ideas as a map</a></p>
         </>
       )}
       {said || chosen.length || line ? (

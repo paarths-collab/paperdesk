@@ -38,7 +38,7 @@ export function fromLine(cards: readonly Pick<Card, "docId" | "kind">[], items: 
 /** What was chosen, when not everything is asked. */
 export const onlyLine = (w: Which, items: Record<string, Item>) => {
   const what = w.only === "words" ? "Only words" : w.only === "missed" ? "Only what you missed in the last week" : "Only", from = w.docId ? ` from ${named(items[w.docId]?.title ?? "")}` : "";
-  return `${what}${from}.`;
+  return w.ids ? "Only the cards about one idea." : `${what}${from}.`;
 };
 
 /** How it went, without a telling-off: what slipped away simply comes back soon. */

@@ -134,6 +134,10 @@ export const listKept = async (docId: string, kind?: string): Promise<Kept[]> =>
   (await db().kept.where("docId").equals(docId).toArray()).filter((k) => !k.deleted && (!kind || k.kind === kind));
 export const keep = async (docId: string, kind: string, key: string, data: unknown, by = ""): Promise<Kept> =>
   (await save("kept", [{ id: keptId(docId, kind, key), docId, kind, key, data, by }]))[0];
+/** Several kept rows at once, as one change: whoever watches them looks again once. */
+export const keepAll = async (rows: { docId: string; kind: string; key: string; data: unknown }[]): Promise<void> => {
+  if (rows.length) await save("kept", rows.map((r) => ({ ...r, id: keptId(r.docId, r.kind, r.key), by: "" })));
+};
 export const removeKept = remove("kept");
 
 // ── Original files (this device only: never synced or put in backups) ──

@@ -28,6 +28,8 @@ import { TooLong } from "./TooLong";
 import { useAsksToLeave } from "./leave";
 import { removeItem } from "./removing";
 import { BringBack, useInTrash } from "./BringBack";
+import { ItemIdeas } from "./map/ItemIdeas";
+import { NoteText } from "./map/NoteText";
 import { hrefFor, navigate, parseHash, type Route } from "./router";
 import { toast } from "./toast";
 
@@ -193,7 +195,7 @@ function Overview({ doc: d, docs, marks, note, related, keep }: { doc: Doc; docs
                 {marks.map((h) => (
                   <tr key={h.id} style={{ "--hc": `var(--sw-${canonColor(h.color)})` } as CSSProperties}>
                     <td><a href={`${hrefFor.read(d.id)}?h=${encodeURIComponent(h.id)}`} title="Open in the text"><b>{labelOf(h.color, item.meanings)} </b><span lang={otherLang(d.lang)}>{passageWords(h)}</span></a></td>
-                    <td className={h.note ? undefined : "none"}><span className="sr">Your note: </span>{h.note || "None"}</td>
+                    <td className={h.note ? undefined : "none"}><span className="sr">Your note: </span>{h.note ? <NoteText text={h.note} /> : "None"}</td>
                     <td>{day(h.created)}</td>
                   </tr>
                 ))}
@@ -202,6 +204,7 @@ function Overview({ doc: d, docs, marks, note, related, keep }: { doc: Doc; docs
           ) : <p className="muted">Nothing highlighted yet. While you read, select a few words to mark them; they are collected here.</p>}
         </section>
         <Blocks doc={d} item={item} />
+        <ItemIdeas doc={d} />
       </div>
 
       <aside className="d-side" aria-label="Progress, notepad and related items">

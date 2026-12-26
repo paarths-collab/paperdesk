@@ -8,6 +8,7 @@ import { docToMarkdown, docToText, markdownToDoc, fileNameFor, previewFromText, 
 import { getDoc, getNote, listNotes, newNote, pinNote, removeNote, restoreNote, saveNote, setNoteTags, useLive } from "./notesDeps";
 import { hrefFor, navigate, type Route } from "./router";
 import { rescueUnsaved } from "../lib/noteAdd";
+import { LinkedHere } from "./map/LinkedHere";
 import { NotesEditor, whenSaved, type NotesEditorHandle } from "./NotesEditor";
 import { aboutNote, AskPanel, useAiOn } from "./NotesAiUi";
 import { HighlightsView } from "./NotesHighlights";
@@ -507,6 +508,7 @@ function OpenNote(props: {
           />
         ) : null}
       </div>
+      <LinkedHere kind="note" id={note.id} />
     </>
   );
 }
