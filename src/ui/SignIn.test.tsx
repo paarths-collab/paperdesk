@@ -93,6 +93,23 @@ describe("without a connection", () => {
     vi.restoreAllMocks();
   });
 
+  it("says why it asks again, and that nothing is lost", async () => {
+    const start = await signedIn(30 * 24);
+    connection(false); answer(away);
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 31 * 24 * HOUR);
+    cleanup();
+    expect(await start.opens()).toBe(false);
+    expect(document.body.textContent).toContain("Your sign-in ran out. Everything is still on this device. It opens again once you’re connected and signed in.");
+    // Back online the server refuses: the same words stand over the form, also the next time.
+    connection(true);
+    answer(async () => new Response(null, { status: 401 }));
+    for (let i = 0; i < 2; i++) {
+      expect(await start.opens()).toBe(false);
+      expect(document.body.textContent).toContain("Your sign-in ran out. Everything is still on this device. Sign in to carry on.");
+    }
+    vi.restoreAllMocks();
+  });
+
   it("goes with the browser's session on a device that isn't remembered", async () => {
     const start = await signedIn(12);
     connection(false); answer(away);
