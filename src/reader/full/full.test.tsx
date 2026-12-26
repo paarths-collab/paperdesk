@@ -433,9 +433,11 @@ describe("speed reading", () => {
   it("changes the speed and the number of words with keys and buttons, and says what is true about very fast", async () => {
     await open("speed", "One", { settings: { modes: { ...SETTINGS.modes, wpm: 390, chunk: 1 } } });
     await key("ArrowUp");
-    expect([s!.r.settings.modes.wpm, hint()]).toEqual([400, ""]);
+    expect([s!.r.settings.modes.speedWpm, hint()]).toEqual([400, ""]);
     await s!.press("Faster");
-    expect([s!.r.settings.modes.wpm, hint()]).toEqual([425, "Most people take in less above 400 words a minute."]);
+    expect([s!.r.settings.modes.speedWpm, hint()]).toEqual([425, "Most people take in less above 400 words a minute."]);
+    // The page's own speed is left alone.
+    expect(s!.r.settings.modes.wpm).toBe(390);
     await key("-");
     expect(hint()).toBe("");
     await key("3");

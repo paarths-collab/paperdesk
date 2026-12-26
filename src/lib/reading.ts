@@ -30,8 +30,10 @@ export const DEFAULT_READING = {
 const whole = (v: unknown, lo: number, hi: number, d: number) => Math.round(between(v, lo, hi, d));
 
 export function mergeModes(base: ReadingModes, patch: unknown): ReadingModes {
-  const p = obj(patch);
+  const p = obj(patch), speed = between(p.speedWpm, WPM_MIN, WPM_MAX, base.speedWpm ?? 0);
   return {
+    // (Left out until it has one of its own: speed reading goes by `wpm` meanwhile.)
+    ...(speed > 0 && { speedWpm: Math.round(speed) }),
     guide: oneOf(p.guide, ["off", "sentence", "phrase", "paragraph"] as const, base.guide),
     phrase: whole(p.phrase, 3, 5, base.phrase),
     spotlight: bool(p.spotlight, base.spotlight),

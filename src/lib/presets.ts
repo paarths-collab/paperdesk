@@ -45,7 +45,7 @@ export interface Visit {
 export const visitFor = (preset: Preset, own?: ReadingModes): Visit => ({
   preset,
   patch: {
-    modes: { ...preset.modes, ...(own && moodOf(preset.id) ? { phrase: own.phrase, wpm: own.wpm, chunk: own.chunk } : {}) },
+    modes: { ...preset.modes, ...(own && moodOf(preset.id) ? { phrase: own.phrase, wpm: own.wpm, chunk: own.chunk, ...(own.speedWpm !== undefined && { speedWpm: own.speedWpm }) } : {}) },
     preset: preset.id, ...(preset.comfort ? { comfort: { ...preset.comfort } } : {}),
   },
 });
