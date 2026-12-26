@@ -5,7 +5,8 @@ import { useState, type ReactNode } from "react";
 import { makeCards } from "../../reader/after/made";
 import { plainPassage, type Passage } from "../../reader/after/make";
 import { meaningOf, type Meanings } from "../../lib/meanings";
-import { findQuote } from "../../lib/quotes";
+import { quotePlaces } from "../../lib/quotes";
+import { fold, type Place } from "../../lib/search";
 import { sentences } from "../../lib/sentences";
 import type { Doc, Highlight } from "../../lib/types";
 import { allHighlights, getDoc, useLive } from "../deps";
@@ -17,10 +18,35 @@ import type { Shelf } from "./shelf";
 const AROUND = 3000;
 const squash = (s: string) => s.replace(/\s+/g, " ");
 
+/** Letters only as they follow each other: the page a highlight was made on breaks its lines differently from the saved text. */
+const bare = (s: string) => fold(s).replace(/\s+/g, "");
+/** How many letters two stretches share, counted from where they begin. */
+const shared = (a: string, b: string) => { let n = 0; while (n < a.length && a[n] === b[n]) n++; return n; };
+const backwards = (s: string) => [...s].reverse().join("");
+/** So many letters around a passage must be as they were, to tell it from the same words elsewhere. */
+const TELLING = 8;
+
+/**
+ * Where a highlight's words are in the saved text. When they are there more than once, the words that stood before and
+ * after them decide, and the place counted on the page only between equals. Null when it can't be told.
+ */
+function placeIn(text: string, h: Highlight): Place | null {
+  const lead = Math.max(0, h.text.search(/[\p{L}\p{N}]/u)), before = backwards(bare(h.prefix ?? "")), after = bare(h.suffix ?? "");
+  // The words alone are matched; the punctuation that was marked with them belongs to the place too.
+  const places = quotePlaces(text, h.text).map(([a, b]): Place => (text.startsWith(h.text, a - lead) ? [a - lead, a - lead + h.text.length] : [a, b]));
+  if (places.length < 2) return places[0] ?? null;
+  let best: Place | null = null, most = Math.min(TELLING, before.length + after.length), from = Infinity;
+  for (const [a, b] of places) {
+    const score = shared(backwards(bare(text.slice(Math.max(0, a - 200), a))), before) + shared(bare(text.slice(b, b + 200)), after), far = Math.abs(a - h.start);
+    if (score > most || (score === most && far < from)) { best = [a, b]; most = score; from = far; }
+  }
+  return best;
+}
+
 /** A highlight with its sentence, found in the item's text; the words alone when they aren't in it any more. */
 export function passageIn(doc: Pick<Doc, "text" | "lang">, h: Highlight): Passage {
   const { text } = doc, lang = doc.lang || "en", section = h.section ?? "";
-  const at = text.slice(h.start, h.end) === h.text ? [h.start, h.end] : findQuote(text, h.text, h.start);
+  const at = placeIn(text, h);
   if (!at) return plainPassage(h.text, section, lang);
   const [start, end] = at;
   /** The sentences of the paragraph around a place, and which of them has it. */

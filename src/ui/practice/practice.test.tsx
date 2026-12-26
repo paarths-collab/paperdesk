@@ -7,6 +7,7 @@ import { db } from "../../lib/db";
 import type { Highlight } from "../../lib/types";
 import { makeCards, takeBack } from "../../reader/after/made";
 import { plainPassage } from "../../reader/after/make";
+import { passageIn } from "./FromHighlights";
 import { daysLater } from "../../lib/recall";
 import { byText, cleanup, click, render, type } from "../test-utils";
 import * as deps from "../deps";
@@ -158,6 +159,19 @@ describe("before", () => {
     await db().cards.update("h0:card", { reviews: 1 }); // answered somewhere else meanwhile
     await click(button(el, "Undo"));
     await until(() => el.textContent!.includes("1 flashcard removed"));
+  });
+
+  it("takes the sentence that was marked, not another one with the same words", () => {
+    const paras = Array.from({ length: 100 }, (_, i) => `In paragraph ${i + 1} the harbour master spoke about tides. Working memory number ${i + 1} was what he called it.`);
+    // The page has one line break between two paragraphs, the saved text two.
+    const page = paras.join("\n"), start = page.indexOf("Working memory number 80 "), end = start + "Working memory".length;
+    const h = { id: "h", docId: "d", text: "Working memory", start, end, prefix: page.slice(start - 32, start), suffix: page.slice(end, end + 32) } as Highlight;
+    const doc = { text: paras.join("\n\n"), lang: "en" };
+    expect(passageIn(doc, h).tail).toBe(" number 80 was what he called it.");
+    // Words whose surroundings are nowhere any more are not given somebody else's sentence.
+    expect(passageIn(doc, { ...h, prefix: "a lighthouse stood there. ", suffix: " is a phrase of old keepers" })).toMatchObject({ head: "", tail: "", before: "" });
+    // Without surroundings (brought in from another app) the nearest place is taken.
+    expect(passageIn(doc, { ...h, prefix: "", suffix: "", start: doc.text.indexOf("Working memory number 7 ") }).tail).toBe(" number 7 was what he called it.");
   });
 
   it("explains where cards come from while there are none, and where to try it", async () => {
