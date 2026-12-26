@@ -129,6 +129,15 @@ describe("Library screen", () => {
     return render(<Library route={parseHash("#/inbox")} />);
   }
 
+  it("says under a summary that the AI wrote it, until the person changes it", async () => {
+    const text = "A short piece on making tea.";
+    vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "ai", summary: text, aiSummary: text }), makeDoc({ id: "own", summary: "Mine now.", aiSummary: text })]);
+    vi.mocked(deps.allHighlights).mockResolvedValue([]);
+    const el = await render(<Library route={parseHash("#/inbox")} />);
+    expect(el.querySelector('[data-id="ai"] .summary-by')?.textContent).toBe("Summary written by AI");
+    expect(el.querySelector('[data-id="own"] .summary-by')).toBeNull();
+  });
+
   it("lists items with progress, highlight counts, cover image and genre chips", async () => {
     const el = await show();
     const titles = [...el.querySelectorAll(".item h3")].map((h) => h.textContent);

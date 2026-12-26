@@ -52,6 +52,8 @@ export interface Filters {
 export interface Match {
   /** Pieces to show under the title: the summary, or where the search words appear in the text. */
   snippet: Piece[];
+  /** The pieces are from the summary, which may be one the AI wrote. */
+  summary?: boolean;
 }
 
 /**
@@ -63,7 +65,7 @@ export function matchDoc(d: Doc, f: Filters, inside?: string): Match | null {
   if (f.status !== "any" && statusOf(d) !== f.status) return null;
   if (f.genre !== "all" && d.genre !== f.genre) return null;
   const words = searchWords(f.q);
-  if (!words.length) return { snippet: d.summary ? [{ text: d.summary, mark: false }] : [] };
+  if (!words.length) return { snippet: d.summary ? [{ text: d.summary, mark: false }] : [], summary: !!d.summary };
   const about = itemWords(d);
   const body = (d.text || "").replace(/\s+/g, " "), folded = fold(body);
   if (!words.every((w) => about.includes(w) || folded.includes(w))) return inside === undefined ? null : { snippet: markPieces(inside, words) };
@@ -73,7 +75,7 @@ export function matchDoc(d: Doc, f: Filters, inside?: string): Match | null {
   if (at) return { snippet: fromFind(body, at, words) };
   const summary = fold(d.summary || "");
   const [told] = findPlaces(summary, words.filter((w) => summary.includes(w)), 1);
-  return { snippet: told ? fromFind(d.summary, told, words) : markPieces(d.summary || "", words) };
+  return { snippet: told ? fromFind(d.summary, told, words) : markPieces(d.summary || "", words), summary: !!d.summary };
 }
 
 /** The passage from a few words before the find: a phone shows two short lines, and the find has to be in them. */
