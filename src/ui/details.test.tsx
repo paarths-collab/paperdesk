@@ -154,6 +154,9 @@ describe("small parts", () => {
     expect(publishedLabel(" 1928 ")).toBe("1928");
     expect(publishedLabel("Spring 1999")).toBe("Spring 1999");
     expect(publishedLabel("")).toBe("");
+    // Old books: every date before 1970 is a negative number.
+    expect(publishedLabel("1928-05-01")).toMatch(/1928/);
+    expect(publishedLabel("1887-03-02")).toMatch(/1887/);
   });
 
   it("shrinks a cover to 720px and never enlarges it", () => {

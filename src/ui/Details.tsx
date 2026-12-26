@@ -22,14 +22,16 @@ import { toast } from "./toast";
 const LOADING = Symbol("loading");
 const NOUN: Record<Doc["kind"], string> = { article: "Article", book: "Book", pdf: "PDF", "web-summary": "Summary" };
 
-const day = (t: number) => (t > 0 ? new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
+const dated = (at: Date) => at.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+/** When something happened here; nothing for "never". */
+const day = (t: number) => (t > 0 ? dated(new Date(t)) : "");
 /** A page's own date: tidied when it is a full date, left alone when it is only a year or free text. */
 export function publishedLabel(s: string): string {
   const v = s.trim();
   if (!v || !/^\d{4}-\d{2}-\d{2}/.test(v)) return v;
   const [y, m, d] = v.slice(0, 10).split("-").map(Number);
   const at = new Date(y, m - 1, d);
-  return Number.isNaN(at.getTime()) ? v : day(at.getTime());
+  return Number.isNaN(at.getTime()) ? v : dated(at); // (not day(): most old books are from before 1970)
 }
 const webLink = (u: string) => (/^https?:\/\//i.test(u) ? u : "");
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
