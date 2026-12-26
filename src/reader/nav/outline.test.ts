@@ -2,7 +2,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { create, type KitApi } from "../kit";
 import { installDomStubs } from "../test-env";
-import { chapterOf, countIn, hasHeadings, inMinutes, indexAt, minutesIn, outlineOf, toEntries, toShow } from "./outline";
+import { chapterOf, countIn, hasHeadings, indexAt, minutesIn, outlineOf, toEntries, toShow } from "./outline";
 import { chapters } from "./test-page";
 
 let api: KitApi | null = null;
@@ -86,9 +86,6 @@ describe("how long and how much", () => {
     expect(minutesIn({ title: "One", start: 0, end: 100 }, 10_000, 20)).toBe(1);
     expect(minutesIn({ title: "Only a heading", start: 0, end: 20 }, 10_000, 20)).toBe(0);
     expect(minutesIn({ title: "One", start: 0, end: 0 }, 0, 1)).toBe(0);
-  });
-  it("says hours when there are some", () => {
-    expect([inMinutes(4), inMinutes(60), inMinutes(95)]).toEqual(["4 min", "1 h", "1 h 35 min"]);
   });
   it("counts highlights where they are, a chapter with its parts", () => {
     const list = toEntries([{ title: "A", level: 1, start: 0, el: null }, { title: "a", level: 2, start: 50, el: null }, { title: "B", level: 1, start: 100, el: null }], 200);

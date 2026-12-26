@@ -2,6 +2,7 @@ import { useVoiceInput, VoiceCard } from "./VoiceInput";
 import { WorkspaceStatus } from "./WorkspaceStatus";
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ownPace } from "../lib/habit";
+import { inMinutes } from "../lib/reading";
 import type { Doc, Note } from "../lib/types";
 import type { NewDoc } from "../lib/repo";
 import { titleFromText } from "../lib/notesMarkdown";
@@ -192,7 +193,7 @@ export function Home() {
                 {article && <div className="feed-card">
                   {image && <img alt="" className="feed-image" src={image} loading="lazy" referrerPolicy="no-referrer" onError={e => { e.currentTarget.hidden = true; }} />}
                   <button className="feed-open" onClick={() => open(article)}>
-                    <span className="feed-source">{article.siteName || article.genre} · {left ? `${left.min} min left` : `${lengthLabel(article)} read`}</span>
+                    <span className="feed-source">{article.siteName || article.genre} · {left ? `${inMinutes(left.min)} left` : `${lengthLabel(article)} read`}</span>
                     <strong>{article.title}</strong>
                     <span className="feed-intro">{article.summary || text.slice(0, 350).split("\n")[0]}</span>
                   </button>

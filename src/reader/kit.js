@@ -520,12 +520,14 @@ export function create(opts) {
   api.putBack = (h) => { if (dead || api.get(h.id)) return; const now = Date.now(); commit({ add: { ...h, updatedAt: now, deleted: false }, id: h.id, at: now }); };
   api.get = (id) => api.highlights.find((h) => h.id === id);
   api.rectOf = (id) => { const h = api.get(id); const r = h && api.rangeOf(h); if (!r) return null; const b = (r.getClientRects && r.getClientRects()[0]) || r.getBoundingClientRect(); return { top: b.top + win.scrollY, left: b.left + win.scrollX, bottom: b.bottom + win.scrollY, height: b.height }; };
-  api.flash = (h) => {
-    if (!hasHL) return;
-    const r = api.rangeOf(h); if (!r) return;
+  let flashT = 0; // one timer: the end of one flash must not put out the next
+  function flashRange(r) {
+    if (!hasHL || !r) return;
+    cancel(flashT);
     CSS.highlights.set("kit-flash", new Highlight(r));
-    later(() => CSS.highlights.delete("kit-flash"), 1300);
-  };
+    flashT = later(() => CSS.highlights.delete("kit-flash"), 1300);
+  }
+  api.flash = (h) => flashRange(api.rangeOf(h));
   const calm = () => !!(win.matchMedia && win.matchMedia("(prefers-reduced-motion: reduce)").matches);
   // Puts a place a share of the way down the window. Near places are glided to; far ones are jumped to, because the
   // parts of a long book passed on the way are only laid out as they come into view, which moves everything below
@@ -585,7 +587,7 @@ export function create(opts) {
     if (!r) return false;
     if (distant(r)) api.leave();
     bring(find, 0.32);
-    if (hasHL) later(() => { const fr = find(); if (!fr) return; CSS.highlights.set("kit-flash", new Highlight(fr)); later(() => CSS.highlights.delete("kit-flash"), 1300); }, 350);
+    later(() => flashRange(find()), 350);
     return true;
   };
   /** Goes to a place in the text (a section, the start of a sentence) and puts it just under the header. */

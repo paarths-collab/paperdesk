@@ -1,6 +1,7 @@
 // Studio: the desktop reading view (prototypes/c-studio.html): rail, strip with listen controls,
 // article header, reading goal, minimap, contents drawer and a research panel that docks from 1024px.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { inMinutes } from "../lib/reading";
 import type { Highlight, Settings } from "../lib/types";
 import { short, type NarrationState } from "./kit";
 import { Icon, docGoal, kindLabel, layoutOf, searchWeb, useEngine, useProgress, type ViewProps } from "./shared";
@@ -263,7 +264,7 @@ export function StudioView(props: ViewProps) {
             />
             <div className="row">
               <div className="meter"><span style={{ width: `${(p * 100).toFixed(1)}%` }} /></div>
-              <span className="pct2 mono">{p > 0.98 ? "Finished" : `${p === 0 && !progress.left ? (api?.totalMinutes ?? 1) : progress.left} min left`}</span>
+              <span className="pct2 mono">{p > 0.98 ? "Finished" : `${inMinutes(p === 0 && !progress.left ? (api?.totalMinutes ?? 1) : progress.left)} left`}</span>
             </div>
             <div className="acts">
               <button className="chip mono" disabled={!goal} title={goal ? "" : "Write a goal first"} onClick={() => panel.ask(`Am I on track for my goal: ${goal}`, "goal")}><Icon name="sparkles" />Am I on track?</button>

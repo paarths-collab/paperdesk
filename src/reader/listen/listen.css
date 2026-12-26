@@ -50,8 +50,6 @@
 
 /* The offer at the end has two long buttons, and may be wider for them. */
 @media (min-width:640px){.rx-offer:has(.ln-end){width:auto}.ln-end{white-space:nowrap}}
-/* One thing at a time on a phone: the way back to the voice waits until an offer is answered. */
-@media (max-width:639px){.rx-dock:has(.rx-offer) .rx-dock-item:has(.ln-back){display:none}}
 
 /* ── The voice sheet ── */
 /* It opens below the button in the strip that leads to it. */

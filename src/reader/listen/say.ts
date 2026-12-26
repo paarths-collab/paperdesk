@@ -1,4 +1,5 @@
 // What the player and the voice sheet say.
+import { inMinutes } from "../../lib/reading";
 import type { NarrationState } from "../kit";
 import { langName } from "./language";
 
@@ -6,7 +7,7 @@ export const rateSaid = (rate: number) => `${+rate.toFixed(2)}×`;
 /** "12 min left", or when it stops by itself. */
 export function timeSaid(s: NarrationState): string {
   if (s.stopsIn === "section") return "This section only";
-  return s.stopsIn !== null ? `Stops in ${s.stopsIn} min` : `${s.minutesLeft} min left`;
+  return s.stopsIn !== null ? `Stops in ${s.stopsIn} min` : `${inMinutes(s.minutesLeft)} left`;
 }
 
 /** Why nothing is heard, in words that help. Null when there is a voice. */

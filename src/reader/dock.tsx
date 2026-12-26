@@ -20,7 +20,7 @@ export function Dock({ children }: { children: ReactNode }) {
   useEffect(() => {
     const bar = document.querySelector<HTMLElement>(".rd-pocket .dock");
     if (!host || !bar || typeof ResizeObserver === "undefined") return;
-    const measure = () => host.style.setProperty("--rx-dock", `${bar.offsetHeight}px`);
+    const measure = () => host.style.setProperty("--rx-dock", `${bar.offsetHeight + 8}px`);
     const ro = new ResizeObserver(measure);
     ro.observe(bar);
     measure();

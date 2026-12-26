@@ -559,6 +559,21 @@ describe("places", () => {
     page.off();
   });
 
+  it("shows each place it goes to for the same time, however soon after the one before", () => {
+    vi.useFakeTimers();
+    try {
+      const reg = installHighlightAPI(), a = mount(), at = a.text().indexOf("Medieval"), shown = () => { const h = reg.get("kit-flash"); return h ? String(h.ranges[0]) : null; };
+      a.revealRange(1, 6);
+      vi.advanceTimersByTime(400);
+      expect(shown()).toBe("There");
+      vi.advanceTimersByTime(600);
+      a.revealRange(at, at + 8);
+      vi.advanceTimersByTime(1200);
+      expect(shown()).toBe("Medieval");
+      vi.advanceTimersByTime(600);
+      expect(shown()).toBe(null);
+    } finally { vi.useRealTimers(); }
+  });
   it("a short hop needs no way back", () => {
     const page = layOut(), a = mount();
     a.goTo(5);

@@ -5,6 +5,7 @@ import type { Doc, Highlight, Note } from "../lib/types";
 import { coverFromFile } from "../lib/cover-image";
 import { flatten, folderOfDoc, NO_FOLDER, pathLabel } from "../lib/folders";
 import { canonColor, genreColor } from "../lib/palette";
+import { inMinutes } from "../lib/reading";
 import { Activity } from "./Activity";
 import { Empty } from "./common";
 import { Cover, StatusPill } from "./Cover";
@@ -152,7 +153,7 @@ function Overview({ doc: d, marks, note, related, keep }: { doc: Doc; marks: Hig
       <aside className="d-side" aria-label="Progress, notepad and related items">
         <section className="card d-box">
           <h2>Progress</h2>
-          <p className="d-pct"><b>{pct}%</b><span className="muted">{st === "finished" ? "Finished" : st === "reading" ? `About ${minutesLeft(d)} min left` : `${lengthLabel(d)} to read`}</span></p>
+          <p className="d-pct"><b>{pct}%</b><span className="muted">{st === "finished" ? "Finished" : st === "reading" ? `About ${inMinutes(minutesLeft(d))} left` : `${lengthLabel(d)} to read`}</span></p>
           <div className="bar" role="progressbar" aria-label="Read so far" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><span style={{ width: `${pct}%` }} /></div>
           <button className="btn wide" type="button" onClick={() => void finish(st !== "finished")}><Icon name={st === "finished" ? "undo" : "check"} />{st === "finished" ? "Mark as not finished" : "Mark as finished"}</button>
         </section>

@@ -75,12 +75,6 @@ export function minutesIn(e: Pick<Entry, "title" | "start" | "end">, length: num
   return length && own > e.title.length + 40 ? Math.max(1, Math.round((own / length) * totalMinutes)) : 0;
 }
 
-/** "4 min", "1 h 35 min". */
-export function inMinutes(n: number): string {
-  const h = Math.floor(n / 60), m = n % 60;
-  return h ? `${h} h${m ? ` ${m} min` : ""}` : `${n} min`;
-}
-
 /** How many of these places (in reading order) are in each part. */
 export function countIn(entries: Entry[], places: number[]): number[] {
   const upTo = (at: number) => firstWhere(0, places.length, (i) => places[i] >= at);

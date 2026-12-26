@@ -1,3 +1,4 @@
+import { inMinutes } from "../lib/reading";
 import { around, fold, findPlaces, itemWords, searchWords } from "../lib/search";
 import type { Doc, Highlight } from "../lib/types";
 
@@ -12,7 +13,7 @@ export const minutes = (words: number) => Math.max(1, Math.round((words || 0) / 
 
 export function lengthLabel(d: Pick<Doc, "kind" | "words">) {
   const m = minutes(d.words);
-  if (d.kind === "article" || d.kind === "web-summary") return `${m} min`;
+  if (d.kind === "article" || d.kind === "web-summary") return inMinutes(m);
   return m >= 60 ? `${Math.round(m / 60)} h` : `${m} min`;
 }
 

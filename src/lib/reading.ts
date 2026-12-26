@@ -7,6 +7,11 @@ import { between, bool, obj, oneOf, str } from "./values";
 export const WPM_MIN = 80, WPM_MAX = 900;
 /** An ordinary silent reading speed, used for every "minutes left" in the app. */
 export const WPM = 230;
+/** How long something takes: "4 min", "1 h 35 min". Of a long book only about how long: "7 h 55 min", "12 h". */
+export function inMinutes(n: number): string {
+  const all = n >= 600 ? Math.round(n / 60) * 60 : n >= 120 ? Math.round(n / 5) * 5 : n, h = Math.floor(all / 60), m = all % 60;
+  return h ? `${h} h${m ? ` ${m} min` : ""}` : `${all} min`;
+}
 export const RATES = [0.5, 0.75, 0.8, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 
 export const DEFAULT_MODES: ReadingModes = { guide: "off", phrase: 4, spotlight: false, bionic: false, ruler: false, finger: false, wpm: WPM, chunk: 1 };

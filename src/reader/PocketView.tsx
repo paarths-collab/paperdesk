@@ -1,5 +1,6 @@
 // Pocket: the quiet, phone-first reading view (prototypes/b-pocket.html).
 import { useEffect, useRef, useState } from "react";
+import { inMinutes } from "../lib/reading";
 import type { Highlight, Settings } from "../lib/types";
 import type { NarrationState } from "./kit";
 import { Icon, docDate, docGoal, kindLabel, layoutOf, searchWeb, useEngine, useProgress, type ViewProps } from "./shared";
@@ -88,7 +89,8 @@ export function PocketView(props: ViewProps) {
   apiRef.current = api;
   const panel = usePanel({ props, api, apiRef, list, toast: (m) => toast(m), onLayoutSheet: () => setLayoutOpen(true) });
   panelApi.current = panel;
-  const bar = layout.bar;
+  // In a wider window these are the phone's buttons too: the list for that size is about Studio's strip.
+  const bar = screen === "phone" || !layout.bar.length ? layout.bar : layouts.phone.bar;
   useBackButton(!!(core.sheet || sheet || menuOpen || layoutOpen || (panel.open && panel.placement === "sheet")));
   const setLayout = (patch: Parameters<typeof editLayout>[1]) => props.onLayouts?.({ ...layouts, [screen]: editLayout(layout, patch) });
   const toggleDone = () => { const v = !doc.done; props.onDone(v); toast(v ? "Marked as finished" : "Marked as not finished"); };
@@ -106,7 +108,7 @@ export function PocketView(props: ViewProps) {
 
   const minutes = api?.totalMinutes ?? Math.max(1, Math.round((doc.words || 0) / 230));
   const p = progress.pct;
-  const meta = [doc.author, docDate(doc), p > 0.02 && p < 0.98 ? `${progress.left} min left` : `${minutes} min`].filter(Boolean).join(" · ");
+  const meta = [doc.author, docDate(doc), p > 0.02 && p < 0.98 ? `${inMinutes(progress.left)} left` : inMinutes(minutes)].filter(Boolean).join(" · ");
   const mode = resolveMode(settings.mode);
   const tone = themeFor(settings, "pocket", mode);
   const fonts = VIEW_FONTS.pocket;

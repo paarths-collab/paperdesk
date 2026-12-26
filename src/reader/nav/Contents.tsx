@@ -2,11 +2,12 @@
 // The same list in both looks: a sheet in Pocket, a drawer (or a pane that stays) in Studio.
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { flushSync } from "react-dom";
+import { inMinutes } from "../../lib/reading";
 import { useCommand, useKitEvent, useReader, type Reader } from "../reader";
 import { Sheet } from "../sheet";
 import { Icon } from "../shared";
 import { bookmarkAt, bookmarkTitle, goToBookmark, nameBookmark, placeToMark, takeAway, toggleBookmark, useBookmarks, type Placed } from "./bookmarks";
-import { countIn, hasHeadings, indexAt, inMinutes, LONG, minutesIn, outlineOf, toShow, type Entry } from "./outline";
+import { countIn, hasHeadings, indexAt, LONG, minutesIn, outlineOf, toShow, type Entry } from "./outline";
 import { calm, goToSection, placeNow } from "./place";
 import "./nav.css";
 
@@ -150,9 +151,10 @@ const Row = memo(function Row({ i, entry, state, minutes, left, marked, onGo }: 
     <li>
       <button
         type="button" className="nv-go" data-level={entry.level} data-state={state} aria-current={here ? "location" : undefined} data-first={here || undefined}
-        aria-label={[entry.title, minutes && inMinutes(minutes), more, lights].filter(Boolean).join(", ")} onClick={() => onGo(i)}
+        onClick={() => onGo(i)}
       >
-        <span className="nv-name"><b>{entry.title}</b>{line && <small>{line}</small>}</span>
+        {/* (The spaces between them are for screen readers and for voice control.) */}
+        <span className="nv-name"><b>{entry.title}</b>{line && <> <small>{line}</small></>}</span>{" "}
         {!!minutes && <span className="nv-min">{inMinutes(minutes)}</span>}
       </button>
     </li>
