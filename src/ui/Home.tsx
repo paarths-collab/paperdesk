@@ -1,4 +1,5 @@
 import { otherLang } from "./common";
+import { SummaryBy } from "./SummaryBy";
 import { useVoiceInput, VoiceCard } from "./VoiceInput";
 import { WorkspaceStatus } from "./WorkspaceStatus";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -217,6 +218,7 @@ export function Home() {
                     <span className="feed-source">{article.siteName || article.genre} · {left ? `${inMinutes(left.min)} left` : `${lengthLabel(article)} read`}</span>
                     <strong lang={otherLang(article.lang)}>{article.title}</strong>
                     <span className="feed-intro" lang={otherLang(article.lang)}>{article.summary || text.slice(0, 350).split("\n")[0]}</span>
+                    <SummaryBy doc={article} />
                   </button>
                 </div>}
                 {note && <a className="feed-text" href={hrefFor.notes(note.id)}>{text || note.title || "Untitled note"}</a>}

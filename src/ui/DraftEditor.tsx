@@ -90,6 +90,8 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER,
     const finalTitle = title.trim() || r.title || "Untitled";
     const doc: NewDoc = {
       ...newDocOf(draft, { ...ai, genre, tags: tagList, summary: summary.trim() }),
+      // Said again each time, so that a summary of the AI's from an earlier save isn't taken for this one.
+      aiSummary: ai.by === "ai" ? ai.summary.trim() : "",
       kind,
       title: finalTitle,
       author: author.trim(),

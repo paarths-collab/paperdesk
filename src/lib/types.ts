@@ -21,6 +21,8 @@ export interface Doc {
   leadImage: string;
   published: string;
   summary: string;
+  /** The summary as the AI wrote it. While `summary` still says the same, it is shown as the AI's (see SummaryBy). */
+  aiSummary?: string;
   genre: string;
   tags: string[];
   /** Fields the person chose themselves; automatic sorting never overwrites these. */

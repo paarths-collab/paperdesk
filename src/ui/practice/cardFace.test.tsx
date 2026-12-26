@@ -24,8 +24,11 @@ describe("a question", () => {
     expect((await show(card({ back: "Mind wandering", context: "mind wandering" }), { shown: true })).querySelector(".pc-context")).toBeNull();
   });
 
-  it("marks what an AI wrote, on the answer side", async () => {
-    expect((await show(card({ source: "ai" }))).querySelector(".ai-by")).toBeNull();
+  it("marks what an AI wrote, already while it asks", async () => {
+    expect((await show(card({ source: "ai" }))).querySelector(".ai-by")).not.toBeNull();
+    cleanup();
+    // The word was picked by the person: only its meaning is the AI's, and that isn't showing yet.
+    expect((await show(card({ kind: "word", source: "ai" }))).querySelector(".ai-by")).toBeNull();
     cleanup();
     expect(text((await show(card({ source: "ai" }), { shown: true })).querySelector(".ai-by"))).toMatch(/^Written by AI\./);
     cleanup();

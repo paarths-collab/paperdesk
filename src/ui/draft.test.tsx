@@ -116,3 +116,12 @@ it("shows the beginning of a long book only, and says so", async () => {
   await click(byText(el, "button", "Save & read"));
   expect(vi.mocked(deps.saveDoc).mock.calls[0][0].html).toBe(p.repeat(200));
 });
+
+it("keeps who wrote the summary with what is saved", async () => {
+  aiIs({ sort: true });
+  vi.mocked(deps.classifyDoc).mockResolvedValue({ genre: "Science", tags: [], summary: "What the AI says.", level: "Easy", by: "ai" });
+  const el = await render(<DraftEditor draft={{ ...link }} />);
+  await flush();
+  await click(byText(el, "button", "Save to library"));
+  expect(vi.mocked(deps.saveDoc).mock.calls[0][0]).toMatchObject({ summary: "What the AI says.", aiSummary: "What the AI says." });
+});

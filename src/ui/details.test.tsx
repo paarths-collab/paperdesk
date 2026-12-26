@@ -74,6 +74,14 @@ describe("an item's page", () => {
     expect(deps.updateDoc).toHaveBeenLastCalledWith("a", { done: false, progress: 0 });
   });
 
+  it("says that a summary is the AI's, for as long as it reads as the AI wrote it", async () => {
+    let el = await show("#/item/a", { ...doc, aiSummary: "About the moon." });
+    expect(el.querySelector(".d-summary")!.textContent).toContain("Summary written by AI");
+    cleanup();
+    el = await show("#/item/a", { ...doc, summary: "In my words.", aiSummary: "About the moon." });
+    expect(el.querySelector(".d-summary")!.textContent).not.toContain("written by AI");
+  });
+
   it("only links to a web address", async () => {
     const el = await show("#/item/a", { ...doc, url: "javascript:alert(1)" });
     expect(el.innerHTML).not.toContain("javascript:");
