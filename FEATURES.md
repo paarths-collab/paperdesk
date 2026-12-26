@@ -118,7 +118,7 @@ All of this is built and passes its tests. It stays 🟡 until a second look at 
 | Everything you marked in one place, with filters, tags and "a few a day" | 🟡 | all of it | |
 | A quote as a picture to share | 🟡 | all of it | Made on the device. |
 | Overview before reading, main points after a chapter, what the book gave you | 🟡 | the key sentences, each with its place | |
-| Highlights from Kindle, Kobo, Google Play Books, Apple Books, Readwise, Hypothesis and Zotero | 🟡 | all of it | From the files these apps write, read on the device; also into the book's own text when you have it. Tried with files made after their formats, not yet with real ones. 🔑 Automatic sync isn't possible, see below. Amazon's own notebook page is recognised but not taken in: whether its terms allow that is for the owner to decide. |
+| Highlights from Kindle, Kobo, Google Play Books, Apple Books, Readwise, Hypothesis and Zotero | 🟡 | all of it | From the files these apps write, read on the device; also into the book's own text when you have it. Tried with files made after their formats, not yet with real ones. Undoing an import keeps whatever you wrote or added since, and the same file on two devices comes in once. 🔑 Automatic sync isn't possible, see below. Amazon's own notebook page is recognised but not taken in: whether its terms allow that is for the owner to decide. |
 
 ## Milestone 3 · AI help and knowledge map
 
