@@ -612,6 +612,8 @@ export function create(opts) {
     return true;
   };
   /** Goes to a place in the text (a section, the start of a sentence) and puts it just under the header. */
+  /** The very top, with the title. A place gone to like any other. */
+  api.toTop = (behavior) => { emit("jump", 0); win.scrollTo({ top: 0, behavior }); };
   api.goTo = (offset, { remember = true, share = (LINE + 16) / Math.max(1, win.innerHeight) } = {}) => {
     const text = textIndex().text;
     let o = clamp(Math.round(offset) || 0, 0, Math.max(0, text.length - 1));

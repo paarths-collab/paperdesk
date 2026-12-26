@@ -214,6 +214,8 @@ export interface KitApi {
   back(): boolean;
   forward(): boolean;
   canGoBack(): boolean;
+  /** Goes to the very top, with the title. */
+  toTop(behavior: ScrollBehavior): void;
   /** Goes to a place in the text and puts it just under the header (or `share` of the way down the window). */
   goTo(offset: number, opts?: { remember?: boolean; share?: number }): boolean;
   /** Where a saved spot is in the text now (its words are looked for when the text has changed). */

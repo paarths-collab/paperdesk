@@ -104,7 +104,7 @@ export function goToSection({ api }: Eyes, entry: Entry): void {
   setOff(api);
   if (entry.el) api.goTo(entry.start, { remember: false });
   // The beginning is the very top, with the title.
-  else window.scrollTo({ top: 0, behavior: calm() || window.scrollY > window.innerHeight * 3 ? "auto" : "smooth" });
+  else api.toTop(calm() || window.scrollY > window.innerHeight * 3 ? "auto" : "smooth");
   arrived(api, entry.start, entry.el);
 }
 

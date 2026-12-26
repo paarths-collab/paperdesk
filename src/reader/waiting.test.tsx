@@ -8,11 +8,13 @@ import { FullScreen } from "./full/FullScreen";
 import { Listening } from "./listen/Listening";
 import { now, putVoicesIn, said, takeVoicesOut } from "./listen/test-voice";
 import { Modes } from "./modes/Modes";
+import { outlineOf } from "./nav/outline";
+import { goToSection } from "./nav/place";
 import { Rescue } from "./rescue/Rescue";
 import { useReader } from "./reader";
 import { Sheet } from "./sheet";
 import { Sitting } from "./session/Sitting";
-import { SETTINGS, showPart, type ShowOptions, type Shown } from "./test-reader";
+import { SETTINGS, showPart, typeInto, type ShowOptions, type Shown } from "./test-reader";
 
 vi.mock("../lib/ai", async (real) => ({ ...(await real<typeof import("../lib/ai")>()), useAiSettings: () => ({ enabled: true, available: false, share: "all" }) }));
 
@@ -25,9 +27,12 @@ const HTML = `
 /** A sheet for writing, as the flashcard's and the note's are. */
 function Card() { const r = useReader(); return r.sheet === "card" ? <Sheet id="card" title="A card"><textarea aria-label="Front" /></Sheet> : null; }
 
+/** The panel beside the text, with the notepad in it. */
+function Notepad() { return <div className="rp-body"><textarea aria-label="Notepad" /></div>; }
+
 let s: Shown;
 async function show(o: ShowOptions = {}): Promise<Shown> {
-  s = await showPart(<><Modes /><FullScreen /><Listening /><Rescue /><Sitting /><Card /></>, { html: HTML, ...o });
+  s = await showPart(<><Modes /><FullScreen /><Listening /><Rescue /><Sitting /><Card /><Notepad /></>, { html: HTML, ...o });
   return s;
 }
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "setTimeout", "clearTimeout", "performance"], shouldAdvanceTime: true }); putVoicesIn(); });
@@ -130,6 +135,72 @@ describe("a sheet for writing", () => {
     await s.act(() => s.api.closePopover());
     await wait(500);
     expect(state().playing).toBe(true);
+  });
+});
+
+describe("the voice that waits for somebody writing", () => {
+  const field = () => document.querySelector<HTMLTextAreaElement>(".rp-body textarea")!;
+  /** Listening, then a few words typed in the notepad. */
+  async function write(o: ShowOptions = {}) {
+    await show(o);
+    await s.run("listen");
+    await s.act(() => { field().focus(); typeInto(field(), "my thought"); });
+    expect(state().playing).toBe(false);
+  }
+  const leaveField = async () => { await s.act(() => field().blur()); await wait(1000); };
+
+  it("goes on once they have left the field", async () => {
+    await write();
+    await leaveField();
+    expect(state().playing).toBe(true);
+  });
+
+  it.each(["sentence", "speed"] as const)("stays silent when they read on in a window instead (%s)", async (id) => {
+    await write();
+    await openWindow(id, "Four comes");
+    if (id === "sentence") await s.press("Next");
+    const n = said.length;
+    await escape();
+    await wait(1000);
+    await leaveField();
+    await wait(9000);
+    expect([state().playing, said.length]).toEqual([false, n]);
+  });
+
+  it("stays silent when they go to another place in the text", async () => {
+    await write();
+    await s.act(() => { s.api.revealRange(at("Last of all"), at("Last of all") + 4); });
+    await leaveField();
+    expect(state().playing).toBe(false);
+  });
+
+  it("also when that place is the beginning, picked in the contents", async () => {
+    await write({ html: `<h2>Start</h2>${HTML}<h2>End</h2><p>Over.</p>` });
+    await s.act(() => goToSection(s.r, outlineOf(s.api)[0]));
+    await leaveField();
+    expect(state().playing).toBe(false);
+  });
+
+  it("stays silent when they have scrolled away from it by hand", async () => {
+    await write();
+    // A page that is laid out, with the sentence far above the window.
+    vi.spyOn(s.api.root, "getBoundingClientRect").mockReturnValue({ height: 3000, top: -2000 } as DOMRect);
+    const far = vi.spyOn(s.api, "yOf");
+    far.mockReturnValue(100);
+    vi.spyOn(window, "scrollY", "get").mockReturnValue(2000);
+    await leaveField();
+    expect(state().playing).toBe(false);
+  });
+
+  it("nor does a sheet for writing bring it back at the old place after they went elsewhere from it", async () => {
+    await show();
+    await s.run("listen");
+    await s.act(() => s.r.setSheet("act"));
+    expect(state().playing).toBe(false);
+    // (As “Go to it” in the actions does: the sheet closes and the page is sent there.)
+    await s.act(() => { s.r.setSheet(null); s.api.revealRange(at("Last of all"), at("Last of all") + 4); });
+    await wait(1000);
+    expect(state().playing).toBe(false);
   });
 });
 

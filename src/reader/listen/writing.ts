@@ -1,8 +1,10 @@
 // The voice waits while somebody writes: a note on a highlight, the notepad, a question in the panel. Listening and
-// writing at once is hard. It goes on where it was once they have left what they were writing in. (The sheets that ask
-// for reading or writing are seen to in rescue/Rescue.tsx.)
+// writing at once is hard. It goes on where it was once they have left what they were writing in, unless they have gone
+// on somewhere else meanwhile: then it stays quiet, so that it never takes them back. (The sheets that ask for reading or
+// writing are seen to in rescue/Rescue.tsx.)
 import { useEffect, useRef } from "react";
-import { useReader } from "../reader";
+import { useKitEvent, useReader } from "../reader";
+import { inSight } from "./place";
 
 const FIELD = "textarea, [contenteditable=true], [contenteditable='']";
 /** What a field belongs to: while the keyboard is anywhere in there, they are still at it. */
@@ -13,28 +15,36 @@ const LOOK_MS = 400;
 export function useWaitsForWriting(): void {
   const r = useReader(), { api } = r, sheet = useRef(r.sheet);
   sheet.current = r.sheet;
+  /** Drops what is owed: they read on in a window, or the page was sent to another place. */
+  const forget = useRef(() => {});
+  useKitEvent("jump", () => forget.current());
+  useEffect(() => { if (r.window) forget.current(); }, [r.window]);
   useEffect(() => {
     if (!api) return;
     const voice = api.narrator;
-    let at: { home: Element; owed: boolean } | null = null, timer = 0, pressed = false;
+    // `seen`: its sentence was on the screen when it stopped, so it has to be there still.
+    let at: { home: Element; owed: boolean; seen: boolean } | null = null, timer = 0, pressed = false;
+    forget.current = () => { if (at) at.owed = false; };
+    const inView = () => { const { sentence } = voice.state(); return !!sentence && inSight(api, sentence); };
     function look() {
       if (!at) return;
       // Started again by hand: from then on it is theirs.
       if (voice.state().playing) at.owed = false;
       // (Not between the press of a button and its click: pressing Listen must not find it reading already and pause it.)
       if (pressed || sheet.current || (at.home.isConnected && at.home.contains(document.activeElement))) return;
-      const { owed } = at;
+      const { owed, seen } = at;
       at = null;
       window.clearInterval(timer);
-      if (owed && voice.state().active && !voice.state().playing) voice.play();
+      // (Scrolled away from by hand, it would take them back.)
+      if (owed && voice.state().active && !voice.state().playing && (!seen || inView())) voice.play();
     }
     function writing(target: EventTarget | null) {
       const home = target instanceof Element ? target.closest(FIELD)?.closest(HOME) : null;
       if (!home || at?.home === home) return;
-      const owed = voice.state().playing || !!at?.owed;
+      const owed = voice.state().playing || !!at?.owed, seen = at?.owed ? at.seen : inView();
       if (voice.state().playing) voice.pause();
       window.clearInterval(timer);
-      at = { home, owed };
+      at = { home, owed, seen };
       timer = window.setInterval(look, LOOK_MS);
     }
     const typed = (e: Event) => writing(e.target);

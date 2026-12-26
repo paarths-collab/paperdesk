@@ -8,7 +8,7 @@ import type { Place } from "../../lib/search";
 import { useAiHelp } from "../aiHelp";
 import { beginPreset } from "../extras";
 import { selected, type Here } from "../passage";
-import { useCommand, usePassageAction, useReader, type CommandArg, type SheetId } from "../reader";
+import { useCommand, useKitEvent, usePassageAction, useReader, type CommandArg, type SheetId } from "../reader";
 import { Sheet, Tile } from "../sheet";
 import { backWords, furtherBack, momentOf, showPlace, wayBack, type Moment, type WayBack } from "./about";
 import { Explain } from "./Explain";
@@ -43,6 +43,9 @@ export function Rescue() {
   // The voice waits while someone reads in one of these sheets, and goes on from there afterwards.
   const mine = MINE.find((id) => id === r.sheet), voiceAt = useRef<number | null>(null);
   const waits = !!mine || (!!r.sheet && WRITING.has(r.sheet));
+  // Gone on somewhere else (a window opened or closed, the page sent to another place): the voice isn't owed any more.
+  useKitEvent("jump", () => { voiceAt.current = null; });
+  useEffect(() => { voiceAt.current = null; }, [r.window]);
   useEffect(() => {
     const voice = api?.narrator;
     if (!voice) return;
