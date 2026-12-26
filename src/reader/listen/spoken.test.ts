@@ -33,6 +33,10 @@ describe("what is read aloud", () => {
     expect(onPage(text, pieces[0][1], "book")).toBe("book.");
   });
 
+  it("leaves out the number of a note that is plain text, and keeps powers", () => {
+    expect(read("<p>It was quiet,¹ the boats lay still² and the area is 40 m² for 10⁶ fish.</p>").said).toEqual(["It was quiet, the boats lay still and the area is 40 m² for 10⁶ fish."]);
+  });
+
   it("passes over the footnotes at the end, with their heading, but not a chapter that a number leads to", () => {
     const notes = `<h2>Notes</h2><ol><li id="rd-fn1">One study. <a href="#rd-ref1">↩</a></li><li id="rd-fn2"><p>Another study. <a href="#rd-ref2">↩</a></p></li></ol>`;
     const page = read(`<p>First<a href="#rd-fn1" id="rd-ref1">1</a> and second<sup id="rd-ref2"><a href="#rd-fn2">2</a></sup>.</p><p>Last one.</p>${notes}`);

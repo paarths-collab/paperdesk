@@ -266,6 +266,8 @@ const ADDRESS = /(?:https?:\/\/|www\.)[^\s<>"“”«»]+|\b[a-z0-9-]+(?:\.[a-z0
 const REFERENCE = /\s?\[\d{1,3}(?:\s?[,–-]\s?\d{1,3})*\]/g;
 /** Of a web address only the site is said. */
 const siteOf = (address: string) => address.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#:]/)[0];
+/** The number of a note where only plain text can say so (a PDF): "quiet.¹". After a unit or a letter it is a power. */
+const NOTE_NUMBER = /(?<=\p{L}{3}|[.,;:!?”"’])[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?![\p{L}\p{N}])/gu;
 
 function tidy(said: Said): Said {
   const put = (of: Said, pattern: RegExp, words: (found: string) => string): Said => {
@@ -282,7 +284,7 @@ function tidy(said: Said): Said {
     copy(last, of.text.length);
     return out;
   };
-  return put(put(put(said, ADDRESS, siteOf), REFERENCE, () => ""), DRAWN, () => "");
+  return put(put(put(put(said, ADDRESS, siteOf), REFERENCE, () => ""), NOTE_NUMBER, () => ""), DRAWN, () => "");
 }
 
 // ── The pieces ──
