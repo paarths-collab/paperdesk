@@ -1,5 +1,6 @@
 // Studio: the desktop reading view (prototypes/c-studio.html): rail, strip with listen controls,
 // article header, reading goal, minimap, contents drawer and a research panel that docks from 1024px.
+import { AlsoAtEnd } from "../ui/map/AlsoAtEnd";
 import { SummaryBy } from "../ui/SummaryBy";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useMemo } from "react";
 import { inMinutes } from "../lib/reading";
@@ -294,6 +295,7 @@ export function StudioView(props: ViewProps) {
               <button className="chip mono" onClick={() => panel.openPanel("notepad")}><Icon name="note" />Review notes</button>
               <a className="chip mono" href={libraryHref}><Icon name="book" />Back to library</a>
             </div>
+            <AlsoAtEnd docId={doc.id} />
           </section>
         </main>
       </div>

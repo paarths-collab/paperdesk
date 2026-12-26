@@ -126,3 +126,14 @@ describe("notes AI requests", () => {
     expect(aiProblem(new TypeError("Failed to fetch")).message).toMatch(/problem/);
   });
 });
+
+describe("a link in a note and what is kept away from AI", () => {
+  it("goes without the name of a kept-away item, and keeps the others", () => {
+    const link = (id: string, name: string) => ({ type: "wikiLink", attrs: { kind: "item", id, name } });
+    const doc = { type: "doc", content: [{ type: "paragraph", content: [link("secret", "Lantern secrets"), link("x", "Lantern secrets"), link("tea", "Tea")] }] };
+    const out = JSON.stringify(sendableNote(doc, "Mine", { has: (id) => id === "secret", titles: ["Lantern secrets"] }).doc);
+    expect(out).not.toContain("Lantern");
+    expect(out).toContain("Tea");
+  });
+});
+

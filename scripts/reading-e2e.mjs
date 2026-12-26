@@ -573,9 +573,21 @@ async function check() {
       await wide.evaluate((el) => el.remove());
       await page.setViewportSize(PHONE);
     });
+    await step('an idea on the map leads to what belongs to it, and on to the words', async () => {
+      await go(`#/item/${item}?tab=edit`);
+      await page.getByRole('textbox', { name: 'Tags' }).fill('attention');
+      await press('Save changes');
+      await go('#/map');
+      await page.getByRole('link', { name: /^attention/ }).click();
+      await page.getByRole('heading', { name: 'attention', level: 1 }).waitFor();
+      await page.locator('.map-list').getByRole('link').first().waitFor();
+      await press('Picture');
+      await page.locator('.map-picture a.is-item').first().waitFor();
+      await press('List');
+    });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
-      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/bring', '#/recovery', '#/setup', `${read}?do=overview`, read];
+      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/map', '#/map?c=attention', '#/bring', '#/recovery', '#/setup', `${read}?do=overview`, read];
       const over = { w: 'Ways to read', r: 'Reading help', c: 'Contents', t: 'Reading settings', o: 'One sentence at a time', q: 'Quick check', p: 'Main points', '?': 'Keyboard shortcuts', '\\': 'Side panel', l: 'Listening' };
       const wrong = new Map();
       let looked = 0;

@@ -109,6 +109,13 @@ export function App() {
     document.title = TITLES[route.name] ? `${TITLES[route.name]} · Paperdesk` : "Paperdesk";
   }, [route.name]);
 
+  // "[[" in a highlight's note offers things to link to. It comes after the first page, which doesn't need it.
+  useEffect(() => {
+    let off: (() => void) | undefined, gone = false;
+    void import("./ui/map/linkMenu").then((m) => { if (!gone) off = m.watchLinkFields(); }, () => { /* offline without it: links can be typed */ });
+    return () => { gone = true; off?.(); };
+  }, []);
+
   useEffect(() => {
     if (route.name === "login") navigate(hrefFor.library(), { replace: true });
   }, [route.name]);

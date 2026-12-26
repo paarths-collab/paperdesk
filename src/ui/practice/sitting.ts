@@ -6,19 +6,20 @@ import type { Card, Doc, Grade, Session } from "../../lib/types";
 
 // ── Which cards ──
 /** Everything, or only one item's cards, only words, or only what was missed lately. */
-export interface Which { docId?: string; only?: "words" | "missed" }
+/** `ids`: just these cards (the ones about an idea, from the map), with commas between. */
+export interface Which { docId?: string; only?: "words" | "missed"; ids?: string }
 export const whichFrom = (p: URLSearchParams): Which => {
   const only = p.get("only");
-  return { ...(p.get("doc") ? { docId: p.get("doc")! } : {}), ...(only === "words" || only === "missed" ? { only } : {}) };
+  return { ...(p.get("doc") ? { docId: p.get("doc")! } : {}), ...(p.get("ids") ? { ids: p.get("ids")! } : {}), ...(only === "words" || only === "missed" ? { only } : {}) };
 };
-export const paramsOf = (p: Which): Record<string, string> => ({ ...(p.docId ? { doc: p.docId } : {}), ...(p.only ? { only: p.only } : {}) });
-const sameOnes = (a: Which, b: Which) => a.docId === b.docId && a.only === b.only;
+export const paramsOf = (p: Which): Record<string, string> => ({ ...(p.docId ? { doc: p.docId } : {}), ...(p.ids ? { ids: p.ids } : {}), ...(p.only ? { only: p.only } : {}) });
+const sameOnes = (a: Which, b: Which) => a.docId === b.docId && a.only === b.only && a.ids === b.ids;
 
 /** "Lately" is the last week. */
 const LATELY = 7 * 86_400_000;
 const missedLately = (c: Card, now: number) => c.history.some((h) => h.grade === "again" && h.at > now - LATELY);
 export const fits = (c: Card, w: Which, now: number) =>
-  (!w.docId || c.docId === w.docId) && (w.only !== "words" || c.kind === "word") && (w.only !== "missed" || missedLately(c, now));
+  (!w.docId || c.docId === w.docId) && (!w.ids || w.ids.split(",").includes(c.id)) && (w.only !== "words" || c.kind === "word") && (w.only !== "missed" || missedLately(c, now));
 
 const bySoonest = (a: Card, b: Card) => a.due - b.due || a.created - b.created;
 /** Cards from one highlight or one sentence. ("" = a card of its own.) */
@@ -182,7 +183,7 @@ export function keptSitting(cards: readonly Card[], which: Which, now: number): 
   let s = kept;
   try { s ??= JSON.parse(sessionStorage.getItem(KEY) || "null") as Sitting | null; } catch { /* nothing to go on with */ }
   if (!s?.row?.length || ![s.steps, s.twice, s.tried].every(Array.isArray) || !s.which || !s.cards || !s.items) return null;
-  if (dayKey(s.start) !== dayKey(now) || ((which.docId || which.only) && !sameOnes(which, s.which))) return null;
+  if (dayKey(s.start) !== dayKey(now) || ((which.docId || which.only || which.ids) && !sameOnes(which, s.which))) return null;
   const live = new Map(cards.map((c) => [c.id, c])), was = s.cards;
   const row = s.row.filter((id) => { const c = live.get(id); return c && !c.suspended && (c.last === was[id].last || isDue(c, now)); });
   if (!row.length) return null;

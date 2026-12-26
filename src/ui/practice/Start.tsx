@@ -71,7 +71,7 @@ function Made({ list, onDone }: { list: Highlight[]; onDone(): void }) {
 }
 
 function ForToday({ shelf, which, settings, now, onGo }: { shelf: Shelf; which: Which; settings: Settings; now: number; onGo(cards: Card[]): void }) {
-  const { cards, items } = shelf, { perDay } = settings.recall, today = todays(cards, perDay, now, which), n = today.cards.length, chosen = !!(which.docId || which.only);
+  const { cards, items } = shelf, { perDay } = settings.recall, today = todays(cards, perDay, now, which), n = today.cards.length, chosen = !!(which.docId || which.only || which.ids);
   if (n) return (
     <section className="pr-now">
       <h2>{cardsText(n)} today</h2>
@@ -101,7 +101,7 @@ function ForToday({ shelf, which, settings, now, onGo }: { shelf: Shelf; which: 
 
 /** What to practise, and hearing it. Closed, unless a choice was made. */
 function Options({ shelf, which, perDay, now }: { shelf: Shelf; which: Which; perDay: number; now: number }) {
-  const [aloud, setOn] = useState(aloudOn), [open, setOpen] = useState(!!(which.docId || which.only));
+  const [aloud, setOn] = useState(aloudOn), [open, setOpen] = useState(!!(which.docId || which.only || which.ids));
   const counts = useMemo(() => choices(shelf.cards, perDay, now), [shelf, perDay, now]), count = (k: string) => (counts.get(k) ? ` (${counts.get(k)})` : "");
   const used = new Set(shelf.cards.map((c) => c.docId)), items = shelf.recent.filter((x) => used.has(x.id));
   const pick = (v: string) => navigate(hrefFor.practice(paramsOf(v === "words" || v === "missed" ? { only: v } : v ? { docId: v.slice(4) } : {})), { replace: true });
@@ -109,8 +109,9 @@ function Options({ shelf, which, perDay, now }: { shelf: Shelf; which: Which; pe
     <details className="pr-fold" open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary className="pr-row"><span>Options</span><Icon name="chevron" /></summary>
       <label className="field pr-which">What to practise
-        <select value={which.docId ? `doc:${which.docId}` : which.only ?? ""} onChange={(e) => pick(e.target.value)}>
+        <select value={which.ids ? "idea" : which.docId ? `doc:${which.docId}` : which.only ?? ""} onChange={(e) => pick(e.target.value)}>
           <option value="">Everything{count("")}</option>
+          {which.ids && <option value="idea">Only one idea</option>}
           <option value="words">Only words{count("words")}</option>
           <option value="missed">Only what I missed lately{count("missed")}</option>
           {items.length > 0 && <optgroup label="Only from">{items.map((x) => <option key={x.id} value={`doc:${x.id}`}>{named(x.title)}{count(x.id)}</option>)}</optgroup>}

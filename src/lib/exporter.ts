@@ -9,7 +9,7 @@ import type { StudyRows } from "./studyRows";
 import { buildTree, pathLabel } from "./folders";
 import { DEFAULT_SETTINGS, mergeRows, mergeSettings, safeColor, type Merged } from "./repo";
 import { mdQuote, mdRemark } from "./mdLines";
-import { docToMarkdown } from "./notesMarkdown";
+import { docToMarkdown, withNames } from "./notesMarkdown";
 
 /** Learning and habits, each a list of its own; older backups don't have them. */
 type StudyLists = { [T in StudyTable]?: StudyRows[T][] };
@@ -244,11 +244,12 @@ export async function exportNotesMarkdown(): Promise<Blob> {
   if (!order.length) out.push("No highlights yet.", "");
   const notes = allNotes.filter((x) => !x.deleted).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
   if (notes.length) {
+    const names = new Map([...docs.map((x) => [`item:${x.id}`, x.title] as const), ...allNotes.map((x) => [`note:${x.id}`, x.title] as const)]);
     out.push("---", "", "# Notes", "");
     for (const x of notes) {
       const edited = new Date(x.updatedAt).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });
       // The note's own headings sit under its title.
-      const body = docToMarkdown(x.doc, { shiftHeadings: 2 }).trim();
+      const body = docToMarkdown(withNames(x.doc, names), { shiftHeadings: 2 }).trim();
       out.push(`## ${x.title.trim() || "Untitled note"}`, "", `*Edited ${edited}*`, "", body, "");
     }
   }
