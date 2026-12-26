@@ -84,3 +84,13 @@ export function sharedNote(share: Share, hasPassage: boolean, story = false): st
   if (story) return share === "part" ? "About two pages are sent, up to where you’ve read." : "Only what you’ve read so far is sent.";
   return share === "part" ? "The part you’re reading is sent, about two pages (a short text is sent whole)." : "The article is sent (for a long book, the part around where you are).";
 }
+
+/** What the items kept away are called, for the links written in words. */
+export interface KeptNames { titles?: readonly string[]; /** Does `[[name]]` lead to one of them, whatever it is called now? */ linked?(name: string): boolean }
+// A name as `[[` writes it: without square brackets of its own.
+const written = (s: string) => s.replace(/[[\]\s]+/g, " ").trim().toLowerCase();
+
+/** A highlight's note (or other plain words) as it may be sent: a `[[Name]]` of a kept-away item goes without the name. */
+export function noteToSend(note: string, kept: KeptNames): string {
+  return note.replace(/\[\[([^[\]\n]+)\]\]/g, (all: string, name: string) => (kept.linked?.(name) || kept.titles?.some((t) => written(t) === written(name)) ? "(a link)" : all));
+}

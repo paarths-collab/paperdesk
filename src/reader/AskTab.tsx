@@ -9,7 +9,7 @@ import type { Doc } from "../lib/types";
 import { articleContext, CHECKING, canSpoil, sharedNote, WHOLE_MAX } from "../lib/aiContext";
 import { updateDoc } from "../lib/repo";
 import { askAi, AiError, copyForChatGpt, OFFLINE_MESSAGE, useAiSettings, useAiUsage, type AiContext, type AiErrorCode, type AiModel, type AiTask } from "../lib/ai";
-import { chooseOnlyRead, type Part, type Passage, type Turn } from "../lib/chats";
+import { chooseOnlyRead, withinShare, type Part, type Passage, type Turn } from "../lib/chats";
 import { withoutMarks } from "../lib/cited";
 import { keyTerms } from "../lib/gist";
 import { listKept } from "../lib/study";
@@ -122,12 +122,12 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
     const w = opts.web ?? web;
     const goes = help.share !== "passage" && hasText;
     // With nothing of the item to go on (and no web, no earlier answer) an answer could only be made up, and would still count.
-    const nothing = ai.enabled && !w && (task === "ask" || task === "goal") && !talk.turns.some((t) => t.state === "done") && !quote?.text.trim() && !goes;
+    const nothing = ai.enabled && !w && (task === "ask" || task === "goal") && !talk.turns.some((t) => t.state === "done" && withinShare(t, help.share)) && !quote?.text.trim() && !goes;
     setRefused(nothing);
     onAsked?.();
     if (nothing) return;
     const id = crypto.randomUUID();
-    change(talk, (ts) => [...ts, { id, at: Date.now(), question: q, task, scope: opts.scope, byButton: opts.byButton, passage: quote, options: choice, web: w, engine: opts.engine, state: "asking", text: "" }]);
+    change(talk, (ts) => [...ts, { id, at: Date.now(), question: q, task, scope: opts.scope, byButton: opts.byButton, passage: quote, options: choice, web: w, engine: opts.engine, shared: goes ? help.share : "passage", state: "asking", text: "" }]);
     setDraft("");
     if (quote && opts.passage === undefined) onClearPassage();
     const ctl = new AbortController();
@@ -138,8 +138,9 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
       await talk.ready;
       const only = story && (talk.onlyRead ?? canSpoil(doc)), api = r.api && !r.api.isDestroyed() ? r.api : null;
       const upTo = only && api ? readTo(api, quote) : undefined;
-      // Follow-ups carry the last few finished answers. While keeping to what was read, only those that did so too.
-      const before = talk.turns.filter((t) => t.id !== id && t.state === "done" && (upTo === undefined || (t.upTo !== undefined && t.upTo <= upTo))).slice(-HISTORY_TURNS);
+      // Follow-ups carry the last few finished answers. While keeping to what was read, only those that did so too; and
+      // none made from more of the item than may be sent now.
+      const before = talk.turns.filter((t) => t.id !== id && t.state === "done" && withinShare(t, help.share) && (upTo === undefined || (t.upTo !== undefined && t.upTo <= upTo))).slice(-HISTORY_TURNS);
       const history = before.flatMap((t) => [
         { role: "user" as const, text: t.passage ? `${t.question}\n\n(About this passage: “${short(t.passage.text, 400)}”)` : t.question },
         // Its marks point to the passages of that question, not to those of this one.

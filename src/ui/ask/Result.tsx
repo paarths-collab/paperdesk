@@ -72,7 +72,7 @@ export const sourcesFor = (passages: Found[]) => passages.map((p) => ({ text: p.
 export function Result({ asked, done }: { asked: Asked; done: boolean }) {
   const { finding, answer, compare } = asked, { passages } = finding, service = useServiceName();
   const [saving, setSaving] = useState(false);
-  const find = question(compare ? compare.shared.join(" ") : asked.q, { also: asked.also }).find;
+  const { find, words } = question(compare ? compare.shared.join(" ") : asked.q, { also: asked.also });
   async function save() {
     setSaving(true);
     try {
@@ -81,13 +81,16 @@ export function Result({ asked, done }: { asked: Asked; done: boolean }) {
     } catch { toast("Couldn’t save the note. Try again.", true); setSaving(false); }
   }
   const nothing = !compare && !finding.strong;
+  // "What have I read?" names nothing to look for: that says nothing about what is in the library.
+  const vague = nothing && !passages.length && !words.length;
   return (
     <section className="ask-result" aria-label="What was found">
       {answer ? <Answer text={answer} sources={sourcesFor(passages)} done={done} /> : null}
       {answer && done && <AiBy by={asked.by}>{asked.cut && "It was cut short."}</AiBy>}
       {compare?.missing.length ? <p>{asked.marksOnly ? "Your settings send only words you select, and there is no highlight or note to compare in " : "There is nothing to compare in "}{compare.missing.map((t) => `“${t}”`).join(" or ")}.</p> : null}
       {compare && !answer && compare.shared.length > 0 && <p dir="auto">Both use these words a lot: <b>{compare.shared.join(", ")}</b>.</p>}
-      {nothing && <p><b>{passages.length ? "Nothing in your library answers this." : "Nothing in your library mentions this."}</b>{passages.length ? " These are the nearest things." : " Try other words."}</p>}
+      {vague && <p><b>Say what it should be about.</b> For example, “What have I read about sleep?” Or look through your <a href={hrefFor.map()}>map of ideas</a> or <a href={hrefFor.insights()}>what you read lately</a>.</p>}
+      {nothing && !vague && <p><b>{passages.length ? "Nothing in your library answers this." : "Nothing in your library mentions this."}</b>{passages.length ? " These are the nearest things." : " Try other words."}</p>}
       {asked.also.length > 0 && <p className="ask-small" dir="auto">Also looked for: {asked.also.join(", ")}.</p>}
       {answer ? <>
         <From passages={passages} />

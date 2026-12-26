@@ -50,6 +50,8 @@ export interface FindOptions {
   away?(docId: string): boolean;
   /** A note as it may be sent (without quotes from items that are kept away). */
   clean?(note: Note): { title: string; text: string };
+  /** A highlight's note as it may be sent (without the names of items that are kept away). */
+  fit?(note: string): string;
   signal?: AbortSignal;
   onProgress?(done: number, of: number): void;
 }
@@ -85,7 +87,7 @@ async function lookThrough(q: Question, opts: FindOptions, only?: string[]) {
   for (const h of await allHighlights()) {
     const d = byId.get(h.docId);
     if (!d || h.deleted) continue;
-    const said = passageWords(h), text = h.note?.trim() ? `${said}\nMy note: ${h.note.trim()}` : said;
+    const said = passageWords(h), note = h.note?.trim(), text = note ? `${said}\nMy note: ${opts.fit ? opts.fit(note) : note}` : said;
     const of: From = { kind: "highlight", docId: d.id, id: h.id, item: d.title, section: h.section ?? "", at: h.start, text };
     looked.push(await look(text, q, of, { weight: MINE, signal }));
   }

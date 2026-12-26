@@ -1,5 +1,6 @@
 // One question to the library (or one comparison), from looking to answering. Explore and Home's chat both use it, so
 // that the same things are sent and left out wherever it is asked.
+import { noteToSend } from "../../lib/aiContext";
 import { askLibrary, comparePassages, COMPARE, findPassages, otherWords, type Finding, type Found, type FindOptions } from "../../lib/libraryAsk";
 import { docToText } from "../../lib/notesMarkdown";
 import { question } from "../../lib/retrieve";
@@ -45,6 +46,7 @@ export async function runAsk({ q, ids, send, model: chosen, signal, onLook, onFo
   const also = send && !ids && model === "deeper" ? await otherWords(q, signal) : [];
   const opts: FindOptions = {
     forAi: send, marksOnly, signal, onProgress: onLook, away: away && ((id) => away.has(id)),
+    fit: away && ((note) => noteToSend(note, away)),
     clean: away && ((note) => { const c = sendableNote(note.doc, note.title, away); return { title: c.title, text: docToText(c.doc) }; }),
   };
   const compared = ids && (await comparePassages(ids, opts));

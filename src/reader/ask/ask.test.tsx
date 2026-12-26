@@ -4,8 +4,8 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../../lib/db";
-import { listChats, MAX_CHATS, saveChat, trimmed, type Turn } from "../../lib/chats";
-import { listKept } from "../../lib/study";
+import { listChats, MAX_CHATS, removeChat, restoreChat, saveChat, trimmed, type Turn } from "../../lib/chats";
+import { keep, listKept } from "../../lib/study";
 import { retrieve } from "../../lib/retrieve";
 import { DEFAULT_SETTINGS, setSettings } from "../../lib/repo";
 import type { Settings } from "../../lib/types";
@@ -18,13 +18,18 @@ import { added, moved } from "./questions";
 import { spokenAnswer } from "./aloud";
 import { forgetAsk } from "./talk";
 
-const server = vi.hoisted(() => ({ sent: [] as Record<string, unknown>[], answer: "Yes." }));
+const server = vi.hoisted(() => ({ sent: [] as Record<string, unknown>[], answer: "Yes.", hang: false }));
 vi.mock("../../lib/workspace", async (orig) => ({
   ...(await orig<object>()),
   apiFetch: vi.fn(async (path: string, init: RequestInit = {}) => {
     if (path !== "/api/ai") return new Response("{}", { status: 404 });
     server.sent.push(JSON.parse(init.body as string));
     const line = (o: unknown) => `data: ${JSON.stringify(o)}\n\n`;
+    // An answer that has begun and doesn't end until it is stopped.
+    if (server.hang) return new Response(new ReadableStream({ start(c) {
+      c.enqueue(new TextEncoder().encode(line({ t: "Half an ans" })));
+      init.signal!.addEventListener("abort", () => c.error(new DOMException("stop", "AbortError")));
+    } }), { headers: { "content-type": "text/event-stream" } });
     return new Response(line({ t: server.answer }) + line({ done: true, sources: [], model: "Test" }), { headers: { "content-type": "text/event-stream" } });
   }),
 }));
@@ -58,7 +63,7 @@ const chips = () => [...document.querySelectorAll(".rp-chip")].map((c) => c.text
 const sentText = (i = server.sent.length - 1) => JSON.stringify(server.sent[i]);
 const material = (i = server.sent.length - 1) => (server.sent[i].context as { label: string; text: string }[]);
 
-beforeEach(() => { server.sent = []; server.answer = "Yes."; jumps = 0; clipped = []; });
+beforeEach(() => { server.sent = []; server.answer = "Yes."; server.hang = false; jumps = 0; clipped = []; });
 afterEach(async () => { await s?.close(); s = null; forgetAsk(`doc${nth}`); });
 
 describe("answers that show where they come from", () => {
@@ -249,6 +254,76 @@ describe("kept chats", () => {
     await until(() => !document.querySelector(".rp-chats"));
     await s.act(() => s!.toasts.at(-1)!.action!.run());
     await until(() => !!q(".rp-turn"));
+  });
+
+  /** Asks and leaves the answer half written. */
+  async function half(words: string) {
+    server.hang = true;
+    await s!.act(() => typeInto(q("#rp-ask-input"), words));
+    await s!.act(() => q<HTMLFormElement>(".rp-composer")!.requestSubmit());
+    await until(() => !!q(".rp-turn.is-asking")?.textContent?.includes("Half an ans"));
+    server.hang = false;
+  }
+
+  it("brings a chat deleted while answering back as stopped, not locked", async () => {
+    await open();
+    await send("Why?");
+    await half("And how?");
+    await s!.press("Delete the chat “Why?”");
+    await until(() => !q(".rp-turn"));
+    await s!.act(() => s!.toasts.at(-1)!.action!.run());
+    await until(() => document.querySelectorAll(".rp-turn").length === 2);
+    expect(q(".rp-turn.is-asking")).toBeNull();
+    expect(q(".rp-turn.is-stopped")!.textContent).toContain("Half an ans");
+    const [chat] = await listChats(s!.r.doc.id);
+    expect(chat.turns.map((t) => t.state)).toEqual(["done", "stopped"]);
+    await send("Again?");
+  });
+
+  it("never keeps or reads back a question as still on its way", async () => {
+    const chat = { id: "c", at: 1, turns: [turn("1"), turn("2", { state: "asking" })] };
+    await restoreChat("locked", chat);
+    expect((await listChats("locked"))[0].turns.map((t) => t.state)).toEqual(["done", "stopped"]);
+    await removeChat("locked", "c");
+    // A row that was kept like that before.
+    await keep("locked", "chat", "old", { turns: chat.turns });
+    expect((await listChats("locked"))[0].turns.map((t) => t.state)).toEqual(["done", "stopped"]);
+  });
+
+  it("keeps the half answer when a new chat is started over it", async () => {
+    await open();
+    await half("Why?");
+    await s!.press("New chat");
+    expect(q(".rp-turn")).toBeNull();
+    let chats = await listChats(s!.r.doc.id);
+    await until(() => true);
+    chats = await listChats(s!.r.doc.id);
+    expect(chats.map((c) => c.turns.map((t) => [t.question, t.state, t.text]))).toEqual([[["Why?", "stopped", "Half an ans"]]]);
+  });
+
+  it("sends no earlier answer made from more than may be sent now", async () => {
+    await open();
+    server.answer = "Secretly, attention wanders.";
+    await send("Why?");
+    const id = s!.r.doc.id;
+    await s!.close(); forgetAsk(id);
+    const stricter = { ...DEFAULT_SETTINGS.ai, share: "passage" as const };
+    await setSettings({ ai: stricter });
+    s = await showPart(<Tab />, { doc: { id }, settings: { ai: stricter } });
+    await until(() => !!q(".rp-turn"));
+    server.sent = [];
+    await s.act(() => typeInto(q("#rp-ask-input"), "And why?"));
+    await s.act(() => q<HTMLFormElement>(".rp-composer")!.requestSubmit());
+    await until(() => !!q(".rp-composer [role=alert]"));
+    expect(q(".rp-composer [role=alert]")!.textContent).toContain("Select some words first");
+    expect(server.sent).toHaveLength(0);
+    // With words picked, only they go: not the older question or its answer.
+    await s.close(); forgetAsk(id);
+    s = await showPart(<Tab passage={{ text: "a spotlight", start: 0 }} />, { doc: { id }, settings: { ai: stricter } });
+    await until(() => !!q(".rp-turn"));
+    await send("And why?");
+    expect(server.sent[0].history ?? []).toEqual([]);
+    expect(sentText()).not.toContain("Secretly");
   });
 
   it("keeps only finished answers, within limits", async () => {

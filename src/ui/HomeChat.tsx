@@ -122,9 +122,9 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
     request.current = controller;
     setBusy(true);
     let asked = false;
-    function patch(change: Partial<Turn>) {
+    function patch(change: Partial<Turn> | ((t: Turn) => Partial<Turn>)) {
       if (request.current !== controller) return;
-      setChat(c => ({ ...c, turns: [...c.turns.slice(0, -1), { ...c.turns[c.turns.length - 1], ...change }] }));
+      setChat(c => { const last = c.turns[c.turns.length - 1]; return { ...c, turns: [...c.turns.slice(0, -1), { ...last, ...(typeof change === "function" ? change(last) : change) }] }; });
     }
     try {
       if (library) {
@@ -171,7 +171,8 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
       patch({ result, text: result.text });
     } catch (e) {
       const message = controller.signal.aborted ? "Stopped." : aiProblem(e).message;
-      if (asked) patch({ error: message, wait: undefined }); else toast(message);
+      // Of the library, what was found stays, without half an answer that would pass for a whole one.
+      if (asked) patch((t) => ({ error: message, wait: undefined, ...(library ? { text: "", asked: t.asked && { ...t.asked, sent: false, answer: "" } } : {}) })); else toast(message);
     } finally {
       request.current = null;
       setBusy(false);
@@ -239,7 +240,7 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
         {away && <p role="alert">{secret.get(about!) === "kept away from AI" ? KEPT_AWAY : CHECKING} Choose another or remove it.</p>}
         <ChatInput alwaysExpanded input={input} options={options} onOptions={setOptions} draft={draft} onDraft={draft => update({ draft })}
           placeholder="Message Paperdesk AI…" busy={busy} stop={() => request.current?.abort()} web={web} toggleWeb={() => setWeb(!web)} voiceEnabled={ai.enabled} />
-        <small>{library ? (canSend ? "Only a few short passages that fit are sent to OpenAI, not your whole library." : "Nothing is sent: you get the passages themselves.") : !ai.enabled ? <a href="#/settings?section=ai">Turn on AI in Settings</a> :
+        <small>{library ? (canSend ? `Only a few short passages that fit are sent to ${to}, not your whole library.` : "Nothing is sent: you get the passages themselves.") : !ai.enabled ? <a href="#/settings?section=ai">Turn on AI in Settings</a> :
           !online ? OFFLINE_MESSAGE :
           !ai.available && !ai.unknown ? <a href="#/settings?section=ai">Check the AI setup in Settings</a> :
           !item ? `Only this conversation is sent to ${to}.`

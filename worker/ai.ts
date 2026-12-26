@@ -188,7 +188,7 @@ export const SAFETY =
 
 export const INSTRUCTIONS: Record<AiTask, string> = {
   ask: `You help someone understand what they are reading. Answer their question using the quoted material first, and your general knowledge only where it helps (say when you do). If the material doesn't hold the answer, say so first, and make clear that anything you add isn't from the text. If the material is only parts of a longer text, say you saw only parts of it when that matters. ${NO_SPOILERS} ${MARKS} ${STYLE}`,
-  goal: `You help someone read with a goal in mind (for example "reading for an essay on X"). Help them plan, find the parts that matter for their goal, or check what they took away, as they ask. ${NO_SPOILERS} ${STYLE}`,
+  goal: `You help someone read with a goal in mind (for example "reading for an essay on X"). Help them plan, find the parts that matter for their goal, or check what they took away, as they ask. If the material doesn't hold the answer, say so first, and make clear that anything you add isn't from the text. ${NO_SPOILERS} ${MARKS} ${STYLE}`,
   "note-action":
     "You edit the person's notes as they ask (summarise, tidy up, turn into a list, improve the writing, and so on). " +
     "Reply with only the resulting Markdown, ready to insert into the note, with no preamble or closing remarks. Keep their meaning and their voice; don't add new claims. " +

@@ -4,6 +4,7 @@ import { keep, listKept, removeKept, getKept, keptId } from "./study";
 import type { AiEffort, AiEngine, AiModel } from "./types";
 import type { AiErrorCode, AiSource, AiTask } from "./ai";
 import type { AiPreferences } from "./aiCatalog";
+import type { Share } from "./aiContext";
 
 export interface Passage { text: string; section?: string; /** Where it starts in the text. */ start?: number }
 /** A passage that went along: where it is in the page's text, and its first letters to find it again if the text changes. */
@@ -33,6 +34,8 @@ export interface Turn {
   partial?: boolean;
   /** Nothing from here on went along (a place in the text). Left out: nothing was held back. */
   upTo?: number;
+  /** How much of the item the answer was made from (Settings → Privacy). Left out in older chats: perhaps all of it. */
+  shared?: Share;
   error?: { code: AiErrorCode; message: string };
 }
 export interface Chat { id: string; at: number; turns: Turn[] }
@@ -46,6 +49,13 @@ const SPOILERS = "spoilers";
 
 /** What of a turn is worth keeping: nothing that is still on its way or went wrong. */
 export const keepable = (t: Turn): boolean => t.state === "done" || (t.state === "stopped" && !!t.text);
+
+/** A question that isn't being answered any more counts as stopped. */
+export const settled = (turns: Turn[]): Turn[] => turns.map((t) => (t.state === "asking" ? { ...t, state: "stopped" } : t));
+
+const SHARES: Share[] = ["passage", "part", "all"];
+/** Was an earlier answer made from no more than may be sent now? */
+export const withinShare = (t: Turn, now: Share): boolean => SHARES.indexOf(t.shared ?? "all") <= SHARES.indexOf(now);
 
 /** The newest turns that fit, long words cut short. */
 export function trimmed(turns: Turn[]): Turn[] {
@@ -62,7 +72,8 @@ export function trimmed(turns: Turn[]): Turn[] {
 
 const turnsOf = (data: unknown): Turn[] => {
   const turns = (data as { turns?: unknown } | null)?.turns;
-  return Array.isArray(turns) ? turns.filter((t): t is Turn => !!t && typeof t.id === "string" && typeof t.question === "string" && typeof t.text === "string") : [];
+  // A kept row never says "asking": nothing is on its way for it, and it would lock the tab.
+  return Array.isArray(turns) ? settled(turns.filter((t): t is Turn => !!t && typeof t.id === "string" && typeof t.question === "string" && typeof t.text === "string")) : [];
 };
 
 /** The item's chats, the one last added to first. */
@@ -83,7 +94,10 @@ export async function saveChat(docId: string, id: string, turns: Turn[]): Promis
 }
 export const removeChat = (docId: string, id: string): Promise<void> => removeKept(keptId(docId, "chat", id));
 /** Brings a removed chat back as it was. */
-export const restoreChat = async (docId: string, chat: Chat): Promise<void> => { await keep(docId, "chat", chat.id, { turns: chat.turns }, chat.turns.at(-1)?.by?.model ?? ""); };
+export const restoreChat = async (docId: string, chat: Chat): Promise<void> => {
+  const turns = trimmed(settled(chat.turns));
+  if (turns.length) await keep(docId, "chat", chat.id, { turns }, turns.at(-1)?.by?.model ?? "");
+};
 
 /** "Only what I’ve read so far", as last chosen for this item. */
 export const onlyReadChosen = async (docId: string): Promise<boolean | undefined> => {

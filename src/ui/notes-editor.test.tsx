@@ -718,6 +718,20 @@ describe("an AI answer never takes away what it wasn't given and gave back", () 
     expect(md(handle)).toContain("first new words\n\nBetter words\n\n*Written by AI");
   });
 
+  it("outlines highlights without the names linked in their notes that are kept away", async () => {
+    vi.mocked(deps.askAi).mockResolvedValue({ text: "- point", sources: [], engine: "openai", modelName: "M" });
+    vi.mocked(deps.docLocks).mockResolvedValue([{ id: "d2", noAi: true }]);
+    vi.mocked(deps.docPlaces).mockResolvedValue([{ id: "d2", title: "My diagnosis letter" }] as never);
+    vi.mocked(deps.listHighlights).mockResolvedValue([hl({ note: "compare with [[My diagnosis letter]]" })]);
+    const { el } = await open(makeNote({ id: "n7", docId: "d1", doc, text: "Plan\nfirst words" }));
+    await run(el, "Outline from my highlights");
+    expect(JSON.stringify(sent())).toContain("compare with (a link)");
+    expect(JSON.stringify(sent())).not.toContain("diagnosis");
+    vi.mocked(deps.docLocks).mockResolvedValue([]);
+    vi.mocked(deps.docPlaces).mockResolvedValue([]);
+    vi.mocked(deps.listHighlights).mockResolvedValue([]);
+  });
+
   it("asks nothing again once something that went along is kept away", async () => {
     vi.mocked(deps.askAi).mockResolvedValue({ text: "- point", sources: [], engine: "openai", modelName: "M" });
     const { el } = await openRich();
