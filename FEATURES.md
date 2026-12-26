@@ -111,13 +111,13 @@ All of this is built and passes its tests. It stays 🟡 until a second look at 
 |---|---|---|---|
 | Teach-back: explain it in your own words, by voice or text | 🟡 | you tick off the main points yourself | With AI: what you got, what was missing, what the text says differently, each with its place. A part of the Quick check, not a second window. |
 | Voice notes on a passage | 🟡 | the device's own speech recognition, where there is one; else only the recording is kept | Tried with a stand-in for the microphone, not yet on a real phone. |
-| Read-to-action: tasks, habits and reminders from advice in a text | 🟡 | finds sentences that read like advice | With their own page. Reminders come while Paperdesk is open; for others there is a calendar file. |
+| Read-to-action: tasks, habits and reminders from advice in a text | 🟡 | finds sentences that read like advice | With their own page. A weekly habit can be ticked on any day of its week. Actions of a text in the Trash are out of the way until it is restored. Reminders come while Paperdesk is open; for others there is a calendar file. |
 | Insights: how much you understood and remember, beside minutes read | 🟡 | all of it | Ideas remembered, concepts learned, actions done, and a calm calendar of the year instead of a streak. |
 | What helps you ("Reading DNA") | 🟡 | all of it | Compares sittings with and without each aid, on the device, and only speaks up when there is enough to go by. |
 | Ideas that are slipping away | 🟡 | all of it | What you knew and missed again lately. |
 | Everything you marked in one place, with filters, tags and "a few a day" | 🟡 | all of it | |
 | A quote as a picture to share | 🟡 | all of it | Made on the device. |
-| Overview before reading, main points after a chapter, what the book gave you | 🟡 | the key sentences, each with its place | |
+| Overview before reading, main points after a chapter, what the book gave you | 🟡 | the key sentences, each with its place | The card for a finished text waits, with what you typed in it, until you answer or close it. |
 | Highlights from Kindle, Kobo, Google Play Books, Apple Books, Readwise, Hypothesis and Zotero | 🟡 | all of it | From the files these apps write, read on the device; also into the book's own text when you have it. Tried with files made after their formats, not yet with real ones. Undoing an import keeps whatever you wrote or added since, and the same file on two devices comes in once. 🔑 Automatic sync isn't possible, see below. Amazon's own notebook page is recognised but not taken in: whether its terms allow that is for the owner to decide. |
 
 ## Milestone 3 · AI help and knowledge map
