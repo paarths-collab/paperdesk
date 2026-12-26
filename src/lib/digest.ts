@@ -21,21 +21,29 @@ export interface Digest extends DigestData {
 }
 /** A heading in a key: the key is part of the row's id, which a sync server refuses with a line break or past 512 letters. */
 const TITLE_MOST = 120;
-/** `words` is textKey of what was summed up. */
-export const digestKey = (start: number, end: number, words: string, title: string) =>
-  `${start}-${words}#${end}~${[...title.replace(/[\s\u0000-\u001f]+/g, " ").trim()].slice(0, TITLE_MOST).join("")}`;
-const KEY = /^(\d+)-\w+#(\d+)~([\s\S]*)$/;
+/**
+ * `words` is textKey of what was summed up. `partStart` is where the part itself begins: further back than `start` when
+ * only its last pages were summed up. (Written among the words, so the key reads as it always did.)
+ */
+export const digestKey = (start: number, end: number, words: string, title: string, partStart = start) =>
+  `${start}-${words}${partStart < start ? `_in${partStart}` : ""}#${end}~${[...title.replace(/[\s\u0000-\u001f]+/g, " ").trim()].slice(0, TITLE_MOST).join("")}`;
+const KEY = /^(\d+)-\w+?(?:_in(\d+))?#(\d+)~([\s\S]*)$/;
 
-/** The digests of parts, in the order of the text. Of two for the same part, the one that goes further, then the newer. */
+/**
+ * The digests of parts, in the order of the text. Of two for the same part, the one that goes further, then the newer.
+ * Those of a part's last pages begin wherever the reader then was, so they are told apart by where the part begins:
+ * one is shown for it, and none when a summary of the whole part reaches as far. No row is touched.
+ */
 export function digestsOf(rows: readonly Kept[]): Digest[] {
-  const best = new Map<number, Digest & { at: number }>();
+  const whole = new Map<number, Digest & { at: number }>(), last = new Map<number, Digest & { at: number }>();
   for (const row of rows) {
     const m = KEY.exec(row.key), data = m && readShape(DATA_TASKS.digest, row.data);
     if (!m || !data?.summary) continue;
-    const start = +m[1], end = +m[2], old = best.get(start);
-    if (!old || end > old.end || (end === old.end && row.updatedAt > old.at)) best.set(start, { ...data, start, end, title: m[3], by: row.by, at: row.updatedAt });
+    const start = +m[1], end = +m[3], best = m[2] === undefined ? whole : last, part = m[2] === undefined ? start : +m[2], old = best.get(part);
+    if (!old || end > old.end || (end === old.end && row.updatedAt > old.at)) best.set(part, { ...data, start, end, title: m[4], by: row.by, at: row.updatedAt });
   }
-  return [...best.values()].sort((a, b) => a.start - b.start).map(({ at: _, ...d }) => d);
+  const tails = [...last].filter(([part, d]) => !((whole.get(part)?.end ?? -1) >= d.end)).map(([, d]) => d);
+  return [...whole.values(), ...tails].sort((a, b) => a.start - b.start).map(({ at: _, ...d }) => d);
 }
 
 /** A digest in one line: its first sentence. */

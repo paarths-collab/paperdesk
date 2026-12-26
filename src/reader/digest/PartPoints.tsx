@@ -32,7 +32,8 @@ export function PartPoints({ id, choice, moment, offset, ai, onLeave, onGo, onAw
   const part = useMemo(() => thisPart(api!, moment.at, doc.done ? api!.text().length : moment.upTo, offset), [api, doc.done, moment, offset]);
   // One made from the last pages only begins further on than the part does.
   const theirs = useDigests().filter((d) => d.start >= part.start && d.end <= part.end + 2);
-  const kept = theirs.find((d) => d.start === part.start) ?? theirs.at(-1);
+  // The one that goes furthest; of two that stop at the same place, the one of the whole part.
+  const kept = theirs.reduce<Digest | undefined>((best, d) => (!best || d.end > best.end || (d.end === best.end && d.start === part.start) ? d : best), undefined);
   const task = useAiTask<DigestData>(), [wrote, setWrote] = useState(false);
   const digest: (DigestData & { by: string }) | null = task.state === "done" ? { ...task.data, by: task.by } : kept ?? null;
   const older = !wrote && !!kept && part.end - kept.end > OLDER;
@@ -42,7 +43,7 @@ export function PartPoints({ id, choice, moment, offset, ai, onLeave, onGo, onAw
   const lastOnly = task.state === "done" ? from > 0 : !!kept && kept.start > part.start;
 
   // Kept under what was really sent, and named so on the item's page.
-  const sent = () => digestKey(from ? part.back([from, from + 1])[0] : part.start, part.end, textKey(part.text.slice(from)), from ? `${part.title || "What you’ve read"}, the last pages` : part.title);
+  const sent = () => digestKey(from ? part.back([from, from + 1])[0] : part.start, part.end, textKey(part.text.slice(from)), from ? `${part.title || "What you’ve read"}, the last pages` : part.title, part.start);
   const write = (fresh: boolean) => void task.run((signal) => askOnce("digest", { docId: doc.id, kind: DIGEST, key: sent() }, {
     prompt: `Give me the main points${part.title ? ` of “${part.title}”` : ""}.`,
     context: ai.context({ text: part.text, at: part.text.length, upTo: part.text.length }), signal,

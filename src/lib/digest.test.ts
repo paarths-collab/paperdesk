@@ -14,6 +14,13 @@ describe("kept digests", () => {
     expect(digestsMarkdown("Book", list)).toContain("**One**\n\nAll of the first.\n\n- A point.");
     expect(digestsMarkdown("Book", list)).toContain("*Written by AI (Test).*");
   });
+  it("keep one summary of a part's last pages, and none once the whole of it reaches as far", () => {
+    const last = (start: number, end: number, summary: string) => row(digestKey(start, end, `w${end}`, "Springs, the last pages", 0), summary);
+    const early = row(digestKey(0, 3000, "a", "Springs"), "Early.");
+    const rows = [early, last(3300, 9200, "Nine."), last(8200, 14_000, "Fourteen."), last(12_600, 18_600, "Eighteen.")];
+    expect(digestsOf(rows).map((d) => [d.start, d.summary])).toEqual([[0, "Early."], [12_600, "Eighteen."]]);
+    expect(digestsOf([...rows, row(digestKey(0, 19_000, "z", "Springs"), "All of it.")]).map((d) => d.summary)).toEqual(["All of it."]);
+  });
   it("have a key a sync server takes, however the heading is written", () => {
     const sent = (title: string) => validItem({ table: "kept", id: `${"d".repeat(36)}:digest:${digestKey(0, 9, "a", title)}`, v: "v", checksum: "a".repeat(64), payload: "x" } as Item);
     expect(sent("How light\n bends\tin water")).toBe(true);

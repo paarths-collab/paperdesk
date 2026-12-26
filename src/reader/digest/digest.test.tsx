@@ -148,6 +148,33 @@ describe("the main points of a part", () => {
     await seen(() => expect(said()).toContain("It tells only the last pages you read of this part."));
   });
 
+  it("show the rewritten summary of the last pages from then on, and keep one of them for the item", async () => {
+    ai.settings.share = "part";
+    let answers = 0;
+    ai.data.mockImplementation(async () => ({ data: { ...DIGEST, summary: `Answer ${++answers}.` }, by: "Test" }));
+    const pages = Array.from({ length: 30 }, (_, i) => `<p>Page ${i}. ${filler(8)}</p>`).join("");
+    await show({ html: `<h2>Springs</h2>${pages}` });
+    const openAt = async (words: string) => { readAt(words); await s!.run("digest"); };
+    const shows = (n: number) => seen(() => expect(texts(".dg-summary")).toEqual([`Answer ${n}.`]));
+    await openAt("Page 4.");
+    await s!.press("Write a summary");
+    await shows(1);
+    for (const [n, words] of [[2, "Page 12."], [3, "Page 20."]] as const) {
+      await s!.press("Go on reading");
+      await openAt(words);
+      await seen(() => expect(said()).toContain("Written when you had read less of it."));
+      await s!.press("Write it again");
+      await shows(n);
+      await s!.press("Go on reading");
+      await s!.run("digest");
+      await shows(n);
+      expect(said()).not.toContain("Written when you had read less of it.");
+    }
+    const rows = await listKept(s!.r.doc.id, "digest");
+    expect(rows).toHaveLength(3);
+    expect(digestsOf(rows).map((d) => [d.title, d.summary])).toEqual([["Springs", "Answer 1."], ["Springs, the last pages", "Answer 3."]]);
+  });
+
   it("lead on to questions and to things to do", async () => {
     await show({ at: "Halfway down" });
     await s!.run("digest");
