@@ -21,10 +21,10 @@ import {
 
 const SORTS: Filters["sort"][] = ["recent", "opened", "title", "progress", "length"];
 
-export function Snippet({ pieces }: { pieces: Piece[] }) {
+export function Snippet({ pieces, lang }: { pieces: Piece[]; lang?: string }) {
   if (!pieces.length) return null;
   return (
-    <p className="snippet">
+    <p className="snippet" lang={lang}>
       {pieces.map((p, i) => (p.mark ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
     </p>
   );
@@ -444,7 +444,7 @@ function Item(props: {
       <div className="body">
         <h3><a className="open" href={hrefFor.read(d.id)} draggable={false}
           lang={otherLang(d.lang)} onClick={props.selecting ? (e) => { e.preventDefault(); props.onPick(); } : undefined}>{d.title}</a></h3>
-        {props.snippet.length ? <div lang={otherLang(d.lang)}><Snippet pieces={props.snippet} /></div> :
+        {props.snippet.length ? <Snippet pieces={props.snippet} lang={otherLang(d.lang)} /> :
           <p className="snippet" lang={otherLang(d.lang)}>{d.text.slice(0, 220)}</p>}
         <div className="meta">
           {d.author && <span>{d.author}</span>}
