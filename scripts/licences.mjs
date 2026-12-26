@@ -1,7 +1,9 @@
 // What the app is built from belongs to other people, who share it under licences that ask to be named with it. This
-// writes them to licences.txt, for the packages that really are in the build, and stops the build when one of them is
-// shared under terms that don't suit an app that may be sold (the GPL and the AGPL, or none at all).
+// writes them to licences.txt, for the packages that really are in the app's pages and web workers, and stops the build
+// when one of them is shared under terms that don't suit an app that may be sold (the GPL and the AGPL, or none at all).
+// The server's build keeps its packages beside it rather than inside: they are checked, not listed.
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { isBuiltin } from "node:module";
 import { join } from "node:path";
 
 /** Licences that only ask to be passed on with the code. */
@@ -39,18 +41,32 @@ export function licenceText(folders) {
     [...byText].map(([text, { licence, names }]) => `${line}\n${names.join("\n")}\nLicence: ${licence}\n${line}\n\n${text}\n`).join("\n");
 }
 
+/** The package folders whose files are in a build.
+ *  @param {Record<string, any>} bundle */
+const inside = (bundle) => Object.values(bundle).flatMap((file) => (file.type === "chunk" ? file.moduleIds : [])).map(packageOf).filter((folder) => folder && existsSync(join(folder, "package.json")));
+
+/** The packages a build asks for by name and doesn't contain, as the server's does.
+ *  @param {Record<string, any>} bundle */
+const beside = (bundle) => Object.values(bundle).flatMap((file) => (file.type === "chunk" ? [...file.imports, ...file.dynamicImports] : []))
+  .filter((id) => !(id in bundle) && !isBuiltin(id) && /^[@a-z0-9]/i.test(id) && !id.includes(":")).map((id) => id.split("/").slice(0, id.startsWith("@") ? 2 : 1).join("/"));
+
 /** For vite.config.ts: adds licences.txt to the app's own files. `also` are packages that leave no file of theirs in the build, only text.
- *  @param {{ also?: string[] }} [options] @returns {import("vite").Plugin} */
+ *  A web worker is built on its own, so `inWorkers()` belongs in `worker.plugins`.
+ *  @param {{ also?: string[] }} [options] @returns {import("vite").Plugin & { inWorkers: () => import("vite").Plugin }} */
 export function licences({ also = [] } = {}) {
   let root = process.cwd(), server = false;
+  /** @type {Set<string>} */
+  const workers = new Set();
+  const named = (/** @type {string[]} */ names) => names.map((name) => join(root, "node_modules", name));
   return {
     name: "licences",
     apply: "build",
     configResolved(config) { root = config.root; server = !!config.build.ssr; },
+    buildStart() { workers.clear(); },
+    inWorkers: () => ({ name: "licences-of-workers", generateBundle(_, bundle) { for (const folder of inside(bundle)) workers.add(folder); } }),
     generateBundle(_, bundle) {
-      if (server) return;
-      const used = Object.values(bundle).flatMap((file) => (file.type === "chunk" ? file.moduleIds : [])).map(packageOf).filter((folder) => folder && existsSync(join(folder, "package.json")));
-      this.emitFile({ type: "asset", fileName: "licences.txt", source: licenceText([...used, ...also.map((name) => join(root, "node_modules", name))]) });
+      if (server) { licenceText([...inside(bundle), ...named(beside(bundle))]); return; }
+      this.emitFile({ type: "asset", fileName: "licences.txt", source: licenceText([...inside(bundle), ...workers, ...named(also)]) });
     },
   };
 }

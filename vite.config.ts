@@ -62,8 +62,11 @@ function readerApi(): Plugin {
   };
 }
 
+const software = licences({ also: ["tailwindcss"] });
+
 export default defineConfig({
-  plugins: [react(), tailwindcss(), readerApi(), licences({ also: ["tailwindcss"] })],
+  plugins: [react(), tailwindcss(), readerApi(), software],
+  worker: { plugins: () => [software.inWorkers()] },
   server: { host: "127.0.0.1", port: 5173, strictPort: true,
     fs: { deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.reader-data/**", "**/.dev.vars",
       "**/.backups/**", "**/.claude/**", "**/.wrangler/**", "**/.railway/**", "**/.vercel/**",
