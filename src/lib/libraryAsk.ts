@@ -7,6 +7,7 @@ import { db } from "./db";
 import { readPage, sectionAt } from "./find/page";
 import { bare, full, keyTerms } from "./gist";
 import { passageWords } from "./highlightWords";
+import { docToText, type PMNode } from "./notesMarkdown";
 import { allHighlights, listNotes, normalizeDoc } from "./repo";
 import { look, question, rank, spread, type Looked, type Passage, type Question } from "./retrieve";
 import { fold } from "./search";
@@ -28,6 +29,10 @@ export interface Found {
   text: string;
   /** Where it starts in the item's text. */
   start: number;
+  /** A note's passage that takes in quotes from items: those quote cards, and the words around them. A saved answer
+   * keeps them apart, so that each quote still says whose it is and can be kept from the AI with its item. */
+  quoted?: PMNode["attrs"][];
+  own?: string;
 }
 
 export interface Finding {
@@ -49,7 +54,7 @@ export interface FindOptions {
   marksOnly?: boolean;
   away?(docId: string): boolean;
   /** A note as it may be sent (without quotes from items that are kept away). */
-  clean?(note: Note): { title: string; text: string };
+  clean?(note: Note): { title: string; text: string; doc?: unknown };
   /** A highlight's note as it may be sent (without the names of items that are kept away). */
   fit?(note: string): string;
   signal?: AbortSignal;
@@ -62,7 +67,29 @@ const MOST = 12, MOST_ITEMS = 8, PER_ITEM = 3;
 const MINE = 2;
 
 /** What `rank` hands back with a passage. `at`: where a highlight is in its item. `text`: the words of a highlight or a note. */
-interface From { kind: FoundKind; docId: string; id: string; item: string; section: string; at?: number; text?: string }
+interface From { kind: FoundKind; docId: string; id: string; item: string; section: string; at?: number; text?: string; quotes?: Quoted[] }
+
+/** A quote card of a note, and where its lines stand in the note's text. */
+interface Quoted { from: number; to: number; attrs: PMNode["attrs"] }
+function quotedIn(doc: unknown, text: string): Quoted[] {
+  const out: Quoted[] = [];
+  let after = 0;
+  const walk = (n: PMNode) => {
+    if (n?.type !== "quoteCard") return n?.content?.forEach(walk);
+    const lines = docToText({ type: "doc", content: [n] }), from = lines && n.attrs?.docId ? text.indexOf(lines, after) : -1;
+    if (from >= 0) out.push({ from, to: (after = from + lines.length), attrs: n.attrs });
+  };
+  walk(doc as PMNode);
+  return out;
+}
+/** A stretch of a note's text, with what of it is quoted from items. */
+function fromNote(of: From, start: number, end: number): Found {
+  const text = of.text!.slice(start, end), quotes = (of.quotes ?? []).filter((q) => q.from < end && q.to > start);
+  if (!quotes.length) return found(of, text, -1);
+  let own = "", at = start;
+  for (const q of quotes) { own += of.text!.slice(at, Math.max(at, q.from)); at = q.to; }
+  return { ...found(of, text, -1), quoted: quotes.map((q) => q.attrs), own: (own + of.text!.slice(at, Math.max(at, end))).trim() };
+}
 
 const itemKey = (f: Pick<From, "docId" | "id">) => f.docId || `note:${f.id}`;
 
@@ -87,16 +114,16 @@ async function lookThrough(q: Question, opts: FindOptions, only?: string[]) {
   for (const h of await allHighlights()) {
     const d = byId.get(h.docId);
     if (!d || h.deleted) continue;
-    const said = passageWords(h), note = h.note?.trim(), text = note ? `${said}\nMy note: ${opts.fit ? opts.fit(note) : note}` : said;
+    const said = passageWords(h), mine = h.note?.trim() ?? "", note = opts.fit ? opts.fit(mine) : mine, text = note ? `${said}\nMy note: ${note}` : said;
     const of: From = { kind: "highlight", docId: d.id, id: h.id, item: d.title, section: h.section ?? "", at: h.start, text };
     looked.push(await look(text, q, of, { weight: MINE, signal }));
   }
   for (const n of await listNotes()) {
     const d = byId.get(n.docId);
     if (only ? !d : n.docId && !d) continue; // of an item that is in Trash, or kept away
-    const clean = forAi && opts.clean ? opts.clean(n) : n;
-    if (!clean.text.trim()) continue;
-    looked.push(await look(clean.text, q, { kind: "note", docId: n.docId, id: n.id, item: d?.title || clean.title, section: "", text: clean.text }, { weight: MINE, signal }));
+    const clean: { title: string; text: string; doc?: unknown } = forAi && opts.clean ? opts.clean(n) : n, { text } = clean;
+    if (!text.trim()) continue;
+    looked.push(await look(text, q, { kind: "note", docId: n.docId, id: n.id, item: d?.title || clean.title, section: "", text, quotes: quotedIn(clean.doc, text) }, { weight: MINE, signal }));
   }
   if (!opts.marksOnly) for (const d of open) {
     signal?.throwIfAborted();
@@ -149,7 +176,7 @@ async function filled(chosen: Passage<From>[]): Promise<Found[]> {
   };
   return Promise.all(chosen.map(async ({ of, start, end }) => {
     if (of.kind === "highlight") return found(of, of.text!, of.at!);
-    if (of.kind === "note") return found(of, of.text!.slice(start, end), -1);
+    if (of.kind === "note") return fromNote(of, start, end);
     const read = await pageOf(of.docId), text = read?.text ?? "";
     const section = (read && sectionAt(read.page, start)?.title) || "";
     // A passage that opens with its own heading would say it twice: it is named above the passage already.
@@ -204,7 +231,7 @@ export async function comparePassages(ids: [string, string], opts: FindOptions):
     const chosen = spreadOut(list.filter((p) => p.of.docId === d.id)).slice(0, 3);
     // Highlights say what mattered to the person, also when they share no word with the other item.
     const marks = looked.filter((l) => l.of.docId === d.id && l.of.kind !== "text" && !chosen.some((p) => p.of.id === l.of.id)).slice(0, 2);
-    const mine = [...(await filled(chosen)), ...marks.map((l) => found(l.of, l.of.text!.slice(0, 1500), l.of.at ?? -1))];
+    const mine = [...(await filled(chosen)), ...marks.map((l) => (l.of.kind === "note" ? fromNote(l.of, 0, 1500) : found(l.of, l.of.text!.slice(0, 1500), l.of.at ?? -1)))];
     if (!opts.marksOnly && chosen.filter((p) => p.of.kind === "text").length < 2) {
       const { upTo } = savedReading({ ...d, html: "", text }), page = readPage(html, text);
       for (const [a, b] of spread(text, { upTo, budget: 3300, starts: page.starts })) {

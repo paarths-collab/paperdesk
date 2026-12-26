@@ -261,6 +261,8 @@ interface Asked {
   written: unknown;
   headings: PMNode[];
   left: boolean;
+  /** The highlight notes that went along, to see later whether all of them still may. */
+  marks: string[];
   /** There is a selection that an answer could take the place of. */
   selected: boolean;
   /** Why it may not ("" when it may). */
@@ -506,7 +508,7 @@ export function NotesEditor(props: {
       const away = await keptAway();
       if (!mine()) return;
       if (note.docId && away.has(note.docId)) return fail(away.get(note.docId)!);
-      if (base.headings.some((h) => namesAway(h, base.written, away)) || sendableNote(base.sent, "", { ...away, titles: keptTitles(base.written, away) }).left || base.context.some((c) => noteToSend(c.text, away) !== c.text)) return fail("This note quotes something you keep away from AI since. Start again, and that is left out.");
+      if (base.headings.some((h) => namesAway(h, base.written, away)) || sendableNote(base.sent, "", { ...away, titles: keptTitles(base.written, away) }).left || base.marks.some((m) => noteToSend(m, away) !== m)) return fail("This note quotes something you keep away from AI since. Start again, and that is left out.");
       const res = await ask({ task: "note-action", prompt: base.prompt, context: base.context, model: opts.model, engine: opts.engine, signal: c.signal }, (soFar) => { if (mine()) setRun((r) => (r ? { ...r, text: restoreQuotes(soFar, base.cards).md } : r)); });
       if (!mine()) return;
       const answer = (res.text || "").trim();
@@ -534,7 +536,7 @@ export function NotesEditor(props: {
     const piece = at && at.from < at.to ? pieceOf(doc, at) : null;
     const was = at ? JSON.stringify(doc.slice(at.from, at.to).toJSON()) : "";
     const label = action.id === "translate" ? `Translate into ${opts.language || "English"}` : SELECTION_ACTIONS.slice(0, 4).includes(action) ? `Improve: ${action.label.toLowerCase()}` : action.label;
-    const none = { action, label, prompt: "", context: [], sent: null, written: null, headings: [], left: false, selected: false, keeps: "", cards: [], was: "" };
+    const none = { action, label, prompt: "", context: [], sent: null, written: null, headings: [], left: false, marks: [], selected: false, keeps: "", cards: [], was: "" };
     const fail = (message: string) => setRun({ ...none, status: "error", text: "", canReplace: false, replaceFirst: false, problem: { message, retry: false, useOpenAi: false } });
     try {
       const away = await keptAway();
@@ -551,10 +553,12 @@ export function NotesEditor(props: {
       const d = note.docId && action.on === "note" ? await getDoc(note.docId) : undefined, article = articleFor(share, d);
       let highlights: { text: string; note?: string; title?: string }[] | undefined;
       if (action.needs === "highlights") {
-        if (action.id === "outline" && note.docId) highlights = fromHighlights(await listHighlights(note.docId), d?.title).map((h) => ({ ...h, note: noteToSend(h.note, away) }));
+        if (action.id === "outline" && note.docId) highlights = fromHighlights(await listHighlights(note.docId), away, d?.title);
         if (!highlights?.length) highlights = cardsAsHighlights(docJson);
         if (!highlights.length && clean.left) return fail(LEFT_OUT);
       }
+      // Code goes as it is written, not as Markdown: only when none of it has to stay here.
+      if (code && clean.left) return fail(LEFT_OUT);
       const selection = !at || !piece ? "" : code ? doc.textBetween(at.from, at.to, "\n") : md;
       const built = buildRequest(action, { selection, note: { title: titleFromText(docToText(docJson)), markdown: md }, article, noArticle: d?.text.trim() && share === "passage" ? ONLY_SELECTION : "", highlights, language: opts.language });
       const keeps = !piece || code ? ""
@@ -563,7 +567,7 @@ export function NotesEditor(props: {
         : faithful(piece) && !cutsApart(doc, at!) && sel.ranges.length === 1 && joins(doc, at!) ? "" : "It can only be inserted: replacing would lose some of your layout.";
       const headings: PMNode[] = [];
       if (at) doc.nodesBetween(at.from, at.to, (n) => { if (n.type.name === "heading") headings.push(n.toJSON() as PMNode); });
-      await execute({ action, label, ...built, sent: docJson, written, headings: headings.filter((h) => !namesAway(h, written, away)), left: clean.left, selected: !!piece, keeps, cards: marked?.cards ?? [], was });
+      await execute({ action, label, ...built, sent: docJson, written, headings: headings.filter((h) => !namesAway(h, written, away)), left: clean.left, marks: highlights?.map((h) => h.note ?? "") ?? [], selected: !!piece, keeps, cards: marked?.cards ?? [], was });
     } catch (e) {
       fail(e instanceof Error && e.message ? e.message : "That didn’t work. Try again.");
     }

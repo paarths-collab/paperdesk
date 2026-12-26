@@ -89,8 +89,22 @@ export function sharedNote(share: Share, hasPassage: boolean, story = false): st
 export interface KeptNames { titles?: readonly string[]; /** Does `[[name]]` lead to one of them, whatever it is called now? */ linked?(name: string): boolean }
 // A name as `[[` writes it: without square brackets of its own.
 const written = (s: string) => s.replace(/[[\]\s]+/g, " ").trim().toLowerCase();
+export const plain = (s: string): string => s.replace(/\s+/g, " ").trim().toLowerCase();
 
-/** A highlight's note (or other plain words) as it may be sent: a `[[Name]]` of a kept-away item goes without the name. */
+/** Does a line, a heading or a title name one of these items (given as `plain` has them)? A very short name only counts when it is all there is. */
+export function names(said: string, titles: Iterable<string>): boolean {
+  const s = plain(said);
+  return [...titles].some((t) => s === t || s === `notes on ${t}` || s.includes(`“${t}”`) || (t.length >= 8 && s.includes(t)));
+}
+
+/** A `[[Name]]` of a kept-away item goes without the name. */
+export function unlinkNames(words: string, kept: KeptNames): string {
+  return words.replace(/\[\[([^[\]\n]+)\]\]/g, (all: string, name: string) => (kept.linked?.(name) || kept.titles?.some((t) => written(t) === written(name)) ? "(a link)" : all));
+}
+
+/** A highlight's note (plain words) as it may be sent: without kept-away links, and without lines that name one of those items. */
 export function noteToSend(note: string, kept: KeptNames): string {
-  return note.replace(/\[\[([^[\]\n]+)\]\]/g, (all: string, name: string) => (kept.linked?.(name) || kept.titles?.some((t) => written(t) === written(name)) ? "(a link)" : all));
+  const titles = (kept.titles ?? []).map(plain).filter(Boolean);
+  const out = unlinkNames(note, kept).split("\n").filter((line) => !names(line, titles)).join("\n");
+  return names(out, titles) ? "" : out; // a name broken over two lines
 }

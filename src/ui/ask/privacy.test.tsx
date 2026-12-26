@@ -93,6 +93,66 @@ describe("a saved answer and an item kept away from AI", () => {
   });
 });
 
+/** A note of the person's own that quotes an item. */
+const quoting = (docId: string, title: string) => {
+  const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Thinking about sleep apnoea this week." }] }, { type: "quoteCard", attrs: { docId, highlightId: "", color: "yellow", text: SECRET, note: "", title } }] };
+  return saveNote({ id: "own", title: "Jottings", doc, text: docToText(doc), docId: "", quotes: [] });
+};
+/** What goes along with a question about a note. */
+const body = async (md: string) => JSON.stringify((await aboutNote("", "x", markdownToDoc(md))).context);
+
+describe("a note and an item kept away from AI", () => {
+  it.each(["kept away before", "kept away after"])("keeps the words quoted in the person's own note apart in a saved answer (%s)", async (when) => {
+    const away = when === "kept away before";
+    await open(); const d = await letter("Scan", away ? { noAi: true } : {});
+    await quoting(d.id, "Scan");
+    const asked = await ask("sleep apnoea", false);
+    const { note, about, body: all } = await sentAbout(asked, async () => { if (!away) await updateDoc(d.id, { noAi: true }); });
+    expect(docToText(note.doc)).toContain("apnoea was found"); // the saved note still has it all
+    expect(JSON.stringify(about.context)).toContain("Thinking about sleep apnoea this week.");
+    expect(all).not.toContain("apnoea was found");
+  });
+
+  it("does not send a quote card's source when it names a kept-away item", async () => {
+    await open(); await letter(TITLE, { noAi: true });
+    await saveNote({ id: "n2", title: `Notes on ${TITLE}`, doc: markdownToDoc("I worry about sleep apnoea now."), text: "I worry about sleep apnoea now.", docId: "", quotes: [] });
+    const { about, body: all } = await sentAbout(await ask("sleep apnoea", false));
+    expect(JSON.stringify(about.context)).toContain("I worry about sleep apnoea now.");
+    expect(all).not.toContain(TITLE);
+  });
+
+  it("knows the old name of a renamed item from a card that names its section too", async () => {
+    const a = await open();
+    const d = await saveDoc({ ...newDoc("Letter, from the ward", [SECRET]), html: `<h2>Results</h2><p>${SECRET}</p>`, text: `Results\n${SECRET}` });
+    answer = says("Both are about sleep [p1][p2]. Letter, from the ward speaks of a test.");
+    const asked = await runAsk({ q: "", ids: [a.id, d.id], send: true, signal: new AbortController().signal });
+    const note = (await getNote(await saveAsNote(asked)))!;
+    expect(docToMarkdown(note.doc)).toContain("Letter, from the ward, Results");
+    await updateDoc(d.id, { title: "Other", noAi: true });
+    const about = await aboutNote("", note.title, note.doc);
+    expect(JSON.stringify(about.context)).not.toContain("from the ward");
+  });
+
+  it("leaves out a line of a highlight's note that names a kept-away item in plain words", async () => {
+    const a = await open(); await letter(TITLE, { noAi: true });
+    await putHighlight({ id: "h1", created: 1, updatedAt: 1, deleted: false, docId: a.id, color: "yellow", start: 0, end: 25, text: "Sleep sorts the day", prefix: "", suffix: "", note: `Sleep: like “${TITLE}” says\nSleep early` });
+    await ask("What have I read about sleep?", true);
+    expect(sent.join("")).toContain("Sleep early");
+    expect(sent.join("")).not.toContain(TITLE);
+  });
+
+  it.each([
+    ["a block of code", `\`\`\`\nsee ${TITLE}\n\`\`\``],
+    ["the language of a block of code", `\`\`\`${TITLE.replace(/ /g, "\u00a0")}\nx = 1\n\`\`\``],
+    ["a fold's title", `<details>\n<summary>${TITLE}</summary>\n\nInside\n\n</details>`],
+    ["a table and a check list", `| a | b |\n|---|---|\n| ${TITLE} | x |\n\n- [ ] read ${TITLE}`],
+  ])("sends nothing of the name from %s", async (_what, md) => {
+    await letter(TITLE, { noAi: true });
+    expect(await body(`Kept line.\n\n${md}`)).toContain("Kept line.");
+    expect((await body(md)).replace(/\u00a0/g, " ")).not.toContain(TITLE);
+  });
+});
+
 describe("[[links]] written in highlight notes", () => {
   const mark = async (docId: string, note: string) => putHighlight({ id: "h1", created: 1, updatedAt: 1, deleted: false, docId, color: "yellow", start: 0, end: 25, text: "Sleep sorts the day", prefix: "", suffix: "", note });
 

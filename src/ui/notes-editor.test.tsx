@@ -732,6 +732,39 @@ describe("an AI answer never takes away what it wasn't given and gave back", () 
     vi.mocked(deps.listHighlights).mockResolvedValue([]);
   });
 
+  it("outlines highlights without the lines of their notes that name a kept-away item, and asks no more once one does", async () => {
+    vi.mocked(deps.askAi).mockResolvedValue({ text: "- point", sources: [], engine: "openai", modelName: "M" });
+    vi.mocked(deps.docPlaces).mockResolvedValue([{ id: "d2", title: "My diagnosis letter" }] as never);
+    vi.mocked(deps.listHighlights).mockResolvedValue([hl({ note: "as in My diagnosis letter\nsleep early" })]);
+    const { el } = await open(makeNote({ id: "n7", docId: "d1", doc, text: "Plan\nfirst words" }));
+    vi.mocked(deps.docLocks).mockResolvedValue([{ id: "d2", noAi: true }]);
+    let made = await run(el, "Outline from my highlights");
+    expect(JSON.stringify(sent())).toContain("sleep early");
+    expect(JSON.stringify(sent())).not.toContain("diagnosis");
+    await click(byText(made, "button", "Discard"));
+    vi.mocked(deps.askAi).mockClear();
+    vi.mocked(deps.docLocks).mockResolvedValue([]);
+    made = await run(el, "Outline from my highlights");
+    vi.mocked(deps.docLocks).mockResolvedValue([{ id: "d2", noAi: true }]);
+    await click(byText(made, "button", "Deeper"));
+    expect(deps.askAi).toHaveBeenCalledTimes(1);
+    vi.mocked(deps.docLocks).mockResolvedValue([]);
+    vi.mocked(deps.docPlaces).mockResolvedValue([]);
+    vi.mocked(deps.listHighlights).mockResolvedValue([]);
+  });
+
+  it("sends nothing of code selected in a block that names a kept-away item", async () => {
+    vi.mocked(deps.docLocks).mockResolvedValue([{ id: "d2", noAi: true }]);
+    vi.mocked(deps.docPlaces).mockResolvedValue([{ id: "d2", title: "My diagnosis letter" }] as never);
+    const { el, editor } = await openRich({ type: "doc", content: [{ type: "codeBlock", attrs: { language: null }, content: [t("see My diagnosis letter")] }] });
+    await act$(() => editor.commands.setTextSelection({ from: 1, to: 24 }));
+    const made = await run(el, "Clearer");
+    expect(made.querySelector("[role=alert]")?.textContent).toBe("What you keep away from AI was left out.");
+    expect(deps.askAi).not.toHaveBeenCalled();
+    vi.mocked(deps.docLocks).mockResolvedValue([]);
+    vi.mocked(deps.docPlaces).mockResolvedValue([]);
+  });
+
   it("asks nothing again once something that went along is kept away", async () => {
     vi.mocked(deps.askAi).mockResolvedValue({ text: "- point", sources: [], engine: "openai", modelName: "M" });
     const { el } = await openRich();

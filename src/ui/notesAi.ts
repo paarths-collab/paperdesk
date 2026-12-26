@@ -4,7 +4,7 @@
 // the person accepts it.
 import { passageWords } from "../lib/highlightWords";
 import { docToMarkdown, docToText, markdownToDoc, titleFromText, type PMNode } from "../lib/notesMarkdown";
-import { articleContext, noteToSend, savedReading, type KeptNames, type Share } from "../lib/aiContext";
+import { articleContext, names, noteToSend, plain, savedReading, unlinkNames, type KeptNames, type Share } from "../lib/aiContext";
 import type { Highlight } from "../lib/types";
 
 export interface AiContextPart { label: string; title?: string; text: string }
@@ -103,26 +103,29 @@ export function withoutQuotesFrom<T>(doc: T, away: Pick<ReadonlySet<string>, "ha
   return clean(doc as Node) as T;
 }
 
-const plain = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
-/** Does a heading or a title name one of these items? A very short name only counts when it is all there is. */
-function names(said: string, titles: ReadonlySet<string>): boolean {
-  const s = plain(said);
-  return [...titles].some((t) => s === t || s === `notes on ${t}` || s.includes(`“${t}”`) || (t.length >= 8 && s.includes(t)));
-}
-
 type Kept = KeptNames & { has(docId: string): boolean };
+
+/** What a quote card's title may call its item. A saved answer numbers its quotes, names the section after the item
+ * ("[2] Title, Section") and says of some that they are the person's own. A title may have commas itself, so every start of it counts. */
+function cardNames(title: unknown): string[] {
+  const said = String(title ?? ""), bare = said.replace(/^\[\d+\] | \(your (highlight|note)\)$/g, "");
+  const parts = /^\[\d+\] /.test(said) ? bare.split(", ") : [bare];
+  return parts.map((_, i) => plain(parts.slice(0, i + 1).join(", "))).filter(Boolean);
+}
 
 /** What the items kept away are called: now, and when a quote in this note was taken from them (they may be renamed). */
 export function keptTitles(doc: unknown, away: Kept): string[] {
   const titles = new Set(away.titles?.map(plain));
-  // A saved answer numbers its quotes, and says of some that they are the person's own: the name is what is between.
-  for (const q of quoteNodes(doc)) if (away.has(String(q.attrs?.docId ?? ""))) titles.add(plain(String(q.attrs?.title ?? "").replace(/^\[\d+\] | \(your (highlight|note)\)$/g, "")));
+  for (const q of quoteNodes(doc)) if (away.has(String(q.attrs?.docId ?? ""))) cardNames(q.attrs?.title).forEach((t) => titles.add(t));
   titles.delete("");
   return [...titles];
 }
 
 /** Does this heading of the note name an item that is kept away? */
-export const namesAway = (heading: PMNode, doc: unknown, away: Kept): boolean => names(docToText(heading), new Set(keptTitles(doc, away)));
+export const namesAway = (heading: PMNode, doc: unknown, away: Kept): boolean => names(docToText(heading), keptTitles(doc, away));
+
+/** A block that holds words itself: a paragraph, a heading, a block of code, a fold's title, or a kind not known yet. */
+const isLine = (n: PMNode): boolean => !!n.content?.some((c) => c.type === "text" || c.type === "hardBreak" || c.type === "wikiLink");
 
 /** Does a link written in this line lead to an item that is kept away, or to one of its places? */
 const leadsAway = (n: PMNode, away: Kept): boolean => !!n.content?.some((c) => c.marks?.some((m) => {
@@ -131,22 +134,26 @@ const leadsAway = (n: PMNode, away: Kept): boolean => !!n.content?.some((c) => c
 }));
 
 /**
- * A note as it may be sent: without those quotes, without headings, lines or a title that name one of those items
+ * A note as it may be sent: without those quotes, without headings, lines (of any kind, code too), quote sources or a title that name one of those items
  * ("Notes on …" is the app's own wording for a note made from highlights), and without lines that link to one.
  * `left`: something was left out.
  */
 export function sendableNote<T>(doc: T, title: string, away: Kept): { doc: T; title: string; left: boolean } {
-  const titles = new Set(keptTitles(doc, away)), fit = (words: unknown) => noteToSend(String(words ?? ""), { titles: [...titles], linked: away.linked });
+  const titles = new Set(keptTitles(doc, away)), fit = (words: unknown) => unlinkNames(String(words ?? ""), { titles: [...titles], linked: away.linked });
   const unnamed = (n: PMNode): PMNode => (Array.isArray(n?.content) ? { ...n, content: n.content.filter((c) => !(c.type === "heading" && names(docToText(c), titles))).map(unnamed) } : n);
   // A link says the name of what it leads to: one to a kept-away item, or by its name, goes without it.
   const unlinked = (n: PMNode): PMNode => {
     if (n?.type === "wikiLink" && (away.has(String(n.attrs?.id ?? "")) || names(String(n.attrs?.name ?? ""), titles))) return { type: "text", text: "(a link)" };
     if (n?.type === "text") return fit(n.text) === n.text ? n : { ...n, text: fit(n.text) };
-    if (n?.type === "quoteCard") return { ...n, attrs: { ...n.attrs, ...Object.fromEntries(["text", "note"].filter((k) => n.attrs?.[k]).map((k) => [k, fit(n.attrs![k])])) } };
+    if (n?.type === "quoteCard") {
+      const source = cardNames(n.attrs?.title).some((t) => names(t, titles)) ? { title: "" } : {};
+      return { ...n, attrs: { ...n.attrs, ...Object.fromEntries(["text", "note"].filter((k) => n.attrs?.[k]).map((k) => [k, fit(n.attrs![k])])), ...source } };
+    }
+    if (n?.type === "codeBlock" && names(String(n.attrs?.language ?? ""), titles)) n = { ...n, attrs: { ...n.attrs, language: null } };
     return Array.isArray(n?.content) ? { ...n, content: n.content.map(unlinked) } : n;
   };
   const says = (n: PMNode) => (n.type === "quoteCard" ? names(`${n.attrs?.text ?? ""}\n${n.attrs?.note ?? ""}`, titles)
-    : (n.type === "paragraph" || n.type === "heading") && (leadsAway(n, away) || names(docToText(n), titles)));
+    : isLine(n) && (leadsAway(n, away) || names(docToText(n), titles)));
   const unsaid = (n: PMNode): PMNode => (Array.isArray(n?.content) ? { ...n, content: n.content.filter((c) => !says(c)).map(unsaid) } : n);
   const clean = unsaid(unlinked(unnamed(withoutQuotesFrom(doc, away) as PMNode))) as T;
   const left = JSON.stringify(clean) !== JSON.stringify(doc), renamed = left || names(title, titles);
@@ -279,7 +286,8 @@ export function cardsAsHighlights(doc: unknown): { text: string; note: string; t
   return out;
 }
 
-export const fromHighlights = (hs: Highlight[], title?: string) => hs.map((h) => ({ text: passageWords(h), note: h.note, title }));
+/** Highlights as material for a request: their notes go as they may (see noteToSend). */
+export const fromHighlights = (hs: Highlight[], kept: KeptNames, title?: string) => hs.map((h) => ({ text: passageWords(h), note: noteToSend(h.note, kept), title }));
 
 // ── Errors in plain English ──
 export interface AiProblem { message: string; useOpenAi: boolean; retry: boolean }

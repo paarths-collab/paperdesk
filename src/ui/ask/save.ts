@@ -12,11 +12,15 @@ export const hrefOf = (p: Found, place: [number, number] = [0, 0]): string =>
     : hrefFor.passage(p.docId, { offset: p.start + place[0], snippet: p.text.slice(place[0]) });
 
 /** One passage as it stands in the note: a card with the words, and the way back to them. Its number and name are part of
- * the card, so that they go with it when the item is kept away from AI. */
+ * the card, so that they go with it when the item is kept away from AI. Words a note quoted from an item get a card of
+ * that item's own, for the same reason. */
 function card(p: Found, number: number): PMNode[] {
   const link: PMNode = { type: "paragraph", content: [{ type: "text", text: "Go to the passage", marks: [{ type: "link", attrs: { href: hrefOf(p) } }] }] };
-  const quote: PMNode = { type: "quoteCard", attrs: { highlightId: p.kind === "highlight" ? p.id : "", docId: p.docId, color: "yellow", text: p.text.slice(0, 1500), note: "", title: `[${number}] ${nameOf(p)}` } };
-  return [quote, ...(p.kind === "highlight" ? [] : [link])];
+  const named = (name: unknown) => `[${number}] ${String(name ?? "").replace(/^\[\d+\] /, "")}`;
+  const words = p.quoted ? p.own! : p.text;
+  const mine: PMNode = { type: "quoteCard", attrs: { highlightId: p.kind === "highlight" ? p.id : "", docId: p.docId, color: "yellow", text: words.slice(0, 1500), note: "", title: named(nameOf(p)) } };
+  const quoted = (p.quoted ?? []).map((attrs): PMNode => ({ type: "quoteCard", attrs: { ...attrs, title: named(attrs?.title) } }));
+  return [...(words ? [mine] : []), ...quoted, ...(p.kind === "highlight" ? [] : [link])];
 }
 
 export async function saveAsNote(asked: Asked): Promise<string> {

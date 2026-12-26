@@ -47,7 +47,7 @@ export async function runAsk({ q, ids, send, model: chosen, signal, onLook, onFo
   const opts: FindOptions = {
     forAi: send, marksOnly, signal, onProgress: onLook, away: away && ((id) => away.has(id)),
     fit: away && ((note) => noteToSend(note, away)),
-    clean: away && ((note) => { const c = sendableNote(note.doc, note.title, away); return { title: c.title, text: docToText(c.doc) }; }),
+    clean: away && ((note) => { const c = sendableNote(note.doc, note.title, away); return { title: c.title, text: docToText(c.doc), doc: c.doc }; }),
   };
   const compared = ids && (await comparePassages(ids, opts));
   const finding: Finding = compared ?? (await findPassages(question(q, { also }), opts));
