@@ -189,6 +189,21 @@ describe("lines that stay lines", () => {
     const blocks = pdfBlocks([page(wide, long(a, 720), long(b, 706), long(c, 692))]);
     expect(blocks.filter((o) => o.t === "li").map((o) => o.s)).toEqual([a, b, c].map((s) => s.slice(2)));
   });
+  it.each([["numbers", "1.", "2."], ["dots", "•", "•"]])("keeps a hanging point in its list when its rest stands alone on the next page: %s", (_, a, b) => {
+    // The list stands in from the text, and the last page holds nothing but the rest of its last point.
+    const first = page(wide, full(`${a} Walk along the wall to the lighthouse and wait there until all of the`, 720, 74), piece("others have come.", 88, 706, 110),
+      full(`${b} Show the ticket to the man at the gate and keep the other half of it,`, 692, 74));
+    const next = page(piece("because it is needed again.", 88, 760, 170));
+    expect(pdfBlocks([first, next]).filter((o) => o.t === "li").map((o) => o.s)).toEqual(
+      ["Walk along the wall to the lighthouse and wait there until all of the others have come.", "Show the ticket to the man at the gate and keep the other half of it, because it is needed again."]);
+  });
+  it("keeps a long-dash point that ends a page in its list, after points that hang and end with full stops", () => {
+    const first = page(wide, full("– Take the early bus that goes to the old harbour and get off at the", 720, 60), piece("last stop.", 72, 706, 60),
+      full("– Walk along the wall to the lighthouse and wait there for all of the", 692, 60), piece("others.", 72, 678, 40),
+      full("– Show the ticket to the man at the gate and keep the other half of it,", 664, 60));
+    const next = page(piece("for the way home.", 72, 760, 110), piece("The boat leaves in the morning.", 50, 732, 200));
+    expect(pdfBlocks([first, next]).filter((o) => o.t === "li")).toHaveLength(3);
+  });
   // The second page's margin stands where the first one's does, or not: the inner and outer margins of a book.
   it.each([0, 30, -30])("keeps speech whole that begins on the last line of a page (margin moved by %i)", (by) => {
     const first = page(full("The old man looked at the sea for a long time before he gave her", 756, 66), full("an answer to the question that she had asked him by the old wall of the", 742),
