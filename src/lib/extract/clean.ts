@@ -225,9 +225,10 @@ export function trimJunk(root: Element): number {
   root.querySelectorAll("p, div, span, figcaption, li, h2, h3, h4, h5, h6, a, button").forEach((el) => {
     if (el.isConnected && el.children.length <= 1 && CHROME.test(flat(el.textContent))) { el.remove(); removed++; }
   });
-  // The same block twice in a row (Readability's duplicated dek).
+  // The same block twice in a row (Readability's duplicated dek). Only at the beginning: further down it is a refrain,
+  // or a question asked again.
   const bl = blocksOf(root);
-  for (let i = 1; i < bl.length; i++) {
+  for (let i = 1; i < Math.min(bl.length, 4); i++) {
     const t = flat(bl[i].textContent);
     if (t.length > 20 && t === flat(bl[i - 1].textContent)) { bl[i].remove(); removed++; }
   }

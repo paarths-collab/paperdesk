@@ -74,6 +74,13 @@ describe("trimJunk", () => {
     trimJunk(w.body);
     expect(w.querySelectorAll("li")).toHaveLength(3);
   });
+  it("drops a doubled introduction, but keeps a line said again further down", () => {
+    const d = doc(`<p>The dek of this story, said once.</p><p>The dek of this story, said once.</p>${para(40)}${para(40, "more")}${para(40, "again")}<p>The boats are coming home tonight</p><p>The boats are coming home tonight</p>${para(40, "end")}`);
+    trimJunk(d.body);
+    expect(texts(d).filter((t) => t.startsWith("The dek"))).toHaveLength(1);
+    expect(texts(d).filter((t) => t.startsWith("The boats"))).toHaveLength(2);
+  });
+
   it("never takes more than about a third of the text", () => {
     const d = doc(`<div>${para(30)}<h2>Related</h2>${para(200)}</div>`);
     trimJunk(d.body);
