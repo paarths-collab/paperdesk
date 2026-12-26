@@ -38,6 +38,10 @@ export interface Revision {
 export interface RecoverySnapshot { id: string; createdAt: number; json: string; hash?: string; size?: number; }
 export interface DictationDraft {
   id: string; noteId: string; createdAt: number; audio: Blob; text: string; error: string;
+  /** The item it was said about (from the reader), so that keeping that away from AI covers the recording too. */
+  docId?: string;
+  /** It was made while nothing of that item could be sent: that still holds if the item is gone. */
+  held?: boolean;
 }
 
 export class ReaderDB extends Dexie {
