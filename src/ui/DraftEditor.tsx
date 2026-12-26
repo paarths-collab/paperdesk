@@ -99,6 +99,8 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER 
         ...(genre !== ai.genre ? { genre: true } : {}),
         ...(String(tagList) !== String(ai.tags) ? { tags: true } : {}),
         ...(finalTitle !== r.title ? { title: true } : {}),
+        ...(author.trim() !== r.author ? { author: true } : {}),
+        ...(summary.trim() !== ai.summary ? { summary: true } : {}),
       },
       folderId: inFolder,
     };

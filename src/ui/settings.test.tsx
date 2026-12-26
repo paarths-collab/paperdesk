@@ -3,7 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./deps", async () => (await import("./test-utils")).makeDeps());
 import { act } from "react";
 import * as deps from "./deps";
-import { counted, Settings } from "./Settings";
+import { counted, Settings, SYNCED } from "./Settings";
+import { SHARED } from "../lib/repo";
 import { parseHash } from "./router";
 import { KEYS } from "./prefs";
 import { toggleColor } from "../lib/palette";
@@ -128,6 +129,15 @@ describe("Settings", () => {
     expect(el.querySelector('input[type="password"]')).toBeNull();
     expect(el.textContent).not.toContain("Sign out");
     expect(el.querySelector('a[href="#/recovery"]')).toBeTruthy();
+  });
+
+  it("says truly what sync takes along: every shared setting is named", async () => {
+    // A new shared setting fails here until the sentence names it.
+    const named: Record<(typeof SHARED)[number], string> = { meanings: "colour names", goal: "Your goal", recall: "practice plan", needs: "what you find hard", setupAt: "", privacy: "how much the AI may see" };
+    for (const key of SHARED) expect([key, SYNCED.includes(named[key] ?? "\0")]).toEqual([key, true]);
+    const el = await render(<Settings route={parseHash("#/settings")} />);
+    expect(el.textContent).toContain(SYNCED);
+    expect(el.textContent).not.toContain("Backups, settings,");
   });
 
   it("warns when the browser hasn't promised persistent storage", async () => {

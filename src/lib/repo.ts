@@ -7,6 +7,7 @@ import { DEFAULT_READING, mergeComfort, mergeGoal, mergeModes, mergeRecall, merg
 import { normalizeStudy, type StudyRows } from "./studyRows";
 import { bool, num, obj, str } from "./values";
 import { putDoc, wholeDoc } from "./content";
+import { keepUnsaid } from "./joinRows";
 import { fold, searchWords } from "./search";
 import type { Doc, Folder, Highlight, Note, Position, Settings } from "./types";
 import { buildTree, checkFolderName, compareNames, subtree } from "./folders";
@@ -50,6 +51,10 @@ export const safeColor = (id: unknown) => {
 /** A timestamp newer than both now and the row's last one, so an edit always wins over what it replaces. */
 export const stamp = (prev?: number) => Math.max(Date.now(), (prev || 0) + 1);
 
+/** The fields of `x` that this version doesn't know: a later one wrote them, and they go along unchanged. */
+const unknown = (x: Record<string, any>, known: object, optional: string[] = []) =>
+  Object.fromEntries(Object.entries(x).filter(([k]) => !(k in known) && !optional.includes(k)));
+
 /** Every field of a Doc, with safe defaults for anything missing or the wrong type. */
 export function normalizeDoc(x: unknown): Doc {
   const d = obj(x);
@@ -71,7 +76,7 @@ export function normalizeDoc(x: unknown): Doc {
     summary: str(d.summary),
     genre: str(d.genre),
     tags: Array.isArray(d.tags) ? d.tags.filter((t: unknown) => typeof t === "string") : [],
-    userSet: Object.fromEntries(Object.entries(us).filter(([k, v]) => ["genre", "tags", "title"].includes(k) && typeof v === "boolean")),
+    userSet: Object.fromEntries(Object.entries(us).filter(([, v]) => typeof v === "boolean")),
     previewOnly: bool(d.previewOnly),
     folderId: str(d.folderId),
     extractor: str(d.extractor),
@@ -82,24 +87,28 @@ export function normalizeDoc(x: unknown): Doc {
     updatedAt: num(d.updatedAt),
     deleted: bool(d.deleted),
   };
+  // A row from before the lock existed says nothing of it, and an edit must not turn that into "switched off".
+  if (typeof d.noAi === "boolean") doc.noAi = d.noAi;
+  Object.assign(doc, unknown(d, doc, ["noAi", "goal", "lang", "apart"]));
   // The reading goal (Studio's goal card). Not in types.ts yet, so it rides along as an optional extra.
   if (typeof d.goal === "string") (doc as Doc & { goal?: string }).goal = d.goal;
   if (typeof d.lang === "string" && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/.test(d.lang)) doc.lang = d.lang;
-  if (d.noAi === true) doc.noAi = true;
   if (d.apart === true) doc.apart = true;
   return doc;
 }
 
 export function normalizeFolder(x: unknown): Folder {
   const f = obj(x);
-  return { id: str(f.id), name: str(f.name), parentId: str(f.parentId), created: num(f.created), updatedAt: num(f.updatedAt), deleted: bool(f.deleted) };
+  const out = { id: str(f.id), name: str(f.name), parentId: str(f.parentId), created: num(f.created), updatedAt: num(f.updatedAt), deleted: bool(f.deleted) };
+  return { ...out, ...unknown(f, out) };
 }
 
 export function normalizeNote(x: unknown): Note {
   const n = obj(x);
   const doc = n.doc && typeof n.doc === "object" ? n.doc : EMPTY_NOTE_DOC;
   const strs = (v: unknown) => (Array.isArray(v) ? [...new Set(v.filter((x): x is string => typeof x === "string" && !!x.trim()).map((x) => x.trim()))] : []);
-  return { id: str(n.id), title: str(n.title), doc, text: str(n.text), pinned: bool(n.pinned), docId: str(n.docId), tags: strs(n.tags), quotes: strs(n.quotes), created: num(n.created), updatedAt: num(n.updatedAt), deleted: bool(n.deleted) };
+  const out = { id: str(n.id), title: str(n.title), doc, text: str(n.text), pinned: bool(n.pinned), docId: str(n.docId), tags: strs(n.tags), quotes: strs(n.quotes), created: num(n.created), updatedAt: num(n.updatedAt), deleted: bool(n.deleted) };
+  return { ...out, ...unknown(n, out) };
 }
 
 export function normalizeHighlight(x: unknown): Highlight {
@@ -119,20 +128,21 @@ export function normalizeHighlight(x: unknown): Highlight {
     deleted: bool(h.deleted),
   };
   if (typeof h.section === "string") out.section = h.section;
-  const tags = Array.isArray(h.tags) ? [...new Set(h.tags.filter((t: unknown): t is string => typeof t === "string").map((t) => t.trim()).filter(Boolean))] as string[] : [];
-  if (tags.length) out.tags = tags;
-  return out;
+  // As with the lock: a row without tags stays without, until tags are given to it.
+  if (Array.isArray(h.tags)) out.tags = [...new Set(h.tags.filter((t: unknown): t is string => typeof t === "string").map((t) => t.trim()).filter(Boolean))] as string[];
+  return Object.assign(out, unknown(h, out, ["section", "tags"]));
 }
 
 export function normalizePosition(x: unknown): Position {
   const p = obj(x);
-  return {
+  const out = {
     docId: str(p.docId), offset: Math.max(0, Math.round(num(p.offset))), snippet: str(p.snippet),
     ...(typeof p.progress === "number" && Number.isFinite(p.progress) ? { progress: Math.max(0, Math.min(1, p.progress)) } : {}),
     ...(num(p.openedAt) > 0 ? { openedAt: num(p.openedAt) } : {}),
     ...(str(p.by) ? { by: str(p.by).slice(0, 40) } : {}),
     updatedAt: num(p.updatedAt),
   };
+  return { ...out, ...unknown(p, out, ["progress", "openedAt", "by"]) };
 }
 
 /** Saved settings over the defaults (nested page colours and fonts merged field by field). */
@@ -282,6 +292,20 @@ export async function findBySource(sourceKey: string): Promise<Doc | undefined> 
   return rows.filter((d) => !d.deleted).sort((a, b) => b.addedAt - a.addedAt)[0];
 }
 
+/** What the person had set for an item that is saved again: it comes back with it, unless this save sets it anew. */
+function chosenBefore(old: Doc, input: NewDoc): Partial<Doc> {
+  const marks = Object.keys(old.userSet ?? {}) as (keyof Doc["userSet"])[];
+  const own = marks.filter((k) => old.userSet[k] && !input.userSet?.[k]);
+  return {
+    ...unknown(old, normalizeDoc({}), ["noAi", "goal", "lang", "apart"]),
+    ...Object.fromEntries(own.map((k) => [k, old[k]])),
+    userSet: { ...input.userSet, ...Object.fromEntries(own.map((k) => [k, true])) },
+    // Left out only when neither says anything of it (see normalizeDoc).
+    ...(old.noAi === undefined && input.noAi === undefined ? {} : { noAi: !!(old.noAi || input.noAi) }),
+    ...(old.goal !== undefined && input.goal === undefined ? { goal: old.goal } : {}),
+  };
+}
+
 /**
  * Saves a new item. If a removed item has the same sourceKey it comes back with the same id (so its
  * highlights, progress and place come back too). With an id that already exists, that item's content is
@@ -290,18 +314,22 @@ export async function findBySource(sourceKey: string): Promise<Doc | undefined> 
  */
 export function saveDoc(input: NewDoc): Promise<Doc> {
   return write((d) =>
-    d.transaction("rw", [d.docs, d.contents, d.outbox, d.meta], async () => {
+    d.transaction("rw", [d.docs, d.folders, d.contents, d.outbox, d.meta], async () => {
       let old: Doc | undefined = input.id ? await d.docs.get(input.id) : undefined;
       if (!old && input.sourceKey) {
         const gone = (await d.docs.where("sourceKey").equals(input.sourceKey).toArray()).filter((x) => x.deleted);
         old = gone.sort((a, b) => b.updatedAt - a.updatedAt)[0];
       }
       const now = Date.now();
+      // A removed item that is added again without a folder picked goes back to its own, if that is still there.
+      const folderId = old?.deleted
+        ? input.folderId || ((await d.folders.get(old.folderId))?.deleted === false ? old.folderId : "")
+        : input.folderId ?? old?.folderId ?? "";
       const doc = normalizeDoc({
         ...input,
+        ...(old ? chosenBefore(old, input) : { noAi: !!input.noAi }),
         id: old?.id || input.id || crypto.randomUUID(),
-        // A revived item goes back to its old folder unless this save picks one.
-        folderId: input.folderId ?? old?.folderId ?? "",
+        folderId,
         addedAt: old && !old.deleted ? old.addedAt : now,
         openedAt: old?.openedAt ?? 0,
         progress: old?.progress ?? 0,
@@ -325,7 +353,9 @@ export function updateDoc(id: string, patch: Partial<Doc>): Promise<Doc> {
       if (!row || row.deleted) throw new Error("That item isn't in your library any more.");
       // Only a change to the text itself needs the whole text.
       const old = patch.html !== undefined || patch.text !== undefined ? await wholeDoc(d, row) : row;
-      const doc = normalizeDoc({ ...old, ...patch, id, apart: old.apart, updatedAt: stamp(old.updatedAt) });
+      // Taking the lock off is said as "false", so that the other devices hear of it.
+      const lock = "noAi" in patch ? { noAi: !!patch.noAi } : {};
+      const doc = normalizeDoc({ ...old, ...patch, ...lock, id, apart: old.apart, updatedAt: stamp(old.updatedAt) });
       await putDoc(d, doc);
       await queue(d, "docs", id);
       await bumpDocsRev(d);
@@ -489,7 +519,9 @@ export function putHighlight(h: Highlight): Promise<void> {
   return write((d) =>
     d.transaction("rw", d.highlights, d.outbox, async () => {
       const old = await d.highlights.get(h.id);
-      const row = normalizeHighlight({ ...h, created: h.created || old?.created || Date.now(), updatedAt: stamp(old?.updatedAt), deleted: false });
+      // A new highlight has a list of tags. One stored without stays without, unless this change names them:
+      // named but empty takes them off (Undo of a first tag); not named leaves what is there.
+      const row = normalizeHighlight({ ...h, tags: "tags" in h ? h.tags ?? [] : old ? old.tags : [], created: h.created || old?.created || Date.now(), updatedAt: stamp(old?.updatedAt), deleted: false });
       if (!row.id || !row.docId) throw new Error("A highlight needs an id and a docId.");
       await d.highlights.put(row);
       await queue(d, "highlights", row.id);
@@ -556,7 +588,7 @@ export function setPosition(p: Position): Promise<void> {
     d.transaction("rw", [d.positions, d.docs, d.outbox, d.meta], async () => {
       const old = await d.positions.get(p.docId);
       const moved = p.progress !== undefined && movedOn(old?.progress, p.progress);
-      const row = normalizePosition({ openedAt: old?.openedAt, ...p, progress: moved ? p.progress : old?.progress, by: p.by ?? deviceName(), updatedAt: stamp(old?.updatedAt) });
+      const row = normalizePosition({ ...old, ...p, openedAt: p.openedAt ?? old?.openedAt, progress: moved ? p.progress : old?.progress, by: p.by ?? deviceName(), updatedAt: stamp(old?.updatedAt) });
       await d.positions.put(row);
       await queue(d, "positions", p.docId);
       if (moved) await showReading(d, row);
@@ -583,9 +615,11 @@ export function markOpened(docId: string, at = Date.now()): Promise<void> {
 // Most settings belong to one device. What you decided about your reading (what the colours mean, your goal, how you
 // revise, what you find hard) and about what the AI may see goes with the library instead. Each of them has its own row
 // in the `kept` table, so a choice made on one device never takes back another one made elsewhere.
-const SHARED = ["meanings", "goal", "recall", "needs", "setupAt", "privacy"] as const;
+export const SHARED = ["meanings", "goal", "recall", "needs", "setupAt", "privacy"] as const;
 const sharedOf = (s: Settings) => ({ meanings: s.meanings, goal: s.goal, recall: s.recall, needs: s.needs, setupAt: s.setupAt, privacy: { share: s.ai.share, sort: s.ai.sort } });
 const sharedId = (key: string) => `library:settings:${key}`;
+/** What a shared setting is before anybody changes it. */
+export const usualShared = (key: string): unknown => (sharedOf(DEFAULT_SETTINGS) as Record<string, unknown>)[key];
 const readSettings = async (d: ReaderDB): Promise<Settings> => {
   const [row, kept] = await Promise.all([d.settings.get("me"), d.kept.bulkGet(SHARED.map(sharedId))]), own = mergeSettings(DEFAULT_SETTINGS, row);
   const { privacy, ...shared } = Object.fromEntries(kept.flatMap((k) => (k && !k.deleted ? [[k.key, k.data]] : [])));
@@ -757,7 +791,7 @@ export function saveNote(draft: NoteDraft, opts: { empty?: boolean; expectedDoc?
       if (old && old.title === draft.title && old.text === draft.text && JSON.stringify(old.doc) === JSON.stringify(draft.doc) && JSON.stringify(old.quotes) === JSON.stringify(quotes)) return old;
       const now = stamp(old?.updatedAt);
       if (old) await keepRevision(d, "notes", old, "edit");
-      const next: Note = { id: draft.id, title: draft.title, doc: draft.doc, text: draft.text, pinned: old?.pinned ?? false, docId: old?.docId ?? draft.docId ?? "", tags: old?.tags ?? [], quotes, created: old?.created || now, updatedAt: now, deleted: false };
+      const next: Note = { ...old, id: draft.id, title: draft.title, doc: draft.doc, text: draft.text, pinned: old?.pinned ?? false, docId: old?.docId ?? draft.docId ?? "", tags: old?.tags ?? [], quotes, created: old?.created || now, updatedAt: now, deleted: false };
       await d.notes.put(next);
       await queue(d, "notes", next.id);
       return next;
@@ -808,7 +842,7 @@ export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positio
         if (!x.id) continue;
         const old = await d.docs.get(x.id);
         if (old && old.updatedAt >= x.updatedAt) continue;
-        await putDoc(d, withReading(x, await d.positions.get(x.id)));
+        await putDoc(d, withReading(old ? keepUnsaid("docs", x, old, raw) : x, await d.positions.get(x.id)));
         await queue(d, "docs", x.id);
         docChanged = true;
         if (!x.deleted) docs++;
@@ -819,7 +853,7 @@ export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positio
         if (!x.id || !x.docId) continue;
         const old = await d.highlights.get(x.id);
         if (old && old.updatedAt >= x.updatedAt) continue;
-        await d.highlights.put(x);
+        await d.highlights.put(old ? keepUnsaid("highlights", x, old, raw) : x);
         await queue(d, "highlights", x.id);
         if (!x.deleted) highlights++;
       }

@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { db, dbNameFor, isQuotaError, mapStorageError, onLocalWrite, QUOTA_MESSAGE, setCurrentUser } from "./db";
 import {
   DEFAULT_SETTINGS, allHighlights, docFolders, findBySource, getDoc, getPosition, getSettings, listDocs, listHighlights,
-  putHighlight, removeDoc, removeHighlight, saveDoc, searchAll, setPosition, setSettings, updateDoc, type NewDoc,
+  createFolder, moveDocs, putHighlight, removeDoc, removeHighlight, saveDoc, searchAll, setPosition, setSettings, updateDoc, type NewDoc,
 } from "./repo";
 import { ReaderError, type Highlight } from "./types";
 
@@ -87,6 +87,17 @@ describe("docs", () => {
     expect((await listHighlights(d.id)).length).toBe(1);
     expect(await outboxKeys()).toEqual([`docs:${d.id}`]);
     await removeDoc(d.id); // twice is fine
+  });
+
+  it("takes a first tag off again on an older highlight, and leaves it when the change says nothing of tags", async () => {
+    const d = await saveDoc(newDoc());
+    const old = hl({ docId: d.id }); // no list of tags, as the former version stored it
+    await putHighlight(old);
+    await putHighlight({ ...old, tags: ["exam"] });
+    await putHighlight({ ...old, note: "Longer" });
+    expect((await listHighlights(d.id))[0].tags).toEqual(["exam"]);
+    await putHighlight({ ...old, tags: undefined }); // what Undo hands over
+    expect((await listHighlights(d.id))[0].tags).toEqual([]);
   });
 
   it("revives a removed item with the same sourceKey: same id, highlights and progress back", async () => {
@@ -271,5 +282,47 @@ describe("storage full", () => {
     off();
     await setSettings({ dim: 0.3 });
     expect(f).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe("an item added again", () => {
+  it("comes back kept away from AI, with the title, author, tags, summary and goal the person gave it", async () => {
+    const file = newDoc({ sourceKey: "file:abc", title: "letter-from-the-clinic", author: "", tags: ["memory"] });
+    const first = await saveDoc(file);
+    await updateDoc(first.id, { title: "My blood results", author: "Dr Rao", tags: ["health"], summary: "Mine.", noAi: true, goal: "Know the numbers", userSet: { title: true, author: true, tags: true, summary: true } });
+    await removeDoc(first.id);
+    const back = await saveDoc(file);
+    expect(back).toMatchObject({ id: first.id, title: "My blood results", author: "Dr Rao", tags: ["health"], summary: "Mine.", noAi: true, goal: "Know the numbers", deleted: false });
+    expect(back.userSet).toEqual({ title: true, author: true, tags: true, summary: true });
+  });
+
+  it("goes back to the folder it was in when none is picked, if that folder is still there", async () => {
+    const file = newDoc({ sourceKey: "file:abc" });
+    const health = await createFolder("Health"), work = await createFolder("Work");
+    const first = await saveDoc(file);
+    await moveDocs([first.id], health.id);
+    await removeDoc(first.id);
+    // The screens that save always hand a folder over, "" when none was picked.
+    expect((await saveDoc({ ...file, folderId: "" })).folderId).toBe(health.id);
+    await removeDoc(first.id);
+    expect((await saveDoc({ ...file, folderId: work.id })).folderId).toBe(work.id);
+    await removeDoc(first.id);
+    await db().folders.update(work.id, { deleted: true });
+    expect((await saveDoc({ ...file, folderId: "" })).folderId).toBe("");
+  });
+
+  it("says so when the lock is taken off, however the screen words it", async () => {
+    const a = await saveDoc(newDoc());
+    expect(a.noAi).toBe(false);
+    await updateDoc(a.id, { noAi: true });
+    expect((await updateDoc(a.id, { noAi: undefined })).noAi).toBe(false);
+  });
+
+  it("takes what this save sets anew, and what was never set by hand from the file", async () => {
+    const first = await saveDoc(newDoc({ sourceKey: "file:abc" }));
+    await updateDoc(first.id, { title: "Old name", userSet: { title: true } });
+    await removeDoc(first.id);
+    const back = await saveDoc(newDoc({ sourceKey: "file:abc", title: "New name", author: "B", userSet: { title: true } }));
+    expect(back).toMatchObject({ title: "New name", author: "B", noAi: false });
   });
 });

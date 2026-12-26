@@ -10,6 +10,7 @@ import { setAutoSync, syncNow, useSyncStatus } from "../lib/autoSync";
 import { useOnline } from "../lib/online";
 import { isLocalReader, signOut } from "../lib/workspace";
 import { messageFor } from "./errors";
+import { TooLong } from "./TooLong";
 import { ModePicker, saveSettings, useSettings } from "./common";
 import { downloadBlob, stamp } from "./download";
 import { ago, downloadBackup, useLastExport } from "./backup";
@@ -244,6 +245,9 @@ function Backup() {
   );
 }
 
+/** What goes with the library and what stays. A test holds it against the settings that are shared. */
+export const SYNCED = "Your goal, practice plan, what you find hard, colour names and how much the AI may see sync too. The look, the AI switch, backups, original files, voice recordings and version history stay on this device.";
+
 function SyncSettings() {
   const local = isLocalReader();
   const { enabled, busy, error, warning, last } = useSyncStatus();
@@ -260,9 +264,10 @@ function SyncSettings() {
       <p role="status" className="muted">{!enabled ? "Off · Saved in this browser" : !online ? "Offline · Syncs when you’re connected" : busy ? "Syncing…" : error ? "Waiting to retry" : last ? "Last synced " + new Date(last).toLocaleString() : "Waiting for first sync"}</p></div>
       <button type="button" className={enabled ? "btn" : "btn primary"} onClick={() => setAutoSync(!enabled)}>{enabled ? "Turn off sync" : "Turn on sync"}</button>
     </div>
-    <p className="muted">Turning this on joins the items here, Trash included, with the library on your server. Changes sync while Paperdesk is open and when you reconnect. Backups, settings, voice recordings and version history stay on this device.</p>
+    <p className="muted">Turning this on joins the items here, Trash included, with the library on your server. Changes sync while Paperdesk is open and when you reconnect. {SYNCED}</p>
     {enabled && <button type="button" className="btn" disabled={busy} onClick={() => void syncNow()}>Sync now</button>}
     {error && <p role="alert" className="status err">{error}</p>}
+    <TooLong />
     {warning && <p role="status">{warning} <a href="#/recovery">Open Recovery</a></p>}
     {!local && <div className="set-row"><div><b>Private library</b>
       <p className="muted">Sign in with the same password on your other devices. Signing out closes this browser’s session. Offline copies stay in this browser.</p></div>

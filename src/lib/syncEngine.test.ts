@@ -6,7 +6,7 @@ import { recordSpend, overview } from "../../worker/aiAccount";
 import { handleRequest } from "../../worker";
 import { openUserDB, setCurrentUser, type ReaderDB } from "./db";
 import { normalizeDoc, normalizeFolder, normalizeHighlight, normalizeNote, normalizePosition, queue } from "./repo";
-import { synchronize, type Transport } from "./syncEngine";
+import { synchronize, waitingTooLong, type Transport } from "./syncEngine";
 import type { Page, SyncRequest } from "./syncProtocol";
 
 let mac: ReaderDB, phone: ReaderDB, connection: string;
@@ -272,4 +272,252 @@ it("sends a long book once, keeps its text apart on every device, and carries pr
   await on(phone, () => setPosition({ docId: id, offset: 5, snippet: "", progress: 0.7, updatedAt: 0 }));
   expect((await synchronize(mac, send)).conflicts + (await synchronize(phone, send)).conflicts + (await synchronize(mac, send)).conflicts).toBe(0);
   expect(await on(mac, () => getDoc(id))).toMatchObject({ done: true, progress: 0.7 });
+});
+
+// ── Two devices that changed the same thing ──
+const item = (o: object = {}) => ({ id: "d", title: "Letter from the clinic", html: "<p>Sun</p>", text: "Sun", sourceKey: "file:x", updatedAt: 1, ...o });
+const passage = (o: object = {}) => ({ id: "h", docId: "d", color: "mint", text: "Sun", start: 0, end: 3, updatedAt: 1, ...o });
+/** The same library on the mac and the phone. */
+async function together() {
+  await mac.docs.put(normalizeDoc(item()));
+  await mac.highlights.put(normalizeHighlight(passage()));
+  await synchronize(mac, send);
+  await synchronize(phone, send);
+}
+/** Changes a row the way any edit in the app does: put, stamped and queued. */
+async function change(d: ReaderDB, table: "docs" | "highlights", patch: object) {
+  const id = table === "docs" ? "d" : "h";
+  await d[table].update(id, { ...patch, updatedAt: Date.now() });
+  await queue(d, table, id);
+}
+/** Both sync until neither has anything left to say. */
+async function settle(first: ReaderDB, second: ReaderDB) {
+  const a = await synchronize(first, send), b = await synchronize(second, send);
+  await synchronize(first, send);
+  await synchronize(second, send);
+  const waiting = (d: ReaderDB) => d.outbox.where("table").notEqual("settings").count(); // a device's own settings stay
+  expect([await waiting(first), await waiting(second)]).toEqual([0, 0]);
+  return a.conflicts + b.conflicts;
+}
+const orders = [["the mac syncs first", false], ["the phone syncs first", true]] as const;
+
+it.each(orders)("keeps changes to different fields of one item and one highlight, when %s", async (_name, phoneFirst) => {
+  await together();
+  await change(mac, "docs", { noAi: true });
+  await change(phone, "docs", { done: true });
+  await change(mac, "highlights", { color: "blue", tags: ["light"] });
+  await change(phone, "highlights", { note: "Ask Dr Rao on Friday.", tags: ["exam"] });
+  expect(await settle(...(phoneFirst ? [phone, mac] : [mac, phone]) as [ReaderDB, ReaderDB])).toBe(0);
+  for (const d of [mac, phone]) {
+    expect(await d.docs.get("d")).toMatchObject({ noAi: true, done: true });
+    const h = (await d.highlights.get("h"))!;
+    expect([h.color, h.note, [...h.tags!].sort()]).toEqual(["blue", "Ask Dr Rao on Friday.", ["exam", "light"]]);
+    expect(await d.revisions.count()).toBe(0);
+  }
+});
+
+it.each(orders)("puts two remarks one under the other and keeps the losing title, when %s", async (_name, phoneFirst) => {
+  await together();
+  await change(mac, "highlights", { note: "From the mac." });
+  await change(phone, "highlights", { note: "From the phone." });
+  await change(mac, "docs", { title: "Mac title" });
+  await change(phone, "docs", { title: "Phone title" });
+  const [a, b] = phoneFirst ? [phone, mac] : [mac, phone];
+  expect(await settle(a, b)).toBe(1);
+  const notes = [mac, phone].map(async d => (await d.highlights.get("h"))!.note);
+  expect(await Promise.all(notes)).toEqual(Array(2).fill(phoneFirst ? "From the phone.\nFrom the mac." : "From the mac.\nFrom the phone."));
+  expect((await mac.docs.get("d"))!.title).toBe(phoneFirst ? "Phone title" : "Mac title");
+  expect((await b.revisions.toArray()).map(r => r.row.title)).toEqual([phoneFirst ? "Mac title" : "Phone title"]);
+});
+
+it("keeps a rewritten answer when the card was practised elsewhere, and two colour names", async () => {
+  const { addCard, gradeCard, updateCard } = await import("./study");
+  const { getSettings, setSettings } = await import("./repo");
+  const card = await on(mac, () => addCard({ front: "Q", back: "old", due: 1 }));
+  await synchronize(mac, send);
+  await synchronize(phone, send);
+  await on(mac, () => updateCard(card.id, { back: "rewritten" }));
+  await new Promise(r => setTimeout(r, 5));
+  await on(phone, () => gradeCard(card.id, "good"));
+  const name = (d: ReaderDB, color: string, label: string) => on(d, async () => {
+    const { meanings } = await getSettings();
+    await setSettings({ meanings: { ...meanings, [color]: { ...meanings[color], label } } });
+  });
+  // Neither device ever named a colour, so the two rows for the names are new on both.
+  await name(mac, "yellow", "Central");
+  await name(phone, "mint", "To do");
+  expect(await settle(mac, phone)).toBe(0);
+  for (const d of [mac, phone]) {
+    expect(await d.cards.get(card.id)).toMatchObject({ back: "rewritten", reviews: 1, history: [{ grade: "good" }] });
+    const { meanings } = await on(d, () => getSettings());
+    expect([meanings.yellow.label, meanings.mint.label]).toEqual(["Central", "To do"]);
+  }
+  // Both rewrite the answer: the later one counts, and the other card is kept.
+  await on(mac, () => updateCard(card.id, { back: "mac answer" }));
+  await new Promise(r => setTimeout(r, 5));
+  await on(phone, () => updateCard(card.id, { back: "phone answer" }));
+  expect(await settle(mac, phone)).toBe(1);
+  expect((await mac.cards.get(card.id))!.back).toBe("phone answer");
+  expect((await phone.revisions.toArray()).map(r => [r.table, r.row.back])).toEqual([["cards", "mac answer"]]);
+});
+
+it.each(orders)("keeps the words of a note in sight when the other device removed it, when %s", async (_name, phoneFirst) => {
+  await edit(mac, "start");
+  await synchronize(mac, send);
+  await synchronize(phone, send);
+  await edit(mac, "start", true);
+  await edit(phone, "written on the train");
+  await settle(...(phoneFirst ? [phone, mac] : [mac, phone]) as [ReaderDB, ReaderDB]);
+  for (const d of [mac, phone]) expect((await d.notes.toArray()).filter(n => !n.deleted).map(n => n.text)).toEqual(["written on the train"]);
+});
+
+it("joins three devices whatever the order", async () => {
+  await together();
+  const tablet = openUserDB(crypto.randomUUID());
+  await synchronize(tablet, send);
+  await change(mac, "docs", { noAi: true });
+  await change(phone, "docs", { done: true });
+  await change(tablet, "docs", { folderId: "f" });
+  for (const d of [tablet, phone, mac, tablet, phone, mac]) await synchronize(d, send);
+  for (const d of [mac, phone, tablet]) {
+    expect(await d.docs.get("d")).toMatchObject({ noAi: true, done: true, folderId: "f" });
+    expect(await d.outbox.count()).toBe(0);
+  }
+  await tablet.delete();
+});
+
+it("takes a lock switched off on purpose, also after an upload whose answer was lost", async () => {
+  await together();
+  await change(mac, "docs", { noAi: true });
+  await expect(synchronize(mac, async input => {
+    const result = await send(input);
+    if (input.action === "push") throw new Error("connection lost");
+    return result;
+  })).rejects.toThrow("connection lost");
+  await change(mac, "docs", { done: true });
+  await change(phone, "docs", { title: "Renamed" });
+  expect(await settle(phone, mac)).toBe(0);
+  for (const d of [mac, phone]) expect(await d.docs.get("d")).toMatchObject({ noAi: true, done: true, title: "Renamed" });
+  await change(phone, "docs", { noAi: false });
+  await settle(phone, mac);
+  for (const d of [mac, phone]) expect((await d.docs.get("d"))!.noAi).toBe(false);
+});
+
+it("leaves the lock and the tags alone when an older device sends a row without them", async () => {
+  await together();
+  await change(mac, "docs", { noAi: true, later: "field" });
+  await change(mac, "highlights", { tags: ["exam"] });
+  await synchronize(mac, send);
+  // The older version rebuilds rows from the fields it knows, and has nothing of its own to merge.
+  const { noAi: _, ...doc } = normalizeDoc(item({ done: true, updatedAt: Date.now() }));
+  const { tags: __, ...mark } = normalizeHighlight(passage({ note: "Longer now", updatedAt: Date.now() }));
+  await synchronize(phone, send);
+  await phone.docs.put(doc as never);
+  await phone.highlights.put(mark as never);
+  await queue(phone, "docs", "d");
+  await queue(phone, "highlights", "h");
+  await synchronize(phone, send);
+  await synchronize(mac, send);
+  expect(await mac.docs.get("d")).toMatchObject({ done: true, noAi: true, later: "field" });
+  expect(await mac.highlights.get("h")).toMatchObject({ note: "Longer now", tags: ["exam"] });
+  expect(await mac.outbox.count()).toBe(0);
+  // The server has them again, for every other device.
+  const tablet = openUserDB(crypto.randomUUID());
+  await synchronize(tablet, send);
+  expect(await tablet.docs.get("d")).toMatchObject({ done: true, noAi: true, later: "field" });
+  expect((await tablet.highlights.get("h"))!.tags).toEqual(["exam"]);
+  await tablet.delete();
+});
+
+it("keeps the lock and the tags through the first edits on a device that was just updated", async () => {
+  const { updateDoc, putHighlight } = await import("./repo");
+  await together();
+  await change(mac, "docs", { noAi: true });
+  await change(mac, "highlights", { tags: ["exam"] });
+  await synchronize(mac, send);
+  await synchronize(phone, send);
+  // As the former version left them: the rows without the two fields, and nothing known of the server's but its revision.
+  const { noAi: _, ...doc } = (await phone.docs.get("d"))!;
+  const { tags: __, ...mark } = (await phone.highlights.get("h"))!;
+  await phone.docs.put(doc as never);
+  await phone.highlights.put(mark as never);
+  for (const k of ["sync:v1:row:docs:d", "sync:v1:row:highlights:h"]) await phone.meta.put({ key: k, value: { rev: ((await phone.meta.get(k))!.value as { rev: number }).rev } });
+  await on(phone, () => updateDoc("d", { done: true }));
+  // What the reader hands back has no list of tags either.
+  await on(phone, () => putHighlight({ ...mark, note: "Longer now" }));
+  await settle(phone, mac);
+  for (const d of [mac, phone]) {
+    expect(await d.docs.get("d")).toMatchObject({ done: true, noAi: true });
+    expect(await d.highlights.get("h")).toMatchObject({ note: "Longer now", tags: ["exam"] });
+  }
+});
+
+it("says nothing of a lock it was never told of, so an older row passed on can't take it off", async () => {
+  const { updateDoc } = await import("./repo");
+  const { noAi: _, ...old } = normalizeDoc(item({ noAi: false }));
+  await mac.docs.put(old as never); // as an older version uploads it
+  await synchronize(mac, send);
+  await synchronize(phone, send);
+  await on(phone, () => updateDoc("d", { done: true }));
+  expect((await phone.docs.get("d"))!).not.toHaveProperty("noAi");
+});
+
+const removals = orders.flatMap(([name, phoneFirst]) => [[name, "the removal came first", phoneFirst], [name, "the removal came last", phoneFirst]] as const);
+it.each(removals)("never lets a removal take rewritten words away unseen, when %s and %s", async (_name, when, phoneFirst) => {
+  const { addCard, updateCard, removeCard, addTask, updateTask, removeTask } = await import("./study");
+  const { removeHighlight, putHighlight } = await import("./repo");
+  const card = await on(mac, () => addCard({ front: "Q", back: "old" })), task = await on(mac, () => addTask({ text: "old" }));
+  await together();
+  const remove = () => on(mac, async () => { await removeCard(card.id); await removeTask(task.id); await removeHighlight("h"); });
+  const rewrite = () => on(phone, async () => {
+    await updateCard(card.id, { back: "new answer" });
+    await updateTask(task.id, { text: "new words" });
+    await putHighlight({ ...(await phone.highlights.get("h"))!, note: "new remark" });
+  });
+  const removedFirst = when === "the removal came first";
+  await (removedFirst ? remove() : rewrite());
+  await new Promise(r => setTimeout(r, 5));
+  await (removedFirst ? rewrite() : remove());
+  expect(await settle(...(phoneFirst ? [phone, mac] : [mac, phone]) as [ReaderDB, ReaderDB])).toBe(3);
+  const revisions = [...await mac.revisions.toArray(), ...await phone.revisions.toArray()];
+  for (const [table, id, field, words] of [["cards", card.id, "back", "new answer"], ["tasks", task.id, "text", "new words"], ["highlights", "h", "note", "new remark"]] as const) {
+    const [a, b] = [await mac[table].get(id) as any, await phone[table].get(id) as any];
+    expect([a.deleted, a[field]]).toEqual([b.deleted, b[field]]);
+    // Either the new words are what is there, or they are the version that was set aside.
+    const kept = revisions.filter(r => r.table === table && r.reason === "sync-conflict").map(r => r.row as any);
+    expect(kept).toHaveLength(1);
+    expect(a.deleted ? kept[0][field] : a[field]).toBe(words);
+    // The small study rows go by what was done later.
+    if (table !== "highlights") expect(a.deleted).toBe(!removedFirst);
+  }
+});
+
+it("keeps an item removed that was marked as finished elsewhere", async () => {
+  await together();
+  await change(mac, "docs", { deleted: true });
+  await change(phone, "docs", { done: true });
+  expect(await settle(mac, phone)).toBe(0);
+  for (const d of [mac, phone]) expect(await d.docs.get("d")).toMatchObject({ deleted: true, done: true });
+});
+
+it("keeps an item that is too long on its device, tries it again only when it changes, and syncs the rest", async () => {
+  const bytes = new Uint8Array(3_600_000);
+  for (let i = 0; i < bytes.length; i += 65536) crypto.getRandomValues(bytes.subarray(i, i + 65536));
+  const noise = Array.from(bytes, b => String.fromCharCode(33 + b % 90)).join("");
+  await mac.docs.put(normalizeDoc(item({ id: "big", text: noise, html: "" })));
+  await queue(mac, "docs", "big");
+  await edit(mac, "note");
+  expect(await synchronize(mac, send)).toEqual({ conflicts: 0, skipped: 0 });
+  expect((await waitingTooLong(mac)).map(e => e.key)).toEqual(["docs:big"]);
+  await synchronize(phone, send);
+  expect([await phone.notes.count(), await phone.docs.count()]).toEqual([1, 0]);
+  const sizes: number[] = [];
+  const counting: Transport = async input => { if (input.action === "push") sizes.push(input.writes.length); return send(input); };
+  await synchronize(mac, counting);
+  expect(sizes).toEqual([]);
+  await mac.docs.update("big", { text: "short now", updatedAt: Date.now() });
+  await queue(mac, "docs", "big");
+  await synchronize(mac, counting);
+  expect(sizes).toEqual([1]);
+  expect(await waitingTooLong(mac)).toEqual([]);
 });
