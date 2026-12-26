@@ -174,6 +174,19 @@ describe("before", () => {
     expect(passageIn(doc, { ...h, prefix: "", suffix: "", start: doc.text.indexOf("Working memory number 7 ") }).tail).toBe(" number 7 was what he called it.");
   });
 
+  it("finds a marked part of a word, and words written without spaces, where they were marked", () => {
+    const marked = "Sleep is when the brain remembers the day.", other = "You need not remember every dream.";
+    /** A highlight as the page saves it: the words with what stood around them. */
+    const mark = (page: string, words: string) => { const start = page.indexOf(words), end = start + words.length; return { id: "h", docId: "d", text: words, start, end, prefix: page.slice(Math.max(0, start - 32), start), suffix: page.slice(end, end + 32) } as Highlight; };
+    for (const paras of [[`${marked} It sorts what matters.`, `${other} Rest is enough.`], ["A short note on sleep.", `${marked} It sorts what matters.`, `${other} Rest is enough.`]]) {
+      expect(passageIn({ text: paras.join("\n\n"), lang: "en" }, mark(paras.join("\n"), "remember"))).toMatchObject({ head: "Sleep is when the brain ", tail: "s the day." });
+    }
+    const ja = ["はじめに。", "私たちは毎日よく眠ると記憶が強くなります。犬は走る。"];
+    expect(passageIn({ text: ja.join("\n\n"), lang: "ja" }, mark(ja.join("\n"), "記憶が強く"))).toMatchObject({ head: "私たちは毎日よく眠ると", tail: "なります。" });
+    // The one place left with these words is not taken when something else stands around it.
+    expect(passageIn({ text: other, lang: "en" }, mark(marked, "remember"))).toMatchObject({ head: "", tail: "" });
+  });
+
   it("explains where cards come from while there are none, and where to try it", async () => {
     await put([], [{ id: "d1", title: "Why we sleep", openedAt: 5 }]);
     const el = await open(), text1 = text(el.querySelector(".pr-now"));

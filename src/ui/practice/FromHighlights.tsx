@@ -27,20 +27,24 @@ const backwards = (s: string) => [...s].reverse().join("");
 const TELLING = 8;
 
 /**
- * Where a highlight's words are in the saved text. When they are there more than once, the words that stood before and
- * after them decide, and the place counted on the page only between equals. Null when it can't be told.
+ * Where a highlight's words are in the saved text: where the words that stood before and after them still stand, and the
+ * place counted on the page only between equals. First as they were marked, which may be part of a word or written
+ * without spaces around it, then forgiving what a copy changes. Null when it can't be told.
  */
 function placeIn(text: string, h: Highlight): Place | null {
   const lead = Math.max(0, h.text.search(/[\p{L}\p{N}]/u)), before = backwards(bare(h.prefix ?? "")), after = bare(h.suffix ?? "");
+  const nearestAlike = (places: Place[]) => {
+    let best: Place | null = null, most = Math.min(TELLING, before.length + after.length), from = Infinity;
+    for (const [a, b] of places) {
+      const score = shared(backwards(bare(text.slice(Math.max(0, a - 200), a))), before) + shared(bare(text.slice(b, b + 200)), after), far = Math.abs(a - h.start);
+      if (score > most || (score === most && far < from)) { best = [a, b]; most = score; from = far; }
+    }
+    return best;
+  };
+  const exact: Place[] = [];
+  for (let i = h.text ? text.indexOf(h.text) : -1; i >= 0; i = text.indexOf(h.text, i + 1)) exact.push([i, i + h.text.length]);
   // The words alone are matched; the punctuation that was marked with them belongs to the place too.
-  const places = quotePlaces(text, h.text).map(([a, b]): Place => (text.startsWith(h.text, a - lead) ? [a - lead, a - lead + h.text.length] : [a, b]));
-  if (places.length < 2) return places[0] ?? null;
-  let best: Place | null = null, most = Math.min(TELLING, before.length + after.length), from = Infinity;
-  for (const [a, b] of places) {
-    const score = shared(backwards(bare(text.slice(Math.max(0, a - 200), a))), before) + shared(bare(text.slice(b, b + 200)), after), far = Math.abs(a - h.start);
-    if (score > most || (score === most && far < from)) { best = [a, b]; most = score; from = far; }
-  }
-  return best;
+  return nearestAlike(exact) ?? nearestAlike(quotePlaces(text, h.text).map(([a, b]): Place => (text.startsWith(h.text, a - lead) ? [a - lead, a - lead + h.text.length] : [a, b])));
 }
 
 /** A highlight with its sentence, found in the item's text; the words alone when they aren't in it any more. */
