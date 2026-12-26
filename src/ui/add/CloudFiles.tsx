@@ -58,13 +58,13 @@ export function CloudFiles({ visible }: { visible: boolean }) {
 
   return (
     <div className="cloud">
+      <p className="note">This opens your device’s own file window. Google Drive and Dropbox appear there if their app is on this device.</p>
       {(keys.dropbox || keys.drive) && (
         <div className="row">
           {keys.drive && <a className="btn" href={keys.drive}><Icon name="external" />Choose from Google Drive</a>}
           {keys.dropbox && <button className="btn" type="button" onClick={() => window.open("/pick/dropbox.html", "paperdesk-pick", "width=480,height=640")}><Icon name="external" />Choose from Dropbox</button>}
         </div>
       )}
-      <p className="note">This opens your device’s own file window. Google Drive and Dropbox appear there if their app is on this device.</p>
       <details className="adv">
         <summary>My file isn’t showing</summary>
         <Steps of={here} />

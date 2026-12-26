@@ -578,6 +578,16 @@ async function check() {
       await press('Undo your last import');
       await until(async () => assert.equal((await table(page, 'highlights')).filter((h) => !h.deleted && h.text.startsWith('I went to the woods')).length, 0));
     });
+    await step('saved links come in without their text, and the import can be taken back', async () => {
+      const marks = '<!DOCTYPE NETSCAPE-Bookmark-file-1>\n<DL><p><DT><A HREF="https://example.org/tides">Why the tides come twice a day</A></DL>';
+      await go('#/bring?page=lists');
+      await page.locator('input[aria-label="Choose files of saved links"]').setInputFiles({ name: 'bookmarks.html', mimeType: 'text/html', buffer: Buffer.from(marks) });
+      await press('Bring them in');
+      await page.getByRole('button', { name: 'Undo this import' }).waitFor();
+      assert.equal((await table(page, 'docs')).filter((d) => !d.deleted && d.extractor === 'later').length, 1);
+      await press('Undo this import');
+      await until(async () => assert.equal((await table(page, 'docs')).filter((d) => !d.deleted && d.extractor === 'later').length, 0));
+    });
     await step('on a small phone, a mood’s bars leave three quarters to the text, and the first switch and the letters are in sight', async () => {
       await page.setViewportSize({ width: 390, height: 664 });
       await go('#/');
@@ -680,7 +690,7 @@ async function check() {
     });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
-      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/explore?ask=street', `#/explore?compare=${item}`, '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/map', '#/map?c=attention', '#/bring', '#/recovery', '#/setup', `${read}?do=overview`, `${read}?do=podcast`, read];
+      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/explore?ask=street', `#/explore?compare=${item}`, '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/map', '#/map?c=attention', '#/bring', '#/bring?page=lists', '#/recovery', '#/setup', `${read}?do=overview`, `${read}?do=podcast`, read];
       const over = { w: 'Ways to read', r: 'Reading help', c: 'Contents', t: 'Reading settings', o: 'One sentence at a time', q: 'Quick check', p: 'Main points', '?': 'Keyboard shortcuts', '\\': 'Side panel', l: 'Listening' };
       const wrong = new Map();
       let looked = 0;

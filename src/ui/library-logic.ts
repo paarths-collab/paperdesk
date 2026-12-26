@@ -16,7 +16,9 @@ export const kindLabel = (k: Doc["kind"]) =>
 
 export const minutes = (words: number) => Math.max(1, Math.round((words || 0) / 230));
 
-export function lengthLabel(d: Pick<Doc, "kind" | "words">) {
+export function lengthLabel(d: Pick<Doc, "kind" | "words"> & Partial<Pick<Doc, "extractor">>) {
+  // A link whose text isn’t here has no length to tell.
+  if (isLater(d)) return "";
   const m = minutes(d.words);
   if (d.kind === "article" || d.kind === "web-summary") return inMinutes(m);
   return m >= 60 ? `${Math.round(m / 60)} h` : `${m} min`;

@@ -29,7 +29,7 @@ export function LaterBar({ docs, folder }: { docs: readonly Pick<Doc, "id" | "ex
         <p>{waiting.length === 1 ? "1 link is" : `${waiting.length.toLocaleString("en-GB")} links are`} not fetched yet.</p>
         {folder
           ? <button type="button" className="btn sm" disabled={!waiting.length} onClick={() => void addToQueue(newest())}>Get all in this folder</button>
-          : <button type="button" className="btn sm" disabled={!waiting.length} onClick={() => void addToQueue(newest().slice(0, 50))}>Get the newest {Math.min(50, waiting.length)} for reading later</button>}
+          : <button type="button" className="btn sm" disabled={!waiting.length} onClick={() => void addToQueue(newest().slice(0, 50))}>{waiting.length === 1 ? "Get it for reading later" : `Get the newest ${Math.min(50, waiting.length)} for reading later`}</button>}
       </>}
     </div>
   );
