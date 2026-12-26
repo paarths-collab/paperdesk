@@ -21,7 +21,7 @@ describe("importFile", () => {
   it("goes by what is in a file, not by its name", async () => {
     expect(await importFile(epubFile(small, "book.zip"))).toMatchObject({ kind: "book", kick: "Book · book.zip", keepOriginal: true, result: { extractor: "epub" } });
     expect(await importFile(new File([await wordFile(para("Hello there.")).arrayBuffer()], "letter.txt"))).toMatchObject({ kind: "article", kick: "Word · letter.txt", keepOriginal: false, result: { extractor: "docx" } });
-    expect(await importFile(fileOf("%PDF-1.7 …", "scan.epub"))).toMatchObject({ kind: "pdf", kick: "PDF · scan.epub", keepOriginal: true, sourceKey: "pdf:scan.epub:12", pages: 3, result: { lang: "en" } });
+    expect(await importFile(fileOf("%PDF-1.7 …", "scan.epub"))).toMatchObject({ kind: "pdf", kick: "PDF · scan.epub", keepOriginal: true, sourceKey: expect.stringMatching(/^file:/), pages: 3, result: { lang: "en" } });
     expect(await importFile(fileOf("<!doctype html><p>Hello there.</p>", "page.txt"))).toMatchObject({ kick: "Web page · page.txt", result: { extractor: "html" } });
     expect(await importFile(fileOf("# Plan\n\n- **one**\n- [two](https://sea.example/)", "plan"))).toMatchObject({ kick: "Markdown · plan", result: { title: "Plan" } });
     expect(await importFile(fileOf("Just some words.", "a.txt"))).toMatchObject({ kick: "Text · a.txt", kind: "article", left: 0 });
@@ -44,7 +44,10 @@ describe("importFile", () => {
     expect(a).toBe("file:ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
     expect(b).toBe(a);
     expect(c).not.toBe(a);
-    expect(await fileKey(fileOf("%PDF-1.7", "Report (2).pdf"))).toBe("pdf:report.pdf:8");
+    // A PDF too: two weekly timetables can share a name and a size, and are still two files.
+    const [one, two] = await Promise.all([fileOf("%PDF-1.7 wk11", "times.pdf"), fileOf("%PDF-1.7 wk12", "times.pdf")].map(fileKey));
+    expect(one).toMatch(/^file:/);
+    expect(two).not.toBe(one);
     expect((await importFile(fileOf("Just some words.", "a.txt"), undefined, { key: "file:known" })).sourceKey).toBe("file:known");
   });
 

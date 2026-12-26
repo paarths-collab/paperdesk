@@ -206,7 +206,7 @@ describe("Add a file", () => {
     const el = await render(<Add route={parseHash("#/add?tab=pdf")} />);
     await choose(el, new File(["%PDF"], "a.pdf", { type: "application/pdf" }));
     await flush();
-    expect(deps.findBySource).toHaveBeenCalledWith("pdf:a.pdf:4");
+    expect(deps.findBySource).toHaveBeenCalledWith("file:a.pdf");
     expect(deps.importFile).not.toHaveBeenCalled();
     expect(visiblePanel(el).textContent).toContain("Already in your library: “The book”");
   });
@@ -258,6 +258,41 @@ describe("Add a file", () => {
     el = await render(<Add route={parseHash("#/add?tab=file")} />);
     await flush();
     expect(el.querySelector(".result")).toBeNull();
+  });
+
+  describe("a PDF that was added when its name and size stood for it", () => {
+    const pdf = new File(["%PDF"], "times.pdf", { type: "application/pdf" });
+    const read = (words: string) => vi.mocked(deps.importFile).mockResolvedValue(imported(pdf, { sourceKey: "file:new", kind: "pdf", result: result({ title: "Bus times", extractor: "pdf", text: words }) }));
+    const old = makeDoc({ id: "old", title: "Bus times", sourceKey: "pdf:times.pdf:4", text: "Week 11: the 7 leaves at nine.", extractor: "pdf" });
+    const add = async () => { const el = await render(<Add route={parseHash("#/add?tab=file")} />); await choose(el, pdf); await flush(); return el; };
+
+    it("is the same one when its words are the same, and gets its original back", async () => {
+      read("Week 11 :  the 7 leaves at nine.");
+      vi.mocked(deps.findBySource).mockImplementation(async (k) => (k === "pdf:times.pdf:4" ? old : undefined));
+      vi.mocked(deps.getDoc).mockResolvedValue(old);
+      const el = await add();
+      expect(visiblePanel(el).textContent).toContain("Already in your library: “Bus times”");
+      expect(deps.putFile).toHaveBeenCalledWith(expect.objectContaining({ docId: "old" }));
+    });
+
+    it("only looks like it when the words differ: it can be added, and nothing of the old one is touched", async () => {
+      read("Week 12: the 7 leaves at ten.");
+      vi.mocked(deps.findBySource).mockImplementation(async (k) => (k === "pdf:times.pdf:4" ? old : undefined));
+      vi.mocked(deps.getDoc).mockResolvedValue(old);
+      const el = await add();
+      expect(el.querySelector(".double-note")!.textContent).toContain("This looks like “Bus times”");
+      expect(deps.putFile).not.toHaveBeenCalled();
+      await click(byText(el, ".double-note button", "Add it anyway"));
+      expect(vi.mocked(deps.saveDoc).mock.calls[0][0]).toMatchObject({ sourceKey: "file:new" });
+    });
+
+    it("comes back with its highlights when it had been removed", async () => {
+      read("Week 11: the 7 leaves at nine.");
+      vi.mocked(deps.findRemoved).mockResolvedValue(old);
+      const el = await add();
+      await click(byText(el, ".side button", "Save to library"));
+      expect(vi.mocked(deps.saveDoc).mock.calls[0][0]).toMatchObject({ sourceKey: "pdf:times.pdf:4" });
+    });
   });
 
   it("says how far it is, and stops when asked to", async () => {

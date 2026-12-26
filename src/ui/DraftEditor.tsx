@@ -30,9 +30,9 @@ function useDouble(draft: Draft): { doc: Doc; said: string } | null {
   useEffect(() => {
     const stop = new AbortController();
     void (async () => {
-      const [first] = await findDoubles({ ...draft.result, kind: draft.kind, sourceKey: draft.sourceKey }, stop.signal);
-      const said = first && await saidDouble(first.doc);
-      if (first && !stop.signal.aborted) setLike({ doc: first.doc, said });
+      const doc = draft.like ?? (await findDoubles({ ...draft.result, kind: draft.kind, sourceKey: draft.sourceKey }, stop.signal))[0]?.doc;
+      const said = doc && await saidDouble(doc);
+      if (doc && !stop.signal.aborted) setLike({ doc, said: said! });
     })().catch(() => { /* a hint only */ });
     return () => stop.abort();
   }, [draft]);

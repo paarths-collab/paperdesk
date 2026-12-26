@@ -1,9 +1,10 @@
 // What is pulled out of a page or a file, on its way into the library. Shared by the preview (one item) and the list
 // of files (several, saved straight away).
 import type { Imported } from "../lib/import";
+import { pdfSourceKey } from "../lib/extract/pdf";
 import { textOfHtml } from "../lib/extract/text";
 import type { Doc, DocKind, ExtractResult } from "../lib/types";
-import { classify, getDoc, getFile, putFile, saveDoc, saidProgress, saidTraces, tracesOf } from "./deps";
+import { classify, findBySource, findRemoved, getDoc, getFile, putFile, saveDoc, saidProgress, saidTraces, tracesOf } from "./deps";
 import { minutes } from "./library-logic";
 
 /** An item that has been pulled out but not saved yet. */
@@ -18,6 +19,8 @@ export interface Draft {
   said?: { summary: string; tags: string[]; genre: string };
   /** The file it came from. `keep`: worth keeping on this device; `left`: pictures that are only in it. */
   original?: { file: File; keep: boolean; left: number };
+  /** An item that may be this one, going by the name and size of the file. */
+  like?: Doc;
   /** What the person changed in the preview, for when it is shown again. */
   edited?: { title: string; author: string };
   /** Forgets what was kept of it while it wasn't saved. */
@@ -49,6 +52,26 @@ export function newDocOf(draft: Draft, s: Sorting): NewDoc {
     kind: draft.kind, title: r.title || "Untitled", author: r.author, siteName: r.siteName, url: r.url, sourceKey: draft.sourceKey, html: r.html, text: r.text, words: r.words, leadImage: r.leadImage,
     published: r.published, summary: s.summary, genre: s.genre, tags: s.tags, userSet: {}, previewOnly: r.previewOnly, extractor: r.extractor, lang: r.lang,
   };
+}
+
+// ── PDFs added before they were known by their content ──
+const letters = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, "");
+/**
+ * PDFs were once known by their name and size, which two different files can share: last week's timetable and this
+ * week's. So such a key only says "may be", and the words tell. `known`: the same words, so it is that item.
+ * `like`: something of that name and size with other words. `sourceKey`: the old key again when the same PDF was removed,
+ * so that saving brings it back with its highlights.
+ */
+export async function pdfAgain(made: Imported, file: File): Promise<{ known?: Doc; like?: Doc; sourceKey: string }> {
+  const out = { sourceKey: made.sourceKey };
+  if (made.result.extractor !== "pdf") return out;
+  const key = pdfSourceKey(file), words = letters(made.result.text), same = (doc?: Doc) => !!doc && letters(doc.text) === words;
+  const live = await findBySource(key);
+  if (live) {
+    const whole = (await getDoc(live.id)) ?? live;
+    return same(whole) ? { ...out, known: whole } : { ...out, like: whole };
+  }
+  return same(await findRemoved(key)) ? { sourceKey: key } : out;
 }
 
 // ── The original file ──

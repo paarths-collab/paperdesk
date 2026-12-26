@@ -5,7 +5,7 @@ import { useSyncExternalStore } from "react";
 import type { Doc } from "../lib/types";
 import { fileKey, findBySource, findDoubles, importFile, moveDocs, removeFile, saveDoc, wasStopped } from "./deps";
 import type { Progress } from "../lib/import";
-import { bringOriginal, draftOf, keepFile, newDocOf, readingTime, saidDouble, sortingOf, type Draft } from "./draft-logic";
+import { bringOriginal, draftOf, keepFile, newDocOf, pdfAgain, readingTime, saidDouble, sortingOf, type Draft } from "./draft-logic";
 import { messageFor } from "./errors";
 import type { Status } from "./StatusLine";
 import { toast } from "./toast";
@@ -46,17 +46,23 @@ const NO_ROOM = "There was no room to keep the original file too.";
 const light = ({ id, title }: Doc) => ({ id, title });
 
 async function add(row: Row, signal: AbortSignal): Promise<Partial<Row>> {
-  const key = await fileKey(row.file), known = await findBySource(key);
-  if (known) return { state: "known", doc: light(known), text: (await bringOriginal(known, row.file)) ? "Its original file is now on this device too." : "" };
+  const have = async (doc: Doc): Promise<Partial<Row>> => ({ state: "known", doc: light(doc), text: (await bringOriginal(doc, row.file)) ? "Its original file is now on this device too." : "" });
+  const key = await fileKey(row.file), known = certain(key) ? await findBySource(key) : undefined;
+  if (known) return have(known);
   const made = await importFile(row.file, (p) => edit(row.id, { text: p.text, part: p.total ? p.done / p.total : 0 }), { signal, key });
-  const draft = draftOf(made, row.file), doc = newDocOf(draft, sortingOf(draft));
-  const [like] = row.anyway ? [] : await findDoubles(doc, signal);
-  if (like) return { state: "double", doc: light(like.doc), text: await saidDouble(like.doc) };
+  const again = await pdfAgain(made, row.file);
+  if (again.known) return have(again.known);
+  const draft = draftOf({ ...made, sourceKey: again.sourceKey }, row.file), doc = newDocOf(draft, sortingOf(draft));
+  const like = row.anyway ? undefined : again.like ?? (await findDoubles(doc, signal))[0]?.doc;
+  if (like) return { state: "double", doc: light(like), text: await saidDouble(like) };
   signal.throwIfAborted();
   const saved = await saveDoc({ ...doc, folderId: state.folder });
   const fits = !made.keepOriginal || !state.keep || (await keepFile(saved.id, row.file));
   return { state: "added", doc: light(saved), worth: made.keepOriginal, left: made.left, text: fits ? "" : NO_ROOM };
 }
+
+/** A key made of the content is the file itself. A name and size only may be: see pdfAgain. */
+const certain = (key: string) => key.startsWith("file:");
 
 /** Closing the window now would leave out the files that are still waiting: the browser asks first. */
 const holdOn = (e: BeforeUnloadEvent) => e.preventDefault();
@@ -97,14 +103,14 @@ let reading: Promise<void> = Promise.resolve(), stopOne: AbortController | null 
 const editOne = (change: Partial<One>) => { if (state.one) set({ one: { ...state.one, ...change } }); };
 
 async function read(file: File, signal: AbortSignal): Promise<Partial<One>> {
-  const key = await fileKey(file), known = await findBySource(key).catch(() => undefined);
-  if (known) {
-    const more = (await bringOriginal(known, file)) ? " Its original file is now on this device too." : undefined;
-    return { status: { text: "", twin: known, more } };
-  }
+  const have = async (twin: Doc): Promise<Partial<One>> => ({ status: { text: "", twin, more: (await bringOriginal(twin, file)) ? " Its original file is now on this device too." : undefined } });
+  const key = await fileKey(file), known = certain(key) ? await findBySource(key).catch(() => undefined) : undefined;
+  if (known) return have(known);
   const made = await importFile(file, (p) => { if (!signal.aborted) editOne({ progress: p }); }, { signal, key });
+  const again = await pdfAgain(made, file);
+  if (again.known) return have(again.known);
   const status = { text: `Ready to save: ${made.pages ? `${made.pages} page${made.pages === 1 ? "" : "s"}, ` : ""}about ${readingTime(made.result.words)} of reading.` };
-  return { status, draft: { ...draftOf(made, file), forget: dropOne } };
+  return { status, draft: { ...draftOf({ ...made, sourceKey: again.sourceKey }, file), like: again.like, forget: dropOne } };
 }
 
 export function readOne(file: File): void {

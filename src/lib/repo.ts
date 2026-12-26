@@ -282,6 +282,12 @@ export async function findBySource(sourceKey: string): Promise<Doc | undefined> 
   return rows.filter((d) => !d.deleted).sort((a, b) => b.addedAt - a.addedAt)[0];
 }
 
+/** The item of this key that was removed last, with its text: saving the same key again would bring it back. */
+export async function findRemoved(sourceKey: string): Promise<Doc | undefined> {
+  const gone = (await db().docs.where("sourceKey").equals(sourceKey).toArray()).filter((d) => d.deleted).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+  return gone && wholeDoc(db(), gone);
+}
+
 /**
  * Saves a new item. If a removed item has the same sourceKey it comes back with the same id (so its
  * highlights, progress and place come back too). With an id that already exists, that item's content is
