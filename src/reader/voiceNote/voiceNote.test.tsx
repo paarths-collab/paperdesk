@@ -85,6 +85,16 @@ describe("a spoken note", () => {
     expect(turned).not.toHaveBeenCalled();
   });
 
+  it("only records while it isn’t known whether another device keeps the item away from AI", async () => {
+    localStorage.setItem("reader:sync-enabled", "1");
+    try {
+      await onWords();
+      expect(document.querySelector(".say")!.textContent).toContain("until your other devices have been checked");
+      await s.press("Stop and save");
+      expect(turned).not.toHaveBeenCalled();
+    } finally { localStorage.removeItem("reader:sync-enabled"); }
+  });
+
   it("without AI asks before the browser’s own recognition may send the voice away", async () => {
     ai.settings = { enabled: false, available: false, share: "all" };
     let heard: Speech | null = null;

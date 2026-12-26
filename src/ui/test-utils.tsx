@@ -64,6 +64,7 @@ export function makeDeps() {
     setHeart: vi.fn(async (key: string, on: boolean) => { if (on) hearts.add(key); else hearts.delete(key); }),
     listDocs,
     docTitles: vi.fn(async () => (await listDocs()).map(({ id, title, noAi }) => ({ id, title, noAi }))),
+    docLocks: vi.fn(async () => (await listDocs()).map(({ id, noAi }) => ({ id, noAi }))),
     docFolders: vi.fn(async () => [] as Pick<Doc, "id" | "folderId">[]),
     docPlaces: vi.fn(async () => (await listDocs()).map(({ id, title, noAi, folderId, tags, deleted }) => ({ id, title, noAi, folderId, tags, deleted }))),
     getDoc: vi.fn(async () => undefined),

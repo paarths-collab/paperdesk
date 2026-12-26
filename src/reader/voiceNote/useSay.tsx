@@ -2,6 +2,7 @@
 // person's own server (lib/dictation.ts, as in notes: kept in Recovery whatever happens). Without it the browser's
 // own speech recognition is used where it works on the device, or where the person agrees that it may send their
 // voice away. Where neither can be done, only the recording is kept, and that is said.
+import type { Hold } from "../../lib/aiHold";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { useAiSettings } from "../../lib/ai";
 import { useOnline } from "../../lib/online";
@@ -42,8 +43,8 @@ export interface Say {
   ui: ReactNode;
 }
 
-/** `onWords` gets what was said, as it can be turned into text. `noAi`: the item is kept away from AI. */
-export function useSay(onWords: (text: string) => void, { lang, noAi }: { lang: string; noAi?: boolean }): Say {
+/** `onWords` gets what was said, as it can be turned into text. `hold`: why nothing of the item may be sent now (see aiHold.ts). */
+export function useSay(onWords: (text: string) => void, { lang, hold }: { lang: string; hold: Hold }): Say {
   const ai = useAiSettings(), online = useOnline();
   const voice = useVoiceInput("", async (text) => onWords(text));
   const [listening, setListening] = useState(false), [asking, setAsking] = useState(false), [note, setNote] = useState("");
@@ -58,7 +59,7 @@ export function useSay(onWords: (text: string) => void, { lang, noAi }: { lang: 
       if (phase.current === "transcribing") toast("Your recording and its text are kept in Recovery.");
     };
   }, []);
-  const server = ai.enabled && ai.available && online && !noAi;
+  const server = ai.enabled && ai.available && online && !hold;
   const busy = listening || (voice.phase !== "idle" && voice.phase !== "revealing");
   // The button that was pressed gives way to the card: the focus goes to the way to stop.
   const recording = listening || voice.phase === "recording";
@@ -82,7 +83,7 @@ export function useSay(onWords: (text: string) => void, { lang, noAi }: { lang: 
     try { r.start(); setListening(true); } catch { setNote("Your browser couldn’t start listening. You can write it instead."); }
   };
   const keepOnly = () => {
-    setNote(`${noAi ? "You keep this item away from AI, so your voice isn’t turned into text." : "Your voice can’t be turned into text now."} Only the recording is kept, in Recovery.`);
+    setNote(`${hold === "away" ? "You keep this item away from AI, so your voice isn’t turned into text." : hold ? "Your voice can’t be turned into text until your other devices have been checked." : "Your voice can’t be turned into text now."} Only the recording is kept, in Recovery.`);
     voice.keep();
   };
   const start = () => {
@@ -93,7 +94,7 @@ export function useSay(onWords: (text: string) => void, { lang, noAi }: { lang: 
     void onDevice(lang).then((local) => {
       if (!active.current) return;
       if (local) listen(true);
-      else if (!maker() || !online || noAi) keepOnly();
+      else if (!maker() || !online || hold) keepOnly();
       else if (prefs.get(AGREED)) listen(false);
       else setAsking(true);
     });

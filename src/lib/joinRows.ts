@@ -3,6 +3,7 @@
 // there, what both sides wrote or collected is kept together, and whatever does lose is handed back to be
 // kept in Recovery.
 import { BASE_COLLECTIONS, type Collection } from "./syncProtocol";
+import type { SyncTable } from "./db";
 import { HISTORY_MAX, LOG_MAX } from "./studyRows";
 import { obj } from "./values";
 import type { Position } from "./types";
@@ -62,7 +63,7 @@ export const sameRow = (table: Collection, a: object, b: object): boolean => sta
  * `row`, with what an incoming row doesn't mention at all taken from the one here. A version from before a
  * field existed leaves it out, which says nothing about it. `raw` is the incoming row before it was tidied.
  */
-export function keepUnsaid<T extends object>(table: Collection, row: T, mine: object, raw: object): T {
+export function keepUnsaid<T extends object>(table: SyncTable, row: T, mine: object, raw: object): T {
   const out = { ...row } as Row, here = mine as Row, said = raw as Row;
   for (const k of Object.keys(here)) if (!(k in said) && k !== "apart" && here[k] !== undefined) out[k] = here[k];
   // Marks of what the person set themselves are only ever added, and an older version drops the newer ones.

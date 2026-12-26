@@ -9,6 +9,8 @@ export type Share = AiSettings["share"];
 
 /** Said wherever the AI would help with an item that is kept away from it. */
 export const KEPT_AWAY = "You keep this item away from AI.";
+/** Said while an item may be kept away on another device and this one hasn't heard yet (see aiHold.ts). */
+export const CHECKING = "Checking with your other devices…";
 
 /** Most of an item that is sent: about 9,000 words. */
 export const WHOLE_MAX = 55_000;

@@ -1,5 +1,6 @@
 // Explaining it back, on the screen: the step where someone tells it (by voice or in writing), and what the AI made
 // of it. Without AI the main points follow instead (../Steps.tsx), with what they mentioned marked.
+import { useAiHold } from "../../../lib/aiHold";
 import { useId, useRef, useState, type ReactNode } from "react";
 import { begin, join, starters, tongueOf } from "../../../lib/teach";
 import { AiBy } from "../../../ui/AiTask";
@@ -38,7 +39,7 @@ export function KeepMine({ c }: { c: Check }) {
 export function Explain({ c }: { c: Check }) {
   const { doc } = useReader(), id = useId(), { box } = useTurn(c.part?.kind ?? "", false), field = useRef<HTMLTextAreaElement>(null), [empty, setEmpty] = useState(false);
   const tongue = tongueOf(c.lang, c.part?.text ?? "");
-  const say = useSay((words) => c.write((t) => join(t, words)), { lang: tongue, noAi: doc.noAi });
+  const say = useSay((words) => c.write((t) => join(t, words)), { lang: tongue, hold: useAiHold(doc) });
   const written = !!c.mine.trim();
   const go = () => {
     if (say.busy) return;

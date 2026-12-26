@@ -1,5 +1,6 @@
 // What the window of a check shows, one thing at a time: a place for one's own words, a main point, a question, a
 // flashcard, and how it went. They only show and report; what happens is in useCheck.ts.
+import { useAiHold } from "../../lib/aiHold";
 import { useId, useMemo, type ReactNode } from "react";
 import { hideGap, nextLabel } from "../../lib/recall";
 import { AiBy, AiProblem, AiWait } from "../../ui/AiTask";
@@ -48,7 +49,7 @@ export function Words({ c }: { c: Check }) {
 }
 function Remember({ c }: { c: Check }) {
   const { doc } = useReader(), id = useId(), { box } = useTurn(c.part?.kind ?? "", false);
-  const say = useSay((words) => c.write((t) => join(t, words)), { lang: tongueOf(c.lang, c.part?.text ?? ""), noAi: doc.noAi });
+  const say = useSay((words) => c.write((t) => join(t, words)), { lang: tongueOf(c.lang, c.part?.text ?? ""), hold: useAiHold(doc) });
   return (
     <div className="ck-step" ref={box}>
       <h2 id={id} data-ask tabIndex={-1}>What do you remember?</h2>

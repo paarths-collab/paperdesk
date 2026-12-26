@@ -14,15 +14,23 @@ const versionKey = (key: string) => "sync:v1:row:" + key;
 /**
  * How far this device has read. `has` lists the tables it has read up to `after`; a cursor from an older
  * version has no list and means the first five. When the server starts keeping more tables, `catchUp` reads
- * just those from the beginning, and then they join the list.
+ * just those from the beginning, and then they join the list. `all` says that this version has read the whole
+ * library from the start (false while it is at it).
  */
-type Cursor = { library: string; after: number; has?: Collection[]; catchUp?: { tables: Collection[]; after: number } };
+type Cursor = { library: string; after: number; has?: Collection[]; catchUp?: { tables: Collection[]; after: number }; all?: boolean };
 /** What is known about one row: the server's revision, the push on its way, and a hash of each field the server has. */
 type Version = { rev: number; sending?: string; base?: Hashes };
 /** Rows too long to sync, by outbox key, with the version that was tried. They are tried again once they change. */
 const TOO_LONG = "sync:v1:long";
 const tooLong = async (d: ReaderDB): Promise<Record<string, string>> => (await d.meta.get(TOO_LONG))?.value as Record<string, string> ?? {};
-const cursor = async (d: ReaderDB): Promise<Cursor> => (await d.meta.get(CURSOR))?.value as Cursor ?? { library: "", after: 0 };
+const cursor = async (d: ReaderDB): Promise<Cursor> => {
+  const c = (await d.meta.get(CURSOR))?.value as Cursor ?? { library: "", after: 0 };
+  // A cursor from the former version, which dropped fields it didn't know ('Kept away from AI' among them):
+  // everything is read once more from the start, page by page, to fill those in.
+  return c.library && c.all === undefined ? { library: c.library, after: 0, has: c.has, all: false } : c;
+};
+/** Whether this device has read the whole library from the server with this version. */
+export const readAll = async (d: ReaderDB): Promise<boolean> => (await cursor(d)).all === true;
 const hasTables = (c: Cursor): Collection[] => c.has ?? [...BASE_COLLECTIONS];
 const version = async (d: ReaderDB, key: string): Promise<Version> => (await d.meta.get(versionKey(key)))?.value as Version ?? { rev: 0 };
 const tables = (d: ReaderDB) => [d.meta, d.outbox, d.revisions, d.contents, ...COLLECTIONS.map(name => d[name])];
@@ -79,8 +87,9 @@ async function pull(d: ReaderDB, send: Transport) {
     if (change.table === "docs") delete row.apart; // only this device's own rows point to a text kept apart
     incoming.push({ change, raw, row, has: change.table === "positions" ? undefined : hashes(change.table, row) });
   }
-  const next = advance(start, page, after);
-  const more = page.more || !!next.catchUp;
+  const moved = advance(start, page, after);
+  const more = page.more || !!moved.catchUp;
+  const next = { ...moved, all: start.all || !more };
   if (start.library && !incoming.length && JSON.stringify(next) === JSON.stringify(start)) return { more: false, conflicts: 0 };
   return d.transaction("rw", tables(d), async () => {
     const current = await cursor(d);
@@ -91,7 +100,10 @@ async function pull(d: ReaderDB, send: Transport) {
       const { table, id, rev, v } = change;
       const key = table + ":" + id;
       const base = await version(d, key);
-      if (base.rev >= rev) continue;
+      if (base.rev >= rev) {
+        if (start.all === false && base.rev === rev && table !== "positions" && await fill(d, table, id, row, has!, base) && table === "docs") docsChanged = true;
+        continue;
+      }
       const pending = await d.outbox.get(key);
       const stored = await d[table].get(id);
       // A push may have reached the server even though its response never arrived.
@@ -145,6 +157,23 @@ async function pull(d: ReaderDB, send: Transport) {
     await d.meta.put({ key: CURSOR, value: next });
     return { more, conflicts };
   });
+}
+
+/**
+ * A row this device had already seen, read again: only what the stored row says nothing about is taken from the
+ * server's. Nothing else changes and nothing is sent. Says whether the row changed.
+ */
+async function fill(d: ReaderDB, table: Collection, id: string, row: any, has: Hashes, base: Version) {
+  const stored = await d[table].get(id) as any;
+  if (!stored) return false;
+  const filled = keepUnsaid(table, stored, row, stored) as any;
+  // Tags given to a highlight before what the server has was known join the server's, they don't replace them.
+  if (table === "highlights" && !base.base && row.tags && await d.outbox.get(table + ":" + id))
+    filled.tags = [...new Set([...row.tags, ...(filled.tags ?? [])])];
+  await d.meta.put({ key: versionKey(table + ":" + id), value: { ...base, base: base.base ?? has } });
+  if (identical(filled, stored)) return false;
+  await (d[table] as { put(row: unknown): Promise<unknown> }).put(filled);
+  return true;
 }
 
 // Only acknowledge the exact outbox versions sent. A new keystroke while the

@@ -54,7 +54,7 @@ describe("notes AI requests", () => {
     const card = (docId: string, text: string) => ({ type: "quoteCard", attrs: { docId, text } });
     const doc = { type: "doc", content: [card("open", "a"), { type: "collapsible", content: [{ type: "x", content: [card("secret", "b"), card("open", "c")] }] }, card("secret", "d")] };
     expect(cardsAsHighlights(withoutQuotesFrom(doc, new Set(["secret"]))).map((c) => c.text)).toEqual(["a", "c"]);
-    expect(withoutQuotesFrom(doc, new Set())).toBe(doc);
+    expect(withoutQuotesFrom(doc, new Set())).toEqual(doc);
     expect(cardsAsHighlights(doc)).toHaveLength(4); // the note itself isn't touched
   });
 

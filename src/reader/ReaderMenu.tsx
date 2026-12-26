@@ -6,6 +6,7 @@ import { copyForChatGpt } from "../lib/ai";
 import { openOriginal } from "../lib/original";
 import { getFile } from "../lib/study";
 import { useLive } from "../lib/useLive";
+import { useAiHold } from "../lib/aiHold";
 import { Icon } from "./shared";
 
 export interface MenuItem { label: string; icon: string; run(): void }
@@ -21,6 +22,7 @@ export function copyArticleForChatGpt(doc: Doc, text: string, toast: (m: string)
 
 export function ReaderMenu({ doc, groups, articleText, toast, onClose }: { doc: Doc; groups: MenuGroup[]; articleText(): string; toast(m: string): void; onClose(): void }) {
   const ref = useRef<HTMLDivElement>(null);
+  const hold = useAiHold(doc);
   useEffect(() => {
     const before = document.activeElement as HTMLElement | null;
     ref.current?.querySelector<HTMLElement>("[role=menuitem]")?.focus();
@@ -46,10 +48,10 @@ export function ReaderMenu({ doc, groups, articleText, toast, onClose }: { doc: 
           {items.map((it) => <button key={it.label} role="menuitem" type="button" onClick={pick(it.run)}><Icon name={it.icon} />{it.label}</button>)}
         </Fragment>
       ))}
-      {(original || file || !doc.noAi) && <hr role="separator" />}
+      {(original || file || !hold) && <hr role="separator" />}
       {original && <a role="menuitem" href={doc.url} target="_blank" rel="noopener noreferrer" onClick={onClose}><Icon name="external" />Open original</a>}
       {file && <button role="menuitem" type="button" onClick={pick(() => openOriginal(file, doc.extractor === "pdf"))}><Icon name="external" />Open the original file</button>}
-      {!doc.noAi && <button role="menuitem" type="button" onClick={pick(() => copyArticleForChatGpt(doc, articleText(), toast))}><Icon name="copy" />Copy for ChatGPT</button>}
+      {!hold && <button role="menuitem" type="button" onClick={pick(() => copyArticleForChatGpt(doc, articleText(), toast))}><Icon name="copy" />Copy for ChatGPT</button>}
     </div>
   );
 }

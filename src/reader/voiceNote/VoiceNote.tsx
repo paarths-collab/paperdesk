@@ -1,6 +1,7 @@
 // A voice note: say something about a passage and it becomes the note on that highlight (one is made if there is
 // none), or with nothing selected a few lines in the item's notepad. The words can be corrected before they are
 // saved, and closing the sheet saves them too: nothing that was said is thrown away unless that is asked for.
+import { useAiHold } from "../../lib/aiHold";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { asWritten, join } from "../../lib/teach";
 import type { Anchor } from "../kit";
@@ -32,7 +33,7 @@ export function VoiceNote() {
 
 function Note({ about: { anchor, id } }: { about: About }) {
   const r = useReader(), { doc, toast, panel, setSheet } = r, api = r.api!, [text, setText] = useState(""), [typing, setTyping] = useState(false);
-  const say = useSay((words) => setText((t) => join(t, words)), { lang: unitsOf(api).lang, noAi: doc.noAi });
+  const say = useSay((words) => setText((t) => join(t, words)), { lang: unitsOf(api).lang, hold: useAiHold(doc) });
   const done = useRef(false), now = useRef(text);
   now.current = text;
 
