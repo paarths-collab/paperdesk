@@ -70,11 +70,13 @@
 .ui .hc-compose .chat-tools .chat-round { background: var(--accent); color: var(--on-accent); }
 .ui .hc-compose .chat-tools .chat-effort { background: var(--chip); height: 28px; }
 @media (max-width: 959px) {
+  :root:has(.ui .home-chat) { scroll-padding-bottom: 74px; } /* what the keyboard is on isn't left behind the button */
   .ui .home-chat { position: fixed; top: auto; bottom: 20px; right: 18px; }
   .ui .hc-launch { width: 46px; height: 46px; }
   .ui .hc-card { bottom: 58px; top: auto; transform-origin: bottom right; }
 }
 @media (max-width: 639px) {
+  :root:has(.ui .home-chat) { scroll-padding-bottom: calc(126px + env(safe-area-inset-bottom)); }
   .ui .home-chat { bottom: calc(72px + env(safe-area-inset-bottom)); right: 14px; }
   .ui .hc-launch[aria-expanded=true] { display: none; }
   .ui .hc-card {

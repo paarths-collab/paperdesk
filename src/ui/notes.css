@@ -320,6 +320,13 @@
 .ui .hl-draft { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; cursor: pointer; }
 .ui .hl-draft input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 @media (min-width: 640px) { .ui .hl-bar { bottom: 24px; left: calc(50% + var(--side) / 2); } }
+/* What the keyboard is on is scrolled clear of this bar too. */
+:root:has(.ui .hl-bar) { scroll-padding-bottom: 96px; }
+@media (max-width: 639.98px) { :root:has(.ui .hl-bar) { scroll-padding-bottom: calc(212px + env(safe-area-inset-bottom)); } }
+@media (max-width: 639.98px) and (max-height: 480px) {
+  .ui .hl-bar { position: static; transform: none; width: auto; max-width: none; margin-top: 14px; }
+  :root:has(.ui .hl-bar) { scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+}
 @media (max-width: 639.98px) {
   /* What the colours stand for: one row that can be pushed sideways, as in Explore. (With room for a thumb above and below.) */
   .ui .hl-colors { flex-wrap: nowrap; margin: -7px -16px; padding: 7px 16px; overflow-x: auto; scrollbar-width: none; }
