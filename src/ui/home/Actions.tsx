@@ -69,7 +69,7 @@ export function ActionList({ few, others, docs, actions }: { few: Task[]; others
   return (
     <section className="today-part">
       <header>
-        <h2>{actions.today.length ? "To do" : "Nothing left to do today"}</h2>
+        <h2><a className="today-all" href={hrefFor.actions()}>{actions.today.length ? "To do" : "Nothing left to do today"}<Icon name="chevron" /></a></h2>
         {(open || others.length > few.length) && (
           <button type="button" className="btn ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Show fewer" : "All actions"}</button>
         )}

@@ -42,6 +42,7 @@ export function normalizeTask(x: unknown): Task {
     repeat: oneOf(t.repeat, ["", "daily", "weekdays", "weekly"] as const, ""),
     remind: /^([01]\d|2[0-3]):[0-5]\d$/.test(str(t.remind)) ? str(t.remind) : "",
     log: (Array.isArray(t.log) ? t.log : []).filter((n: unknown): n is number => typeof n === "number" && Number.isFinite(n) && n > 0).slice(-LOG_MAX),
+    ...(bool(t.paused) ? { paused: true } : {}),
     created: num(t.created), updatedAt: num(t.updatedAt), deleted: bool(t.deleted),
   };
 }

@@ -15,7 +15,7 @@ interface Props {
 /** The tags used most are in sight, the others one tap away. */
 const FEW_TAGS = 4;
 /** With one kind of highlight there is nothing to choose, unless picking it leads somewhere: a summary, cards, help. */
-const leads = ([k]: Kind[]) => k?.does === "important" || k?.does === "new" || k?.does === "word" || k?.does === "confusing";
+const leads = ([k]: Kind[]) => k?.does === "important" || k?.does === "new" || k?.does === "word" || k?.does === "confusing" || k?.does === "action";
 
 export function Filters({ all, kinds, kind, onKind, tags, tag, onTag }: Props) {
   const choose = kinds.length > 1 || leads(kinds), [allTags, setAllTags] = useState(false);

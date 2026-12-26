@@ -1,0 +1,31 @@
+/* "What can I do with this?" (ReaderActions.tsx). */
+.rx-body .rx-seg:has(+ :is(.ra-list,.ra-none,.ai-wait,.ai-problem)){margin-bottom:6px}
+.rx-body .ra-list{list-style:none;margin:0;padding:0}
+.rx-body .ra-list li{padding:16px 0;border-bottom:1px solid var(--rule)}
+.rx-body .ra-list li:first-child{padding-top:8px}
+.rx-body .ra-list li:last-child{border-bottom:0}
+.rx-body .ra-list p{margin:0;overflow-wrap:break-word}
+.rx-body .ra-words{font:400 17px/1.55 var(--read-font)}
+.rx-body .ra-do{font-weight:600;font-size:16px;line-height:1.4}
+.rx-body .ra-words + .ra-do{margin-top:8px}
+.rx-body .ra-why{margin-top:4px;color:var(--muted);font-size:14px}
+.rx-body .ra-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
+.rx-body .ra-often{width:auto;min-width:0;flex:0 1 auto;padding:8px 10px;font-size:15px}
+.rx-body .ra-show{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;display:inline-flex;align-items:center;margin-left:auto;padding:0 4px;color:var(--accent);font-weight:600;font-size:14px}
+.rx-body .ra-show:hover{text-decoration:underline;text-underline-offset:3px}
+.rx-body .ra-in{display:inline-flex;align-items:center;gap:6px;margin-right:auto;color:var(--ok);font-weight:600;font-size:14px}
+.rx-body .ra-form{display:flex;flex-direction:column;gap:12px;margin-top:12px}
+.rx-body .ra-form label span{display:block;margin-bottom:4px;font-weight:600;font-size:14px;color:var(--muted)}
+.rx-body .ra-form label small{font-weight:400}
+.rx-body .ra-form textarea.rx-field{min-height:44px;field-sizing:content;max-height:30dvh}
+.rx-body .ra-form .ra-acts{margin-top:0}
+.rx-body .ra-hint{margin:-6px 0 0;color:var(--muted);font-size:14px}
+.rx-body .ra-none{margin:14px 0 0;color:var(--muted);text-wrap:balance}
+.rx-body .ra-ask{margin-top:14px}
+.rx-body .ra-ask .rx-btn{width:100%}
+.rx-body .ai-by{margin-top:12px}
+.rx-sheet.ra .rx-foot .rx-btn.is-quiet{flex:1 1 auto;text-decoration:none}
+@media (pointer:coarse){.rx-sheet.ra .rx-seg button{min-height:44px}}
+/* At the end of a check or a sitting. */
+.rx-btn.ra-hinted{margin-top:12px}
+.rx-foot .rx-btn.ra-hinted{margin-top:0}

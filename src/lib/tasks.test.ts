@@ -1,7 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { daysLater } from "./recall";
 import { normalizeTask } from "./studyRows";
-import { dayOf, isForToday, isReminded, isTicked, tick, timeToday } from "./tasks";
+import { byDate, canTickYesterday, dayOf, doneLately, doneSince, firstDay, isForToday, isReminded, isTicked, isVague, lastDots, monthStart, shelvesOf, tick, tickDay, timeToday, weekStart, withCue } from "./tasks";
 import type { Task } from "./types";
 
 // Wednesday 17 June 2026, nine in the evening.
@@ -88,5 +88,127 @@ describe("reminders", () => {
     expect(isReminded(task({ remind: "18:30" }), NOW)).toBe(true); // no date: any day
     expect(isReminded(task({ repeat: "weekly", due: at(16), remind: "18:30" }), NOW)).toBe(false); // Tuesdays
     expect(isReminded(task({ repeat: "daily", remind: "18:30" }), NOW)).toBe(true);
+  });
+});
+
+describe("habits", () => {
+  const daily = (over: Partial<Task> = {}) => task({ repeat: "daily", ...over });
+
+  it("rest when paused and ask for nothing when ended", () => {
+    for (const t of [daily({ paused: true, remind: "08:00" }), daily({ done: true, remind: "08:00" })]) {
+      expect(isForToday(t, NOW)).toBe(false);
+      expect(isReminded(t, NOW)).toBe(false);
+      expect(shelvesOf(t, NOW)).toEqual([t.done ? "done" : "habits"]);
+    }
+    expect(normalizeTask({ ...daily(), paused: true }).paused).toBe(true);
+    expect("paused" in normalizeTask({ ...daily(), paused: false })).toBe(false);
+  });
+
+  it("show the last seven days, and count only what was done", () => {
+    const t = daily({ created: at(14, 12), log: [at(14, 20), at(16, 9), at(17, 9)] });
+    const dots = lastDots(t, NOW);
+    expect(dots.map((d) => (d.ticked ? "x" : d.off ? "-" : "o")).join("")).toBe("---xoxx"); // before the 14th it didn't exist
+    expect(doneLately(t, NOW)).toBe("3 of the last 7 days");
+    const work = task({ repeat: "weekdays", log: [] });
+    // Tuesday 16 to Monday 22: the weekend is off.
+    expect(lastDots(work, at(22, 12)).map((d) => d.off)).toEqual([false, false, false, false, true, true, false]);
+  });
+
+  it("count weeks for something weekly", () => {
+    const t = task({ repeat: "weekly", created: at(1, 12), log: [at(1, 12), at(15, 12)] });
+    expect(lastDots(t, NOW)).toHaveLength(4);
+    expect(doneLately(t, NOW)).toBe("2 of the last 4 weeks");
+  });
+
+  it("can be ticked for yesterday until noon", () => {
+    const t = daily();
+    expect(canTickYesterday(t, at(18, 9))).toBe(true);
+    expect(canTickYesterday(t, at(18, 11, 59))).toBe(true);
+    expect(canTickYesterday(t, at(18, 12))).toBe(false);
+    expect(canTickYesterday(t, at(18, 2))).toBe(false); // it is still yesterday: the ordinary box does it
+    expect(canTickYesterday(daily({ created: at(18, 8) }), at(18, 9))).toBe(false); // made today
+    expect(canTickYesterday(daily({ paused: true }), at(18, 9))).toBe(false);
+    expect(canTickYesterday(task({ repeat: "weekdays" }), at(21, 9))).toBe(false); // yesterday was Saturday
+    const done = { ...t, ...tickDay(t, daysLater(at(18, 9), -1), true) };
+    expect(canTickYesterday(done, at(18, 9))).toBe(false);
+    expect(isTicked(done, at(17, 22))).toBe(true);
+    expect(isTicked(done, at(18, 9))).toBe(false);
+    expect(tickDay(done, daysLater(at(18, 9), -1), false).log).toEqual([]);
+  });
+
+  it("start on a weekday when they are for weekdays", () => {
+    expect(new Date(firstDay(daysLater(at(20, 12), 0), "weekdays")).getDay()).toBe(1);
+  });
+});
+
+describe("looking back and in order", () => {
+  it("counts what was done this week and month", () => {
+    const tasks = [
+      task({ done: true, doneAt: at(15, 9) }), task({ done: true, doneAt: at(14, 9) }), task({ repeat: "daily", log: [at(2, 9), at(16, 9), at(17, 9)] }),
+      task({ done: false }), task({ repeat: "daily", done: true, doneAt: 0 }),
+    ];
+    expect(weekStart(NOW)).toBe(at(15, 4)); // Monday
+    expect(weekStart(at(21, 12))).toBe(at(15, 4)); // Sunday belongs to the week before it
+    expect(monthStart(NOW)).toBe(at(1, 4));
+    expect(doneSince(tasks, weekStart(NOW))).toBe(3);
+    expect(doneSince(tasks, monthStart(NOW))).toBe(5);
+  });
+
+  it("puts each in its place", () => {
+    expect(shelvesOf(task({ due: at(17) }), NOW)).toEqual(["today"]);
+    expect(shelvesOf(task({ due: at(10) }), NOW)).toEqual(["today"]);
+    expect(shelvesOf(task({ due: at(20) }), NOW)).toEqual(["later"]);
+    expect(shelvesOf(task(), NOW)).toEqual(["someday"]);
+    expect(shelvesOf(task({ remind: "08:00" }), NOW)).toEqual(["today"]);
+    expect(shelvesOf(task({ done: true, doneAt: NOW }), NOW)).toEqual(["today"]);
+    expect(shelvesOf(task({ done: true, doneAt: at(16, 9) }), NOW)).toEqual(["done"]);
+    expect(shelvesOf(task({ repeat: "daily" }), NOW)).toEqual(["today", "habits"]);
+    expect(shelvesOf(task({ repeat: "weekly", due: at(16) }), NOW)).toEqual(["habits"]);
+  });
+
+  it("orders by date, then age", () => {
+    const list = [task({ id: "new", due: at(17), created: 3 }), task({ id: "none", created: 1 }), task({ id: "old", due: at(17), created: 2 }), task({ id: "early", due: at(10), created: 9 })];
+    expect(list.sort(byDate).map((t) => t.id)).toEqual(["early", "old", "new", "none"]);
+  });
+});
+
+describe("clock changes and time zones", () => {
+  afterEach(() => vi.unstubAllEnvs());
+  it("keeps days whole when the clocks go forward and back", () => {
+    vi.stubEnv("TZ", "Europe/Berlin");
+    for (const [y, m, d] of [[2026, 2, 28], [2026, 9, 24]]) { // the Saturdays before the changes
+      const sat = new Date(y, m, d, 12).getTime(), monday = daysLater(sat, 2);
+      expect(new Date(monday).getHours()).toBe(4);
+      expect(new Date(monday).getDay()).toBe(1);
+      const t = task({ repeat: "daily", created: sat, log: [] });
+      const ticked = { ...t, ...tickDay(t, daysLater(sat, 1), true) };
+      expect(isTicked(ticked, daysLater(sat, 1))).toBe(true);
+      expect(isTicked(ticked, sat)).toBe(false);
+      expect(lastDots(ticked, monday).filter((x) => x.ticked)).toHaveLength(1);
+      expect(new Set(lastDots(ticked, monday).map((x) => x.day)).size).toBe(7);
+      expect(new Date(timeToday("08:00", monday)).getHours()).toBe(8);
+    }
+  });
+
+  it("goes by this device's day, wherever it is", () => {
+    const evening = Date.UTC(2026, 5, 17, 20, 0);
+    vi.stubEnv("TZ", "Pacific/Auckland"); // already Thursday morning there
+    expect(isForToday(task({ repeat: "weekly", due: Date.UTC(2026, 5, 18, 0, 0) }), evening)).toBe(true);
+    vi.stubEnv("TZ", "America/Los_Angeles"); // Wednesday afternoon
+    expect(new Date(timeToday("18:00", evening)).getDate()).toBe(17);
+  });
+});
+
+describe("an action in one's own words", () => {
+  it("hints when it is too big to start", () => {
+    for (const vague of ["Be more productive", "Get better at sleeping", "Focus on your health", "बेहतर बनें"]) expect(isVague(vague)).toBe(true);
+    for (const fine of ["Put the phone in another room", "Be in bed before 11", "Walk for ten minutes", ""]) expect(isVague(fine)).toBe(false);
+  });
+  it("keeps an if-then plan in the words", () => {
+    expect(withCue("Walk round the block", "after breakfast,")).toBe("After breakfast, walk round the block");
+    expect(withCue("I will ring Sam", "On Friday")).toBe("On Friday, I will ring Sam");
+    expect(withCue("  Walk  ", "")).toBe("Walk");
+    expect(withCue("After breakfast, walk", "After breakfast")).toBe("After breakfast, walk");
+    expect(withCue("टहलें", "नाश्ते के बाद")).toBe("नाश्ते के बाद, टहलें");
   });
 });

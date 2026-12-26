@@ -1,6 +1,7 @@
 // Actions and habits taken from reading: what is for today, whether a reminder's time has come, and what ticking
 // changes. Pure functions; study.ts saves. The day starts at 4 in the morning, as everywhere (recall.ts).
-import { dayKey, dayStart } from "./recall";
+import { dayKey, dayStart, daysLater } from "./recall";
+import { fold } from "./search";
 import { LOG_MAX } from "./studyRows";
 import type { Task } from "./types";
 
@@ -26,9 +27,24 @@ export function isForToday(t: Task, now: number): boolean {
   const today = dayStart(now);
   if (t.due && dayOf(t.due) > today) return false;
   if (!t.repeat) return t.due > 0;
-  if (t.repeat === "weekdays") return weekday(today) % 6 !== 0;
-  if (t.repeat === "weekly") return weekday(today) === weekday(t.due ? dayOf(t.due) : dayStart(t.created));
+  // A habit that rests, or has ended, asks for nothing.
+  return !t.done && !t.paused && onDays(t, today);
+}
+
+/** Is this one of the days a habit comes back on? (Nothing is said about when it began.) */
+export function onDays(t: Pick<Task, "repeat" | "due" | "created">, day: number): boolean {
+  if (t.repeat === "weekdays") return weekday(day) % 6 !== 0;
+  if (t.repeat === "weekly") return weekday(day) === weekday(t.due ? dayOf(t.due) : dayStart(t.created));
   return true;
+}
+
+/** The day a habit began: the day chosen, else the day it was made. */
+export const startDay = (t: Pick<Task, "due" | "created">): number => (t.due ? dayOf(t.due) : dayStart(t.created));
+
+/** Something for weekdays doesn't begin on a Saturday. */
+export function firstDay(due: number, repeat: Task["repeat"]): number {
+  const day = new Date(due).getDay();
+  return due && repeat === "weekdays" && (day === 0 || day === 6) ? daysLater(due, day === 6 ? 2 : 1) : due;
 }
 
 /** A time of day ("18:30") in the reading day that `now` falls in. Times before 4 in the morning belong to its night. */
@@ -42,3 +58,85 @@ export function timeToday(time: string, now: number): number {
 /** Has its reminder's time come? For what is for today, and for a single action without a date. */
 export const isReminded = (t: Task, now: number): boolean =>
   !!t.remind && (isForToday(t, now) || (!t.repeat && !t.due)) && now >= timeToday(t.remind, now);
+
+// ── Habits ──
+
+/** Ticked on the reading day that `day` falls in. */
+export const tickedOn = (t: Pick<Task, "log">, day: number): boolean => t.log.some((at) => dayKey(at) === dayKey(day));
+
+/** Ticking (or not) a habit for a day other than today, at that day's noon. */
+export function tickDay(t: Task, day: number, on: boolean): Partial<Task> {
+  const rest = t.log.filter((at) => dayKey(at) !== dayKey(day));
+  return { log: (on ? [...rest, dayStart(day) + 8 * 3_600_000].sort((a, b) => a - b) : rest).slice(-LOG_MAX) };
+}
+
+/** Yesterday can still be ticked in the morning, until noon: for who did it and only now says so. */
+export function canTickYesterday(t: Task, now: number): boolean {
+  const hour = new Date(now).getHours(), yesterday = daysLater(now, -1);
+  return !!t.repeat && !t.done && !t.paused && hour >= 4 && hour < 12 && yesterday >= startDay(t) && onDays(t, yesterday) && !tickedOn(t, yesterday);
+}
+
+/** One dot of a habit's row. `off`: a day it wasn't for, which is not a day missed. */
+export interface Dot { day: number; ticked: boolean; off: boolean }
+/** The last seven days, today last. For something weekly: the last four weeks, this one last. */
+export function lastDots(t: Task, now: number): Dot[] {
+  const start = startDay(t);
+  if (t.repeat === "weekly") {
+    return [3, 2, 1, 0].map((back) => {
+      const end = daysLater(now, -7 * back), from = daysLater(end, -6), ticked = t.log.some((at) => dayStart(at) >= from && dayStart(at) <= end);
+      return { day: end, ticked, off: !ticked && end < start };
+    });
+  }
+  return [6, 5, 4, 3, 2, 1, 0].map((back) => {
+    const day = daysLater(now, -back), ticked = tickedOn(t, day);
+    return { day, ticked, off: !ticked && (day < start || !onDays(t, day)) };
+  });
+}
+
+/** "4 of the last 7 days". Only what was done is counted; nothing is said about what wasn't. */
+export function doneLately(t: Task, now: number): string {
+  const dots = lastDots(t, now), n = dots.filter((d) => d.ticked).length;
+  return `${n} of the last ${dots.length} ${t.repeat === "weekly" ? "weeks" : "days"}`;
+}
+
+// ── Done, and in what order ──
+
+/** How often something was done since a moment: finished actions, and the ticks of habits. */
+export function doneSince(tasks: readonly Task[], from: number): number {
+  return tasks.reduce((n, t) => n + (t.repeat ? t.log.filter((at) => dayStart(at) >= from).length : t.done && dayStart(t.doneAt) >= from ? 1 : 0), 0);
+}
+/** The Monday the week began on, and the first of the month, as reading days. */
+export const weekStart = (now: number): number => daysLater(now, -((weekday(dayStart(now)) + 6) % 7));
+export const monthStart = (now: number): number => daysLater(now, 1 - new Date(dayStart(now)).getDate());
+
+/** By date (no date last), then the one that has waited longest. */
+export const byDate = (a: Task, b: Task): number => (a.due ? dayOf(a.due) : Infinity) - (b.due ? dayOf(b.due) : Infinity) || a.created - b.created;
+
+/** The parts of the Actions screen. A habit stands under Habits, and on its days under Today as well. */
+export type Shelf = "today" | "habits" | "later" | "someday" | "done";
+export function shelvesOf(t: Task, now: number): Shelf[] {
+  if (t.repeat) return t.done ? ["done"] : isForToday(t, now) || isTicked(t, now) ? ["today", "habits"] : ["habits"];
+  if (t.done) return dayStart(t.doneAt) >= dayStart(now) ? ["today"] : ["done"];
+  if (isForToday(t, now) || isReminded(t, now)) return ["today"];
+  return [t.due ? "later" : "someday"];
+}
+
+// ── Words ──
+
+/** Advice as it stands in books is often too big to start on. */
+const VAGUE = /^(?:(?:try to|i will|i’ll|i'll)\s+)?(?:be|become|stay|get|improve|work on|focus on|think about|pay attention|do better|live|feel)\b|\b(?:more|better|less)\s+(?:productive|healthy|healthier|organised|organized|focused|mindful|disciplined|positive|happy|happier|confident)\b/i;
+const VAGUE_HINDI = /बेहतर बन|ध्यान दें|खुश रहें|स्वस्थ रहें|सकारात्मक/;
+/** Too general to know where to begin ("Be more productive")? Nothing with a time or a number in it is. */
+export const isVague = (text: string): boolean =>
+  !!text.trim() && !/\d|\b(?:minutes?|morning|evening|night|today|tomorrow|before|after|when|once)\b/i.test(text) && (VAGUE.test(text.trim()) || VAGUE_HINDI.test(text));
+export const VAGUE_HINT = "What would you do first, and when?";
+
+/** An "if-then" plan in the action's own words: "After breakfast, walk round the block". */
+export function withCue(text: string, cue: string): string {
+  const what = text.trim().replace(/\s+/g, " "), when = cue.trim().replace(/\s+/g, " ").replace(/[\s,;:.]+$/, "");
+  if (!when || !what) return what;
+  if (fold(what).startsWith(fold(when))) return what;
+  // A name or "I" keeps its capital; an ordinary first word doesn't need one any more.
+  const rest = /^\p{Lu}\p{Ll}/u.test(what) ? what[0].toLowerCase() + what.slice(1) : what;
+  return `${when[0].toUpperCase()}${when.slice(1)}, ${rest}`;
+}
