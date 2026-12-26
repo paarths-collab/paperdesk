@@ -1,5 +1,6 @@
 import { assertCurrentVersion, db, mapStorageError, type DictationDraft } from "./db";
 import { isOnline } from "./online";
+import { getSettings } from "./repo";
 import { apiFetch } from "./workspace";
 
 /** Matches the server's limit: two minutes at the 64 kbps the recorder uses. */
@@ -7,6 +8,9 @@ export const MAX_RECORDING_BYTES = 1024 * 1024;
 export const MAX_RECORDING_MS = 120_000;
 export const voiceProblem = (e: unknown) => e instanceof TypeError && !isOnline() ? "You’re offline. Your recording is saved. Turn it into text when you’re connected."
   : e instanceof Error ? e.message : "Voice dictation failed. Your saved recordings are in Recovery.";
+
+/** With AI switched off no recording leaves the device, whoever asks. */
+export const AI_OFF = "AI is off, so nothing is sent. Your recording is kept in Recovery, and can be turned into text once AI is on.";
 
 const inFlight = new Map<string, Promise<DictationDraft>>();
 /** One paid request per recording at a time: a second call while one is running (a double click on Retry) shares it. */
@@ -23,6 +27,7 @@ async function transcribe(id: string): Promise<DictationDraft> {
   if (!draft) throw new Error("That recording is no longer on this device.");
   if (draft.text) return draft; // Inserting/recovering a finished transcript never makes another paid call.
   try {
+    if (!(await getSettings()).ai.enabled) throw new Error(AI_OFF);
     if (draft.audio.size > MAX_RECORDING_BYTES) throw new Error("This recording is over 1 MB. Download it and split it into recordings of two minutes or less.");
     const response = await apiFetch("/api/transcribe", {
       method: "POST", headers: { "content-type": draft.audio.type || "audio/webm" }, body: draft.audio,

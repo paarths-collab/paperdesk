@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import type { DictationDraft } from "../lib/db";
 import { startRecording, saveAudioFile, transcribeDraft, voiceProblem } from "../lib/dictation";
 import { apiFetch, isLocalReader } from "../lib/workspace";
+import { useAiSettings } from "../lib/ai";
 import { toast } from "./toast";
 import { Icon } from "./icons";
 import "./composer.css";
 
 type Phase = "idle" | "checking" | "starting" | "recording" | "transcribing" | "revealing";
 export function useVoiceInput(noteId: string, onInsert: (text: string) => Promise<void>) {
+  const off = !useAiSettings().enabled; // then recordings are only kept, never sent
   const [phase, setPhase] = useState<Phase>("idle");
   const opening = useRef<AbortController | null>(null);
   const [setup, setSetup] = useState(false);
@@ -60,7 +62,7 @@ export function useVoiceInput(noteId: string, onInsert: (text: string) => Promis
     setPhase("idle");
   }
 
-  async function record(saveOnly = false) {
+  async function record(saveOnly = off) {
     if (phase !== "idle" || opening.current) return;
     const controller = new AbortController();
     opening.current = controller;
@@ -87,7 +89,7 @@ export function useVoiceInput(noteId: string, onInsert: (text: string) => Promis
           if (!active.current) return;
           if (saveOnly) {
             setStream(undefined); setPhase("idle");
-            toast("Recording saved in Recovery. You can transcribe it there later.");
+            toast(off ? "Recording saved in Recovery. AI is off, so nothing was sent." : "Recording saved in Recovery. You can transcribe it there later.");
           } else void transcribe(draft);
         },
         onError: fail,
@@ -121,7 +123,7 @@ export function useVoiceInput(noteId: string, onInsert: (text: string) => Promis
       }
     }} />
   </>;
-  return { phase, stream, preview, localOnly, cancelOpening, record: () => void record(), keep: () => void record(true), stop: () => recorder.current?.stop(), upload: () => file.current?.click(), extras };
+  return { phase, stream, preview, localOnly, cancelOpening, record: () => void record(), off, keep: () => void record(true), stop: () => recorder.current?.stop(), upload: () => file.current?.click(), extras };
 }
 type Voice = ReturnType<typeof useVoiceInput>;
 
