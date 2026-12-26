@@ -6,6 +6,7 @@ import { browserSession, checkAuthConfig, requireUser } from "./auth";
 import { FetchError, type ServerErrorCode } from "./errors";
 import { fetchPage } from "./fetchPage";
 import { handleFreeCopy } from "./freeCopy";
+import { handleImport } from "./driveToken";
 import { handleInbox } from "./inbox";
 import { handlePicture } from "./picture";
 import { handleTranscription } from "./transcribe";
@@ -42,6 +43,10 @@ export interface Env {
   AI_CONTEXT_CHARS?: string;
   AI_VOICE_URL?: string;
   AI_VOICE_MODEL?: string;
+  /** Choosing files from Dropbox and Google Drive (DEPLOYMENT.md). Unset = those buttons stay away. */
+  DROPBOX_APP_KEY?: string;
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
   /** How Wikimedia can reach the owner of this server about word look-ups. */
   LOOKUP_CONTACT?: string;
   /** The speech model for the paid voice (unset = none) and its requests a day per person. */
@@ -106,6 +111,7 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
       return await handleSync(request, env);
     }
     if (pathname === "/api/inbox" || pathname.startsWith("/api/inbox/")) return await handleInbox(request, env);
+    if (pathname.startsWith("/api/import/")) return await handleImport(request, env);
     if (pathname === "/api/library") {
       if (request.method !== "GET" && request.method !== "POST") return methodNotAllowed("GET, POST");
       return json({ available: false, localOnly: true, error: "This legacy endpoint has been retired. Use Settings to configure sync." }, 410);

@@ -13,8 +13,11 @@ import { forgetPaste, keepPaste, keptPaste } from "./paste-kept";
 import { DraftEditor, type Draft } from "./DraftEditor";
 import { fileLink } from "./draft-logic";
 import { FilePanel } from "./FilePanel";
-import { dropSeen, queueNow, useQueue } from "./file-queue";
-import { hrefFor, type Route } from "./router";
+import { dropSeen, queueNow, takeIn, useQueue } from "./file-queue";
+import { CloudFiles } from "./add/CloudFiles";
+import { sharedLink, type Shared } from "../lib/import/shareLinks";
+import { takeIncoming } from "../lib/import/incoming";
+import { hrefFor, navigate, type Route } from "./router";
 import { StatusLine, type Status } from "./StatusLine";
 
 export { StatusLine };
@@ -140,6 +143,34 @@ export function Add({ route }: { route: Route }) {
   const show = (way: Tab, d: Draft | null) => setDrafts((all) => ({ ...all, [way]: d }));
   const twin = (way: Tab, set: (s: Status) => void, doc: Doc, more?: string) => { show(way, null); set({ text: "", twin: doc, more }); };
 
+  // Files that were chosen from Google Drive or Dropbox, on their way in.
+  const incoming = route.params.get("incoming");
+  useEffect(() => {
+    if (!incoming) return;
+    void takeIncoming().then((files) => { if (files.length) { setTab("file"); takeIn(files, folder); } }).catch(() => {})
+      .finally(() => navigate(hrefFor.add("file", folder), { replace: true }));
+  }, [incoming, folder]);
+
+  /** A Dropbox or Google Docs share link: its file comes in like a chosen one. */
+  async function fromShare(link: Shared) {
+    if ("tell" in link) return setLinkStatus({ text: link.tell, err: true });
+    setLinkBusy(true);
+    const open = "A link like this must be open to anyone who has it. You can close it again afterwards.";
+    setLinkStatus({ text: `Fetching the file… ${open}` });
+    try {
+      const { fetchShared } = await import("../lib/import/fetchShared");
+      const file = await fetchShared(link, (text) => setLinkStatus({ text }));
+      setLinkStatus(null);
+      setUrl("");
+      setTab("file");
+      takeIn([file], folder);
+    } catch (err) {
+      setLinkStatus({ text: messageFor(err), err: true });
+    } finally {
+      setLinkBusy(false);
+    }
+  }
+
   async function fromLink(e: FormEvent) {
     e.preventDefault();
     const typed = linkTyped(url);
@@ -147,6 +178,8 @@ export function Add({ route }: { route: Route }) {
     setUrl(typed);
     const full = /^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : "https://" + typed, file = fileLink(typed);
     setFailed("");
+    const shared = sharedLink(full);
+    if (shared) { setFileAt(""); return void fromShare(shared); }
     setFileAt(file ? full : "");
     if (file) return setLinkStatus({ text: `This link is a file (${file}), not a web page. Download it first. Then use Upload a file.` });
     setLinkBusy(true);
@@ -314,6 +347,7 @@ export function Add({ route }: { route: Route }) {
 
       <section className="card panel" role="tabpanel" id="add-panel-file" aria-labelledby="add-tab-file" hidden={tab !== "file"}>
         <FilePanel folder={folder} visible={tab === "file"} onFiles={() => setTab("file")} />
+        <CloudFiles visible={tab === "file"} />
       </section>
 
       {TABS.map(([way]) => {

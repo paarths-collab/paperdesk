@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import { resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { localEnv, root } from './local-env.mjs';
-import { CONTENT_SECURITY_POLICY } from './build-vercel.mjs';
+import { CONTENT_SECURITY_POLICY, PICK_HEADERS } from './build-vercel.mjs';
 
 Object.assign(process.env, localEnv(), localSyncEnv(root));
 process.env.NODE_ENV = 'production';
@@ -29,6 +29,7 @@ const server = createServer(async (req, res) => {
   try {
     if (![`localhost:${port}`, `127.0.0.1:${port}`].includes(req.headers.host)) { res.writeHead(403); res.end('Use the localhost address.'); return; }
     const url = new URL(req.url, `http://${req.headers.host}`);
+    for (const [name, value] of Object.entries(PICK_HEADERS[url.pathname] ?? {})) res.setHeader(name, value);
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       const headers = new Headers();
       for (const [name, value] of Object.entries(req.headers)) if (typeof value === 'string') headers.set(name, value);

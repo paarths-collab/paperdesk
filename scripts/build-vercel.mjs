@@ -19,6 +19,14 @@ export const CONTENT_SECURITY_POLICY = [
   "form-action 'self'",
 ].join('; ');
 
+/** The two pages for choosing files (public/pick) have rules of their own, so that the app's page never allows another
+ *  site's script. Dropbox's chooser must know which site asks, so that page sends its address (and no path). */
+const PICK = "default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+export const PICK_HEADERS = {
+  '/pick/dropbox.html': { 'Content-Security-Policy': `${PICK}; script-src 'self' https://www.dropbox.com/static/api/2/dropins.js; connect-src 'self' https://dl.dropboxusercontent.com`, 'Referrer-Policy': 'strict-origin-when-cross-origin' },
+  '/pick/google.html': { 'Content-Security-Policy': `${PICK}; script-src 'self'; connect-src 'self' https://www.googleapis.com` },
+};
+
 export function frontendConfig(origin) {
   let url;
   try { url = new URL(origin); } catch { throw new Error('Set RAILWAY_API_ORIGIN to your Railway HTTPS domain before building Vercel.'); }
@@ -32,6 +40,7 @@ export function frontendConfig(origin) {
   // Headers live here, not in vercel.json: Vercel uses this file as the whole routing config for the prebuilt output.
   return { version: 3, routes: [
     { src: '/(.*)', headers: security, continue: true },
+    ...Object.entries(PICK_HEADERS).map(([path, headers]) => ({ src: path.replace('.', '\\.'), headers, continue: true })),
     { src: '/api', dest: `${url.origin}/api`, headers: { 'Cache-Control': 'no-store' } },
     { src: '/api/(.*)', dest: `${url.origin}/api/$1`, headers: { 'Cache-Control': 'no-store', 'x-vercel-enable-rewrite-caching': '0' } },
     { src: '/sw.js', headers: { 'Cache-Control': 'no-cache' }, continue: true },

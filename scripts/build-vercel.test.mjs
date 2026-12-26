@@ -49,7 +49,11 @@ test('sets the CSP, security headers and caching where Vercel applies them (the 
   // The typefaces come with the app: no other site is asked for styles or fonts, and none may be.
   assert.deepEqual(csp['font-src'], ["'self'"]);
   assert.deepEqual(csp['style-src'], ["'self'", "'unsafe-inline'"]);
-  assert.doesNotMatch(JSON.stringify(routes), /googleapis|gstatic/);
+  // Only the two pages for choosing files may talk to another site, and they load no styles or fonts from one.
+  const pick = routes.filter(r => r.src.startsWith('/pick/'));
+  assert.equal(pick.length, 2);
+  assert.doesNotMatch(JSON.stringify(routes.filter(r => !pick.includes(r))), /googleapis|gstatic|dropbox/);
+  for (const r of pick) assert.match(r.headers['Content-Security-Policy'], /default-src 'none'; style-src 'self';/);
   assert.ok(csp['worker-src'].includes('blob:') && csp['img-src'].includes('data:'));
   assert.ok(csp['media-src']?.includes('blob:'), 'saved voice recordings must be playable');
   const sw = routes.find(r => r.src === '/sw.js');
