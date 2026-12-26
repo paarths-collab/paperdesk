@@ -26,6 +26,16 @@ describe("htmlToResult", () => {
     expect((await open(before + site(P(1) + P(2), head))).result.url).toBe("https://sea.example/a");
   });
 
+  it("gives a page that names no address no links into Paperdesk, and its file as its source", async () => {
+    const body = `${P(1)}<h2 id="part">Part</h2>${P(2)}<p>See <a href="/about.html">about us</a>, <a href="maps/one.html">the map</a>, <a href="#part">below</a> and <a href="https://sea.example/">there</a>.</p>${P(3)}`;
+    const { result } = await open(`<html><head><title>Saved</title></head><body><nav><a href="/">Home</a></nav><article>${body}</article></body></html>`, "saved.html");
+    expect(result).toMatchObject({ url: "", siteName: "saved.html" });
+    expect(result.html).not.toMatch(/page\.invalid|localhost|about\.html|maps\/one/);
+    expect(result.text).toContain("See about us, the map, below and there.");
+    expect(result.html).toContain('href="#rd-part"');
+    expect(result.html).toContain('href="https://sea.example/"');
+  });
+
   it("keeps pictures that are written into the page, and says when some aren't there", async () => {
     const body = `${P(1)}<figure><img src="${png(300)}" alt="A wave"><figcaption>A wave.</figcaption></figure>${P(2)}<p><img src="The%20Tides_files/gull.jpg" alt="A gull"></p>${P(3)}<img src="https://sea.example/crab.jpg" alt="A crab">${P(4)}`;
     const { result } = await open(site(body, '<link rel="canonical" href="https://sea.example/a">'));
