@@ -228,7 +228,7 @@ async function check() {
     await step('everything goes into one file, and an empty browser has it all back', async () => {
       await go('#/settings?section=backup');
       const [file] = await Promise.all([page.waitForEvent('download'), press('Export everything (JSON)')]), backup = await readFile(await file.path(), 'utf8');
-      const other = await visit({ viewport: DESK });
+      const other = await visit({ viewport: DESK, serviceWorkers: 'block' }); // (so that the next step can hold a file back)
       await other.context.clock.install({ time: Date.now() + 26 * 3_600_000 }); // the next day
       await other.go('#/settings?section=backup');
       await other.page.locator('input[type=file]').first().setInputFiles({ name: 'paperdesk.json', mimeType: 'application/json', buffer: Buffer.from(backup) });
@@ -239,6 +239,16 @@ async function check() {
       await other.go(`#/read/${item}`);
       await expectMark(other.page, 'kit-blue', /^What it has met a hundred times/);
       phone.other = other;
+    });
+    await step('words typed into the notepad before its editor has come are kept', async () => {
+      const { page, press } = phone.other;
+      await page.route(/\/assets\/NotesEditor-/, async (route) => { await new Promise((done) => setTimeout(done, 1500)); await route.continue(); });
+      await press(/^Open the side panel/);
+      await page.getByRole('textbox', { name: 'Notepad' }).pressSequentially('Look ', { delay: 20 });
+      await page.getByRole('textbox', { name: 'Note', exact: true }).waitFor();
+      await page.keyboard.type('closer', { delay: 20 });
+      await until(async () => assert.equal((await table(page, 'notes'))[0]?.text, 'Look closer'));
+      await page.locator('.rp').getByRole('button', { name: /^Close/ }).click();
     });
     await step('the flashcard is asked the next day', async () => {
       const { page, go, press } = phone.other;

@@ -9,13 +9,12 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Highlight from "@tiptap/extension-highlight";
 import { Placeholder } from "@tiptap/extensions";
 import { closeHistory } from "@tiptap/pm/history";
-import type { Highlight as SavedHighlight, Note } from "../lib/types";
+import type { Note } from "../lib/types";
 import { cleanHref, countWords, docToMarkdown, docToText, isEmptyDoc, markdownToDoc, quotesInDoc, titleFromText, type PMNode } from "../lib/notesMarkdown";
 import { createAutosave, type SaveStatus } from "../lib/notesAutosave";
 import { forgetUnsaved, keepUnsaved, unsavedFor } from "../lib/unsavedNotes";
 import { getDoc, getNote, getSettings, listHighlights, saveNote, setNoteTags } from "./notesDeps";
 import { Collapsible, CollapsibleContent, CollapsibleSummary, QuoteCard, canMove, insertCollapsible, moveBlock, slashMatch, type SlashMatch } from "./notesNodes";
-import { quoteAttrs } from "./quoteCard";
 import {
   AWAY_NOTE, DRAFT_ACTION, LANGUAGES, NOTE_COMMANDS, ONLY_SELECTION, SELECTION_ACTIONS, aiProblem, articleFor, buildRequest, cardsAsHighlights, fromHighlights, isAbort, parseTitleTags, withoutQuotesFrom,
   type AiContextPart, type NoteAiAction, type NoteAiId,
@@ -35,10 +34,8 @@ export interface NotesEditorHandle {
   flush(): Promise<void>;
   /** The note as it is on screen right now. */
   current(): { doc: unknown; text: string; title: string; empty: boolean };
-  /** Drop a quote card for a highlight at the cursor (or at the end if the note hasn't been clicked into). */
-  insertQuote(h: SavedHighlight, source?: { title: string; docId: string }): void;
-  /** "Insert my highlights": all of them, in reading order, each with its short note. */
-  insertHighlights(hs: SavedHighlight[], source?: { title: string; docId: string }): void;
+  /** Put blocks (quote cards, paragraphs) in at the cursor, or at the end if the note hasn't been clicked into. With `focus` one can write on from there. */
+  insertBlocks(nodes: PMNode[], opts?: { focus?: boolean }): void;
   /** Insert Markdown (an accepted AI result) at the cursor, or replace the selection. One Undo reverses it. */
   insertMarkdown(md: string, opts?: { replaceSelection?: boolean }): void;
   /** The selected text ("" when nothing is selected). */
@@ -74,7 +71,11 @@ export function placeBlocks(editor: Editor, nodes: PMNode[], range: Range, repla
     // A brand-new note is one empty line: replace it rather than leaving it (and its placeholder) above.
     const only = doc.childCount === 1 ? doc.firstChild! : null;
     if (only && only.type.name === "paragraph" && !only.content.size) target = { from: 0, to: doc.content.size };
-    else if (!d) target = to;
+    else if (!d) {
+      // At the end of the note: the empty line there makes room for them.
+      const last = to === doc.content.size ? doc.lastChild : null;
+      target = last?.type.name === "paragraph" && !last.content.size ? { from: to - last.nodeSize, to } : to;
+    }
     else {
       const block = $t.node(d);
       target = block.type.name === "paragraph" && !block.content.size ? { from: $t.before(d), to: $t.after(d) } : $t.after(d);
@@ -385,14 +386,10 @@ export function NotesEditor(props: {
       const { doc, text } = latest.current;
       return { doc, text, title: titleFromText(text), empty: isEmptyDoc(doc) };
     },
-    insertQuote: (h, source) => {
+    insertBlocks: (nodes, opts) => {
       if (!editor) return;
-      placeBlocks(editor, [{ type: "quoteCard", attrs: quoteAttrs(h, source) }], where(), false);
-    },
-    insertHighlights: (hs, source) => {
-      if (!editor || !hs.length) return;
-      const sorted = [...hs].sort((a, b) => a.start - b.start || a.created - b.created);
-      placeBlocks(editor, sorted.map((h) => ({ type: "quoteCard", attrs: quoteAttrs(h, source) })), where(), false);
+      placeBlocks(editor, nodes, where(), false);
+      if (opts?.focus) editor.commands.focus(nodes.length ? undefined : "end");
     },
     insertMarkdown: (md, opts) => {
       if (!editor) return;

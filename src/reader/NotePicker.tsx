@@ -4,32 +4,16 @@
 import { useEffect, useRef, useState } from "react";
 import type { Doc, Highlight, Note } from "../lib/types";
 import { getNote, listNotes, newNote, saveNote } from "../lib/repo";
-import { docToText, quotesInDoc, titleFromText } from "../lib/notesMarkdown";
-import { quoteAttrs } from "../ui/quoteCard";
+import { addBlocks, docToText, quotesInDoc, titleFromText } from "../lib/notesMarkdown";
+import { quoteCards } from "../ui/quoteCard";
 import { trapTab } from "../ui/focusTrap";
 import { short } from "./kit";
 import { Icon } from "./shared";
 
-type PMNode = { type: string; text?: string; attrs?: Record<string, unknown>; marks?: { type: string; attrs?: Record<string, unknown> }[]; content?: PMNode[] };
-
-/** A quote card (the Notes editor's own node): the words, the short note and a ↗ link back to the passage. */
-export function quoteNodes(h: Highlight, doc: { id: string; title: string }): PMNode[] {
-  return [{ type: "quoteCard", attrs: quoteAttrs(h, { title: doc.title || "Untitled", docId: doc.id }) }];
-}
-
-/** The note's document with the quote added at the end. */
-export function appendQuote(noteDoc: unknown, h: Highlight, doc: { id: string; title: string }): PMNode {
-  const d = (noteDoc && typeof noteDoc === "object" ? noteDoc : { type: "doc", content: [] }) as PMNode;
-  const content = [...(d.content ?? [])];
-  // A blank first paragraph (a brand-new note) is replaced, so the note doesn't start empty.
-  if (content.length === 1 && content[0].type === "paragraph" && !content[0].content?.length) content.pop();
-  return { ...d, type: "doc", content: [...content, ...quoteNodes(h, doc)] };
-}
-
 export async function sendToNote(noteId: string | null, h: Highlight, doc: { id: string; title: string }): Promise<Note | undefined> {
   const base = noteId ? await getNote(noteId) : newNote();
   if (!base) return undefined;
-  const next = appendQuote(base.doc, h, doc);
+  const next = addBlocks(base.doc, quoteCards([h], { title: doc.title || "Untitled", docId: doc.id }));
   const text = docToText(next);
   return saveNote({ id: base.id, title: base.title || titleFromText(text), doc: next, text, docId: base.docId, quotes: [...new Set([...base.quotes, ...quotesInDoc(next)])] });
 }

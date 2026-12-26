@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { StrictMode, act } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import { docToMarkdown } from "../lib/notesMarkdown";
 import type { Doc, Highlight, Note, Settings } from "../lib/types";
 import { installDomStubs, installHighlightAPI, removeHighlightAPI, settle } from "./test-env";
 import { defaultLayouts } from "./layouts";
@@ -33,9 +34,7 @@ vi.mock("../lib/repo", () => repo);
 const editor = vi.hoisted(() => ({
   flush: vi.fn(async () => {}),
   current: vi.fn(() => ({ doc: { type: "doc", content: [] }, text: "", title: "", empty: true })),
-  insertQuote: vi.fn(),
-  insertHighlights: vi.fn(),
-  insertMarkdown: vi.fn(),
+  insertBlocks: vi.fn(),
   selectionText: vi.fn(() => ""),
 }));
 vi.mock("../ui/NotesEditor", async () => {
@@ -471,7 +470,7 @@ describe("Notepad", () => {
     select("pencil");
     await act(async () => { document.querySelector<HTMLElement>('.kit-toolbar [data-act="tonotepad"]')!.click(); await settle(80); });
     expect(repo.putHighlight).toHaveBeenCalledWith(expect.objectContaining({ text: "pencil", docId: "d1" }));
-    expect(editor.insertQuote).toHaveBeenCalledWith(expect.objectContaining({ text: "pencil" }), { title: DOC.title, docId: "d1" });
+    expect(editor.insertBlocks).toHaveBeenCalledWith([{ type: "quoteCard", attrs: expect.objectContaining({ text: "pencil", title: DOC.title, docId: "d1" }) }]);
     expect(editor.flush).toHaveBeenCalled();
     expect(tab("Notepad")!.getAttribute("aria-selected")).toBe("true");
     expect(toastText()).toBe("Added to your notepad");
@@ -482,14 +481,14 @@ describe("Notepad", () => {
     select("small sound");
     await act(async () => { document.querySelector<HTMLElement>('.kit-toolbar [data-act="tonotepad"]')!.click(); await settle(80); });
     expect(repo.putHighlight).not.toHaveBeenCalled();
-    expect(editor.insertQuote).toHaveBeenCalledWith(expect.objectContaining({ id: "h1" }), expect.anything());
+    expect(editor.insertBlocks).toHaveBeenCalledWith([{ type: "quoteCard", attrs: expect.objectContaining({ highlightId: "h1" }) }]);
   });
 
   it("Insert my highlights adds them all in reading order", async () => {
     await render(<ReaderScreen docId="d1" />);
     await click(byText(".rp-np-head .kit-btn", "Insert my highlights"));
     await act(async () => { await settle(); });
-    expect(editor.insertHighlights).toHaveBeenCalledWith([expect.objectContaining({ id: "h1" })], { title: DOC.title, docId: "d1" });
+    expect(editor.insertBlocks).toHaveBeenCalledWith([{ type: "quoteCard", attrs: expect.objectContaining({ highlightId: "h1", title: DOC.title, docId: "d1" }) }]);
   });
 
   it("Send to note… lists standalone notes and adds a quote card with the highlight id to the one picked", async () => {
@@ -563,8 +562,9 @@ describe("Ask AI", () => {
     expect(links.map((a) => a.getAttribute("href"))).toEqual(["https://example.com/p"]);
     expect(links[0].getAttribute("rel")).toContain("noopener");
     await act(async () => { byText(".rp-turn .kit-btn", "Clip to note")!.click(); await settle(); });
-    expect(editor.insertMarkdown).toHaveBeenCalledWith(expect.stringContaining("Pencils make a sound."));
-    expect(editor.insertMarkdown.mock.calls[0][0]).toContain("[Pencil facts](https://example.com/p)");
+    const clipped = docToMarkdown({ type: "doc", content: editor.insertBlocks.mock.calls[0][0] });
+    expect(clipped).toContain("Pencils make a sound.");
+    expect(clipped).toContain("[Pencil facts](https://example.com/p)");
   });
 
   it("follow-ups send the conversation so far; Stop ends an answer", async () => {

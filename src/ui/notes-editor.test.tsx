@@ -12,6 +12,7 @@ import type { Editor } from "@tiptap/core";
 import * as deps from "./notesDeps";
 import { NotesEditor, whenSaved, type NotesEditorHandle } from "./NotesEditor";
 import { docToMarkdown } from "../lib/notesMarkdown";
+import { quoteCards } from "./quoteCard";
 import type { Highlight } from "../lib/types";
 import { SETTINGS, TestAiError, byText, cleanup, click, flush, makeNote, render } from "./test-utils";
 
@@ -160,10 +161,10 @@ describe("the note editor", () => {
 });
 
 describe("quote cards", () => {
-  it("insertQuote drops a linked card in the highlight's colour at the end, and the note's quotes follow the cards", async () => {
+  it("insertBlocks drops a linked card in the highlight's colour at the end, and the note's quotes follow the cards", async () => {
     vi.mocked(deps.listHighlights).mockResolvedValue([hl()]);
     const { el, handle, editor } = await open(makeNote({ id: "n9", doc, text: "Plan\nfirst words", docId: "d1" }));
-    await act$(() => handle.current!.insertQuote(hl({ note: "My thought" }), { title: "The Article", docId: "d1" }));
+    await act$(() => handle.current!.insertBlocks(quoteCards([hl({ note: "My thought" })], { title: "The Article", docId: "d1" })));
     const card = el.querySelector(".note-prose .note-quote")!;
     expect(card.querySelector("blockquote")?.textContent).toBe("Quoted words");
     expect(card.textContent).toContain("My thought");
@@ -187,7 +188,7 @@ describe("quote cards", () => {
   it("says so when the highlight has been deleted, keeping the words", async () => {
     vi.mocked(deps.listHighlights).mockResolvedValue([]);
     const { el, handle } = await open();
-    await act$(() => handle.current!.insertQuote(hl(), { title: "Gone Article", docId: "d1" }));
+    await act$(() => handle.current!.insertBlocks(quoteCards([hl()], { title: "Gone Article", docId: "d1" })));
     await flush();
     const card = el.querySelector(".note-quote")!;
     expect(card.classList.contains("is-gone")).toBe(true);
@@ -195,9 +196,9 @@ describe("quote cards", () => {
     expect(card.textContent).toMatch(/highlight was deleted/);
   });
 
-  it("insertHighlights adds them all in reading order, with their notes, as one undo step", async () => {
+  it("adds several in reading order, with their notes, as one undo step", async () => {
     const { el, handle } = await open();
-    await act$(() => handle.current!.insertHighlights([hl({ id: "b", start: 50, text: "Second" }), hl({ id: "a", start: 5, text: "First", note: "why" })], { title: "Art", docId: "d1" }));
+    await act$(() => handle.current!.insertBlocks(quoteCards([hl({ id: "b", start: 50, text: "Second" }), hl({ id: "a", start: 5, text: "First", note: "why" })], { title: "Art", docId: "d1" })));
     const cards = [...el.querySelectorAll(".note-quote blockquote")].map((b) => b.textContent);
     expect(cards).toEqual(["First", "Second"]);
     expect(el.querySelector(".note-quote")?.textContent).toContain("why");

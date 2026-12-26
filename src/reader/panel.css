@@ -74,15 +74,18 @@
 .rp-body:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .rp-body-notepad{display:flex;flex-direction:column;overflow:hidden;padding:0}
 /* While the notepad is on its way, or when it couldn't be loaded. */
-.rp-body-notepad > .rp-empty{margin:0;padding:18px 20px}
-.rp-body-notepad > .rp-empty p{margin:0 0 12px}
-.rp-body-notepad > .rp-empty button{min-height:44px;box-sizing:border-box;padding:8px 16px;border:1px solid var(--rule);border-radius:10px}
+.rp-notepad > .rp-empty{flex:none;margin:0;padding:14px 16px;border-bottom:1px solid var(--rule)}
+.rp-notepad > .rp-empty p{margin:0 0 12px}
+.rp-notepad > .rp-empty button{min-height:44px;box-sizing:border-box;padding:8px 16px;border:1px solid var(--rule);border-radius:10px}
 .rp-notepad{flex:1;min-height:0;display:flex;flex-direction:column}
 .rp-np-head{flex:none;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 10px 6px 16px;border-bottom:1px solid var(--rule)}
 .rp-np-status{flex:1;min-width:0;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rp-np-editor{flex:1;min-height:0;display:flex;flex-direction:column}
 .rp-np-editor .note-bars{background:var(--surface)}
 .rp-np-editor .note-prose{padding:16px 16px 40vh;font-size:16px;max-width:none}
+.rp .rp-np-editor .note-prose:focus-visible{outline:0}
+/* Until the editor is there one can write already. */
+.rp-np-editor .rp-np-early{display:block;flex:1;width:100%;min-height:0;box-sizing:border-box;margin:0;border:0;border-radius:0;background:none;resize:none}
 @media (min-width:640px){.rp-np-editor .note-tools{flex-wrap:wrap;overflow:visible}}
 .rp .kit-btn[disabled],.rp .rp-chip[disabled],.lay .kit-btn[disabled]{opacity:.45;cursor:default;pointer-events:none}
 .rp .kit-btn{min-height:36px;box-sizing:border-box}
