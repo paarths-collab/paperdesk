@@ -84,10 +84,10 @@ describe("the four questions", () => {
   it("put the answers together, without what was switched off while trying", async () => {
     const s = await setup();
     await s.pick("I lose focus", "Letters or lines run together", "My eyes get tired", "I read it but don’t take it in", "It’s not my first language", "Next", "Warm colours");
-    expect(s.on()).toEqual(["Mark a few words at a time", "Dim the rest", "A ruler that follows your line", "More space around letters and words", "A short question after each section", "Read aloud a little slower"]);
+    expect(s.on()).toEqual(["Mark a few words at a time", "Dim the rest", "A ruler that follows your line", "More space around letters and words", "A short question after each section", "Read aloud a little slower", "Take more time over hard passages"]);
     await s.pick("Dim the rest", "A ruler that follows your line", "A short question", "Next", "5 minutes a day");
     expect(s.saved()).toEqual([{
-      needs: ["focus", "letters", "tired", "meaning", "language"], modes: { ...DEFAULT_MODES, guide: "phrase" }, comfort: { ...DEFAULT_COMFORT, letter: 0.03, word: 0.12, para: "loose" }, leading: "loose", width: "narrow",
+      needs: ["focus", "letters", "tired", "meaning", "language"], modes: { ...DEFAULT_MODES, guide: "phrase", slowHard: true }, comfort: { ...DEFAULT_COMFORT, letter: 0.03, word: 0.12, para: "loose" }, leading: "loose", width: "narrow",
       mode: "eyesafe", size: 21, tones: { ...NEW.tones, studio: { ...NEW.tones.studio, eyesafe: "amber" } }, voice: { name: "", rate: 0.8 }, goal: { minutes: 5 }, setupAt: 5000,
     }]);
   });
@@ -105,7 +105,7 @@ describe("the four questions", () => {
     expect(s.on()).toEqual(["I forget what I’ve read"]);
     expect(s.el.querySelector('[aria-label="Back"]')).toBeNull();
     await s.pick("I forget what I’ve read", "I read slowly", "Next", "Next", "Next", "20 minutes a day");
-    expect(s.saved()).toEqual([{ needs: ["slow"], font: { pocket: "atkinson", studio: "atkinson" }, modes: { ...DEFAULT_MODES, guide: "phrase" }, goal: { minutes: 20 }, setupAt: 5000 }]);
+    expect(s.saved()).toEqual([{ needs: ["slow"], font: { pocket: "atkinson", studio: "atkinson" }, modes: { ...DEFAULT_MODES, guide: "phrase", slowHard: true }, goal: { minutes: 20 }, setupAt: 5000 }]);
   });
 
   it("undo what they changed when someone goes back after the end and answers differently", async () => {

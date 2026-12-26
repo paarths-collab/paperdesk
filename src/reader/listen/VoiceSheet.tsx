@@ -2,6 +2,7 @@
 import { useId } from "react";
 import { RATES } from "../../lib/reading";
 import type { VoiceSettings } from "../../lib/types";
+import { SlowHard } from "../language/SlowHard";
 import { sectionHere } from "../passage";
 import { useReader } from "../reader";
 import { Row, Seg, Sheet, Slide } from "../sheet";
@@ -42,6 +43,7 @@ function Choices({ stopAfter, onStopAfter }: { stopAfter: StopAfter; onStopAfter
     <>
       {why && <p className="ln-why"><Icon name="volume" /><span><b>{why.text}</b> {why.detail}</span></p>}
       <Slide name="Speed" value={stepOf(voice.rate)} min={0} max={RATES.length - 1} show={() => rateSaid(voice.rate)} onChange={(i) => { n.setRate(RATES[i]); save({ rate: RATES[i] }); }} />
+      <SlowHard />
       {own.length + others.length > 0 && (
         <div className="ln-voice">
           <label htmlFor={id}>Voice</label>

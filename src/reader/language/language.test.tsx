@@ -1,0 +1,184 @@
+// @vitest-environment jsdom
+import "fake-indexeddb/auto";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { db } from "../../lib/db";
+import { askParts, batchOf, keepParts, keptPart, piecesOf, translatedByBrowser, WrongParts, type Target } from "../../lib/translate";
+import { getKept } from "../../lib/study";
+import { selectWords, showPart, type Shown, type ShowOptions } from "../test-reader";
+import { besideOf, put, takeAll } from "./beside";
+import { extraFor } from "./hard";
+import { Language } from "./Language";
+
+const ai = vi.hoisted(() => ({ on: true, asked: vi.fn(), used: 0 }));
+vi.mock("../../lib/ai", async (real) => ({
+  ...(await real<object>()), askData: ai.asked, useAiUsage: () => ({ quick: { used: ai.used, limit: 100 } }),
+  useAiSettings: () => ({ enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", sort: false, available: ai.on }),
+}));
+
+const HTML = `<h2>One</h2><p>The first paragraph is here.</p><ul><li>A thing in a list.</li></ul><p>The last one, which ends it.</p>`;
+const HINDI: Target = { mode: "translate", lang: "Hindi" };
+const sent = (call: unknown[]) => (call[1] as { context: { text: string }[] }).context.map((c) => c.text).join("\n");
+const count = (text: string) => (text.match(/^\[\d+\] /gm) ?? []).length;
+const answer = (word: string) => async (_t: string, o: { context: { text: string }[] }) => ({ by: "Test", data: { parts: Array.from({ length: count(o.context.map((c) => c.text).join("\n")) }, (_, i) => `${word} ${i + 1}`) } });
+let s: Shown | null = null;
+beforeEach(async () => { ai.on = true; ai.used = 0; ai.asked.mockReset(); ai.asked.mockImplementation(answer("अनुवाद")); await Promise.all(db().tables.map((t) => t.clear())); });
+afterEach(async () => { await s?.close(); s = null; });
+const wait = () => s!.act(() => new Promise((r) => setTimeout(r, 600)));
+const show = async (o: ShowOptions = {}) => (s = await showPart(<Language />, { html: HTML, doc: { id: `d${Math.random()}` }, ...o }));
+const beside = () => [...s!.page.querySelectorAll("rd-beside")].map((el) => el.shadowRoot!.querySelector("p")!.textContent);
+const start = async () => { await s!.run("translate"); await wait(); await s!.press("Show it"); await wait(); };
+
+describe("translations beside the text", () => {
+  it("changes no place in the text, whatever stands beside it, and takes all of it away again", async () => {
+    await show();
+    const api = s!.api, text = api.text(), at = text.indexOf("list"), place = () => api.rangeAt(at, at + 4)!.toString();
+    const block = s!.page.querySelector("li")!;
+    for (const el of s!.page.querySelectorAll("h2, p, li")) put(api, el, { text: "Words that are not the item’s own.", lang: "hi", folded: false }, () => {});
+    expect(api.text()).toBe(text);
+    expect(place()).toBe("list");
+    expect(besideOf(block)!.parentElement).toBe(block);
+    put(api, block, { text: "Twice", lang: "hi", folded: true }, () => {});
+    expect(block.querySelectorAll("rd-beside")).toHaveLength(1);
+    expect(api.text()).toBe(text);
+    takeAll(api);
+    expect(s!.page.querySelector("rd-beside, [data-rd-folded]")).toBeNull();
+  });
+  it("asks only once switched on, keeps what comes, and costs nothing the second time", async () => {
+    await show();
+    await wait();
+    expect(ai.asked).not.toHaveBeenCalled();
+    const text = s!.api.text();
+    await start();
+    expect(ai.asked).toHaveBeenCalledTimes(1);
+    expect(beside()).toEqual(["अनुवाद 1", "अनुवाद 2", "अनुवाद 3", "अनुवाद 4"]);
+    expect(s!.api.text()).toBe(text);
+    await s!.press("Switch off Hindi translation");
+    expect(beside()).toEqual([]);
+    ai.on = false;
+    await start();
+    expect(beside()).toHaveLength(4);
+    expect(ai.asked).toHaveBeenCalledTimes(1);
+  });
+  it("highlights and saves the same places with translations on", async () => {
+    await show();
+    await start();
+    await s!.act(() => selectWords(s!.page, "first paragraph"));
+    await s!.act(() => { s!.api.add({ start: s!.api.text().indexOf("first"), end: s!.api.text().indexOf("first") + 15, text: "first paragraph", prefix: "", suffix: "" }); });
+    expect(s!.api.rangeOf(s!.api.highlights[0])!.toString()).toBe("first paragraph");
+  });
+  it("can show only the new words, and bring a paragraph back", async () => {
+    await show();
+    await s!.run("translate");
+    await wait();
+    await s!.press("Only the new words");
+    await s!.press("Show it");
+    await wait();
+    const p = s!.page.querySelector("p")!;
+    expect(p.hasAttribute("data-rd-folded")).toBe(true);
+    await s!.act(() => besideOf(p)!.shadowRoot!.querySelector("button")!.click());
+    expect(p.hasAttribute("data-rd-folded")).toBe(false);
+  });
+  it("leaves the last answers for other things unless told to go on", async () => {
+    ai.used = 96;
+    await show();
+    await start();
+    expect(ai.asked).not.toHaveBeenCalled();
+    await s!.press("Go on");
+    await wait();
+    expect(ai.asked).toHaveBeenCalledTimes(1);
+  });
+  it("asks again once when the count is wrong, then leaves the paragraphs as they are", async () => {
+    ai.asked.mockResolvedValue({ by: "Test", data: { parts: ["only one"] } });
+    await show();
+    await start();
+    await wait();
+    expect(ai.asked).toHaveBeenCalledTimes(2);
+    expect(beside()).toEqual([]);
+    expect(document.body.textContent).toContain("Some paragraphs stayed as they are.");
+  });
+  it("shows a translation on a tap, one paragraph at a time", async () => {
+    await show();
+    await s!.run("translate");
+    await wait();
+    await s!.press("When I tap a paragraph");
+    await s!.press("Show it");
+    await wait();
+    expect(ai.asked).not.toHaveBeenCalled();
+    await s!.act(() => s!.page.querySelector("p")!.click());
+    await wait();
+    expect(beside()).toEqual(["अनुवाद 1"]);
+    expect(count(sent(ai.asked.mock.calls[0]))).toBe(1);
+    await s!.act(() => s!.page.querySelector("p")!.click());
+    expect(beside()).toEqual([]);
+  });
+  it("says what is needed without AI", async () => {
+    ai.on = false;
+    await show();
+    await s!.run("translate");
+    await wait();
+    expect(document.body.textContent).toContain("Your browser can translate the whole page");
+    expect((s!.button("Show it") as HTMLButtonElement).disabled).toBe(true);
+  });
+  it("says it more simply, labelled, in the same way", async () => {
+    await show();
+    await s!.run("simpler");
+    await wait();
+    await s!.press("Much simpler");
+    await s!.press("Show it");
+    await wait();
+    expect((ai.asked.mock.calls[0][1] as { prompt: string }).prompt).toContain("Don’t translate");
+    expect(beside()).toHaveLength(4);
+    expect((await getKept<{ level: number }>(s!.r.doc.id, "translate", "choice"))!.data.level).toBe(2);
+  });
+  it("translates selected words, sending only those, and keeps them", async () => {
+    await show();
+    await s!.act(() => selectWords(s!.page, "first paragraph"));
+    await s!.run("translate");
+    await wait();
+    await s!.press("Translate");
+    await wait();
+    expect(sent(ai.asked.mock.calls[0])).toBe("[1] first paragraph");
+    expect(document.body.textContent).toContain("अनुवाद 1");
+    expect((await keptPart(s!.r.doc.id, HINDI, "first paragraph"))!.text).toBe("अनुवाद 1");
+  });
+});
+
+describe("what is sent and kept", () => {
+  it("cuts a very long paragraph into sentences and joins the answers again", async () => {
+    const long = "This is one sentence of a long paragraph. ".repeat(300).trim();
+    expect(piecesOf(long).length).toBeGreaterThan(2);
+    expect(piecesOf(long).join(" ")).toBe(long);
+    expect(batchOf([{ text: long }, { text: "b" }])).toHaveLength(1);
+    const out = await askParts([long, "Short."], HINDI, (q) => [{ label: "", title: "", text: q }], new AbortController().signal);
+    expect(out.parts).toHaveLength(2);
+  });
+  it("gives up after two wrong counts", async () => {
+    ai.asked.mockResolvedValue({ by: "T", data: { parts: [] } });
+    await expect(askParts(["a"], HINDI, () => [], new AbortController().signal)).rejects.toThrow(WrongParts);
+    expect(ai.asked).toHaveBeenCalledTimes(2);
+  });
+  it("keeps each language apart, under the paragraph’s own words", async () => {
+    await keepParts("d", HINDI, [["a", "क"], ["b", "ख"]], "T");
+    expect((await keptPart("d", HINDI, "b"))!.text).toBe("ख");
+    expect(await keptPart("d", { mode: "translate", lang: "Tamil" }, "b")).toBeUndefined();
+    expect(await keptPart("d", HINDI, "b changed")).toBeUndefined();
+  });
+  it("knows a page the browser has translated, and saves nothing on it", async () => {
+    await show();
+    const p = s!.page.querySelector("p")!;
+    expect(translatedByBrowser(s!.api.root)).toBe(false);
+    p.innerHTML = `<font style="vertical-align: inherit;">पहला</font>`;
+    expect(translatedByBrowser(s!.api.root)).toBe(true);
+    await s!.act(() => { s!.api.add({ start: 0, end: 3, text: "One", prefix: "", suffix: "" }); });
+    expect(s!.ops).toHaveLength(0);
+  });
+});
+
+describe("slower over hard passages", () => {
+  it("never speeds up, and slows by a third at most", () => {
+    expect(extraFor(null, 8)).toBe(0);
+    expect(extraFor(5, 8)).toBe(0);
+    expect(extraFor(20, 8)).toBeCloseTo(1 / 3);
+    expect(extraFor(11, 8)).toBeCloseTo(1 / 6);
+  });
+});

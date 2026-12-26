@@ -1,0 +1,15 @@
+/* Translations and simpler words: the sheet, the bar, and the original when it is folded away. The words beside the
+   text are styled inside their own shadow tree (beside.ts). */
+.article-body [data-rd-folded]:not(li){display:none}
+.article-body li[data-rd-folded]{font-size:0;line-height:0}
+.article-body li[data-rd-folded] > rd-beside{line-height:1.6}
+.article-body li[data-rd-folded]::marker{font-size:1rem}
+
+.rx-body .lg-pick{display:flex;flex-direction:column;gap:6px;margin:4px 0}
+.rx-body .lg-pick label,.rx-body .lg-h{margin:12px 0 6px;font:600 14px/1.35 var(--ui-font);color:var(--muted)}
+.rx-body .lg-quote{font:400 16px/1.55 var(--read-font);color:var(--muted);max-height:30dvh;overflow:auto;overflow-wrap:break-word}
+.rx-body .lg-out{font:400 19px/1.6 var(--read-font);overflow-wrap:break-word}
+
+.rx-bar.lg-bar{flex-wrap:wrap}
+.rx-bar.lg-bar button > span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:11em}
+.rx-bar.lg-bar .lg-note{flex:1 1 8em;min-width:0;font:400 13px/1.35 var(--ui-font);color:var(--muted)}

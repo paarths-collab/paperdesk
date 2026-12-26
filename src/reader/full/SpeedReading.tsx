@@ -1,6 +1,8 @@
 // Speed reading: one to three words at a time in one fixed place, at a speed the person chooses. Paused, the whole
 // sentence stands below with those words marked, so it is always clear where they are.
 import { useEffect, useMemo, useReducer, useRef, useState } from "react";
+import { slowFactor } from "../language/hard";
+import { SlowHard } from "../language/SlowHard";
 import { useCommand, useReader } from "../reader";
 import { Icon } from "../shared";
 import { Seg } from "../sheet";
@@ -29,7 +31,9 @@ export function SpeedReading({ start, onLeft }: { start: number; onLeft(at: Left
   const wpm = modes.speedWpm ?? modes.wpm;
   const steps = useMemo(() => stepsOf(api), [api]), rtl = useMemo(() => itemIsRightToLeft(api.text()), [api]);
   const [, draw] = useReducer((n: number) => n + 1, 0);
-  const [player] = useState(() => makePlayer(steps, api.text(), { at: start, wpm, size: chunk, most: lettersThatFit(roomFor(), size), onChange: draw }));
+  const slowly = useRef(false);
+  slowly.current = !!modes.slowHard;
+  const [player] = useState(() => makePlayer(steps, api.text(), { at: start, wpm, size: chunk, most: lettersThatFit(roomFor(), size), onChange: draw, slow: (at) => (slowly.current ? slowFactor(api, at) : 1) }));
   const { now, playing } = player, step = now?.step, last = steps.at(api.text().length);
   const stage = useRef<HTMLDivElement>(null), room = useRef<HTMLDivElement>(null);
   const reached = useRef<Reached | null>(null);
@@ -100,6 +104,7 @@ export function SpeedReading({ start, onLeft }: { start: number; onLeft(at: Left
         <div className="fw-foot" onClick={(e) => { if (e.detail) room.current?.focus({ preventScroll: true }); }}>
           <Tempo wpm={wpm} onChange={speed} />
           <p className="fw-hint" role="status">{!playing && player.real > 0 ? `It was really ${player.real} a minute, with the pauses.` : wpm > FAST ? "Most people take in less above 400 words a minute." : ""}</p>
+          <SlowHard />
           <Seg name="Words at a time" value={chunk} options={[[1, "1 word"], [2, "2 words"], [3, "3 words"]]} onPick={(n) => r.onSettings({ modes: { ...modes, chunk: n } })} />
           <div className="fw-bar">
             <button type="button" aria-label="Back a sentence" onClick={() => player.sentence(-1)}><Icon name="back" className="is-back" />Back</button>

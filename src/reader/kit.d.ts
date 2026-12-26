@@ -276,6 +276,8 @@ export interface KitApi {
   settled(): void;
   /** The person pressed "Stay here": as settled(), also where Tab took the page. */
   stay(): void;
+  /** Set by the reader: how much longer the voice takes at a place (1 to 1⅓), when it is to slow down over hard passages. */
+  slow?(offset: number): number;
   /** Set by the reader: what a guide or a window marks as being read, else null. */
   markedPlace?(): number | null;
   /** Page y of a saved spot, or null. */

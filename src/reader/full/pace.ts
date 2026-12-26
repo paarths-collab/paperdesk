@@ -90,7 +90,7 @@ export interface Player {
   set(o: { wpm?: number; size?: number }): void;
 }
 
-export function makePlayer(steps: Steps, text: string, o: { at: number; wpm: number; size: number; most?: number; onChange(): void; clock?: Clock }): Player {
+export function makePlayer(steps: Steps, text: string, o: { at: number; wpm: number; size: number; most?: number; onChange(): void; clock?: Clock; /** More time at this place (1: none). */ slow?(offset: number): number }): Player {
   const clock = o.clock ?? REAL, { most } = o;
   let { wpm, size } = o, now: Flash | null = null, playing = false, timer = 0;
   // When the words now in view should go, by the clock: a timer that comes late is made up for in the next one.
@@ -104,7 +104,7 @@ export function makePlayer(steps: Steps, text: string, o: { at: number; wpm: num
   function msFor(f: Flash): number {
     if (f.step.stop.whole) return holdFor(f.words, wpm);
     if (stretch <= 0) { usual = usualWeight(steps, text, f, size, most); stretch = STRETCH; }
-    return (60_000 / wpm) * (f.weight / usual) * (1 + 0.8 * Math.max(0, 1 - since / EASE));
+    return (o.slow?.(f.place[0]) ?? 1) * (60_000 / wpm) * (f.weight / usual) * (1 + 0.8 * Math.max(0, 1 - since / EASE));
   }
   function schedule() {
     if (!now) return;
