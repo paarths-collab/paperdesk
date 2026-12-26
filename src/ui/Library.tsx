@@ -227,7 +227,7 @@ export function Library({ route }: { route: Route }) {
   } else if (!rows.length) {
     const addHref = hrefFor.add(undefined, folder?.id);
     if (looking) list = <p className="muted loading" role="status">Looking inside your books…</p>;
-    else if (scoped.length || searching) list = <Empty title="Nothing matches">Try other words or clear the filters.</Empty>;
+    else if (scoped.length || searching) list = <Empty title="Nothing matches">{activeFilters ? "Try other words or clear the filters." : "Try other words."}</Empty>;
     else if (folder) {
       const sub = (tree.children.get(folder.id) || []).length;
       list = (

@@ -68,6 +68,8 @@ describe("across the library", () => {
     expect((await searchAll("CAFE closed")).docs.map((d) => d.id)).toEqual([long.id]);
     const docs = await listDocs();
     expect([...(await longMatches("closed harbour", docs)).keys()]).toEqual([long.id]);
+    // The list shows two short lines of it: the find comes early in the passage.
+    expect((await longMatches("closed harbour", docs)).get(long.id)!.indexOf("harbour")).toBeLessThan(40);
     expect((await longMatches("closed harbour", docs.filter((d) => !d.apart))).size).toBe(0);
   });
 

@@ -46,6 +46,13 @@ describe("search marks", () => {
     expect(m.snippet.filter((p) => p.mark).map((p) => p.text)).toEqual(["moon"]);
   });
 
+  it("starts the passage a few words before the find, so a phone's two lines show it", () => {
+    const filler = "Plain words that come long before anything worth finding. ".repeat(4);
+    const before = (m: ReturnType<typeof matchDoc>) => m!.snippet.slice(0, m!.snippet.findIndex((p) => p.mark)).map((p) => p.text).join("").length;
+    expect(before(matchDoc(makeDoc({ text: `${filler}Then comes quicksand.` }), { ...F, q: "quicksand" }))).toBeLessThan(40);
+    expect(before(matchDoc(makeDoc({ text: "Nothing of it here.", summary: `${filler}About quicksand.` }), { ...F, q: "quicksand" }))).toBeLessThan(40);
+  });
+
   it("shows the passage found inside a long book, whose text isn't in the list", () => {
     const book = makeDoc({ title: "A long book", text: "Only its beginning is here.", apart: true });
     expect(matchDoc(book, { ...F, q: "lighthouse" })).toBeNull();
