@@ -1,6 +1,6 @@
 import { useVoiceInput, VoiceCard } from "./VoiceInput";
 import { WorkspaceStatus } from "./WorkspaceStatus";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ownPace } from "../lib/habit";
 import { inMinutes } from "../lib/reading";
 import type { Doc, Note } from "../lib/types";
@@ -33,16 +33,30 @@ function getLikes(): string[] {
   } catch { return []; }
 }
 
+/** What was typed into the box and not saved yet. Written at every change, as a phone may end the tab without warning. */
+const draftKey = "reader:home-draft";
+
 function Composer({ initial, close }: { initial: string; close: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [text, setText] = useState(initial);
+  const dialog = useRef<HTMLDialogElement>(null), field = useRef<HTMLTextAreaElement>(null);
+  const [kept] = useState(() => prefs.get(draftKey) ?? "");
+  // Opened from a post, its title goes under what is still waiting here.
+  const [start] = useState(() => (!kept ? initial : initial && !kept.includes(initial.trim()) ? `${kept}\n\n${initial}` : kept));
+  const [text, setText] = useState(start);
+  // Only words of the person's own are kept: a box opened and left alone stores nothing new.
+  useLayoutEffect(() => {
+    const own = !text.trim() ? "" : text === start ? kept : text;
+    if (own) prefs.set(draftKey, own); else prefs.remove(draftKey);
+  }, [text]);
   const voice = useVoiceInput("", async transcript => {
     setText(current => current + (current && !/\s$/.test(current) ? " " : "") + transcript);
   });
   const recording = voice.phase !== "idle";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => { dialog.current?.showModal(); }, []);
+  useEffect(() => {
+    dialog.current?.showModal();
+    if (kept) field.current?.setSelectionRange(start.length, start.length); // go on where it was left
+  }, []);
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy || recording || !text.trim()) return;
@@ -53,6 +67,7 @@ function Composer({ initial, close }: { initial: string; close: () => void }) {
     try {
       const saved = await saveNote({ ...newNote(), title: titleFromText(text), text, doc: { type: "doc", content } });
       if (!saved) throw new Error("The note could not be saved.");
+      prefs.remove(draftKey);
       close();
       toast("Saved to Notes");
     } catch (e) { setError(messageFor(e)); setBusy(false); }
@@ -62,7 +77,7 @@ function Composer({ initial, close }: { initial: string; close: () => void }) {
       <div className="compose-top"><span className="personal-avatar">P</span><strong>Personal</strong><span>Private note</span></div>
       {recording && <VoiceCard voice={voice} />}
       {voice.extras}
-      <textarea autoFocus hidden={recording} aria-label="Note" placeholder="What’s on your mind?" value={text} readOnly={busy}
+      <textarea ref={field} autoFocus hidden={recording} aria-label="Note" placeholder="What’s on your mind?" value={text} readOnly={busy}
         onChange={e => setText(e.target.value)} onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") e.currentTarget.form?.requestSubmit(); }} />
       {error && <p role="alert">{error}</p>}
       <div className="compose-bottom"><span className="muted"><Icon name="note" />Only you</span>

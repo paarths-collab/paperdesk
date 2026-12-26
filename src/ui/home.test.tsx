@@ -30,6 +30,32 @@ it("saves a private note with editable paragraphs and a title", async () => {
   expect(el.querySelector(".compose-dialog")).toBeNull();
 });
 
+it("keeps what was typed in the box until it is saved or cleared, also when the tab is ended", async () => {
+  let el = await render(<Home />);
+  const box = () => el.querySelector<HTMLTextAreaElement>(".compose-dialog textarea")!, open = () => click(el.querySelector(".compose-trigger"));
+  const esc = () => act(async () => { el.querySelector(".compose-dialog")!.dispatchEvent(new Event("cancel", { cancelable: true })); });
+  await open();
+  await type(box(), "Half a thought");
+  await esc();
+  await open();
+  expect(box().value).toBe("Half a thought");
+  cleanup(); // the tab is ended: nothing is called
+  el = await render(<Home />);
+  await click(el.querySelector('[aria-label="Write a note"]'));
+  expect(box().value).toMatch(/^Half a thought\n\n.+\n$/);
+  await esc();
+  await open();
+  expect(box().value).toBe("Half a thought"); // the post's title alone was nothing of theirs
+  await submit(el.querySelector(".compose-dialog form"));
+  await open();
+  expect(box().value).toBe("");
+  await type(box(), "Never mind");
+  await type(box(), "");
+  await esc();
+  await open();
+  expect(box().value).toBe("");
+});
+
 it("previews a sample without writing, then saves it on bookmark", async () => {
   const el = await render(<Home />);
   await click(el.querySelector(".feed-open"));
