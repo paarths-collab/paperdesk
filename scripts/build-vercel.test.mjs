@@ -50,7 +50,7 @@ test('sets the CSP, security headers and caching where Vercel applies them (the 
   assert.deepEqual(csp['font-src'], ["'self'"]);
   assert.deepEqual(csp['style-src'], ["'self'", "'unsafe-inline'"]);
   // Only the two pages for choosing files may talk to another site, and they load no styles or fonts from one.
-  const pick = routes.filter(r => r.src.startsWith('/pick/'));
+  const pick = routes.filter(r => r.src?.startsWith('/pick/'));
   assert.equal(pick.length, 2);
   assert.doesNotMatch(JSON.stringify(routes.filter(r => !pick.includes(r))), /googleapis|gstatic|dropbox/);
   for (const r of pick) assert.match(r.headers['Content-Security-Policy'], /default-src 'none'; style-src 'self';/);
