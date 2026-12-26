@@ -11,7 +11,17 @@ describe("lines in Markdown", () => {
   });
 
   it("keep the paragraphs of a passage apart", () => {
-    expect(mdQuote("One\ntwo\n\nThree")).toBe("> One\\\n> two\n>\n> Three");
+    expect(mdQuote("One\ntwo\n\nThree")).toBe("> One  \n> two\n>\n> Three");
+  });
+
+  it("leave a web address at the end of a line whole", async () => {
+    const lines = "See https://example.org/paper\nfor the rest";
+    for (const md of [mdRemark(lines), mdQuote(lines)]) {
+      const html = await markdownHtml(md);
+      expect(html).toContain('href="https://example.org/paper"');
+      expect(html).toContain("<br>");
+      expect(html).not.toContain("\\");
+    }
   });
 
   it("never turn a marked line into a heading or a list", async () => {
@@ -24,5 +34,13 @@ describe("lines in Markdown", () => {
     const remark = "# Mine\n- one\n- two\n\n```\na\nb\n```";
     expect(mdRemark(remark)).toBe(remark);
     expect(mdRemark("see:\n- one")).toBe("see:\n- one");
+    for (const table of ["Drug | Dose\n--- | ---\nA | 5\nB | 10", "a|b\n:--|--:\n1|2", "| Drug |\n|---|\n| A |"]) expect(mdRemark(table)).toBe(table);
+  });
+
+  it("keep a table without outer pipes a table, and the lines around it", async () => {
+    const html = await markdownHtml(mdRemark("Drug | Dose\n--- | ---\nA | 5\n\nthen\nrest"));
+    expect(html).toContain("<table");
+    expect(html.match(/<br>/g)).toHaveLength(1);
+    expect(html).not.toContain("\\");
   });
 });
