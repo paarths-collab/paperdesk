@@ -7,6 +7,7 @@ import { getDoc, searchAll } from "../lib/repo";
 import { fold } from "../lib/search";
 import { short, type KitApi } from "./kit";
 import { Icon } from "./shared";
+import { openBeside, type Target } from "./beside/open";
 
 export interface SearchApi { focus(): void; /** Searches for these words. */ look(words: string): void }
 const MAX_MATCHES = 300;
@@ -20,6 +21,9 @@ export function findAll(text: string, q: string, max = MAX_MATCHES): [number, nu
   for (let i = hay.indexOf(needle); i !== -1 && out.length < max; i = hay.indexOf(needle, i + needle.length)) out.push([i, i + needle.length]);
   return out;
 }
+
+/** Puts a result next to the text instead of going to it. Shift-click on the result does the same. */
+const Beside = ({ what, to }: { what: string; to: Target }) => <button type="button" className="kit-btn rp-beside" aria-label={`Open beside: ${what}`} title="Open beside" onClick={() => openBeside(to)}><Icon name="panel" /></button>;
 
 const readHref = (id: string, h?: string) => `#/read/${encodeURIComponent(id)}${h ? `?h=${encodeURIComponent(h)}` : ""}`;
 
@@ -103,11 +107,12 @@ export const SearchTab = forwardRef<SearchApi, { api: KitApi | null; doc: Doc; a
           </div>
           <ul className="rp-results">
             {matches.slice(0, 50).map(([a, b], i) => (
-              <li key={a}>
-                <button className={`rp-hit${i === cur ? " is-on" : ""}`} onClick={() => go(i)}>
+              <li key={a} className="rp-row2">
+                <button className={`rp-hit${i === cur ? " is-on" : ""}`} onClick={(e) => (e.shiftKey ? openBeside({ kind: "item", id: doc.id, at: a }) : go(i))}>
                   <span className="sec">{api?.sectionAt(a) || ""}</span>
                   <span>{text.slice(Math.max(0, a - 50), a).replace(/^\S*\s/, "…")}<mark>{text.slice(a, b)}</mark>{text.slice(b, b + 70).replace(/\s\S*$/, "…")}</span>
                 </button>
+                <Beside what={`match ${i + 1}`} to={{ kind: "item", id: doc.id, at: a }} />
               </li>
             ))}
           </ul>
@@ -122,7 +127,7 @@ export const SearchTab = forwardRef<SearchApi, { api: KitApi | null; doc: Doc; a
           {others.length > 0 && (
             <>
               <p className="rp-sub">Articles</p>
-              <ul className="rp-results">{others.slice(0, 20).map((d) => <li key={d.id}><a className="rp-hit" href={readHref(d.id)}><b>{d.title || "Untitled"}</b><span className="rp-meta">{[d.author, d.siteName].filter(Boolean).join(" · ")}</span></a></li>)}</ul>
+              <ul className="rp-results">{others.slice(0, 20).map((d) => <li key={d.id} className="rp-row2"><a className="rp-hit" href={readHref(d.id)}><b>{d.title || "Untitled"}</b><span className="rp-meta">{[d.author, d.siteName].filter(Boolean).join(" · ")}</span></a><Beside what={d.title || "Untitled"} to={{ kind: "item", id: d.id }} /></li>)}</ul>
             </>
           )}
           {lib.highlights.length > 0 && (
@@ -130,12 +135,13 @@ export const SearchTab = forwardRef<SearchApi, { api: KitApi | null; doc: Doc; a
               <p className="rp-sub">Highlights</p>
               <ul className="rp-results">
                 {lib.highlights.slice(0, 30).map((h) => (
-                  <li key={h.id}>
+                  <li key={h.id} className="rp-row2">
                     <a className="rp-hit" href={readHref(h.docId, h.id)} style={{ "--hl": `var(--sw-${h.color})` } as React.CSSProperties} onClick={() => { if (h.docId === doc.id) onJump(); }}>
                       <span className="sec">{h.docId === doc.id ? "This article" : titles[h.docId] || ""}</span>
                       <span className="q">“{short(passageWords(h), 160)}”</span>
                       {h.note && <span className="rp-meta">{short(h.note, 120)}</span>}
                     </a>
+                    <Beside what={short(passageWords(h), 40)} to={{ kind: "item", id: h.docId, h: h.id }} />
                   </li>
                 ))}
               </ul>
@@ -144,7 +150,7 @@ export const SearchTab = forwardRef<SearchApi, { api: KitApi | null; doc: Doc; a
           {lib.notes.length > 0 && (
             <>
               <p className="rp-sub">Notes</p>
-              <ul className="rp-results">{lib.notes.slice(0, 20).map((n) => <li key={n.id}><a className="rp-hit" href={`#/notes/${encodeURIComponent(n.id)}`}><b>{n.title || "Untitled note"}</b><span className="rp-meta">{short(n.text.replace(/^.*\n?/, ""), 120)}</span></a></li>)}</ul>
+              <ul className="rp-results">{lib.notes.slice(0, 20).map((n) => <li key={n.id} className="rp-row2"><a className="rp-hit" href={`#/notes/${encodeURIComponent(n.id)}`}><b>{n.title || "Untitled note"}</b><span className="rp-meta">{short(n.text.replace(/^.*\n?/, ""), 120)}</span></a><Beside what={n.title || "Untitled note"} to={{ kind: "note", id: n.id }} /></li>)}</ul>
             </>
           )}
         </section>

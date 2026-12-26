@@ -11,6 +11,7 @@ import { Extras, HelpButton } from "./extras";
 import { HighlightPicker, ToneCards } from "../ui/ColourChoices";
 import { LayoutSheet } from "./LayoutSheet";
 import { ReaderMenu } from "./ReaderMenu";
+import { setChoosing } from "./beside/open";
 import { shortcutsName } from "./nav/Shortcuts";
 import { guessLang } from "./listen/language";
 import { useBackButton } from "./backButton";
@@ -177,6 +178,7 @@ export function PocketView(props: ViewProps) {
                   reader.can("session") && { label: "Short session", icon: "clock", run: () => reader.run("session") },
                   reader.can("digest") && { label: "Main points", icon: "points", run: () => reader.run("digest") },
                   reader.can("check") && { label: "Check what you remember", icon: "cards", run: () => reader.run("check") },
+                  { label: "Open beside…", icon: "panel", run: () => setChoosing(true) },
                   { label: "Focus mode", icon: "focus", run: () => setFocus(true) },
                   { label: doc.done ? "Mark as not finished" : "Mark as finished", icon: "check", run: toggleDone },
                 ],

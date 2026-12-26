@@ -204,3 +204,9 @@
 [data-focus="on"] .focus-notes{display:grid}
 
 @media (max-width:639px){.rp-tablist [role=tab]{padding:0 4px!important}.rp .rp-iconbtn{width:36px}.rp-tabs{padding-left:4px}}
+
+/* A result with "Open beside" next to it, where there is room for two texts. */
+.rp-row2{display:flex;align-items:flex-start;gap:2px}
+.rp-row2 > .rp-hit{flex:1;min-width:0}
+.rp .kit-btn.rp-beside{flex:none;display:none;justify-content:center;width:44px;min-height:44px}
+@media (min-width:1000px){.rp .kit-btn.rp-beside{display:inline-flex}}

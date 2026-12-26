@@ -348,6 +348,32 @@ async function check() {
       await page.getByRole('button', { name: 'Listen to it read aloud' }).waitFor();
       await page.keyboard.press('Escape');
     });
+    await step('something is opened beside the text, and what is marked there is kept with it', async () => {
+      await page.setViewportSize(DESK);
+      await go(`#/read/${item}`);
+      await page.locator('.s-more > button, .p-more > button').click();
+      await page.getByRole('menuitem', { name: 'Open beside…' }).click();
+      await page.getByRole('button', { name: 'My note on this' }).click();
+      await page.locator('.bs .ProseMirror').waitFor();
+      await go(`#/read/${item}?beside=i%3A${item}`);
+      const words = page.locator('.bs .article-body p').first();
+      await words.waitFor();
+      const before = (await table(page, 'highlights')).length;
+      await words.selectText();
+      await page.locator('.bs-swatch').first().click();
+      for (let i = 0; i < 50 && (await table(page, 'highlights')).length === before; i++) await page.waitForTimeout(100);
+      const made = (await table(page, 'highlights')).at(-1);
+      assert.equal((await table(page, 'highlights')).length, before + 1);
+      assert.equal(made.docId, item);
+      await page.locator('.bs-head').getByRole('button', { name: 'Close' }).click();
+      await page.locator('.bs').waitFor({ state: 'detached' });
+      // The same address on a phone shows one text, with the other a press away.
+      await page.setViewportSize(PHONE);
+      await go(`#/read/${item}?beside=n%3A`);
+      await page.getByRole('button', { name: 'Open it' }).waitFor();
+      await page.getByRole('button', { name: 'Dismiss' }).click();
+      await table(page, 'highlights', [{ ...made, deleted: true, updatedAt: Date.now() }]);
+    });
     await step('a search finds words in a text, and a note is written', async () => {
       await go('#/explore?q=beetle');
       await page.locator('a[data-hit]').filter({ hasText: 'Every beetle stops the walk' }).first().waitFor();
@@ -708,7 +734,7 @@ async function check() {
     });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
-      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/explore?ask=street', `#/explore?compare=${item}`, '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/map', '#/map?c=attention', '#/bring', '#/recovery', '#/setup', `${read}?do=overview`, `${read}?do=podcast`, read];
+      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/explore?ask=street', `#/explore?compare=${item}`, '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/map', '#/map?c=attention', '#/bring', '#/recovery', '#/setup', `${read}?do=overview`, `${read}?do=podcast`, `${read}?beside=i%3A${item}`, `${read}?beside=n%3A`, read];
       const over = { w: 'Ways to read', r: 'Reading help', c: 'Contents', t: 'Reading settings', o: 'One sentence at a time', q: 'Quick check', p: 'Main points', '?': 'Keyboard shortcuts', '\\': 'Side panel', l: 'Listening' };
       const wrong = new Map();
       let looked = 0;
@@ -726,6 +752,14 @@ async function check() {
         for (const name of [/I’m bored/, /Explain it back/]) await page.getByRole('button', { name }).click();
         await page.waitForTimeout(500);
         await look(page, `Explain it back (${size})`);
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(350);
+        // Nor has choosing what to open beside.
+        await page.locator('.s-more > button, .p-more > button').first().click();
+        await page.getByRole('menuitem', { name: 'Open beside…' }).click();
+        await page.getByRole('dialog').waitFor();
+        await page.waitForTimeout(300);
+        await look(page, `Open beside (${size})`);
         await page.keyboard.press('Escape');
         await page.waitForTimeout(350);
         // A translation and who is who have no key either.
