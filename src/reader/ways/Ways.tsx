@@ -66,7 +66,7 @@ function WaysSheet() {
     try { saved = await savePreset(old ? { id: old.id, ...d } : presetFrom(r.settings, d.name, d)); } catch { return setFailed(true); }
     if (old) { if (r.visit?.preset.id === old.id) r.setVisit({ ...r.visit, preset: saved }); return done(`${rowOf(saved.id)} .wy-more`); }
     // A new one is how the page is set now, so it is the one in use from here on.
-    if (r.visit) r.setVisit({ preset: saved, patch: { ...r.visit.patch, preset: saved.id } }); else r.onSettings({ preset: saved.id });
+    if (r.visit) r.setVisit({ ...r.visit, preset: saved, patch: { ...r.visit.patch, preset: saved.id } }); else r.onSettings({ preset: saved.id });
     done(`${rowOf(saved.id)} .rx-tile`);
   };
   const { keep, back } = useVisitEnd();
@@ -85,7 +85,7 @@ function WaysSheet() {
   const title = !editing ? "Ways to read" : editing.preset ? `Change “${editing.preset.name}”` : "Save as my own";
   return (
     <Sheet
-      id="ways" at="side" title={title}
+      id="ways" at="side" className="wy-sheet" title={title}
       lead={editing ? `It holds: ${holds(editing.draft)}.` : r.visit
         ? <>“{r.visit.preset.name}” is on, just for now. <span className="wy-ends"><button type="button" onClick={() => end(keep)}>Keep</button> <button type="button" onClick={() => end(back)}>Back to my usual</button></span></>
         : "The page can adapt to you. Try\u00a0anything."}

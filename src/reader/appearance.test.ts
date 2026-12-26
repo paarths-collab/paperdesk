@@ -3,7 +3,11 @@ import { readFileSync } from "node:fs";
 import { beforeEach, describe, expect, it } from "vitest";
 import { DEFAULT_READING } from "../lib/reading";
 import type { Settings } from "../lib/types";
-import { APPEARANCE_KEY, VIEW_TONES, applyAppearance, mirrorAppearance, pickLook, themeFor, type View, type ResolvedMode } from "./appearance";
+
+const DEFAULT_TONES: Settings["tones"] = {
+  pocket: { light: "white", dark: "black", eyesafe: "amber" }, studio: { light: "white", dark: "night", eyesafe: "amber" }, app: { light: "white", dark: "night", eyesafe: "amber" },
+};
+import { APPEARANCE_KEY, VIEW_TONES, applyAppearance, bothFonts, bothTones, mirrorAppearance, pickLook, themeFor, type View, type ResolvedMode } from "./appearance";
 import { stubMatchMedia } from "./test-env";
 
 const base: Settings = {
@@ -144,6 +148,17 @@ describe("mirrorAppearance", () => {
     const tones = { ...base.tones, app: { ...base.tones.app, light: "white" } };
     expect(m).toMatchObject({ v: 1, mode: "eyesafe", look: "studio", size: 19, leading: "normal", width: "normal", justify: false, tones, font: base.font, dim: 0 });
     expect(m.colors).toBeUndefined();
+  });
+});
+
+describe("a typeface or page colour chosen while reading", () => {
+  it("goes for both looks where both have it, and else for the one that has it", () => {
+    const font = { pocket: "spectral", studio: "fraunces" };
+    expect(bothFonts(font, "dyslexic")).toEqual({ pocket: "dyslexic", studio: "dyslexic" });
+    expect(bothFonts(font, "sourceserif")).toEqual({ pocket: "sourceserif", studio: "fraunces" });
+    const tones = DEFAULT_TONES;
+    expect([bothTones(tones, "light", "cream").pocket.light, bothTones(tones, "light", "cream").studio.light]).toEqual(["cream", "cream"]);
+    expect([bothTones(tones, "light", "paper").pocket.light, bothTones(tones, "light", "paper").studio.light]).toEqual([tones.pocket.light, "paper"]);
   });
 });
 

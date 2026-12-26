@@ -1,12 +1,12 @@
 /* The side panel, its host (docked right/left, below, over the text, or a pull-up sheet), the ⋯ menu,
-   the Layout sheet and the Undo bar. Shared by Pocket and Studio: colours come from the look's own
+   and the Layout sheet. Shared by Pocket and Studio: colours come from the look's own
    variables (--bg, --surface, --ink, --muted, --rule, --accent), so Light, Dark and Eye safe follow.
    The controller (panel.tsx) sets data-panel / data-panel-side and --pl / --pr / --pb / --panel /
    --panel-h on <html>. */
 :root[data-look="studio"]{--rd-rail:var(--rail)}
 :root[data-look="studio"][data-toc="docked"]{--toc:260px}
 [data-focus="on"]{--pl:0px!important;--pr:0px!important;--pb:0px!important}
-.rp .sr-only,.rd-undo .sr-only,.lay .sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.rp .sr-only,.lay .sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 
 /* ── Host ── */
 .rp-host{position:fixed;z-index:36;display:flex;flex-direction:column;background:var(--surface);color:var(--ink);box-sizing:border-box;visibility:hidden;transition:transform .28s cubic-bezier(.2,.8,.2,1),visibility 0s linear .28s}
@@ -196,11 +196,6 @@
 .lay-reset{display:flex;gap:8px;flex-wrap:wrap;margin-left:-10px}
 @media (min-width:640px){.lay-scrim{align-items:stretch;justify-content:flex-end;padding:16px}.lay{max-height:none;height:100%;width:400px;border-radius:16px}}
 
-/* ── Undo bar (Reset … Undo, 10 seconds) ── */
-.rd-undo{position:fixed;z-index:96;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;gap:6px;box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px);padding:6px 6px 6px 16px;border-radius:14px;background:var(--ink);color:var(--bg);box-shadow:0 12px 32px rgba(0,0,0,.25);font:500 14px/1.3 var(--ui-font,system-ui)}
-.rd-undo button{all:unset;cursor:pointer;flex:none;white-space:nowrap;min-height:36px;min-width:36px;padding:0 12px;box-sizing:border-box;border-radius:9px;font-weight:700;text-align:center}
-.rd-undo button:hover,.rd-undo button:focus-visible{background:color-mix(in srgb,var(--bg) 18%,transparent)}
-.rd-undo button:focus-visible{outline:2px solid var(--bg);outline-offset:1px}
 
 /* ── Focus mode: a small ✎ opens notes ── */
 .focus-notes{all:unset;cursor:pointer;position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:45;display:none;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid var(--rule);background:color-mix(in srgb,var(--surface) 92%,transparent);color:var(--ink);box-shadow:0 6px 24px rgba(0,0,0,.15)}

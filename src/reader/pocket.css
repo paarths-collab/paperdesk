@@ -88,7 +88,9 @@
 
 .rd-pocket .end{margin-top:40px;padding-top:24px;border-top:1px solid var(--rule);text-align:center;color:var(--muted);font-size:14px}
 .rd-pocket .end .done{all:unset;cursor:pointer;display:inline-flex;gap:8px;align-items:center;margin-top:14px;padding:12px 18px;border-radius:12px;background:var(--accent);color:var(--on-accent);font-weight:600}
-.rd-pocket .end .lib{display:block;margin-top:16px;color:var(--muted)}
+.rd-pocket .end .finished{display:flex;justify-content:center;align-items:center;gap:6px;margin:14px 0 0;color:var(--ink);font-weight:600;font-size:16px}
+.rd-pocket .end .undone{all:unset;cursor:pointer;display:block;width:max-content;margin:0 auto;padding:12px 10px;text-decoration:underline;text-underline-offset:3px}
+.rd-pocket .end .lib{display:block;width:max-content;margin:4px auto 0;padding:12px 16px;color:var(--muted)}
 
 /* Dock: the player (listen/listen.css) + tab bar */
 .rd-pocket .dock{position:fixed;left:var(--pl,0px);right:var(--pr,0px);bottom:var(--pb,0px);z-index:40;padding:0 12px calc(8px + env(safe-area-inset-bottom));pointer-events:none}
@@ -105,13 +107,19 @@
 /* A press beside the settings closes them. Nothing is dimmed, so a new colour or more contrast shows as it is. */
 .rd-pocket .scrim{position:fixed;inset:0;z-index:84;pointer-events:none}
 .rd-pocket .scrim.is-on{pointer-events:auto}
-.rd-pocket .sheet{position:fixed;left:0;right:0;bottom:0;z-index:85;max-width:560px;outline:0;margin:0 auto;background:var(--surface);color:var(--ink);border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.15);transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.8,.2,1);padding-bottom:env(safe-area-inset-bottom)}
+.rd-pocket .sheet{position:fixed;left:0;right:0;bottom:0;z-index:85;max-width:560px;outline:0;margin:0 auto;background:var(--surface);color:var(--ink);border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.15);transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.8,.2,1);padding-bottom:env(safe-area-inset-bottom);max-height:calc(100vh - 12px);max-height:calc(100dvh - 12px);overflow:hidden auto;overscroll-behavior:contain}
 .rd-pocket .sheet.is-open{transform:none}
 @media (prefers-reduced-motion:reduce){.rd-pocket .sheet{transition:none}}
 .rd-pocket .sheet :is(button,input):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.rd-pocket .sheet > .handle{position:relative;z-index:1;display:block;width:40px;height:5px;border-radius:9px;background:var(--rule);margin:12px auto 10px;border:0;padding:0;cursor:pointer}
-.rd-pocket .sheet > .handle::after{content:"";position:absolute;inset:-12px -30px -27px}
-.rd-pocket .pages{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+/* The handle and the names of the parts stay while a low window scrolls the rest. */
+.rd-pocket .sheet-top{position:sticky;top:0;z-index:1;background:var(--surface);border-radius:22px 22px 0 0}
+.rd-pocket .sheet .handle{display:block;width:120px;height:44px;margin:0 auto;border:0;padding:0;background:none;cursor:pointer}
+.rd-pocket .sheet .handle::after{content:"";display:block;width:40px;height:5px;border-radius:9px;background:var(--rule);margin:0 auto}
+.rd-pocket .parts{display:flex;gap:6px;margin:0 22px;border-bottom:1px solid var(--rule)}
+.rd-pocket .parts button{all:unset;box-sizing:border-box;cursor:pointer;flex:1;min-height:44px;text-align:center;border-bottom:2px solid transparent;font-size:15px;font-weight:500;color:var(--muted)}
+.rd-pocket .parts button[aria-current]{border-bottom-color:var(--accent);color:var(--accent);font-weight:600}
+.rd-pocket .pages{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;scroll-behavior:smooth;padding-bottom:12px}
+@media (prefers-reduced-motion:reduce){.rd-pocket .pages{scroll-behavior:auto}}
 .rd-pocket .pages::-webkit-scrollbar{display:none}
 .rd-pocket .spage{flex:0 0 100%;scroll-snap-align:start;padding:14px 22px 6px}
 .rd-pocket .srow{display:flex;align-items:center;justify-content:space-between;min-height:54px;font-size:16px}
@@ -119,7 +127,6 @@
 .rd-pocket .sheet .srow small{display:block;font-size:13px;color:var(--muted)}
 .rd-pocket .sheet .wy-spacing > .hint{margin:0 0 8px}
 .rd-pocket .sheet .pill{height:44px}
-.rd-pocket .sheet .srow .wy-range{flex:none;width:min(190px,50%)}
 .rd-pocket .spage > .back{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:6px;min-height:44px;margin:0 0 6px -8px;padding:0 14px 0 6px;border-radius:12px;font-size:16px;font-weight:600}
 .rd-pocket .spage > .back .i{width:20px;height:20px;color:var(--muted)}
 .rd-pocket .pill[data-opens]::after{content:"";flex:none;width:7px;height:7px;margin:0 -2px 0 2px;border:solid var(--muted);border-width:1.6px 1.6px 0 0;transform:rotate(45deg)}
@@ -136,9 +143,6 @@
 .rd-pocket .modes .i{width:20px;height:20px}
 .rd-pocket .hint{margin:6px 0 2px;font-size:13px;color:var(--muted);min-height:1.3em}
 .rd-pocket input[type=range]{width:160px;accent-color:var(--accent)}
-.rd-pocket .dots{display:flex;justify-content:center;gap:6px;padding:10px 0 18px}
-.rd-pocket .dots span{width:6px;height:6px;border-radius:50%;background:var(--rule)}
-.rd-pocket .dots span.on{background:var(--muted)}
 
 [data-focus="on"] .rd-pocket .dock .bars,[data-focus="on"] .rd-pocket .top{display:none}
 /* Focus mode (F key) always shows a way out; Esc works too */
@@ -146,3 +150,5 @@
 .rd-pocket .focus-exit .i{width:16px;height:16px}
 .rd-pocket .focus-exit:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 [data-focus="on"] .rd-pocket .focus-exit{display:inline-flex}
+/* The message that focus mode is on comes below the way out, not over it. */
+:root[data-look="pocket"][data-focus="on"] .kit-toast{top:calc(66px + env(safe-area-inset-top,0px))}

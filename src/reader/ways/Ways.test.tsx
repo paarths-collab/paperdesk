@@ -253,7 +253,7 @@ describe("own presets", () => {
 describe("just for now", () => {
   const bar = () => $(".wy-visit");
   it("says what is on, and goes back to the usual settings", async () => {
-    s = await show({ preset: moodOf("tired")!.preset });
+    s = await show({ preset: moodOf("tired")!.preset, size: "wide" });
     expect(bar()!.getAttribute("aria-label")).toBe("Tired, just for now");
     expect(s.r.settings.modes.guide).toBe("sentence");
     await s.press("Back to my usual");
@@ -262,7 +262,7 @@ describe("just for now", () => {
   });
 
   it("shrinks after a while of reading, not while a sheet covers it, and opens again with a tap", async () => {
-    s = await show({ preset: moodOf("tired")!.preset });
+    s = await show({ preset: moodOf("tired")!.preset, size: "wide" });
     const ticks = new Set<() => void>(), attention = s.r.attention!;
     vi.spyOn(attention, "on").mockImplementation((fn) => { ticks.add(fn); return () => { ticks.delete(fn); }; });
     const tick = (n: number) => s!.act(() => { for (let i = 0; i < n; i++) for (const fn of [...ticks]) fn(); });
@@ -277,6 +277,16 @@ describe("just for now", () => {
     expect(document.activeElement).toBe(bar());
     // While the keyboard is in it, it stays.
     await tick(60);
+    expect(bar()).not.toBeNull();
+  });
+
+  it("starts small on a phone where another bar is there too, and still says that it is for now", async () => {
+    s = await show({ preset: moodOf("distracted")!.preset });
+    expect([bar(), words($(".wy-pill"))]).toEqual([null, "😵Distracted just for now"]);
+    await s.press("Distracted, just for now");
+    expect(s.button("Back to my usual")).not.toBeNull();
+    await s.close();
+    s = await show({ preset: moodOf("focused")!.preset });
     expect(bar()).not.toBeNull();
   });
 });

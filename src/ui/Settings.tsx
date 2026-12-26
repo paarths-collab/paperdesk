@@ -16,6 +16,7 @@ import { downloadBlob, stamp } from "./download";
 import { ago, downloadBackup, useLastExport } from "./backup";
 import { ToneCards } from "./ColourChoices";
 import { VIEW_TONES, themeFor, type ResolvedMode } from "../reader/appearance";
+import { deviceWidth, layoutsOf, sizeFor, withoutOwn } from "../reader/layouts";
 import type { Route } from "./router";
 import { Section } from "./settings/parts";
 import { CaptureSection } from "./settings/CaptureSection";
@@ -164,6 +165,9 @@ function Appearance({ settings }: { settings: SettingsT }) {
   const app = settings.tones?.app || { light: "white", dark: "night", eyesafe: "amber" };
   const setTone = (mode: ResolvedMode, tone: string) =>
     saveSettings({ tones: { ...settings.tones, app: { ...app, [mode]: tone } } });
+  // The look in use on this screen: one chosen in the reader for this screen size counts.
+  const size = sizeFor(deviceWidth()), layouts = layoutsOf(settings), own = size === "phone" ? "auto" : layouts[size].look;
+  const look = own === "auto" ? settings.look : own;
   return (
     <Section id="appearance" title="Appearance">
       <div className="set-row">
@@ -174,7 +178,7 @@ function Appearance({ settings }: { settings: SettingsT }) {
         <div><b>Reading look</b><p className="muted">Auto uses Pocket on phones and Studio on bigger screens.</p></div>
         <div className="seg" role="group" aria-label="Reading look">
           {([["auto", "Auto"], ["pocket", "Pocket"], ["studio", "Studio"]] as const).map(([v, l]) => (
-            <button key={v} type="button" aria-pressed={settings.look === v} onClick={() => saveSettings({ look: v })}>{l}</button>
+            <button key={v} type="button" aria-pressed={look === v} onClick={() => saveSettings({ look: v, ...(Object.values(layouts).some((x) => x.look !== "auto") && { layouts: withoutOwn(layouts, "look") }) })}>{l}</button>
           ))}
         </div>
       </div>

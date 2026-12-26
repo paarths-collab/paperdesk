@@ -490,15 +490,14 @@
 .ui .update { position: fixed; z-index: 90; left: 50%; transform: translateX(-50%); bottom: calc(86px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 16px; border-radius: 14px; background: var(--surface); color: var(--ink); border: 1px solid var(--rule); box-shadow: 0 12px 32px rgba(var(--shade), .2); font: 500 14px/1 var(--ui-font); }
 @media (min-width: 640px) { .ui .update { bottom: 24px; } }
 /* The floating bars share one stack: update prompt above undo, undo above the highlights bar, so none cover another. */
-body:has(.bulk, .hl-bar, .note-undo, .rd-undo) .ui .update { bottom: calc(86px + 76px + env(safe-area-inset-bottom)); }
+body:has(.bulk, .hl-bar, .note-undo) .ui .update { bottom: calc(86px + 76px + env(safe-area-inset-bottom)); }
 body:has(.hl-bar) .ui .note-undo { bottom: calc(88px + 76px + env(safe-area-inset-bottom)); }
 body:has(.hl-bar):has(.note-undo) .ui .update { bottom: calc(86px + 152px + env(safe-area-inset-bottom)); }
 @media (min-width: 640px) {
-  body:has(.bulk, .hl-bar, .note-undo, .rd-undo) .ui .update { bottom: calc(24px + 76px); }
+  body:has(.bulk, .hl-bar, .note-undo) .ui .update { bottom: calc(24px + 76px); }
   body:has(.hl-bar) .ui .note-undo { bottom: calc(24px + 76px); }
   body:has(.hl-bar):has(.note-undo) .ui .update { bottom: calc(24px + 152px); }
 }
-body:has(.rd-undo) .ui .update { bottom: calc(96px + 64px + env(safe-area-inset-bottom)); } /* the reader's Undo sits at 96px */
 
 /* ── Folders ("projects") ── */
 .ui .btn.icon { width: 32px; height: 32px; padding: 0; }

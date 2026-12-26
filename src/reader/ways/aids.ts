@@ -1,7 +1,7 @@
 // The reading aids in plain words: what each one does and whom it helps, for the "Ways to read" sheet and for
 // Settings. The aids themselves are drawn in ../modes. Below that, small questions about a mix of them.
 import { DEFAULT_COMFORT } from "../../lib/reading";
-import type { Visit } from "../../lib/presets";
+import { moodOf, type Visit } from "../../lib/presets";
 import type { Comfort, Preset, ReadingModes, Settings, StartView } from "../../lib/types";
 
 export interface Aid { id: "spotlight" | "ruler" | "bionic" | "finger"; name: string; about: string; icon: string }
@@ -35,9 +35,14 @@ const sameModes = (a: ReadingModes, b: ReadingModes) => sameAids(a, b) && a.phra
 export const sameComfort = (a: Comfort, b: Comfort) => a.letter === b.letter && a.word === b.word && a.para === b.para && a.contrast === b.contrast;
 export const usualComfort = (c: Comfort) => sameComfort(c, DEFAULT_COMFORT);
 
+/** A mood is on while what it switches on is on, whatever else is. */
+const stillOn = (p: Preset, now: ReadingModes) => {
+  const sets = moodOf(p.id)?.sets;
+  return sets ? (Object.keys(sets) as (keyof ReadingModes)[]).every((k) => now[k] === sets[k]) : sameAids(p.modes, now);
+};
 /** Which preset the page is set to now: the one on for this visit, else the one kept as usual (until a switch is changed by hand). */
 export const inUse = (p: Preset, now: Pick<Settings, "modes" | "preset">, visit: Visit | null) =>
-  visit ? visit.preset.id === p.id : now.preset === p.id && sameAids(p.modes, now.modes);
+  visit ? visit.preset.id === p.id : now.preset === p.id && stillOn(p, now.modes);
 /** Would "Update to how it is set now" change anything? */
 export const outOfDate = (p: Pick<Preset, "modes" | "comfort">, now: Pick<Settings, "modes" | "comfort">) =>
   !sameModes(p.modes, now.modes) || (p.comfort !== null && !sameComfort(p.comfort, now.comfort));

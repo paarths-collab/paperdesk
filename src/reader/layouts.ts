@@ -67,6 +67,12 @@ export function editLayout(layout: ScreenLayout, patch: Partial<ScreenLayout>): 
   return { ...layout, ...patch, preset: patch.preset ?? "custom" };
 }
 
+/** A look or width chosen outside the reader (Settings, setup) holds from then on: a screen size's own gives way. */
+export function withoutOwn(layouts: Layouts, key: "look" | "textWidth"): Layouts {
+  const none = key === "look" ? "auto" : "";
+  return Object.fromEntries(SIZES.map((size) => [size, { ...layouts[size], [key]: none }])) as unknown as Layouts;
+}
+
 /** Move one item up (-1) or down (+1) in a list. */
 export function move<T>(list: T[], item: T, by: -1 | 1): T[] {
   const i = list.indexOf(item), j = i + by;

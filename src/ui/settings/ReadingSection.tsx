@@ -2,7 +2,7 @@
 // (the words and controls come from src/reader/ways), with a small example that shows comfort at once.
 import { useRef, useState, type CSSProperties } from "react";
 import { deviceWidth } from "../../reader/layouts";
-import { EASY_FONTS, SIZE_MAX, SIZE_MIN, VIEW_FONTS, VIEW_TONES, clampSize, fontFor, pickLook, resolveMode, themeFor } from "../../reader/appearance";
+import { EASY_FONTS, SIZE_MAX, SIZE_MIN, VIEW_FONTS, VIEW_TONES, clampSize, fontFor, pickLook, resolveMode, themeFor, bothFonts } from "../../reader/appearance";
 import { FONT_STACKS } from "../../reader/typefaces";
 import { AIDS, GUIDE, GUIDES, PHRASE, SPEED, aMinute, holds, sameName, usualComfort } from "../../reader/ways/aids";
 import { FontChoice, Spacing, type Draw } from "../../reader/ways/Comfort";
@@ -62,10 +62,7 @@ const DRAW: Draw = {
 function ComfortSettings({ settings }: { settings: Settings }) {
   // Each look has its own list of typefaces. The one chosen here goes for both, where both have it.
   const look = pickLook(settings.look, deviceWidth()), font = fontFor(settings, look);
-  const pickFont = (id: string) => {
-    const has = (view: "pocket" | "studio") => VIEW_FONTS[view].some((f) => f[0] === id);
-    void saveSettings({ font: { pocket: has("pocket") ? id : settings.font.pocket, studio: has("studio") ? id : settings.font.studio } });
-  };
+  const pickFont = (id: string) => void saveSettings({ font: bothFonts(settings.font, id) });
   return (
     <div className="wy-comfort">
       <h3>Comfort</h3>

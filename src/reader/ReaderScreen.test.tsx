@@ -57,6 +57,7 @@ const ai = vi.hoisted(() => {
   return {
     AiError,
     askAi: vi.fn(),
+    askIfUnknown: vi.fn(),
     copyForChatGpt: vi.fn(),
     engineName: (e: string) => ({ openai: "OpenAI key", codex: "Codex (your plan)", claude: "Claude (your plan)" } as Record<string, string>)[e] || e,
     useAiSettings: vi.fn(),
@@ -379,9 +380,9 @@ describe("Reading on another device", () => {
     await render(<ReaderScreen docId="d1" />);
     window.dispatchEvent(new Event("wheel"));
     await act(async () => { answer(there); await settle(20); });
-    expect(byText(".rd-undo", "You’re at 60% on your other device.")).not.toBeNull();
-    await click(byText(".rd-undo button", "Go there"));
-    expect(byText(".rd-undo", "other device")).toBeNull();
+    expect(byText(".rx-offer", "You’re at 60% on your other device.")).not.toBeNull();
+    await click(byText(".rx-offer button", "Go there"));
+    expect(byText(".rx-offer", "other device")).toBeNull();
     await unmount();
     repo.getPosition.mockReset().mockResolvedValueOnce(undefined).mockResolvedValue({ ...there, by: "this-device" });
     await render(<ReaderScreen docId="d1" />);
@@ -873,7 +874,7 @@ describe("Layouts", () => {
     let saved = repo.setSettings.mock.calls.at(-1)![0].layouts;
     expect(saved.wide).toMatchObject({ preset: "research", side: 0.38, tabs: ["ask", "search", "notepad", "highlights"], contents: true });
     expect(saved.phone).toEqual(defaultLayouts().phone);
-    expect(q(".rd-undo")!.textContent).toContain("Research layout");
+    expect(q(".rx-offer")!.textContent).toContain("Research layout");
     const names = () => [...container.querySelectorAll(".rp-tablist [role=tab]")].map((t) => t.textContent?.replace(/\d+$/, ""));
     expect(names()).toEqual(["Ask AI", "Search", "Notepad", "Highlights"]);
 
@@ -885,9 +886,9 @@ describe("Layouts", () => {
     await click(byText(".lay-reset .kit-btn", "Reset this screen size"));
     expect(repo.setSettings.mock.calls.at(-1)![0].layouts.wide).toEqual(defaultLayouts().wide);
     expect(names()).toEqual(["Notepad", "Highlights", "Ask AI", "Search"]);
-    await click(byText(".rd-undo button", "Undo"));
+    await click(byText(".rx-offer button", "Undo"));
     expect(repo.setSettings.mock.calls.at(-1)![0].layouts.wide.tabs).toEqual(["search", "ask", "notepad", "highlights"]);
-    expect(q(".rd-undo")).toBeNull();
+    expect(q(".rx-offer")).toBeNull();
   });
 
   it("each size keeps its own text width, and phones only offer their own presets", async () => {
@@ -1019,14 +1020,27 @@ describe("the reading place", () => {
     expect(container.textContent + toastText()).not.toContain("other device");
   });
 
+  it("lets what answers a press go before the further place, which comes back afterwards", async () => {
+    repo.getDoc.mockResolvedValue(LONG);
+    repo.getPosition.mockResolvedValue({ ...there, by: "this-device", other: { offset: 3000, snippet: "Paragraph 40", progress: 0.7, updatedAt: 800, by: "phone" } });
+    await render(<ReaderScreen docId="d1" />);
+    await later();
+    await click(q(".help-btn"));
+    await click(byText(".rescue button", "I lost focus"));
+    await later();
+    expect(byText(".rx-offer", "One sentence at a time")).not.toBeNull();
+    await click(q('.rx-offer [aria-label="Not now"]'));
+    expect(byText(".rx-offer", "You’re at 70% on your other device.")).not.toBeNull();
+  });
+
   it("offers the further place this device's own reading replaced, and forgets it when asked to stay", async () => {
     repo.getDoc.mockResolvedValue(LONG);
     repo.getPosition.mockResolvedValue({ ...there, offset: 0, snippet: "", by: "this-device", other: { offset: 3000, snippet: "Paragraph 40", progress: 0.7, updatedAt: 800, by: "phone" } });
     await render(<ReaderScreen docId="d1" />);
     await later();
-    expect(byText(".rd-undo", "You’re at 70% on your other device.")).not.toBeNull();
-    await click(q('.rd-undo [aria-label="Stay here"]'));
-    expect(q(".rd-undo")).toBeNull();
+    expect(byText(".rx-offer", "You’re at 70% on your other device.")).not.toBeNull();
+    await click(q('.rx-offer [aria-label="Stay here"]'));
+    expect(q(".rx-offer")).toBeNull();
     expect(repo.dropOtherPlace).toHaveBeenCalledWith("d1");
   });
 
@@ -1078,5 +1092,88 @@ describe("the reading place", () => {
     expect(marks.has("kit-flash")).toBe(false);
     await unmount();
     removeHighlightAPI();
+  });
+});
+
+describe("on a phone", () => {
+  beforeEach(() => setWidth(390));
+  const meta = () => q(".rd-pocket .meta")!.textContent;
+  const settingsSheet = () => q('[role=dialog][aria-label="Reading settings"]')!;
+  const parts = () => [...settingsSheet().querySelectorAll(".parts button")].map((b) => [b.textContent, b.getAttribute("aria-current")]);
+
+  it("says no date under the title when the text has none", async () => {
+    repo.getDoc.mockResolvedValue({ ...DOC, published: "", addedAt: Date.UTC(2026, 11, 5) });
+    await render(<ReaderScreen docId="d1" />);
+    expect(meta()).not.toContain("2026");
+    await unmount();
+    repo.getDoc.mockResolvedValue({ ...DOC, published: "1919-05-10" });
+    await render(<ReaderScreen docId="d1" />);
+    expect(meta()).toContain("1919");
+  });
+
+  it("names no key when focus mode goes on", async () => {
+    await render(<ReaderScreen docId="d1" />);
+    await click(q('[aria-label="More"]'));
+    await click(byText('[role="menuitem"]', "Focus mode"));
+    expect(toastText()).toBe("Focus mode on");
+  });
+
+  it("opens the reading settings on the letters, with the other parts by name", async () => {
+    await render(<ReaderScreen docId="d1" />);
+    await click(q('.tabbar [aria-label="Reading settings"]'));
+    const first = settingsSheet().querySelector(".spage")!;
+    expect(first.querySelector('[aria-label="Font size"]')).not.toBeNull();
+    expect(parts()).toEqual([["Text", "true"], ["Colours", null], ["More", null]]);
+    await click(byText(".parts button", "Colours", settingsSheet()));
+    expect(parts().map((p) => p[1])).toEqual([null, "true", null]);
+    // It opens on the letters again.
+    await click(q(".sheet .handle"));
+    await click(q('.tabbar [aria-label="Reading settings"]'));
+    expect(parts()[0]).toEqual(["Text", "true"]);
+  });
+
+  it("offers no choice of width that would change nothing", async () => {
+    await render(<ReaderScreen docId="d1" />);
+    expect(settingsSheet().querySelector('[aria-label="Column width"]')).toBeNull();
+    await unmount();
+    setWidth(600);
+    await render(<ReaderScreen docId="d1" />);
+    expect(settingsSheet().querySelector('[aria-label="Column width"]')).not.toBeNull();
+  });
+
+  it("dims with two buttons, so that a swipe can’t do it", async () => {
+    await render(<ReaderScreen docId="d1" />);
+    expect(settingsSheet().querySelector("input[type=range]")).toBeNull();
+    await click(q('[aria-label="Dimmer"]'));
+    expect(repo.setSettings).toHaveBeenLastCalledWith({ dim: 0.1 });
+    await click(q('[aria-label="Brighter"]'));
+    expect(repo.setSettings).toHaveBeenLastCalledWith({ dim: 0 });
+  });
+
+  it("keeps a page colour chosen upright after the phone is turned", async () => {
+    await render(<ReaderScreen docId="d1" />);
+    await click(q('.tone-cards [aria-label="Cream"], .tone-cards button:nth-child(2)'));
+    const { tones } = repo.setSettings.mock.calls.at(-1)![0];
+    expect([tones.pocket.light, tones.studio.light]).toEqual(["cream", "cream"]);
+  });
+
+  it("keeps Finished a quiet line once it is, with the way back beside it", async () => {
+    repo.getDoc.mockResolvedValue({ ...DOC, done: true });
+    await render(<ReaderScreen docId="d1" />);
+    expect(q(".end .done")).toBeNull();
+    expect(q(".end .finished")!.textContent).toBe("Finished");
+    await click(byText(".end button", "Mark as not finished"));
+    expect(repo.updateDoc).toHaveBeenLastCalledWith("d1", { done: false });
+  });
+});
+
+describe("the end of a text on a desktop", () => {
+  it("asks about a question only when one was written", async () => {
+    await render(<ReaderScreen docId="d1" />);
+    expect(q(".end p")!.textContent).toBe("You reached the end.");
+    await unmount();
+    repo.getDoc.mockResolvedValue({ ...DOC, goal: "Learn about pencils" });
+    await render(<ReaderScreen docId="d1" />);
+    expect(q(".end p")!.textContent).toBe("You reached the end. Did it answer your question?");
   });
 });

@@ -35,6 +35,9 @@ export function Sitting() {
     stay.understood = Math.max(1, Math.min(5, Math.round(level))); void sitting.save();
   });
 
+  useReaderEvent("moodOver", () => sitting.drop());
+  useReaderEvent("moodKept", () => sitting.adopt());
+
   // "Minutes left" in the reader goes by the person's own speed, once there is enough reading to know it.
   useEffect(() => {
     if (!api) return;
@@ -47,14 +50,14 @@ export function Sitting() {
     return () => { live = false; };
   }, [api, sitting]);
 
-  useCommand("session", ({ minutes }) => {
+  useCommand("session", ({ minutes, mood }) => {
     if (!minutes) return r.setSheet("session");
     // A link that starts a session is followed once, not again when the look changes.
     if (start && Date.now() - opened < OPENING_MS) {
       if (stay.start === start) return;
       stay.start = start;
     }
-    sitting.begin(Math.min(600, Math.round(minutes)));
+    sitting.begin(Math.min(600, Math.round(minutes)), undefined, mood);
   });
   // The end card goes when its sheet does.
   useEffect(() => { if (sheet !== "session") sitting.close(); }, [sheet, sitting]);

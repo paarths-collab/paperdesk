@@ -36,6 +36,9 @@ export function Modes() {
   const latest = useRef(m);
   latest.current = m;
   const set = (patch: Partial<ReadingModes>) => r.onSettings({ modes: { ...latest.current, ...patch } });
+  // While the player is there, its buttons are enough: the guide's bar makes way, also while the voice waits.
+  const player = !!r.narr?.active;
+  useEffect(() => { if (player) guide?.pause(); }, [player, guide]);
 
   useEffect(() => { if (m.guide !== "off") prefs.set(KIND, m.guide); }, [m.guide]);
   useEffect(() => { if (!m.finger) setPointed(null); }, [m.finger]);
@@ -84,7 +87,7 @@ export function Modes() {
       {m.bionic && <Bold lit={lit} near={near} />}
       {m.ruler && <Ruler target={on || voice ? unit : pointed} voice={voice} fixed={on || !!r.narr?.playing} boxOf={guide.boxOf} />}
       {m.finger && <Finger onPoint={point} />}
-      {on && !voice && <GuideBar moving={g.moving} wpm={m.wpm} onStep={step} onToggle={guide.toggle} onSpeed={speed} onOff={off} />}
+      {on && !voice && !player && <GuideBar moving={g.moving} wpm={m.wpm} onStep={step} onToggle={guide.toggle} onSpeed={speed} onOff={off} />}
     </>
   );
 }

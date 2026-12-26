@@ -48,7 +48,12 @@ export interface Sitting {
   own: number;
   /** Follows the reader until the function it returns is called. */
   follow(): () => void;
-  begin(minutes: number, until?: number): void;
+  /** `mood`: a mood asks for it. A session the person started themselves goes on then. */
+  begin(minutes: number, until?: number, mood?: boolean): void;
+  /** The mood is over: its session goes, without an end card. */
+  drop(): void;
+  /** The mood was kept: its session is the person's own from now on. */
+  adopt(): void;
   pause(): void;
   goOn(): void;
   more(minutes: number): void;
@@ -173,9 +178,10 @@ export function makeSitting(reader: () => Reader, changed: () => void): Sitting 
         void keep();
       };
     },
-    begin(minutes, until) {
+    begin(minutes, until, mood) {
       const r = reader();
-      stay.run = startRun(minutes, { until, from: place(), words: wordsOf(stay), now: Date.now() });
+      if (mood && stay.run && !stay.run.mood && stay.run.phase !== "over") return;
+      stay.run = { ...startRun(minutes, { until, from: place(), words: wordsOf(stay), now: Date.now() }), mood };
       stay.goalMinutes += minutes;
       ending = null;
       r.withdraw("stop");
@@ -205,6 +211,14 @@ export function makeSitting(reader: () => Reader, changed: () => void): Sitting 
       if (run.phase === "on") wake(run);
       changed();
     },
+    drop() {
+      if (!stay.run?.mood) return;
+      stay.goalMinutes -= stay.run.total / 60_000;
+      stay.run = null;
+      reader().withdraw("stop");
+      changed();
+    },
+    adopt() { if (stay.run) stay.run.mood = false; },
     finish(stop = null) {
       const r = reader(), { api, attention } = r, run = stay.run;
       if (!api || !attention) return;

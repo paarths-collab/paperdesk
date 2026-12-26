@@ -165,6 +165,16 @@ describe("dynamic highlighting", () => {
     expect(guide()).toEqual(["Working memory is the other half of the story."]);
     expect(document.querySelector(".rm-bar")).not.toBeNull();
   });
+  it("stays out of the way while the player is there, also when the voice waits", async () => {
+    await show({ guide: "sentence" });
+    const state = vi.spyOn(s.api.narrator, "state").mockReturnValue({ ...s.api.narrator.state(), playing: false, active: true });
+    await s.act(() => s.api.narrator.playAt(0));
+    await s.act(() => s.api.narrator.pause());
+    // Scrolled away, the guide leads again, not the voice: only the player keeps its bar away now.
+    await scroll(420);
+    expect(document.querySelector(".rm-bar")).toBeNull();
+    state.mockRestore();
+  });
   it("without it, next and previous go by paragraph and show for a moment where that is", async () => {
     await show();
     await scroll(20);

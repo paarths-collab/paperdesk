@@ -92,6 +92,20 @@ export function clampSize(n: unknown): number {
   return Number.isFinite(v) ? Math.max(SIZE_MIN, Math.min(SIZE_MAX, v)) : 19;
 }
 
+const LOOKS = ["pocket", "studio"] as const;
+/** A typeface chosen goes for both looks, where both have it: turning a phone changes the look, not the letters. */
+export function bothFonts(font: Settings["font"], id: string): Settings["font"] {
+  const next = { ...font };
+  for (const view of LOOKS) if (VIEW_FONTS[view].some((f) => f[0] === id)) next[view] = id;
+  return next;
+}
+/** The same for a page colour. */
+export function bothTones(tones: Settings["tones"], mode: ResolvedMode, id: string): Settings["tones"] {
+  const next = { ...tones };
+  for (const view of LOOKS) if (VIEW_TONES[view][mode].some((t) => t[0] === id)) next[view] = { ...tones[view], [mode]: id };
+  return next;
+}
+
 let last: [Settings, View] | null = null;
 let watching = false;
 
