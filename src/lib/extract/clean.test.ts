@@ -84,7 +84,8 @@ describe("trimJunk", () => {
     expect(isJunkBlock(b("<p>Subscribe today for unlimited access.</p>"), "end")).toBe(true);
     expect(isJunkBlock(b("<p>BBC World Service के नए ऐप को डाउनलोड करें</p>"), "end")).toBe(true);
     expect(isJunkBlock(b("<p>0 / 0</p>"), "end")).toBe(true);
-    expect(isJunkBlock(b("<p>By Ada Brook and Sam Lee</p>"), "start")).toBe(true);
+    // An author's line isn't boilerplate: it is weighed on its own, so that no poem between two of them goes.
+    expect(isJunkBlock(b("<p>By Ada Brook and Sam Lee</p>"), "start")).toBe(false);
     expect(isJunkBlock(b("<p>By Monday the town was under water.</p>"), "start")).toBe(false);
     expect(isJunkBlock(b("<h2>By Design</h2>"), "start")).toBe(false);
     expect(isJunkBlock(b("<p>Apple said the App Store change would reach more users next year, after a long fight with regulators over fees and over how developers could reach customers.</p>"), "end")).toBe(false);

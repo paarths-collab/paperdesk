@@ -1,7 +1,8 @@
 // What a file is called: what it says about itself, else its first heading, else its name.
-import { nameAfterBy } from "../extract/byline";
+import { allShown, nameAfterBy, soleByline } from "../extract/byline";
 import type { Block } from "./blocks";
 import { titleWords } from "./chapters";
+import { guessLanguage } from "./language";
 import { headingIn } from "./text-headings";
 
 /** Titles and names that programs fill in by themselves say nothing. */
@@ -22,16 +23,26 @@ export function firstTitle(blocks: Block[]): Block | undefined {
 export const firstHeading = (blocks: Block[]): string => blocks.find((b) => b.kind === "h" && !namesChapter(b.text))?.text ?? "";
 
 export const sameWords = (a: string, b: string): boolean => titleWords(a).join(" ") === titleWords(b).join(" ");
-/** Who wrote it, when that stands right under the title. */
-export function authorUnder(blocks: Block[], title?: Block): string {
-  const real = blocks.filter((b) => b.kind !== "gap"), next = real[title ? real.indexOf(title) + 1 : 0];
-  return next?.kind === "p" ? nameAfterBy(next.text) : "";
+/** The author's line near the top, when there is only one, with the name in it. */
+function bylineOf(real: Block[]): { at: Block; name: string } | null {
+  const lang = guessLanguage(real.slice(0, 200).map((b) => b.text).join(" ")), line = (b: Block) => (b.kind === "p" ? b.text : "");
+  const at = soleByline(real, line, lang);
+  return at ? { at, name: nameAfterBy(at.text, lang) } : null;
 }
 
-/** What stands above the text while reading isn't repeated in it: the title, and who it is by. */
+/** Who wrote it, when that stands right under the title. */
+export function authorUnder(blocks: Block[], title?: Block): string {
+  const real = blocks.filter((b) => b.kind !== "gap"), next = real[title ? real.indexOf(title) + 1 : 0], by = bylineOf(real);
+  return by && by.at === next ? by.name : "";
+}
+
+/**
+ * What stands above the text while reading isn't repeated in it: the title, and who it is by. The first block that
+ * says the title goes; later ones only when they are headings, for a poem may begin with its title.
+ */
 export function dropRepeats(blocks: Block[], title: string, author: string): Block[] {
-  const names = new Set(titleWords(author)), isAuthor = (b: Block) => b.kind === "p" && (sameWords(b.text, author) || titleWords(nameAfterBy(b.text)).some((w) => w.length > 1 && names.has(w)));
-  const isRepeat = (b: Block) => b.text.length < 200 && (sameWords(b.text, title) || (!!author && isAuthor(b)));
-  const repeats = blocks.filter((b) => b.kind !== "gap").slice(0, 5).filter(isRepeat);
-  return blocks.filter((b) => !repeats.includes(b));
+  const real = blocks.filter((b) => b.kind !== "gap"), top = real.slice(0, 5).filter((b) => b.text.length < 200), by = author ? bylineOf(real) : null;
+  const titles = top.filter((b) => sameWords(b.text, title)).filter((b, i) => i === 0 || b.kind === "h");
+  const authors = author ? top.filter((b) => b.kind === "p" && (sameWords(b.text, author) || (b === by?.at && allShown(by.name, author)))) : [];
+  return blocks.filter((b) => !titles.includes(b) && !authors.includes(b));
 }

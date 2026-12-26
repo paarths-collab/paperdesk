@@ -1,10 +1,11 @@
 // Web page → article: Defuddle and Readability both run, and the better result wins on quality.
+import { allShown, isSentence } from "./byline";
 import Defuddle from "defuddle";
 import { Readability } from "@mozilla/readability";
 import { ReaderError, type ExtractResult } from "../types";
 import { isBlockPage } from "./blocked";
 import {
-  blocksOf, collectCaptions, fixCaptions, isJunkBlock, removeHiddenLabels, removeTitleHeading, trimJunk, unwrapSponsoredLinks,
+  blocksOf, bylineIn, collectCaptions, fixCaptions, isJunkBlock, removeHiddenLabels, removeTitleHeading, trimJunk, unwrapSponsoredLinks,
   type Captions,
 } from "./clean";
 import { revealImages, unwrapNoscriptImages } from "./images";
@@ -46,6 +47,8 @@ export interface Quality {
 }
 
 export interface Candidate extends RawResult {
+  /** The name in the author's line that was left out, or "". */
+  byline?: string;
   text: string;
   words: number;
   quality: Quality;
@@ -223,17 +226,20 @@ export function measure(html: string, text: string, ref: string): Quality {
 // ── Cleaning one result ──────────────────────────────────────────────
 
 /** Absolute links, the page's real captions, no repeated title, junk trimmed, sanitized. */
-export function cleanResult(raw: RawResult, pageUrl: string, caps: Captions, title: string, ref: string, base = pageUrl): Candidate {
+export function cleanResult(raw: RawResult, pageUrl: string, caps: Captions, title: string, ref: string, base = pageUrl, known = ""): Candidate {
   const doc = parsePage(`<!doctype html><html><head></head><body>${raw.html}</body></html>`, base);
   const body = doc.body;
   absolutizeTree(body, base, pageUrl);
   fixCaptions(body, caps);
   removeTitleHeading(body, title || raw.title);
-  trimJunk(body);
+  // The author's line goes only when its name is the one that is shown.
+  const line = bylineIn(body), goes = !!line && allShown(line.name, known || cleanByline(line.name));
+  trimJunk(body, goes ? line.at : null);
+  const byline = goes && !line.at.isConnected ? line.name : "";
   const embeds = body.querySelectorAll("iframe, video, embed, object").length;
   const html = sanitizeArticle(body.innerHTML, pageUrl);
   const text = textOfHtml(html);
-  return { ...raw, html, text, words: countWords(text), quality: measure(html, text, ref), embeds };
+  return { ...raw, byline, html, text, words: countWords(text), quality: measure(html, text, ref), embeds };
 }
 
 /** Defuddle wins ties: it keeps tables, headings, images and metadata better. Readability must be clearly better. */
@@ -309,8 +315,10 @@ export function extractArticleDetailed(html: string, pageUrl: string): Extracted
   const rawD = runDefuddle(doc, pageUrl);
   const rawR = runReadability(doc);
   const title0 = flat(rawD?.title) || meta.title || flat(rawR?.title);
-  const d = rawD ? cleanResult(rawD, pageUrl, caps, title0, ref, base) : null;
-  const r = rawR ? cleanResult(rawR, pageUrl, caps, title0, ref, base) : null;
+  const found = [rawD, rawR].map((raw) => cleanByline(raw?.author)).find((name) => name && !isSentence(name));
+  const known = cleanByline(meta.author) || found || "";
+  const d = rawD ? cleanResult(rawD, pageUrl, caps, title0, ref, base, known) : null;
+  const r = rawR ? cleanResult(rawR, pageUrl, caps, title0, ref, base, known) : null;
   let best = pickBetter(d, r);
 
   const notes: string[] = [];
@@ -336,7 +344,7 @@ export function extractArticleDetailed(html: string, pageUrl: string): Extracted
   const host = hostOf(pageUrl);
   const siteName = flat(meta.siteName || rawD?.siteName || rawR?.siteName) || host;
   const title = cleanTitle(flat(rawD?.title) || meta.title || flat(rawR?.title) || flat(doc.title), siteName) || host || "Untitled";
-  const author = cleanByline(meta.author) || cleanByline(rawD?.author) || cleanByline(rawR?.author);
+  const author = known || cleanByline(best?.byline);
   const published = meta.published || normalizeDate(rawD?.published) || normalizeDate(rawR?.published);
   const leadImage = absolutize(meta.image || rawD?.image || "", base) || (htmlOut.match(/<img[^>]+src="([^"]+)"/i)?.[1] || "").replace(/&amp;/g, "&");
 
