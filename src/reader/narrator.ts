@@ -5,7 +5,7 @@
 import { sentenceEnds, words } from "../lib/sentences";
 import { firstWhere } from "../lib/values";
 import type { Place } from "../lib/search";
-import type { NarrationState, Narrator } from "./kit";
+import type { NarrationState, Narrator, PaidVoice } from "./kit";
 import { guessLang, langHere } from "./listen/language";
 import { folded, piecesOf, placeOf, stopsIn, wordAt, type Piece, type Stop } from "./listen/spoken";
 import { voicesFor } from "./listen/voices";
@@ -141,6 +141,9 @@ export function makeNarrator(host: NarratorHost): Narrator {
 
   // ── The voice ──
   let voiceName = "", byHand = false;
+  /** A voice from elsewhere that was switched on (the paid one); `paidFailed`: it didn't answer, so the device's own go on. */
+  let paid: PaidVoice | null = null, paidFailed = false;
+  const elsewhere = () => (paidFailed ? null : paid);
   /** It has spoken here; it never did (then a press gives it one more chance); its voices were waited for. */
   let heard = false, mute = false, chance = true, listed = false;
   /** Voices that turned out not to work (until the connection comes back, or one is picked by hand again). */
@@ -174,7 +177,7 @@ export function makeNarrator(host: NarratorHost): Narrator {
   }
   /** Why the words are only marked, or "" when they are spoken. (A browser that lists no voices at all may still have one.) */
   const silence = (want: string): NarrationState["silent"] =>
-    !synth || mute ? "voice" : !installed().length || voiceFor(want) ? "" : fitting(want).length ? "online" : "language";
+    elsewhere() ? "" : !synth || mute ? "voice" : !installed().length || voiceFor(want) ? "" : fitting(want).length ? "online" : "language";
 
   // ── When to stop: after a passage, some minutes or a section ──
   let until = Infinity, limit: { ms: number } | { offset: number } | null = null, spent = 0, since = 0;
@@ -223,7 +226,7 @@ export function makeNarrator(host: NarratorHost): Narrator {
   /** What waits for someone to look at the page again, or for the voices. */
   let held: (() => void) | null = null;
   const goOn = () => { const go = held; held = null; if (go) { cancel(timer); go(); } };
-  const halt = () => { token++; cancel(timer); cancel(alarm); cancel(fresh); deadline = 0; held = null; };
+  const halt = () => { token++; cancel(timer); cancel(alarm); cancel(fresh); deadline = 0; held = null; paid?.stop(); };
 
   /** Says the piece it is at (from one of its characters on), after a moment's quiet. */
   function begin(wait = 0, from = 0) {
@@ -242,8 +245,19 @@ export function makeNarrator(host: NarratorHost): Narrator {
     if (pause) timer = later(go, pause); else go();
   }
 
+  /** Says it in the voice from elsewhere. It tells no words, so the sentence is what is marked. */
+  function sayElsewhere(my: number, voice: PaidVoice) {
+    const p = here()!, ahead = at(i).pieces.slice(k + 1, k + 3).map((x) => x.say);
+    voice.say(p.say, rate, ahead, {
+      ended: () => { if (my === token) next(); },
+      interrupted: () => { if (my === token) narrator.pause(); },
+      failed: (why) => { if (my !== token) return; paidFailed = true; toast(why); begin(); },
+    });
+  }
+
   function say(my: number, from: number) {
-    const p = here()!, want = at(i).lang;
+    const p = here()!, want = at(i).lang, other = elsewhere();
+    if (other) { sayElsewhere(my, other); return; }
     if (synth && !listed && !installed().length && "onvoiceschanged" in synth) { listed = true; held = () => say(my, from); timer = later(goOn, LISTED_MS); return; }
     if (silence(want)) { walk(my, p, from, want); return; }
     if (win.navigator.userActivation?.hasBeenActive === false) { refused(); return; }
@@ -383,6 +397,9 @@ export function makeNarrator(host: NarratorHost): Narrator {
 
   // ── The buttons ──
   function start() {
+    // (During the tap: a phone plays only what a tap has started.) Pressing Listen again gives it another try.
+    paidFailed = false;
+    paid?.prime();
     if (mute && chance && !playing && installed().length) { mute = false; chance = false; }
     clock();
     playing = active = true; ended = null; failures = empty = 0;
@@ -462,7 +479,14 @@ export function makeNarrator(host: NarratorHost): Narrator {
     },
     at: () => (active ? word ?? here()?.place ?? null : null),
     lang,
-    setRate(r) { if (r === rate) return; rate = r; emit(); if (state().mode === "speech") afresh(); },
+    setRate(r) { if (r === rate) return; rate = r; emit(); if (elsewhere()) paid!.rate(r); else if (state().mode === "speech") afresh(); },
+    setPaid(voice) {
+      if (voice === paid) return;
+      paid?.stop();
+      if (playing) synth?.cancel();
+      paid = voice; paidFailed = false;
+      emit(); afresh();
+    },
     setVoice(name, hand = false) {
       if (name === voiceName && !hand) return;
       voiceName = name; byHand = hand && !!name;

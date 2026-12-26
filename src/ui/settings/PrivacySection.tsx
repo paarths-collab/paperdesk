@@ -1,6 +1,7 @@
 // What leaves this device: what is sent to the AI and when, and what never is.
 import type { Doc, Settings } from "../../lib/types";
 import type { Share } from "../../lib/aiContext";
+import { useService } from "../../lib/service";
 import { saveSettings } from "../common";
 import { listDocs, updateDoc, useLive } from "../deps";
 import { hrefFor } from "../router";
@@ -14,7 +15,7 @@ const ABOUT: Record<Share, string> = {
 };
 
 export function PrivacySection({ settings }: { settings: Settings }) {
-  const { ai } = settings, away = useLive(() => listDocs().then((all) => all.filter((d) => d.noAi)).catch(() => []), [], [] as Doc[]);
+  const { ai } = settings, to = useService(), away = useLive(() => listDocs().then((all) => all.filter((d) => d.noAi)).catch(() => []), [], [] as Doc[]);
   const set = (patch: Partial<Settings["ai"]>) => saveSettings({ ai: { ...ai, ...patch } });
   const canSort = ai.enabled && ai.share !== "passage", when = !ai.enabled ? "AI is off, so nothing is sent to one."
     : canSort && ai.sort ? "Something goes to an AI only when you ask for it, and when you add an article, to sort it." : "Nothing is sent to an AI until you ask for something that needs it.";
@@ -44,7 +45,7 @@ export function PrivacySection({ settings }: { settings: Settings }) {
       </Row>
       <Row col name="Good to know" about={<>
         Reading modes, listening with your device’s voices, highlights, notes, flashcards and search all work without AI and without a connection.
-        Requests go through Paperdesk’s own server to OpenAI, which is asked not to store them. {ai.enabled ? "To send nothing at all, turn AI off above." : ""}
+        Requests go through Paperdesk’s own server to {to.name}{to.openAi ? ", which is asked not to store them" : ""}. {!to.openAi && "Nothing is sent to OpenAI, unless you turn on the paid voice. "}{ai.enabled ? "To send nothing at all, turn AI off above." : ""}
       </>} />
     </Section>
   );

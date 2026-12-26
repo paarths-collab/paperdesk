@@ -82,6 +82,7 @@ const ICONS: Record<string, string> = {
   keyboard: '<rect x="2" y="6" width="20" height="12" rx="2"/><path d="M6 10h.01M10 10h.01M14 10h.01M18 10h.01M7 14h10"/>',
   shield: '<path d="M12 3 4 6v6c0 4.5 3.3 7.7 8 9 4.7-1.3 8-4.5 8-9V6z"/>',
   file: '<path d="M6 3h8l5 5v13H6z"/><path d="M14 3v5h5"/>',
+  podcast: '<path d="M3 4h12v9H8l-4 3v-3H3z"/><path d="M18 9h3v8h-1v3l-4-3h-5"/>',
   map: '<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="9" cy="18" r="2.5"/><path d="m8.5 6.5 7 1M7 8.3l1.5 7.3M16.3 9.8 10.7 16"/>',
 };
 

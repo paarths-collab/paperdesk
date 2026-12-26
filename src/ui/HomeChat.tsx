@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useServiceName } from "../lib/service";
 import { OFFLINE_MESSAGE, type AiResult } from "../lib/ai";
 import { useOnline } from "../lib/online";
 import type { Doc, Note } from "../lib/types";
@@ -41,6 +42,7 @@ export function HomeChat(props: Library) {
 
 function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close: () => void }) {
   const ai = useAiSettings();
+  const to = useServiceName();
   const online = useOnline();
   const [options, setOptions] = useChatOptions(ai);
   const [web, setWeb] = useState(false);
@@ -213,10 +215,10 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
           placeholder="Message Paperdesk AI…" busy={busy} stop={() => request.current?.abort()} web={web} toggleWeb={() => setWeb(!web)} voiceEnabled={ai.enabled} />
         <small>{!ai.enabled ? <a href="#/settings?section=ai">Turn on AI in Settings</a> :
           !online ? OFFLINE_MESSAGE :
-          !ai.available && !ai.unknown ? <a href="#/settings?section=ai">Check OpenAI setup in Settings</a> :
-          !item ? "Only this conversation is sent to OpenAI."
+          !ai.available && !ai.unknown ? <a href="#/settings?section=ai">Check the AI setup in Settings</a> :
+          !item ? `Only this conversation is sent to ${to}.`
           : source.startsWith("doc:") && ai.share === "passage" ? <>Your settings send only words you select while reading, so this article isn’t sent. <a href="#/settings?section=privacy">Change this</a></>
-          : `Your chat and ${goes(item, ai.share)} are sent to OpenAI.`}</small>
+          : `Your chat and ${goes(item, ai.share)} are sent to ${to}.`}</small>
       </form>
     </>}
   </div>;

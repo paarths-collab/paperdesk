@@ -50,6 +50,27 @@ Change the daily Quick, Deeper, Web search and Voice allowances in **Settings �
 
 Paperdesk enforces daily request limits. The monthly budget only tracks spending. Check [OpenAI usage](https://platform.openai.com/usage) for actual charges. Changing to a more expensive model affects future calls, including automatic sorting. Model access depends on your OpenAI project. The OpenAI key stays on the server, and the private Paperdesk access key grants permission to change these settings and use the paid features.
 
+### Another AI service instead of OpenAI
+
+A model on your own computer (Ollama, LM Studio, llama.cpp) or another service that speaks OpenAI’s form can answer instead. These are settings of the server, read from its variables (or `.env.local`); nothing the app sends can change where requests go.
+
+| Variable | Value |
+| --- | --- |
+| `AI_BASE_URL` | The service’s address up to `/v1`, such as `http://localhost:11434/v1` (Ollama), `http://localhost:1234/v1` (LM Studio), `http://localhost:8080/v1` (llama.cpp) or `https://openrouter.ai/api/v1`. Blank keeps OpenAI. Plain `http` is accepted only for this computer or your own network. |
+| `AI_API_KEY` | Optional. `OPENAI_API_KEY` is never sent to this address. |
+| `AI_MODEL_QUICK` | Required: the model’s name as the service knows it. |
+| `AI_MODEL_DEEPER` | Optional; the Quick model when blank. |
+| `AI_NAME` | What the app calls the service, such as `Ollama on my computer`. |
+| `AI_FORM` | `chat` or `responses`. Blank: Chat Completions first, Responses if the service has no such address. |
+| `AI_CONTEXT_CHARS` | How much quoted text a question carries at most. Blank: 12000 for a local address, as for OpenAI otherwise. An answer says when the model saw only a part. Give the model a context window to match (in Ollama, `OLLAMA_CONTEXT_LENGTH`). |
+| `AI_VOICE_URL`, `AI_VOICE_MODEL` | A transcription server that speaks OpenAI’s form (`/v1/audio/transcriptions`). With `AI_BASE_URL` set and no voice server, recordings are not turned into text on the server. |
+
+With another service there is no web search and no price estimate, and nothing is sent to OpenAI except by the paid voice, if you turn it on. A backend hosted on Railway can't reach a model on your computer through `localhost`; run Paperdesk locally for that.
+
+### The paid voice
+
+`SPEECH_MODEL` offers OpenAI’s voices for listening and for “Two people talk about it”. It needs `OPENAI_API_KEY`, is off in the app until someone switches it on, and `SPEECH_LIMIT` (default 400 requests, about a sentence or a line each, a day) caps it. As of December 2026 OpenAI has announced that `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` stop working on 6 January 2027; the replacement is `gpt-realtime-2.1-mini`, which Paperdesk speaks to over its realtime connection ([deprecations](https://developers.openai.com/api/docs/deprecations)). A realtime voice is a conversational model, so it may now and then say a word differently from the page. It costs roughly US$0.25 for 10 minutes of sound ([pricing](https://developers.openai.com/api/docs/pricing)).
+
 Railway supplies `PORT`. Leave it and `LOCAL_ONLY` unset. Paperdesk requires the exact name `NEON_DATABASE_URL` for hosted storage. A generic `DATABASE_URL` is ignored.
 
 For a local upload, leave the service root directory at its default. From the repository root, sign in and select the project and production environment you just created. Confirm the target before uploading.

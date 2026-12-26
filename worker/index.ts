@@ -154,7 +154,7 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
     if (e instanceof AiHttpError) return json({ error: e.message, code: e.code }, e.status);
     if (e instanceof FetchError) return errorJson(e.code, e.message, e.status);
     console.error("api error", e);
-    if (pathname.startsWith("/api/ai") || pathname === "/api/free-copy" || pathname === "/api/transcribe") {
+    if (pathname.startsWith("/api/ai") || pathname === "/api/free-copy" || pathname === "/api/transcribe" || pathname === "/api/speech") {
       return json({ error: "The AI request failed because of a problem on the server. Try again.", code: "server" }, 502);
     }
     return errorJson("network", "Couldn't fetch that page because of a problem on the server.", 502);

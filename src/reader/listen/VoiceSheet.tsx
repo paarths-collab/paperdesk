@@ -6,6 +6,7 @@ import { sectionHere } from "../passage";
 import { useReader } from "../reader";
 import { Row, Seg, Sheet, Slide } from "../sheet";
 import { Icon } from "../shared";
+import { PaidToggle } from "../podcast/PaidToggle";
 import { canStayOn, onApplePhone } from "./device";
 import { langName } from "./language";
 import { rateSaid, whySilent } from "./say";
@@ -57,6 +58,7 @@ function Choices({ stopAfter, onStopAfter }: { stopAfter: StopAfter; onStopAfter
           {picked && !picked.local && <p className="rx-note">This voice sends the text to the company that makes it.</p>}
         </div>
       )}
+      <PaidToggle />
       <Row name="Stop after">
         <select className="rx-field ln-short" aria-label="Stop after" value={stopAfter} onChange={(e) => onStopAfter(e.target.value as StopAfter)}>
           <option value="">Off</option>

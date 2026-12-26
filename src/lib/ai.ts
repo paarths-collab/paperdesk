@@ -9,6 +9,7 @@ import { DEFAULT_SETTINGS, getSettings } from "./repo";
 import { useLive } from "./useLive";
 import { articleContext } from "./aiContext";
 import { isOnline, useOnline } from "./online";
+import { noteService, serviceName } from "./service";
 import type { AiPreferences } from "./aiCatalog";
 import { DATA_TASKS, type AiTask, type DataOf, type DataTask } from "./aiTasks";
 import { readShape } from "./shape";
@@ -182,7 +183,7 @@ async function post(path: string, body: unknown, signal?: AbortSignal): Promise<
 }
 
 const ENGINE_NAMES: Record<AiEngine, string> = { openai: "OpenAI key", codex: "Codex (your plan)", claude: "Claude (your plan)" };
-export const engineName = (e: AiEngine) => ENGINE_NAMES[e];
+export const engineName = (e: AiEngine) => (e === "openai" && serviceName() !== "OpenAI" ? serviceName() : ENGINE_NAMES[e]);
 
 /** Ask the AI through the private workspace server. Throws AiError or AbortError. */
 export async function askAi(req: AiRequest, onText?: (soFar: string) => void): Promise<AiResult> {
@@ -267,6 +268,7 @@ export function refreshUsage(force = false): Promise<void> {
       if (res.ok && typeof j.day === "string") {
         usage = { quick: count(j.quick), deeper: count(j.deeper), web: count(j.web), voice: j.voice ? count(j.voice) : undefined, day: j.day };
         available = j.available === true;
+        noteService(j);
         loadedAt = Date.now();
       }
     } catch {

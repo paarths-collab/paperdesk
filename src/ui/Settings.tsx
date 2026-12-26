@@ -1,3 +1,4 @@
+import { useService, voiceName } from "../lib/service";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { AiEffort, AiEngine, Settings as SettingsT } from "../lib/types";
 import {
@@ -45,7 +46,7 @@ const TABS: { label: string; sections: string[] }[] = [
 ];
 
 export function Settings({ route }: { route: Route }) {
-  const settings = useSettings();
+  const settings = useSettings(), service = useService();
   const section = route.params.get("section") || "";
   const tab = TABS.find((t) => t.sections.includes(section)) || TABS[0];
 
@@ -75,7 +76,7 @@ export function Settings({ route }: { route: Route }) {
       <AiSection settings={settings} active={tab.sections.includes("ai")} />
       <PrivacySection settings={settings} />
       <Section id="voice" title="Voice dictation" lead="Choose the microphone in a note or article notepad, then Dictate. Stop to transcribe and insert your words.">
-        <p className="muted">Voice uses OpenAI. With AI off nothing is sent: a recording is only kept on this device. Each recording stops at two minutes or 1 MB. You can also upload audio of up to two minutes. Recordings and transcript copies stay in Recovery on this device; saved notes can sync across devices.</p>
+        <p className="muted">{voiceName(service) ? `Voice uses ${voiceName(service)}.` : "This server can’t turn speech into text, so nothing is sent."} With AI off nothing is sent: a recording is only kept on this device. Each recording stops at two minutes or 1 MB. You can also upload audio of up to two minutes. Recordings and transcript copies stay in Recovery on this device; saved notes can sync across devices.</p>
         <p><a href="#/recovery">Open saved voice recordings</a></p>
       </Section>
       </>)}
@@ -100,7 +101,7 @@ function Meter({ label, c }: { label: string; c: { used: number; limit: number }
 
 function AiSection({ settings, active }: { settings: SettingsT; active: boolean }) {
   const ai = settings.ai;
-  const usage = useAiUsage(), { available } = useAiSettings();
+  const usage = useAiUsage(), { available } = useAiSettings(), service = useService();
   const [country, setCountry] = useState(ai.country);
   useEffect(() => setCountry(ai.country), [ai.country]);
   const set = (patch: Partial<SettingsT["ai"]>) => saveSettings({ ai: { ...ai, ...patch } });
@@ -123,25 +124,25 @@ function AiSection({ settings, active }: { settings: SettingsT; active: boolean 
         </>
       )}
       {usage && !available && ai.enabled && (
-        <p className="warn-note" role="status">AI isn’t set up on this server yet: it needs an OpenAI key. {isLocalReader() ? "Put OPENAI_API_KEY in .env.local and restart Paperdesk." : "Add OPENAI_API_KEY to the server’s variables and deploy it again."} Everything else works without it.</p>
+        <p className="warn-note" role="status">AI isn’t set up on this server yet: {service.openAi ? <>it needs an OpenAI key. {isLocalReader() ? "Put OPENAI_API_KEY in .env.local and restart Paperdesk." : "Add OPENAI_API_KEY to the server’s variables and deploy it again."}</> : "the settings for the other AI service aren’t complete."} Everything else works without it.</p>
       )}
       {/* What few people need, and never while reading, stays folded away. */}
       <details className="adv set-more">
         <summary>Models, spending and limits</summary>
         {ai.enabled && (
           <>
-            <div className="set-row">
+            {service.openAi && <div className="set-row">
               <div><b>Thinking effort</b><p className="muted">Auto picks a sensible level for each task. Higher levels are slower and cost more.</p></div>
               <div className="seg" role="group" aria-label="Thinking effort">
                 {EFFORTS.map(([v, l]) => <button key={v} type="button" aria-pressed={ai.effort === v} onClick={() => set({ effort: v })}>{l}</button>)}
               </div>
-            </div>
-            <div className="set-row">
+            </div>}
+            {service.webSearch && <div className="set-row">
               <div><b>Country for web search</b><p className="muted">Two letters, such as IN, GB or US. Without it, web search assumes the US.</p></div>
               <input className="country" value={country} maxLength={2} aria-label="Country for web search" placeholder="—"
                 onChange={(e) => setCountry(e.target.value.toUpperCase())}
                 onBlur={() => { if (/^([A-Z]{2})?$/.test(country)) { if (country !== ai.country) set({ country }); } else setCountry(ai.country); }} />
-            </div>
+            </div>}
           </>
         )}
         {active && <AiControls />}
@@ -151,7 +152,7 @@ function AiSection({ settings, active }: { settings: SettingsT; active: boolean 
             <div className="meters">
               <Meter label="Quick" c={usage.quick} />
               <Meter label="Deeper" c={usage.deeper} />
-              <Meter label="Web searches" c={usage.web} />
+              {service.webSearch && <Meter label="Web searches" c={usage.web} />}
               {usage.voice && <Meter label="Voice" c={usage.voice} />}
             </div>
           </div>

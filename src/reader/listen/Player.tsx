@@ -2,6 +2,7 @@
 // same few at the bottom where the strip has no room for them. Everything else about the voice is behind the time and
 // the speed.
 import { useReader } from "../reader";
+import { TalkButton } from "../talk/TalkButton";
 import { Icon } from "../shared";
 import { rateSaid, timeSaid } from "./say";
 import "./listen.css";
@@ -44,17 +45,17 @@ function Stop() {
 /** On phones, above the bar with the other buttons. */
 export function PhonePlayer() {
   const { narr } = useReader();
-  return narr?.active ? <div className="ln-phone" role="group" aria-label="Listening"><Stop /><About /><Step by={-1} /><Play /><Step by={1} /></div> : null;
+  return narr?.active ? <div className="ln-phone" role="group" aria-label="Listening"><Stop /><About /><Step by={-1} /><Play /><Step by={1} /><TalkButton /></div> : null;
 }
 
 /** In the strip at the top of the page: one button, and the others beside it once it was pressed. (It stays the same
  *  button then, so it keeps the focus and the next press pauses.) */
 export function StripPlayer() {
   const { narr } = useReader(), on = !!narr?.active;
-  return <div className={`ln-strip${on ? "" : " is-off"}`} role="group" aria-label="Listening">{on && <Step by={-1} />}<Play />{on && <Step by={1} />}{on && <About />}{on && <Stop />}</div>;
+  return <div className={`ln-strip${on ? "" : " is-off"}`} role="group" aria-label="Listening">{on && <Step by={-1} />}<Play />{on && <Step by={1} />}{on && <About />}{on && <TalkButton />}{on && <Stop />}</div>;
 }
 
 /** At the bottom: in focus mode, which has no strip, and in small windows (listen.css). */
 export function LowPlayer() {
-  return <div className="rx-bar ln-low" role="group" aria-label="Listening"><Step by={-1} /><Play /><Step by={1} /><About /><Stop /></div>;
+  return <div className="rx-bar ln-low" role="group" aria-label="Listening"><Step by={-1} /><Play /><Step by={1} /><About /><TalkButton /><Stop /></div>;
 }

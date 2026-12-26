@@ -1,4 +1,5 @@
 import { useRef, useEffect, useId, useMemo, useState } from "react";
+import { useServiceName } from "../lib/service";
 import { directed, lineDirection } from "../reader/direction";
 import type { Doc, DocKind } from "../lib/types";
 import { classifyDoc, findDoubles, GENRES, sanitizeArticle, saveDoc, useAiSettings } from "./deps";
@@ -71,6 +72,7 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER,
     }, () => { if (current()) setAi((a) => ({ ...a, by: "failed" })); });
   }
   useEffect(() => { if (mayAsk && sort && !original && asked.current !== r) suggest(); }, [r, mayAsk, sort, original]); // eslint-disable-line react-hooks/exhaustive-deps
+  const to = useServiceName();
   const [keepImages, setKeepImages] = useState(true);
   const [keepOriginal, setKeepOriginal] = useState(true);
   const like = useDouble(draft), hint = useId();
@@ -175,7 +177,7 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER,
           {mayAsk && ai.by !== "ai" && (
             <div className="field">
               <button type="button" className="btn" disabled={ai.by === "asking"} aria-describedby={hint} onClick={suggest}><Icon name="sparkles" />{ai.by === "asking" ? "Asking AI…" : "Suggest these with AI"}</button>
-              <span className="muted small" id={hint}>Sends {share === "part" ? "the first two pages" : r.text.length > 60_000 ? "the beginning" : "this text"} to OpenAI for a genre, tags and a short summary. What you typed stays.</span>
+              <span className="muted small" id={hint}>Sends {share === "part" ? "the first two pages" : r.text.length > 60_000 ? "the beginning" : "this text"} to {to} for a genre, tags and a short summary. What you typed stays.</span>
             </div>
           )}
           <label className="field">Author<input value={author} onChange={(e) => setAuthor(e.target.value)} /></label>

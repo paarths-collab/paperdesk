@@ -1,3 +1,4 @@
+import { useService, voiceName } from "../lib/service";
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { AiEffort, AiModel } from "../lib/types";
 import { textModels, type AiPreferences } from "../lib/aiCatalog";
@@ -45,7 +46,9 @@ export function ChatInput({ options, onOptions, draft, onDraft, placeholder, inp
   });
   const speaking = voice.phase !== "idle";
   const expanded = alwaysExpanded || !!draft || focused || busy || menu || !voiceEnabled;
-  const selected = textModels.find(m => m.id === options.modelId);
+  // Another service has only the models its owner named: OpenAI’s names, thinking effort and web search aren’t offered.
+  const service = useService();
+  const selected = service.openAi ? textModels.find(m => m.id === options.modelId) : undefined;
   const label = selected?.name ?? (web ? "Web" : options.model === "deeper" ? "Deeper" : "Quick");
   const available = efforts.filter(e => e !== "none" || selected?.allowNone !== false);
   const next = available[(available.indexOf(options.effort) + 1) % available.length];
@@ -116,26 +119,26 @@ export function ChatInput({ options, onOptions, draft, onDraft, placeholder, inp
               {web ? <button type="button" aria-pressed={!selected} onClick={() => choose(options.model)}>Web preset</button> :
                 (["quick", "deeper"] as const).map(m => <button key={m} type="button"
                   aria-pressed={!selected && options.model === m} onClick={() => choose(m)}>{m === "quick" ? "Quick" : "Deeper"} preset</button>)}
-              {textModels.map(m => <button key={m.id} type="button" aria-pressed={options.modelId === m.id}
+              {service.openAi && textModels.map(m => <button key={m.id} type="button" aria-pressed={options.modelId === m.id}
                 onClick={() => choose(options.model, m)}><Icon name="sparkles" />{m.name}</button>)}
               <small>Uses the {web ? "web" : options.model} allowance</small>
             </div>}
           </div>
-          <button type="button" className="chat-effort" aria-label={"Thinking effort: " + effortLabels[options.effort]}
+          {service.openAi && <button type="button" className="chat-effort" aria-label={"Thinking effort: " + effortLabels[options.effort]}
             title={"Thinking effort · Switch to " + effortLabels[next]} onClick={() => onOptions({ ...options, effort: next })}>
             <svg viewBox="0 0 16 16" aria-hidden="true">{[0, 1, 2].map(i =>
               <rect key={i} x={1 + 5 * i} width="2.7" y={9 - i * 3} height={5 + i * 3} rx="1"
                 opacity={i < (options.effort === "auto" ? 2 : efforts.indexOf(options.effort) - 1) ? 1 : .24} />)}</svg>
             <span key={options.effort}>{effortLabels[options.effort]}</span>
-          </button>
+          </button>}
           <span className="chat-space" />
-          {toggleWeb && <button type="button" className="chat-tool" aria-label="Search the web" aria-pressed={web} title="Search the web" onClick={toggleWeb}>
+          {toggleWeb && service.webSearch && <button type="button" className="chat-tool" aria-label="Search the web" aria-pressed={web} title="Search the web" onClick={toggleWeb}>
             <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" aria-hidden="true"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
           </button>}
           {!busy && voiceEnabled && <button type="button" className="chat-tool" aria-label="Upload audio" title="Upload audio for transcription" onClick={voice.upload}><Icon name="plus" /></button>}
         </>}
         {!busy && voiceEnabled && <button className={draft.trim() ? "chat-tool" : "chat-round"} type="button"
-          aria-label="Dictate question" title="Dictate with OpenAI · Audio stays in Recovery" onClick={voice.record}><Icon name="mic" /></button>}
+          aria-label="Dictate question" title={`${voiceName(service) ? `Dictate with ${voiceName(service)}` : "Dictate"} · Audio stays in Recovery`} onClick={voice.record}><Icon name="mic" /></button>}
         {busy ? <button type="button" aria-label="Stop" title="Stop" className="chat-round" onClick={stop}><span className="voice-square" /></button>
           : (alwaysExpanded || !!draft.trim() || !voiceEnabled) && <button type="submit" disabled={!draft.trim()} className="chat-round" aria-label="Ask" title="Ask"><Icon name="move-up" /></button>}
       </div>

@@ -31,7 +31,7 @@ export function makeAwake(nav: Navigator = navigator, doc: Document = document):
 }
 
 /** Ten seconds of silence as a sound file. Browsers give those buttons only to a page that plays a sound of its own, and they don't count the voice as one. */
-function silence(): Blob {
+export function silence(): Blob {
   const rate = 8000, length = rate * 10, view = new DataView(new ArrayBuffer(44 + length));
   const text = (at: number, s: string) => { for (let i = 0; i < s.length; i++) view.setUint8(at + i, s.charCodeAt(i)); };
   text(0, "RIFF"); view.setUint32(4, 36 + length, true); text(8, "WAVEfmt "); view.setUint32(16, 16, true);

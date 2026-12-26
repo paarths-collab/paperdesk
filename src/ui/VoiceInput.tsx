@@ -1,3 +1,4 @@
+import { useService } from "../lib/service";
 import { useEffect, useRef, useState } from "react";
 import type { DictationDraft } from "../lib/db";
 import { startRecording, saveAudioFile, transcribeDraft, voiceProblem, type RecordingOf } from "../lib/dictation";
@@ -10,6 +11,7 @@ import "./composer.css";
 type Phase = "idle" | "checking" | "starting" | "recording" | "transcribing" | "revealing";
 /** `of`: the item the words are about. The recording keeps it, and `held` says that it may not be turned into text now. */
 export function useVoiceInput(noteId: string, onInsert: (text: string) => Promise<void>, of?: RecordingOf) {
+  const service = useService();
   const off = !useAiSettings().enabled; // then recordings are only kept, never sent
   const [phase, setPhase] = useState<Phase>("idle");
   const opening = useRef<AbortController | null>(null);
@@ -111,8 +113,8 @@ export function useVoiceInput(noteId: string, onInsert: (text: string) => Promis
   }
   const extras = <>
     {setup && <div className="voice-setup" role="alert">
-      <strong>Transcription needs an OpenAI key.</strong>
-      <p>{isLocalReader() ? "Set OPENAI_API_KEY in .env.local and restart Paperdesk." : "Set OPENAI_API_KEY in Railway Variables and redeploy the backend."}</p>
+      <strong>{service.openAi ? "Transcription needs an OpenAI key." : "Transcription isn’t set up on this server."}</strong>
+      {service.openAi && <p>{isLocalReader() ? "Set OPENAI_API_KEY in .env.local and restart Paperdesk." : "Set OPENAI_API_KEY in Railway Variables and redeploy the backend."}</p>}
       <button type="button" onClick={() => void record(true)}>Record without transcription</button>
       <a href="#/recovery">Saved recordings</a>
     </div>}

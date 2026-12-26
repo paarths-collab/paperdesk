@@ -1,3 +1,4 @@
+import { useService, voiceName } from "../lib/service";
 import { useEffect, useState } from "react";
 import { db } from "../lib/db";
 import { useLive } from "../lib/useLive";
@@ -9,6 +10,7 @@ import { toast } from "./toast";
 import { hrefFor } from "./router";
 
 export function Dictation({ noteId, onInsert, onBusy }: { onBusy?: (busy: boolean) => void; noteId: string; onInsert(text: string): Promise<void> }) {
+  const by = voiceName(useService());
   const voice = useVoiceInput(noteId, async text => {
     await onInsert(text);
     toast("Transcript added to your note. A recording copy is kept in Recovery.");
@@ -21,7 +23,7 @@ export function Dictation({ noteId, onInsert, onBusy }: { onBusy?: (busy: boolea
       {!voice.off && <button className="btn ghost sm" type="button" disabled={busy} onClick={voice.upload}>Upload audio</button>}
       <a className="small" href="#/recovery">Saved recordings</a>
     </div>
-    <p className="muted small">{voice.off ? "AI is off, so nothing is sent. A recording is only kept on this device." : "OpenAI transcribes when you stop or upload audio. Up to 2 minutes or 1 MB."}</p>
+    <p className="muted small">{voice.off ? "AI is off, so nothing is sent. A recording is only kept on this device." : by ? `${by[0].toUpperCase()}${by.slice(1)} transcribes when you stop or upload audio. Up to 2 minutes or 1 MB.` : "This server can’t turn speech into text, so a recording is only kept on this device."}</p>
     {voice.extras}
   </div>;
 }

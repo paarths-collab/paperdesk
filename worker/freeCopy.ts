@@ -1,5 +1,6 @@
 import { configuredPlan, recordSpend } from "./aiAccount";
 import { buildOpenAiBody, cleanCountry, readJson, requireKey, safetyId, streamOpenAi, whoIs, type AiEnv, type AiSourceOut } from "./ai";
+import { serviceName, usesOther } from "./aiService";
 import { AiHttpError } from "./aiErrors";
 import { fetchPage } from "./fetchPage";
 import { planFor } from "./models";
@@ -178,6 +179,9 @@ export async function handleFreeCopy(request: Request, env: AiEnv): Promise<Resp
       "No free copy was found. AI is off, so there's no AI summary either. Use Capture from my browser or Paste to save the article.",
       404,
     );
+  }
+  if (usesOther(env)) {
+    throw new AiHttpError("off", `No free copy was found. ${serviceName(env)} can’t search the web, so there’s no AI summary either. Use Capture from my browser or Paste to save the article.`, 404);
   }
   const key = requireKey(env);
   const plan = await configuredPlan(env, planFor("free-copy", "quick", "auto", true));

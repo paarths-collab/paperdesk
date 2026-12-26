@@ -142,7 +142,7 @@ function studyDeps() {
     listSessions: none(), saveSession: saved("session0"), removeSession: gone(),
     listBookmarks: none(), listPresets: none(), savePreset: saved("preset0"), removePreset: gone(),
     getKept: vi.fn(async () => undefined as unknown), listKept: none(), keep: vi.fn(async (docId: string, kind: string, key: string, data: unknown, by = "") => ({ id: "kept0", docId, kind, key, data, by })), removeKept: gone(),
-    putFile: vi.fn(async () => {}), getFile: vi.fn(async () => undefined as unknown), removeFile: gone(), filesSize: vi.fn(async () => ({ files: 0, bytes: 0 })),
+    putFile: vi.fn(async () => {}), getFile: vi.fn(async () => undefined as unknown), removeFile: gone(), filesSize: vi.fn(async () => ({ files: 0, bytes: 0 })), soundSize: vi.fn(async () => ({ files: 0, bytes: 0 })), removeAllSounds: vi.fn(async () => {}),
   };
 }
 

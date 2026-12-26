@@ -18,6 +18,7 @@ import {
   countHighlights, kindLabel, lengthLabel, matchDoc, removeQuestion, sortDocs, statusOf,
   type Filters, type HlCount, type Piece,
 } from "./library-logic";
+import { PlayAll } from "./PlayAll";
 import { removeItem } from "./removing";
 import { SummaryBy } from "./SummaryBy";
 
@@ -388,6 +389,7 @@ export function Library({ route }: { route: Route }) {
           ) : !scope && !blank ? (
             <button className="btn only-slim" type="button" onClick={() => actions.open({ kind: "new", parentId: NO_FOLDER })}><Icon name="folder-plus" /><span>New folder</span></button>
           ) : null}
+          <PlayAll docs={rows.map((r) => r.d)} />
           {scope && <a className="btn primary hide-sm" href={hrefFor.add(undefined, folder?.id)}><Icon name="plus" /><span>Add</span></a>}
         </div>
       </div>

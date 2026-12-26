@@ -1,3 +1,4 @@
+import { useService, voiceName } from "../lib/service";
 import { otherLang } from "./common";
 import { SummaryBy } from "./SummaryBy";
 import { useVoiceInput, VoiceCard } from "./VoiceInput";
@@ -44,6 +45,7 @@ function Composer({ initial, close }: { initial: string; close: () => void }) {
     const own = !text.trim() ? "" : text === start ? kept : text;
     if (own) prefs.set(draftKey, own); else prefs.remove(draftKey);
   }, [text]);
+  const by = voiceName(useService()), dictateWith = by ? `Dictate with ${by}` : "Dictate";
   const voice = useVoiceInput("", async transcript => {
     setText(current => current + (current && !/\s$/.test(current) ? " " : "") + transcript);
   });
@@ -80,7 +82,7 @@ function Composer({ initial, close }: { initial: string; close: () => void }) {
       {error && <p role="alert">{error}</p>}
       <div className="compose-bottom"><span className="muted"><Icon name="note" />Only you</span>
         {!recording && <button className="btn" type="button" disabled={busy} aria-label={voice.off ? "Record only. AI is off, so it isn’t turned into text" : "Dictate note"}
-          title={voice.off ? "Record only. AI is off, so it isn’t turned into text" : "Dictate with OpenAI · Audio stays in Recovery"} onClick={voice.record}><Icon name="mic" /></button>}
+          title={voice.off ? "Record only. AI is off, so it isn’t turned into text" : `${dictateWith} · Audio stays in Recovery`} onClick={voice.record}><Icon name="mic" /></button>}
         <button className="btn" type="button" disabled={busy} onClick={close}>Cancel</button>
         <button className="btn primary" disabled={busy || recording || !text.trim()}>{busy ? "Saving…" : "Save"}</button>
       </div>
