@@ -36,11 +36,23 @@ function endOfCode(s: string, i: number): number {
   return -1;
 }
 
-/** Where the formula in TeX that starts at `i` ends, or -1. In "$…$" no space stands inside the signs, so that sums of money stay words; "\(…\)" needs a sign only TeX uses, because some programs write every bracket as "\[1\]". */
+/** A web address, or a Markdown link to one: not part of a formula. "E[X](t)" is neither. */
+const LINKED = /:\/\/|\]\((?:[#/.<]|mailto:|www\.|[^\s()]*(?:\/|\.(?:html?|md)\b))/;
+/** Emphasis around a word, which a formula with no more to show than "=" doesn't have. */
+const STRESSED = /(?<![\p{L}\p{N}])(\*{1,2})\p{L}[^*]*\1(?![\p{L}\p{N}])/u;
+/** Is what "\(…\)" or "\[…\]" holds written in TeX? Some programs write every bracket with a backslash, also around links ("\[[1](…)\]") and escaped names ("link\_name"). */
+function isTex(s: string): boolean {
+  if (LINKED.test(s)) return false;
+  if (/\\[A-Za-z]/.test(s)) return true;
+  const signs = s.replace(/\\./g, "");
+  return /[\^_]/.test(signs) || (signs.includes("=") && !STRESSED.test(signs));
+}
+
+/** Where the formula in TeX that starts at `i` ends, or -1. In "$…$" no space stands inside the signs, so that sums of money stay words ("US$7" opens none); "\(…\)" needs a sign only TeX uses. */
 function endOfMath(s: string, i: number): number {
   if (s.startsWith("$$", i)) { const end = s.indexOf("$$", i + 2); return end > i + 2 ? end + 2 : -1; }
   if (s[i] === "$") {
-    if (/[\s$]/.test(s[i + 1] ?? " ")) return -1;
+    if (/[\s$]/.test(s[i + 1] ?? " ") || /[A-Za-z]/.test(s[i - 1] ?? "")) return -1;
     for (let k = i + 1; k < s.length; k++) {
       if (s[k] === "\\") k++;
       else if (s[k] === "$") return !SPACE.test(s[k - 1]) && !/\d/.test(s[k + 1] ?? "") ? k + 1 : -1;
@@ -50,7 +62,7 @@ function endOfMath(s: string, i: number): number {
   const open = s[i + 1];
   if (s[i] !== "\\" || (open !== "(" && open !== "[")) return -1;
   const end = s.indexOf(open === "(" ? "\\)" : "\\]", i + 2);
-  return end > 0 && /[\\^_{}=+]/.test(s.slice(i + 2, end)) ? end + 2 : -1;
+  return end > 0 && isTex(s.slice(i + 2, end)) ? end + 2 : -1;
 }
 
 /** Where the bracket that opens at `i` closes, or -1. */

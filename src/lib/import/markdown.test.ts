@@ -45,6 +45,18 @@ describe("markdownToResult", () => {
     expect(await html("It costs $5 and *not* $10, see \\[1\\] \\(below\\).")).toBe("<p>It costs $5 and <em>not</em> $10, see [1] (below).</p>");
   });
 
+  it("keeps links and marks in brackets that have a backslash, as programs that copy web pages write them", async () => {
+    const a = (to: string, t: string) => `<a href="${to}" target="_blank" rel="noopener noreferrer">${t}</a>`;
+    expect(await html("# Snow\n\n## History \\[[edit](https://w.org/i?title=Snow&action=edit)\\]\n\nSnow falls.")).toBe(`<h2>History [${a("https://w.org/i?title=Snow&amp;action=edit", "edit")}]</h2>\n<p>Snow falls.</p>`);
+    expect(await html("It fell early.\\[[1](https://w.org/wiki/Snow#cite_note-1)\\]")).toBe(`<p>It fell early.[${a("https://w.org/wiki/Snow#cite_note-1", "1")}]</p>`);
+    expect(await html("\\[[2](#cite_note-2)\\] then")).not.toContain("\\");
+    expect(await html("A \\[link\\_name\\] and \\(see *also* a=b\\).")).toBe("<p>A [link_name] and (see <em>also</em> a=b).</p>");
+    expect(await html("from US$7 to **nine** and then CA$, she said")).toBe("<p>from US$7 to <strong>nine</strong> and then CA$, she said</p>");
+    expect(await html("\\[[3](#three)\\] then\n- one \\[b\\]")).toContain("<li>one [b]</li>");
+    // Real TeX is still left as typed.
+    expect(await html("\\(a = b\\), \\[\\frac{1}{2}\\] and \\[E[X](t) = 0^2\\]")).toBe("<p>\\(a = b\\), \\[\\frac{1}{2}\\] and \\[E[X](t) = 0^2\\]</p>");
+  });
+
   it.each([
     ["emphasis", "*a* _b_ **c** __d__ ***e*** ~~f~~ **bold *and* slanted**", "<em>a</em> <em>b</em> <strong>c</strong> <strong>d</strong> <em><strong>e</strong></em> <s>f</s> <strong>bold <em>and</em> slanted</strong>"],
     ["signs that are only signs", "2 * 3 * 4, snake_case_name, 5*4, a_ b, ~x~, a == b", "2 * 3 * 4, snake_case_name, 5*4, a_ b, ~x~, a == b"],

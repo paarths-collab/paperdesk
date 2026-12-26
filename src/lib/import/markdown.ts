@@ -45,7 +45,7 @@ const HTML = /^ {0,3}<(?:!--|\/?(?:address|article|aside|audio|blockquote|center
 const UNDER = /^ {0,3}(=+|-{2,})\s*$/;
 const DIVIDER = /^ {0,3}\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
 /** A formula set on lines of its own, from "$$" or "\[" on. */
-const DISPLAY = /^ {0,3}(\$\$|\\\[)/;
+const DISPLAY = /^ {0,3}(\$\$|\\\[(?!\[))/;
 const NOTE = /^ {0,3}\[\^([^\]\s]+)\]:\s*(.*)$/, LINK = /^ {0,3}\[([^\]^][^\]]*)\]:\s*<?([^\s<>]+)>?(?:\s+["'(](.*)["')])?\s*$/;
 
 /** The start of a list item: its sign, and how far its words are in. */
