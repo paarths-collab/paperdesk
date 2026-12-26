@@ -1,5 +1,6 @@
 // What a quote card in a note is made of, without the editor that draws it: the reader makes such cards too, and
 // doesn't need to load an editor for it.
+import { passageWords } from "../lib/highlightWords";
 import type { Highlight } from "../lib/types";
 import type { PMNode } from "../lib/notesMarkdown";
 import { HL_COLORS, canonColor } from "../lib/palette";
@@ -10,7 +11,7 @@ export const quoteCards = (hs: Highlight[], source?: { title: string; docId: str
 
 /** The card's attributes. */
 export function quoteAttrs(h: Highlight, source?: { title: string; docId: string }) {
-  return { highlightId: h.id, docId: source?.docId || h.docId, color: canonColor(h.color || "yellow"), text: h.text || "", note: (h.note || "").trim(), title: source?.title || "" };
+  return { highlightId: h.id, docId: source?.docId || h.docId, color: canonColor(h.color || "yellow"), text: passageWords(h), note: (h.note || "").trim(), title: source?.title || "" };
 }
 
 /** The swatch of a highlight, as a CSS variable so it follows the page colour when that changes. */

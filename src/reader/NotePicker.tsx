@@ -1,6 +1,7 @@
 // "Send to note…": pick a standalone note (or start a new one) for a highlight. The quote goes in at
 // the end of that note with a link back to the passage (#/read/<id>?h=<highlight>), and the highlight
 // id is added to the note's quotes (for the "In notes" marker).
+import { passageWords } from "../lib/highlightWords";
 import { useEffect, useRef, useState } from "react";
 import type { Doc, Highlight, Note } from "../lib/types";
 import { getNote, listNotes, newNote } from "../lib/repo";
@@ -67,7 +68,7 @@ export function NotePicker({ highlight, doc, onClose, toast }: { highlight: High
           <span className="kit-spacer" />
           <button className="kit-btn" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
         </div>
-        <p className="rp-quote" style={{ "--accent": `var(--sw-${highlight.color})` } as React.CSSProperties}>“{short(highlight.text, 200)}”</p>
+        <p className="rp-quote" style={{ "--accent": `var(--sw-${highlight.color})` } as React.CSSProperties}>“{short(passageWords(highlight), 200)}”</p>
         <input className="rp-input" type="search" placeholder="Find a note" aria-label="Find a note" value={q} onChange={(e) => setQ(e.target.value)} />
         <ul className="rp-results rp-pick">
           <li><button className="rp-hit" disabled={busy} onClick={() => void send(null)}><b><Icon name="plus" />New note</b><span className="rp-meta">Starts a note with this quote</span></button></li>

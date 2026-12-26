@@ -1,6 +1,7 @@
 // What a marked passage can become by itself: a flashcard with a gap, a word to learn, one line for the list of
 // actions. No AI: only the text's own words are used, so nothing here can be made up. Everything can be changed
 // afterwards (CardSheet, TaskSheet, DefineSheet).
+import { passageWords } from "../../lib/highlightWords";
 import { keySentences, keyTerms } from "../../lib/gist";
 import { fillGap } from "../../lib/recall";
 import type { Place } from "../../lib/search";
@@ -121,7 +122,7 @@ export function passageOf(api: KitApi, h: Highlight): Passage {
   const at = api.get(h.id)?._pos;
   if (at) return passageAt(api, at[0], at[1]);
   if (at === undefined && api.text().slice(h.start, h.end) === h.text) return passageAt(api, h.start, h.end);
-  return plainPassage(h.text, h.section === FIRST_PART ? "" : h.section, unitsOf(api).lang);
+  return plainPassage(passageWords(h), h.section === FIRST_PART ? "" : h.section, unitsOf(api).lang);
 }
 
 /** The text a passage stands in, a few paragraphs to each side, for the AI to understand it by. */

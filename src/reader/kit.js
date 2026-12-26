@@ -11,6 +11,7 @@
 
 import { HL_COLORS, canonColor, validColors } from "../lib/palette";
 import { commandFor, keyFor, keyLabel, pressed } from "../lib/commands";
+import { passageWords } from "../lib/highlightWords";
 import { DEFAULT_MEANINGS, colorName, labelOf, shortLabelOf } from "../lib/meanings";
 import { firstWhere } from "../lib/values";
 import { makeNarrator, pieces, readingBlocks } from "./narrator";
@@ -453,6 +454,8 @@ export function create(opts) {
     api.highlights = list;
     paint(); // finds each passage again (h._pos), so the list can be kept in reading order
     if (!hasHL) list.forEach((h) => { h._pos = locate(h); }); // (no painting here, but tapping and recolouring need them)
+    // Highlights from before the breaks were kept get them here; they are saved with the next change made to them.
+    for (const h of list) if (!h.words && h._pos) { const words = readAs(...h._pos); if (words) h.words = words; }
     list.sort((a, b) => (a._pos ? a._pos[0] : a.start) - (b._pos ? b._pos[0] : b.start));
   }
   // Undo and redo: for every change made here, the change that takes it back (the last 100 while the item is open).
@@ -509,6 +512,31 @@ export function create(opts) {
   };
   api.refresh = () => { paint(); emitChange(); };
 
+  // The words from one place to another as they are read, or "" when they are all in one line: the item's text has
+  // nothing between two paragraphs, list items or cells, and none of a <br>.
+  const BREAKS = "p,div,li,ul,ol,h1,h2,h3,h4,h5,h6,blockquote,pre,dt,dd,dl,table,tr,td,th,caption,figure,figcaption,section,article,header,footer,aside,details,summary";
+  function readAs(start, end) {
+    const r = api.rangeAt(start, end);
+    if (!r || r.startContainer === r.endContainer) return "";
+    const walk = doc.createTreeWalker(root);
+    walk.currentNode = r.startContainer;
+    let out = "", was = null, br = false, broke = false;
+    for (let n = r.startContainer; n; n = n === r.endContainer ? null : walk.nextNode()) {
+      if (n.nodeType === 1) { br ||= n.tagName === "BR"; continue; }
+      if (n.nodeType !== 3) continue;
+      const block = n.parentElement.closest(BREAKS), from = n === r.startContainer ? r.startOffset : 0, piece = n.data.slice(from, n === r.endContainer ? r.endOffset : undefined);
+      if (!/\S/.test(piece)) { out += " "; continue; }
+      if (was && (br || block !== was)) {
+        const cells = !br && block.matches("td,th") && was.matches("td,th") && block.parentElement === was.parentElement;
+        out += cells ? " " : "\n";
+        broke = true;
+      }
+      out += block?.closest("pre") ? piece : piece.replace(/\s+/g, " ");
+      was = block;
+      br = false;
+    }
+    return broke ? out.replace(/[^\S\n]*\n\s*/g, "\n").replace(/[^\S\n]+/g, " ").trim() : "";
+  }
   function anchorFrom(range) {
     const r = range.cloneRange();
     if (!root.contains(r.startContainer)) r.setStart(root, 0);
@@ -518,7 +546,8 @@ export function create(opts) {
     while (s < e && /\s/.test(text[s])) s++;
     while (e > s && /\s/.test(text[e - 1])) e--;
     if (s < 0 || e <= s) return null;
-    return { start: s, end: e, text: text.slice(s, e), prefix: text.slice(Math.max(0, s - 32), s), suffix: text.slice(e, e + 32), section: api.sectionAt(s) };
+    const words = readAs(s, e);
+    return { start: s, end: e, text: text.slice(s, e), ...(words ? { words } : {}), prefix: text.slice(Math.max(0, s - 32), s), suffix: text.slice(e, e + 32), section: api.sectionAt(s) };
   }
   api.anchorFrom = anchorFrom;
   api.add = (anchor, patch = {}) => {
@@ -652,7 +681,7 @@ export function create(opts) {
     let sec = "";
     for (const h of list) {
       if (h.section !== sec) { sec = h.section; lines.push(`## ${sec || "Introduction"}`, ""); }
-      lines.push(`> ${h.text}`, "");
+      lines.push(passageWords(h).replace(/^/gm, "> "), "");
       if (h.note) lines.push(h.note, "");
     }
     return lines.join("\n");
@@ -824,14 +853,14 @@ export function create(opts) {
       return;
     }
     if (act === "note") { const rect = r.getBoundingClientRect(); clear(); openNote(anchor, rect); }
-    if (act === "ask") { clear(); opts.onAsk && opts.onAsk({ text: anchor.text, section: anchor.section, anchor }); }
+    if (act === "ask") { clear(); opts.onAsk && opts.onAsk({ text: passageWords(anchor), section: anchor.section, anchor }); }
     if (act === "search") { clear(); opts.onSearch && opts.onSearch({ text: anchor.text, anchor }); }
     if (act === "chart") { const t = (r.startContainer.parentElement || r.startContainer).closest("table"); clear(); if (t) opts.onChart && opts.onChart(tableData(t), t); }
     if (act === "listen") { clear(); if (!opts.onCommand || opts.onCommand("listen", { offset: anchor.start }) === false) api.narrator.playAt(anchor.start); }
     if (act === "copy") {
       const a = opts.article || {};
       const by = [a.author, a.title].filter(Boolean).join(", ");
-      const p = win.navigator.clipboard?.writeText(`“${anchor.text}”${by ? `\n— ${by}` : ""}`);
+      const p = win.navigator.clipboard?.writeText(`“${passageWords(anchor)}”${by ? `\n— ${by}` : ""}`);
       if (p) p.then(() => toast("Copied with citation"), () => toast("Copy blocked by the browser")); else toast("Copy blocked by the browser");
       clear();
     }
@@ -847,7 +876,7 @@ export function create(opts) {
   function openNote(anchor, rect, existing) {
     closePop();
     pop = el(doc, `<div class="kit-pop" role="dialog" aria-label="Note">
-      <p class="kit-quote">“${esc(anchor.text)}”</p>
+      <p class="kit-quote">“${esc(passageWords(anchor))}”</p>
       <textarea placeholder="What do you think about this?">${esc(existing ? existing.note : "")}</textarea>
       <div class="kit-row"><span class="kit-spacer"></span><button class="kit-btn" data-x="cancel">Cancel</button><button class="kit-btn primary" data-x="save">Save note</button></div>
     </div>`);
@@ -956,7 +985,7 @@ export function create(opts) {
         closePop(false); api.remove(id);
         toast("Highlight removed", false, { label: "Undo", run: () => { api.putBack(gone); toast("Highlight restored"); } });
       }
-      if (x === "ask") { closePop(); opts.onAsk && opts.onAsk({ text: h.text, section: h.section, anchor: h }); }
+      if (x === "ask") { closePop(); opts.onAsk && opts.onAsk({ text: passageWords(h), section: h.section, anchor: h }); }
       if (x === "tonotepad" || x === "sendnote") { closePop(); const cur = api.get(id); const fn = x === "tonotepad" ? opts.onToNotepad : opts.onSendToNote; if (cur && fn) fn(plain(cur)); }
       if (x && x.startsWith("act:")) { closePop(); const cur = api.get(id), a = actions.find((y) => y.id === x.slice(4)); if (cur && a) a.run(plain(cur), plain(cur)); }
     });

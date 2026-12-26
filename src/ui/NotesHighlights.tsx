@@ -1,6 +1,7 @@
 // The Highlights view in Notes: everything marked, in every item, found by what it is (to clear up, ideas, words…),
 // where it is from, its tags or its date, and leading to something to do with it: open it, have it explained, make a
 // card or an action, share it, or make a note from several, optionally with an AI first draft.
+import { passageWords } from "../lib/highlightWords";
 import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 import type { Highlight } from "../lib/types";
 import { docToText, quotesInDoc, titleFromText } from "../lib/notesMarkdown";
@@ -161,7 +162,7 @@ export function HighlightsView({ params }: { params: URLSearchParams }) {
 
   const act = (what: Act, row: HlRow) => {
     const { h } = row;
-    if (what === "copy") copy(`“${h.text}”${row.docGone ? "" : `\n— ${row.title}`}`, "Copied");
+    if (what === "copy") copy(`“${passageWords(h)}”${row.docGone ? "" : `\n— ${row.title}`}`, "Copied");
     if (what === "edit") setOpen({ edit: row });
     if (what === "kind") setOpen({ kind: [row] });
     if (what === "picture") setOpen({ picture: row });

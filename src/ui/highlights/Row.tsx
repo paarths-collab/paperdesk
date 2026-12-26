@@ -1,5 +1,6 @@
 // One highlight in the list: the passage, its note, where it is from and what it is. Opening it in the text is one
 // tap; everything else is behind ⋯. A passage that was confusing also offers to explain it, and "Got it".
+import { passageWords } from "../../lib/highlightWords";
 import { memo, useState, type CSSProperties } from "react";
 import { quoteHref } from "../../lib/notesMarkdown";
 import type { Highlight } from "../../lib/types";
@@ -33,7 +34,7 @@ export const Row = memo(function Row({ row, kind, picked, grouped, onPick, onAct
         <input type="checkbox" checked={picked} onChange={() => onPick(h.id)} aria-label={`Select: ${h.text.slice(0, 60)}`} />
       </label>
       <div className="hl-body">
-        <blockquote dir="auto" lang={otherLang(row.lang)}>{long && !all ? `${h.text.slice(0, LONG).replace(/\s+\S*$/, "")}…` : h.text}</blockquote>
+        <blockquote dir="auto" lang={otherLang(row.lang)}>{long && !all ? `${passageWords(h).slice(0, LONG).replace(/\s+\S*$/, "")}…` : passageWords(h)}</blockquote>
         {long && <button type="button" className="hl-all" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all of it"}</button>}
         {h.note.trim() ? <p className="hl-note" dir="auto"><Icon name="note" /><span className="sr">Note: </span>{h.note}</p> : null}
         <div className="hl-foot-row">

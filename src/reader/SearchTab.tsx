@@ -1,5 +1,6 @@
 // Search (side panel): within the article (jump to each match) and across the library (articles,
 // highlights and notes) through repo.searchAll.
+import { passageWords } from "../lib/highlightWords";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { Doc, Highlight, Note } from "../lib/types";
 import { getDoc, searchAll } from "../lib/repo";
@@ -132,7 +133,7 @@ export const SearchTab = forwardRef<SearchApi, { api: KitApi | null; doc: Doc; a
                   <li key={h.id}>
                     <a className="rp-hit" href={readHref(h.docId, h.id)} style={{ "--hl": `var(--sw-${h.color})` } as React.CSSProperties} onClick={() => { if (h.docId === doc.id) onJump(); }}>
                       <span className="sec">{h.docId === doc.id ? "This article" : titles[h.docId] || ""}</span>
-                      <span className="q">“{short(h.text, 160)}”</span>
+                      <span className="q">“{short(passageWords(h), 160)}”</span>
                       {h.note && <span className="rp-meta">{short(h.note, 120)}</span>}
                     </a>
                   </li>

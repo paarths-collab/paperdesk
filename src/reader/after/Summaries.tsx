@@ -1,5 +1,6 @@
 // "Important" passages, section by section: read together they are a summary in the person's own choice. With AI they
 // can be written out as a few sentences; only these passages are sent, and the answer is kept with the item.
+import { passageWords } from "../../lib/highlightWords";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import type { DataOf } from "../../lib/aiTasks";
 import { askOnce, readData, textKey } from "../../lib/once";
@@ -59,7 +60,7 @@ export function Summaries({ api, list, at, draw }: { api: KitApi; list: Highligh
 /** The passages of one section written out as a short summary, once the person asks for it. */
 function Written({ title, start, items, kept }: { title: string; start: number; items: Highlight[]; kept: Kept[] }) {
   const { doc } = useReader(), ai = useAiHelp(), task = useAiTask<DataOf<"digest">>(), [asked, setAsked] = useState("");
-  const text = items.map((h) => h.text).join("\n\n").slice(0, MOST), key = `${start}-${textKey(text)}`;
+  const text = items.map(passageWords).join("\n\n").slice(0, MOST), key = `${start}-${textKey(text)}`;
   // The one for exactly these passages; else the latest, from before something else was marked.
   const row = kept.find((k) => k.key === key) ?? (task.state === "done" && asked === key ? { key, data: task.data, by: task.by } : kept.filter((k) => k.key.startsWith(`${start}-`)).sort((a, b) => b.updatedAt - a.updatedAt)[0]);
   const summary = row && readData("digest")(row.data)?.summary, older = !!summary && row.key !== key;

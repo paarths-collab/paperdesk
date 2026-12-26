@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { passageWords } from "../lib/highlightWords";
 import type { Highlight } from "../lib/types";
 import { create, type KitApi, type CreateOptions } from "./kit";
 import { toggleColor, validColors } from "../lib/palette";
@@ -776,5 +777,34 @@ describe("a pop-up near the foot of the window", () => {
   it("goes above them when there is none below", () => expect(openAt(700)).toBe(390));
   it("stays in the window when it fits neither way", () => {
     expect(openAt(250, 700)).toBe(768 - 708);
+  });
+});
+
+describe("a highlight over more than one paragraph, line or cell", () => {
+  const PAGE = `<p>The paragraph ends here.</p>
+<p>Two starts there,<br>and goes <em>on</em>.</p><ul><li>apples</li><li>pears</li></ul><table><tbody><tr><th>Year</th><th>Books</th></tr><tr><td>2020</td><td>12</td></tr></tbody></table>`;
+  const anchor = (a: KitApi, from: string, to: string) => a.anchorFrom(a.rangeAt(a.text().indexOf(from), a.text().indexOf(to) + to.length)!)!;
+
+  it("keeps the words with their breaks, and finds the passage as before", () => {
+    root.innerHTML = PAGE;
+    const a = mount();
+    const all = anchor(a, "here.", "2020");
+    expect(all.text).toBe(a.text().slice(all.start, all.end));
+    expect(passageWords(all)).toBe("here.\nTwo starts there,\nand goes on.\napples\npears\nYear Books\n2020");
+    const h = a.add(all);
+    expect(a.rangeOf(h)!.toString()).toBe(all.text);
+    expect(a.markdown({ title: "T" })).toContain("> here.\n> Two starts there,\n> and goes on.");
+    expect(anchor(a, "goes", "on")).not.toHaveProperty("words");
+  });
+
+  it("gives them to a highlight made before, without saving it", () => {
+    root.innerHTML = PAGE;
+    const onHighlightsChange = vi.fn(), a = mount({ highlights: [hl("applespears")], onHighlightsChange });
+    expect(passageWords(a.highlights[0])).toBe("apples\npears");
+    expect(onHighlightsChange).not.toHaveBeenCalled();
+  });
+
+  it("passes over words that no longer belong to the text", () => {
+    expect(passageWords({ text: "new words", words: "old\nwords" })).toBe("new words");
   });
 });

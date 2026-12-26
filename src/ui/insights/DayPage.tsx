@@ -1,4 +1,5 @@
 // #/insights?day=2026-12-25: what one day held, each thing leading to its place, and a note of one's own.
+import { passageWords } from "../../lib/highlightWords";
 import { useMemo } from "react";
 import { minutes } from "../../lib/habit";
 import { followed } from "../../lib/learn";
@@ -53,7 +54,7 @@ function Held({ d, titles }: { d: DayOf; titles: Map<string, string> }) {
       </Part>}
       {d.highlights.length > 0 && <Part id="marked" name="Marked" more={d.highlights.length - MOST} all={`${hrefFor.notes()}?view=highlights`}>
         {d.highlights.slice(0, MOST).map((h) => (
-          <li key={h.id}><a href={hrefFor.highlight(h.docId, h.id)} dir="auto">{cut(h.text)}</a><small>{h.note ? `${cut(h.note, 100)} · ` : ""}{named(h.docId)}</small></li>
+          <li key={h.id}><a href={hrefFor.highlight(h.docId, h.id)} dir="auto">{cut(passageWords(h))}</a><small>{h.note ? `${cut(h.note, 100)} · ` : ""}{named(h.docId)}</small></li>
         ))}
       </Part>}
       {d.notes.length > 0 && <Part id="noted" name="Notes" more={d.notes.length - MOST} all={hrefFor.notes()}>

@@ -1,5 +1,6 @@
 // The day's passages, one at a time. A passage that lends itself to it first has a gap to fill in your head; then
 // it is kept coming, shown less often, or made into a flashcard.
+import { passageWords } from "../../lib/highlightWords";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { markShown, showLess, todaysPick, type Today } from "../../lib/daily";
 import { fillGap } from "../../lib/recall";
@@ -22,7 +23,7 @@ import "./highlights.css";
 
 /** The passage in three pieces around the words to think of, or null when nothing in it is worth asking. */
 export function gapOf(h: Highlight, lang?: string): [string, string, string] | null {
-  const text = h.text.replace(/\s+/g, " ").trim(), gap = gapFor(plainPassage(text, h.section, lang));
+  const text = passageWords(h).replace(/\s+/g, " ").trim(), gap = gapFor(plainPassage(text, h.section, lang));
   if (!gap) return null;
   const asked = fillGap(gap.front), m = /\{\{(.+?)\}\}/.exec(gap.front), at = text.indexOf(asked);
   if (!m || at < 0) return null;
@@ -96,7 +97,7 @@ export default function DailyCards({ onClose }: { onClose(): void }) {
       </p>
       <figure className="daily-card" style={{ borderColor: cardColor(h.color) }}>
         <blockquote dir="auto" lang={otherLang(state.langs.get(h.docId))}>
-          {gap ? <>{gap[0]}{filled ? <mark>{gap[1]}</mark> : <span className="daily-gap"><span className="sr">a missing part</span></span>}{gap[2]}</> : h.text}
+          {gap ? <>{gap[0]}{filled ? <mark>{gap[1]}</mark> : <span className="daily-gap"><span className="sr">a missing part</span></span>}{gap[2]}</> : passageWords(h)}
         </blockquote>
         {h.note.trim() && (!gap || filled) ? <p className="hl-note" dir="auto"><Icon name="note" /><span className="sr">Note: </span>{h.note}</p> : null}
       </figure>

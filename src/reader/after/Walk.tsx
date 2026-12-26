@@ -1,5 +1,6 @@
 // Going through highlights one after another with the text in view: "Go through them" and "Clear these up" in the
 // Highlights tab start it. A small bar at the foot of the page leads on, so it works where the panel covers the page.
+import { passageWords } from "../../lib/highlightWords";
 import { useEffect, useRef, useState } from "react";
 import { labelOf, plainColor } from "../../lib/meanings";
 import type { Highlight as Mark } from "../../lib/types";
@@ -64,7 +65,7 @@ export function Walk() {
     <InDock place="session">
       <div className="rx-bar hl-walk" role="group" aria-label={clear ? "Clear up what was confusing" : "Go through your highlights"} onKeyDown={keys}>
         <button type="button" aria-label="Previous one" aria-disabled={!at} onClick={() => step(-1)}><Icon name="back" /></button>
-        <span className="rx-say" role="status">{!clear && h && <b>{labelOf(h.color, r.settings.meanings)} </b>}{at + 1} of {ids.length}{h && <span className="hl-heard">: {short(h.text, 300)}{h.note && `. Your note: ${h.note}`}</span>}</span>
+        <span className="rx-say" role="status">{!clear && h && <b>{labelOf(h.color, r.settings.meanings)} </b>}{at + 1} of {ids.length}{h && <span className="hl-heard">: {short(passageWords(h), 300)}{h.note && `. Your note: ${h.note}`}</span>}</span>
         {clear && <button type="button" onClick={cleared}>It’s clear now</button>}
         <button type="button" ref={next} aria-label={last ? undefined : "Next one"} onClick={() => (last ? stop() : step(1))}>{last ? "Done" : <Icon name="back" className="is-next" />}</button>
         {!last && <button type="button" aria-label="Stop" onClick={stop}><Icon name="x" /></button>}

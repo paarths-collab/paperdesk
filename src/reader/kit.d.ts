@@ -7,6 +7,8 @@ export interface Anchor {
   start: number;
   end: number;
   text: string;
+  /** The words with their breaks, when the passage runs over a paragraph, line or cell. */
+  words?: string;
   prefix: string;
   suffix: string;
   section?: string;

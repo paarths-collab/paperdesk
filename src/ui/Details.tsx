@@ -1,5 +1,6 @@
 // An item's own page: what it is, how far you are, its highlights and notepad, what is related, and a form to
 // correct any of it. Reading itself happens in the reader; this page is about the item.
+import { passageWords } from "../lib/highlightWords";
 import { lazy, Suspense, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { Doc, Highlight, Note } from "../lib/types";
 import { SOURCE_NAMES } from "../lib/bring/types";
@@ -178,7 +179,7 @@ function Overview({ doc: d, docs, marks, note, related, keep }: { doc: Doc; docs
               <tbody>
                 {marks.map((h) => (
                   <tr key={h.id} style={{ "--hc": `var(--sw-${canonColor(h.color)})` } as CSSProperties}>
-                    <td><a href={`${hrefFor.read(d.id)}?h=${encodeURIComponent(h.id)}`} title="Open in the text"><b>{labelOf(h.color, item.meanings)} </b><span lang={otherLang(d.lang)}>{h.text}</span></a></td>
+                    <td><a href={`${hrefFor.read(d.id)}?h=${encodeURIComponent(h.id)}`} title="Open in the text"><b>{labelOf(h.color, item.meanings)} </b><span lang={otherLang(d.lang)}>{passageWords(h)}</span></a></td>
                     <td className={h.note ? undefined : "none"}><span className="sr">Your note: </span>{h.note || "None"}</td>
                     <td>{day(h.created)}</td>
                   </tr>

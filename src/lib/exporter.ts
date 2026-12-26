@@ -1,6 +1,7 @@
 // Backups and moving data in: a JSON backup of everything, a Markdown file of every highlight and note,
 // importing a backup (merge, newer wins), and importing the prototype's export (library.html's
 // "Export for the new app" button).
+import { passageWords } from "./highlightWords";
 import type { Doc, Folder, Highlight, Note, Position, Settings } from "./types";
 import { db, STUDY_TABLES, type ReaderDB, type Revision, type StudyTable } from "./db";
 import { lightDoc, wholeDoc } from "./content";
@@ -237,7 +238,7 @@ export async function exportNotesMarkdown(): Promise<Blob> {
     if (where) out.push(`Folder: ${where}`, "");
     for (const h of hs.sort((a, b) => a.start - b.start)) {
       if (h.section) out.push(`*${h.section}*`, "");
-      out.push(quoteLines(h.text || ""), "");
+      out.push(quoteLines(passageWords(h) || ""), "");
       if (h.note.trim()) out.push(`**Note:** ${h.note.trim()}`, "");
     }
   }

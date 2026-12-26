@@ -1,5 +1,6 @@
 // One highlight in the list: what it is, its words, the note and tags on it, and what came of it. Writing a note is in
 // sight, the rest is behind ⋯.
+import { passageWords } from "../../lib/highlightWords";
 import { forgetTyped, keepTyped, typedFor } from "../typed";
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { canonColor } from "../../lib/palette";
@@ -65,7 +66,7 @@ export const Item = memo(function Item({ h, label, bare, section, lost, inNotes,
   const words = (
     <>
       {!bare && <span className="hl-kind"><i aria-hidden="true" /><b>{label}</b>{section && <span>{section}</span>}{inNotes && <span className="rp-innotes"><Icon name="notepad" />In notes</span>}</span>}
-      <span className="q">“{lost ? h.text : short(h.text, 220)}”</span>
+      <span className="q">“{lost ? passageWords(h) : short(passageWords(h), 220)}”</span>
     </>
   );
   // Among a section's passages, ⋯ stands beside the words while it is all there is.

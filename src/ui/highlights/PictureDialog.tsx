@@ -1,5 +1,6 @@
 // "Share as a picture": how it will look, three choices, then the system's share sheet or a download. Nothing is
 // sent anywhere by Paperdesk.
+import { passageWords } from "../../lib/highlightWords";
 import { useEffect, useRef, useState } from "react";
 import { canonColor } from "../../lib/palette";
 import { VIEW_TONES } from "../../reader/appearance";
@@ -42,7 +43,7 @@ export default function PictureDialog({ row, onClose }: { row: HlRow; onClose():
     if (!el || ready !== face || author === null) return;
     const [, bg, ink] = PAGES.find((p) => p[0] === page)!;
     const mark = getComputedStyle(el).getPropertyValue(`--sw-${canonColor(row.h.color)}`).trim() || ink;
-    draw(el, { text: row.h.text, title, author, shape, long, font: FONT_STACKS[face], bg, ink, mark });
+    draw(el, { text: passageWords(row.h), title, author, shape, long, font: FONT_STACKS[face], bg, ink, mark });
     const ctx = el.getContext("2d");
     setLongText(!!ctx && isLong(row.h.text, shape, measureWith(ctx, FONT_STACKS[face])));
   }, [row, title, author, shape, long, face, page, ready]);

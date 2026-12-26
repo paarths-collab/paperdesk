@@ -1,4 +1,5 @@
 // Writing a note and tags on a highlight, adding one tag to several, and choosing what highlights are.
+import { passageWords } from "../../lib/highlightWords";
 import { useId, useState } from "react";
 import { canonColor } from "../../lib/palette";
 import { colorName, meaningInfo, meaningOf, type Meanings } from "../../lib/meanings";
@@ -31,7 +32,7 @@ export function EditDialog({ h, all, onSave, onClose }: { h: Highlight; all: rea
       <button className="btn ghost" type="button" onClick={onClose}>Cancel</button>
       <button className="btn primary" type="submit">Save</button>
     </>}>
-      <blockquote className="hl-said" dir="auto">{h.text.length > 200 ? `${h.text.slice(0, 200)}…` : h.text}</blockquote>
+      <blockquote className="hl-said" dir="auto">{passageWords(h).length > 200 ? `${passageWords(h).slice(0, 200)}…` : passageWords(h)}</blockquote>
       <label className="field">Note<textarea rows={3} value={note} dir="auto" onChange={(e) => setNote(e.target.value)} /></label>
       {tags.length > 0 && (
         <p className="hl-mytags">
