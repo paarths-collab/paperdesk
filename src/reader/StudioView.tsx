@@ -12,6 +12,7 @@ import { ContentsDrawer } from "./nav/Contents";
 import { shortcutsName } from "./nav/Shortcuts";
 import { guessLang } from "./listen/language";
 import { useBackButton } from "./backButton";
+import { directed, lineDirection } from "./direction";
 import { HighlightPicker, ToneCards } from "../ui/ColourChoices";
 import { LayoutSheet } from "./LayoutSheet";
 import { ReaderMenu } from "./ReaderMenu";
@@ -48,6 +49,7 @@ export function StudioView(props: ViewProps) {
   const libraryHref = props.libraryHref ?? "#/inbox";
   const htmlEl = document.documentElement;
   const rootRef = useRef<HTMLElement>(null);
+  const shown = useMemo(() => directed(html), [html]);
   const goalRef = useRef<HTMLSpanElement>(null);
   const [list, setList] = useState<Highlight[]>(props.highlights);
   const [progress, setProgress] = useProgress();
@@ -248,7 +250,7 @@ export function StudioView(props: ViewProps) {
           <section className="head">
             <div>
               <p className="kick mono">{[kind, doc.genre, doc.author].filter(Boolean).join(" · ")}</p>
-              <h1 lang={lang} dir="auto">{doc.title}</h1>
+              <h1 lang={lang} dir={lineDirection(doc.title, shown.dir)}>{doc.title}</h1>
               {doc.summary && <p className="dek" lang={lang} dir="auto">{doc.summary}</p>}
               {!!tags.length && <div className="tags">{tags.map((t) => <span key={t} className="tag mono">{t}</span>)}</div>}
               {doc.previewOnly && <p className="preview-note">Only the start of this article was available: the site keeps the rest for subscribers.</p>}
@@ -280,7 +282,7 @@ export function StudioView(props: ViewProps) {
             </div>
           </details>
 
-          <article className="article-body" lang={lang} dir="auto" ref={rootRef} dangerouslySetInnerHTML={{ __html: html }} />
+          <article className="article-body" lang={lang} dir={shown.dir} ref={rootRef} dangerouslySetInnerHTML={{ __html: shown.html }} />
 
           <section className="end">
             <p>You reached the end. Did it answer your question?</p>

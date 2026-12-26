@@ -28,7 +28,7 @@ export function Piece({ step, now, className = "" }: { step: Step; now?: Place |
   }, [now?.[0], now?.[1], step, list]); // eslint-disable-line react-hooks/exhaustive-deps
   const heading = stop.kind === "heading";
   return (
-    <div className={`fw-piece is-${stop.kind}${stop.quote ? " is-quote" : ""}${stop.cite ? " is-cite" : ""} ${className}`} lang={api?.root.closest("[lang]")?.getAttribute("lang") || undefined} dir="auto" role={heading ? "heading" : undefined} aria-level={heading ? 2 : undefined}>
+    <div className={`fw-piece is-${stop.kind}${stop.quote ? " is-quote" : ""}${stop.cite ? " is-cite" : ""} ${className}`} lang={api?.root.closest("[lang]")?.getAttribute("lang") || undefined} dir={stop.holder.closest("[dir]")?.getAttribute("dir") as "ltr" | "rtl" | undefined ?? "auto"} role={heading ? "heading" : undefined} aria-level={heading ? 2 : undefined}>
       {stop.mark !== null && <span className="fw-bullet">{step.n ? "" : stop.mark}</span>}
       <div className="fw-copy" ref={box} />
     </div>

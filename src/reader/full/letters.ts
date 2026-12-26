@@ -55,7 +55,7 @@ function shorter(text: string, [a, b]: Place, most: number, lang?: string): Plac
   return [...out, [a, b]];
 }
 
-const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+export const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 /** Is the item read from right to left? Most letters of its beginning say so (it can still start with a name in Latin ones). */
 export function itemIsRightToLeft(text: string): boolean {
   const all = text.slice(0, 2000).match(/\p{L}/gu) ?? [];

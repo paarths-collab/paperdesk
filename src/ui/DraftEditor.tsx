@@ -1,4 +1,5 @@
 import { useRef, useEffect, useId, useMemo, useState } from "react";
+import { directed, lineDirection } from "../reader/direction";
 import type { Doc, DocKind } from "../lib/types";
 import { classifyDoc, findDoubles, GENRES, sanitizeArticle, saveDoc, useAiSettings } from "./deps";
 import { beginning, fileSize, keepFile, newDocOf, readingTime, saidDouble, sortingOf, type Draft, type NewDoc } from "./draft-logic";
@@ -81,6 +82,7 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER,
   // A whole book would take long to show here: its beginning is enough to see that it came in well.
   const start = useMemo(() => beginning(r.html), [r]);
   const safeHtml = useMemo(() => sanitizeArticle(start), [start]);
+  const page = useMemo(() => directed(safeHtml), [safeHtml]);
   const images = useMemo(() => countImages(r.html), [r]);
   const genres = [...new Set([...GENRES, ai.genre].filter(Boolean))];
 
@@ -140,9 +142,9 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER,
       {/* It scrolls, so the arrow keys must be able to reach it. */}
       <article className="card preview" tabIndex={0} aria-label={`Text of ${title || r.title || "this item"}`}>
         <p className="kick mono">{draft.kick}</p>
-        <h2 className="t" lang={r.lang} dir="auto">{title || r.title}</h2>
+        <h2 className="t" lang={r.lang} dir={lineDirection(title || r.title, page.dir)}>{title || r.title}</h2>
         {by && <p className="by">{by}</p>}
-        <div className={`prose${keepImages ? "" : " noimg"}`} lang={r.lang} dir="auto" dangerouslySetInnerHTML={{ __html: safeHtml }} />
+        <div className={`prose${keepImages ? "" : " noimg"}`} lang={r.lang} dir={page.dir} dangerouslySetInnerHTML={{ __html: page.html }} />
         {start.length < r.html.length && <p className="more-note">This is the beginning. The whole text will be saved.</p>}
       </article>
       <aside className="card side" aria-label="Details">
