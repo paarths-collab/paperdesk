@@ -28,6 +28,8 @@ export function StorageSection() {
       <Pictures />
       <OriginalFiles />
       <Protection />
+      {/* Written by the build (scripts/licences.mjs). Whoever shares the software asks for this. */}
+      <p className="muted small set-foot">Paperdesk is built with open-source software and typefaces: <a href="/licences.txt" target="_blank">licences of the software</a>, <a href="/typefaces.txt" target="_blank">licences of the typefaces</a>.</p>
     </Section>
   );
 }

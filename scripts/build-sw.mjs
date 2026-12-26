@@ -28,7 +28,8 @@ export async function buildServiceWorker(dist = resolve(HERE, "../dist")) {
   const hash = createHash("sha256").update(template);
   for (const path of paths) hash.update(path).update("\0").update(await readFile(join(dist, path))).update("\0");
   const version = hash.digest("hex").slice(0, 16);
-  const shell = ["/", ...paths.filter((path) => !isFont(path) || isFirst(path)).map((path) => `/${path}`)];
+  // The lists of licences are read on a page of their own, which needs a connection anyway.
+  const shell = ["/", ...paths.filter((path) => (!isFont(path) || isFirst(path)) && !path.endsWith(".txt")).map((path) => `/${path}`)];
   // Browsers with a service worker all read .woff2; the older .woff files are never asked for.
   const later = paths.filter((path) => path.endsWith(".woff2") && !isFirst(path)).map((path) => `/${path}`);
   const source = template
