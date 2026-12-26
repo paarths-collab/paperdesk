@@ -42,3 +42,11 @@
     }
   } catch (e) { /* the app applies the settings again once it loads */ }
 })();
+
+/* "Try again" on the page the app never took over (index.html). Sent as a form it only jumps within the page when the
+   address names a place (#/read/…), and it drops what was shared to the app (?share-…). This asks for the page again. */
+document.addEventListener("submit", function (e) {
+  if (e.target.className !== "starting") return;
+  e.preventDefault();
+  location.reload();
+});

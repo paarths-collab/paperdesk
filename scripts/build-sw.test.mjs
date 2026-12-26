@@ -49,6 +49,18 @@ test("the page has words and a way on for when the app's script can't start", as
   assert.doesNotMatch(root, /<script|\son\w+=/, "it needs no script");
 });
 
+test("\u201cTry again\u201d asks for the page again, whatever the address says", async () => {
+  const boot = await readFile(resolve(dirname(fileURLToPath(import.meta.url)), "../public/boot.js"), "utf8");
+  let submit, reloads = 0, kept = 0;
+  vm.runInContext(boot, vm.createContext({ document: { addEventListener: (type, fn) => { if (type === "submit") submit = fn; } }, location: { hash: "#/read/essay", reload: () => { reloads++; } } }));
+  const press = (className) => submit({ target: { className }, preventDefault: () => { kept++; } });
+  press("starting");
+  press("starting");
+  assert.deepEqual([reloads, kept], [2, 2]);
+  press("another-form");
+  assert.deepEqual([reloads, kept], [2, 2], "the app's own forms are left alone");
+});
+
 // ---- behaviour of public/sw.js, run against a small in-memory Cache Storage ----
 const SW = await readFile(resolve(dirname(fileURLToPath(import.meta.url)), "../public/sw.js"), "utf8");
 const O = "https://reader.test";
