@@ -55,17 +55,18 @@ function Bar({ on, beside, reading, onStop, onOff, onChange }: { on: Now; beside
   const note = beside.problem ? beside.problem.message || "That didn’t work." : beside.held ? `Stopped: only ${beside.left} AI answers left today.`
     : beside.asking ? "Writing…" : beside.failed ? "Some paragraphs stayed as they are." : !help.ready ? "Only what was made before is shown." : "";
   const here = () => { const b = unitsOf(api).blockAt(lookingAt(r)); if (b) beside.toggle(b); };
-  // While it is read aloud the bar keeps to one line, so as not to cover more of what is followed.
-  const oneLine = reading && !beside.problem && !beside.held;
+  // While it is read aloud the bar keeps to one line, so as not to cover more of what is followed. On a phone, while
+  // anything sounds, it shrinks to its globe (language.css), unless something here needs an answer.
+  const stuck = !!beside.problem || beside.held;
   return (
-    <div className="rx-bar lg-bar" role="group" aria-label={name} data-reading={oneLine || undefined}>
-      <button type="button" onClick={onChange}><Icon name="globe" /><span>{name}</span></button>
+    <div className="rx-bar lg-bar" role="group" aria-label={name} data-reading={(reading && !stuck) || undefined} data-sounding={reading || r.narr?.playing || undefined} data-stuck={stuck || undefined}>
+      <button type="button" className="lg-name" aria-label={name} onClick={onChange}><Icon name="globe" /><span>{name}</span></button>
       {note && <span className="lg-note" role="status">{note}</span>}
       {beside.problem && <button type="button" onClick={beside.retry}>Try again</button>}
       {beside.held && <button type="button" onClick={beside.goOn}>Go on</button>}
-      {reading && <button type="button" aria-label="Stop reading" onClick={onStop}><Icon name="pause" />Stop</button>}
-      {on.show === "tap" && !reading && <button type="button" onClick={here}>This paragraph</button>}
-      <button type="button" aria-label={`Switch off ${name}`} onClick={onOff}><Icon name="x" /></button>
+      {reading && <button type="button" aria-label="Stop reading" onClick={onStop}><Icon name="pause" /><span>Stop</span></button>}
+      {on.show === "tap" && !reading && <button type="button" className="lg-here" onClick={here}>This paragraph</button>}
+      <button type="button" className="lg-off" aria-label={`Switch off ${name}`} onClick={onOff}><Icon name="x" /></button>
     </div>
   );
 }
@@ -108,6 +109,7 @@ function useReadAloud(on: Now | null, beside: Beside) {
     pause,
     resume: () => again.current(),
     stopAfter: (minutes) => { clearTimeout(timer.current); if (minutes) timer.current = window.setTimeout(pause, minutes * 60_000); },
+    outdone: () => clearTimeout(timer.current),
   }).current;
 
   const read = (from?: number) => {

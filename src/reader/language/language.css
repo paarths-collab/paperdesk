@@ -18,3 +18,12 @@
 .rx-bar.lg-bar[data-reading] button:first-child{flex:0 1 auto;min-width:44px}
 .rx-bar.lg-bar[data-reading] button:not(:first-child){flex:none}
 .rx-bar.lg-bar .lg-note{flex:1 1 8em;min-width:0;font:400 13px/1.35 var(--ui-font);color:var(--muted)}
+
+/* A phone, also on its side: while something sounds, or a conversation has its bar there, this one is only its globe
+   (with the way to stop its own reading). The globe opens the sheet, where it can be switched off; a tap on a
+   paragraph still shows its other words. */
+@media (max-width:639px), (pointer:coarse) and (max-height:500px){
+  .rx-bar.lg-bar[data-sounding]:not([data-stuck]),.rx-dock:has(.pc-bar) .rx-bar.lg-bar:not([data-stuck]){flex-wrap:nowrap;gap:0;padding:0}
+  .rx-bar.lg-bar[data-sounding]:not([data-stuck]) :is(span,.lg-off,.lg-here),.rx-dock:has(.pc-bar) .rx-bar.lg-bar:not([data-stuck]) :is(span,.lg-off,.lg-here){display:none}
+  .rx-bar.lg-bar[data-sounding]:not([data-stuck]) button,.rx-dock:has(.pc-bar) .rx-bar.lg-bar:not([data-stuck]) button{width:44px;padding:0}
+}

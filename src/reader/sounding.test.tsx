@@ -152,6 +152,30 @@ it("never lets a conversation and a translation talk at once", async () => {
   expect([talking(), !!s.button("Stop reading")]).toEqual([true, false]);
 }, 20_000);
 
+it.each(["closed", "out of time"])("leaves the reading voice alone when a paused conversation is %s", async (how) => {
+  s = await showPart(<><Listening /><Podcast /></>);
+  await converse();
+  if (how === "out of time") {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    await s.run("podcast");
+    await s.act(() => { const after = [...document.querySelectorAll<HTMLSelectElement>(".pc-set select")].at(-1)!; after.value = "5"; after.dispatchEvent(new Event("change", { bubbles: true })); });
+    await s.act(() => s!.r.setSheet(null));
+  }
+  await s.press("Pause");
+  await s.act(() => s!.api.narrator.play());
+  await sleep(300);
+  const cancel = vi.mocked(window.speechSynthesis.cancel);
+  cancel.mockClear();
+  if (how === "closed") await s.press("Close the conversation");
+  else {
+    // The other voice has started, so the time that was set is over.
+    await s.run("podcast");
+    expect([...document.querySelectorAll<HTMLSelectElement>(".pc-set select")].at(-1)!.value).toBe("0");
+    await s.act(() => vi.advanceTimersByTimeAsync(5 * 60_000 + 100));
+  }
+  expect(cancel).not.toHaveBeenCalled();
+});
+
 describe("asked for by voice", () => {
   const heard = () => now()?.text;
   const sense = { found: true, source: "wiktionary", word: "spotlight", url: "https://en.wiktionary.org/wiki/spotlight", senses: [{ pos: "noun", meaning: "A bright lamp that lights one place.", example: "Stand in it." }] };

@@ -19,6 +19,11 @@
 .ln-phone .ln-about span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
 .ln-phone .ln-about span + span{font-size:13px;color:var(--player-dim)}
 .ln-phone .ln-about b{font-weight:600}
+/* On a phone on its side the player stands beside the bar, not on top of it. */
+@media (pointer:coarse) and (max-height:500px) and (min-width:640px){
+  .rd-pocket .dock:has(.ln-phone){display:flex;align-items:center;justify-content:center;gap:8px}
+  .rd-pocket .dock:has(.ln-phone) > *{flex:1;min-width:0;margin:0}
+}
 /* In focus mode the bar below it is gone, but help and notes are in the corners there. */
 [data-focus="on"] .rd-pocket .dock:has(.ln-phone){padding-bottom:calc(60px + env(safe-area-inset-bottom,0px))}
 

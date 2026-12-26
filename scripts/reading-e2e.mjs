@@ -136,6 +136,15 @@ async function openActSheet(page, press) {
   await page.getByRole('dialog', { name: 'What can I do with this?' }).locator('li').first().waitFor();
 }
 
+/** The AI, stood in for: a translation of as many paragraphs as were sent, or a short conversation. */
+async function standInAi(page) {
+  const talk = { title: 'Two lines', lines: ['This piece is about why attention wanders, and what can be done about it on a bad day.', 'I lose the thread all the time. Is that normal?', 'It happens to everyone.', 'So what should I try first?'].map((text, i) => ({ who: i % 2 ? 'B' : 'A', text, quote: '' })) };
+  const answer = (body) => body.task === 'podcast' ? talk : { parts: Array.from({ length: JSON.stringify(body).match(/(?:\\n\\n|":")\[\d+\] /g).length }, () => 'नमस्ते') };
+  await page.route('**/api/ai', (r) => r.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: [{ t: JSON.stringify(answer(r.request().postDataJSON())) }, { done: true, sources: [], model: 'Stand-in' }].map((o) => `data: ${JSON.stringify(o)}\n\n`).join('') }));
+  const count = { used: 1, limit: 80 };
+  await page.route('**/api/ai/usage', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ available: true, day: '2026-01-01', quick: count, deeper: count, web: count, voice: count }) }));
+}
+
 async function check() {
   const chromium = await findPlaywright();
   if (!chromium) return withoutPlaywright('read in');
@@ -602,10 +611,7 @@ async function check() {
     });
     await step('a translation stands beside the words and moves none of them (the AI is a stand-in)', async () => {
       const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true });
-      const answer = (body) => ({ parts: Array.from({ length: JSON.stringify(body).match(/(?:\\n\\n|":")\[\d+\] /g).length }, () => 'नमस्ते') });
-      await page.route('**/api/ai', (r) => r.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: [{ t: JSON.stringify(answer(r.request().postDataJSON())) }, { done: true, sources: [], model: 'Stand-in' }].map((o) => `data: ${JSON.stringify(o)}\n\n`).join('') }));
-      const count = { used: 1, limit: 80 };
-      await page.route('**/api/ai/usage', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ available: true, day: '2026-01-01', quick: count, deeper: count, web: count, voice: count }) }));
+      await standInAi(page);
       await go('#/');
       await table(page, 'docs', [{ id: 'beside', kind: 'article', title: 'Two lines', author: '', siteName: '', url: '', sourceKey: '', html: '<p>The first line stays where it is.</p><p>So does the second.</p>', text: 'The first line stays where it is.\n\nSo does the second.', words: 11, leadImage: '', published: '', summary: '', genre: 'General', tags: [], userSet: {}, previewOnly: false, folderId: '', extractor: 'test', addedAt: Date.now(), openedAt: 0, progress: 0, done: false, updatedAt: Date.now(), deleted: false }]);
       await page.reload();
@@ -619,6 +625,56 @@ async function check() {
       assert.equal(await page.locator('rd-beside').count(), 2);
       assert.equal(await words(), before);
       await press(/^Switch off/);
+      assert.equal(await page.locator('rd-beside').count(), 0);
+      await context.close();
+    });
+    await step('on a phone, upright or on its side, what is heard leaves most of the screen to the text (the AI is a stand-in)', async () => {
+      const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true });
+      await standInAi(page);
+      await page.addInitScript(axe);
+      await go('#/');
+      const lines = Array.from({ length: 12 }, (_, i) => `Paragraph ${i + 1} is about attention, and why it wanders when one is tired.`);
+      await table(page, 'docs', [{ id: 'heard', kind: 'article', title: 'Heard', author: '', siteName: '', url: '', sourceKey: '', html: lines.map((l) => `<p>${l}</p>`).join(''), text: lines.join('\n\n'), words: 168, leadImage: '', published: '', summary: '', genre: 'General', tags: [], userSet: {}, previewOnly: false, folderId: '', extractor: 'test', addedAt: Date.now(), openedAt: 0, progress: 0, done: false, updatedAt: Date.now(), deleted: false }]);
+      await page.reload();
+      await go('#/read/heard');
+      await press('Ways to read');
+      await press(/^Show a translation/);
+      await press('Show it');
+      await page.locator('rd-beside').first().waitFor();
+      await go('#/read/heard?do=podcast');
+      await press('Make it');
+      await page.getByText('Written by AI from').waitFor();
+      await press('Play');
+      await page.keyboard.press('Escape');
+      const sizes = [PHONE, { width: 360, height: 740 }, { width: PHONE.height, height: PHONE.width }];
+      /** At each size: how much of the foot of the screen the bars take, and whether each can be pressed. */
+      const fits = async (what, most) => {
+        for (const size of sizes) {
+          await page.setViewportSize(size);
+          await page.waitForTimeout(500);
+          const top = await page.evaluate(() => Math.min(...[...document.querySelectorAll('.pc-bar, .rx-bar, .ln-phone, .tabbar')].map((e) => e.getBoundingClientRect()).filter((b) => b.height).map((b) => b.top)));
+          const covered = Math.round(size.height - top), limit = most[size.height < 500 ? 1 : 0];
+          assert.ok(covered <= limit, `${what} at ${size.width} × ${size.height}: the bars cover ${covered} px`);
+          assert.deepEqual(await faults(page), [], `${what} at ${size.width} × ${size.height}`);
+        }
+        await page.setViewportSize(PHONE);
+      };
+      const wide = async (selector) => (await page.locator(selector).boundingBox()).width;
+      // Two people talking: the translation is one small button beside them.
+      assert.ok(await wide('.lg-bar') <= 48, 'the translation bar is small');
+      await fits('a conversation playing', [200, 120]);
+      // Paused, the conversation folds to one row.
+      await page.locator('.pc-play').click();
+      assert.ok((await page.locator('.pc-bar').boundingBox()).height <= 50, 'a paused conversation is one line');
+      await fits('a conversation paused', [130, 120]);
+      // The reading voice on top of that.
+      await press('Listen');
+      await page.locator('.ln-phone').waitFor();
+      await fits('reading aloud with a paused conversation', [200, 120]);
+      // What the small button stands for is still there to be had.
+      await press(/translation$/);
+      await press('Switch it off');
+      await page.keyboard.press('Escape');
       assert.equal(await page.locator('rd-beside').count(), 0);
       await context.close();
     });

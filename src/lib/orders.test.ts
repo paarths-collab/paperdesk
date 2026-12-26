@@ -71,10 +71,12 @@ describe("what is said to the reader", () => {
 });
 
 describe("asking for a note", () => {
-  it.each(["note", "note likho", "नोट लिखो", "note please", "note this", "make a note please", "note that down", "note it down", "take a note", "नोट करो", "note likho please"])("“%s” opens one and saves none of those words", (said) => {
+  it.each(["note", "note likho", "नोट लिखो", "note please", "note this", "make a note please", "note that down", "note it down", "take a note", "नोट करो", "note likho please",
+    "note banao", "note bana do", "नोट बनाओ", "note likh do", "make a note of this", "add a note to this sentence", "नोट बना दो", "note kar do na", "add a note to this sentence:"])("“%s” opens one and saves none of those words", (said) => {
     expect(understand(said).order).toEqual({ kind: "command", id: "note" });
   });
-  it.each([["note this is the main point", "this is the main point"], ["note likho Ravi se poochna", "Ravi se poochna"], ["note: down with it all", "down with it all"]])("keeps the words of “%s”", (said, text) => {
+  it.each([["note this is the main point", "this is the main point"], ["note likho Ravi se poochna", "Ravi se poochna"], ["note: down with it all", "down with it all"],
+    ["note: do it for me", "do it for me"], ["note you can do it", "you can do it"], ["note - this", "this"], ["add a note to this sentence: check the date", "check the date"], ["note that you can do it", "you can do it"], ["note likh do: doodh lana", "doodh lana"]])("keeps the words of “%s”", (said, text) => {
     expect(understand(said).order).toEqual({ kind: "note", text });
   });
 });

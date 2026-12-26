@@ -118,9 +118,18 @@ const DEFINE = [
   /^(.{1,60}?) (?:ka|ki|का|की) (?:matlab|arth|meaning|मतलब|अर्थ)(?: kya| क्या)?(?: hai| hota hai| है| होता है)?(?: batao| बताओ)?$/u,
   /^(.{1,60}?) (?:matlab|मतलब) (?:kya|क्या)(?: hai| hota hai| है| होता है)?$/u,
 ];
-const NOTE = /^\s*(?:(?:please|add a|make a|take a|write a)\s+)?(?:note\s+karo|note(?:\s+(?:down|that))?|नोट(?:\s+करो)?)(?:\s*[:,\-–]\s*|\s+|$)(.*)$/iu;
-/** After "note", these are still part of asking for one: there is nothing to write down yet. */
-const ASKING = new Set([...SMALL, ..."down here one karo kar do likho lo लिखो लिख लो करो कर दो".split(" ")]);
+const NOTE = /^\s*(?:(?:please|add a|make a|take a|write a)\s+)?(?:note\s+karo|note(?:\s+(?:down|that))?|नोट(?:\s+करो)?)(?=$|[\s:,\-–])(.*)$/iu;
+/** "Note likho …": the verb is part of asking, not of the note. */
+const WRITE = /^(?:likho|likh do|लिखो|लिख दो)(?:\s*[:,\-–]\s*|\s+)/iu;
+/** What may follow "note" and still be only asking for one: "bana do", "of this", "to this sentence". Whole phrases,
+ *  not loose words: "you can do it" is something to write down. */
+const ASKING = new RegExp(`^(?:(?:${[
+  "(?:(?:of|to|on|for|about) )?(?:this|that)(?: (?:sentence|line|paragraph|word|passage|part|page))?",
+  "it|down|here|one|for me|mere liye|मेरे लिए|यहाँ|यहां",
+  "(?:bana|likh|kar)(?: (?:do|lo|dijiye|lijiye|de))|banao|likho|karo",
+  "(?:बना|लिख|कर)(?: (?:दो|लो|दीजिए|लीजिए|दे))|बनाओ|लिखो|करो",
+  "please|plz|pls|now|zara|jara|ji|na|ज़रा|जरा|कृपया|जी|ना",
+].join("|")})(?: |$))*$`, "u");
 const QUESTION = /^(?:what|why|how|who|whom|when|where|which|is|are|was|were|does|do|did|can|could|should|kya|kyun|kyon|kaise|kaun|kab|kahan|क्या|क्यों|कैसे|कौन|कब|कहाँ|कहां)\b|(?:^|\s)(?:kya|kyun|kyon|kaise|kaun|क्या|क्यों|कैसे|कौन)(?=\s|$)/u;
 
 /** How many letters would have to change. */
@@ -149,6 +158,13 @@ function nearTo(said: string): Order[] {
   return found.sort((a, b) => a.how - b.how).map((f) => f.order).filter((o) => { const k = JSON.stringify(o); return !seen.has(k) && !!seen.add(k); }).slice(0, 2);
 }
 
+/** The order in what came after "note". After a colon or a dash it is always the note itself. */
+function noteFrom(rest: string): Order {
+  const after = rest.trim().replace(WRITE, "").replace(/^,\s*/u, ""), mark = /^([^:]*?)\s*(?::|^[-–])\s*(.*)$/u.exec(after);
+  if (mark && ASKING.test(tidy(mark[1]))) return mark[2] ? { kind: "note", text: mark[2] } : cmd("note");
+  return ASKING.test(tidy(after)) ? cmd("note") : { kind: "note", text: after };
+}
+
 export function understand(heard: string): Understood {
   const sure = (order: Order): Understood => ({ order, near: [] });
   const said = heard.replace(/\s+/g, " ").trim().replace(/[.!।]+$/u, "");
@@ -158,10 +174,7 @@ export function understand(heard: string): Understood {
   if (known) return sure(known);
   // What follows "note" is the person's own words, kept as said. With none there, a note is opened for them.
   const note = NOTE.exec(said);
-  if (note) {
-    const text = note[1].trim().replace(/^(?:likho|लिखो)(?:\s*[:,\-–]\s*|\s+)/iu, "");
-    return sure(tidy(text).split(" ").every((w) => !w || ASKING.has(w)) ? cmd("note") : { kind: "note", text });
-  }
+  if (note) return sure(noteFrom(note[1]));
   for (const pattern of STOP_IN) {
     const m = pattern.exec(all) ?? pattern.exec(short), minutes = m ? numberIn(m[1]) : NaN;
     if (minutes >= 1 && minutes <= 240) return sure({ kind: "stop-in", minutes });
