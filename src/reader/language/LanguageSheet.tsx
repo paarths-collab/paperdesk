@@ -11,7 +11,13 @@ import { canSpeak, hasVoice } from "./aloud";
 import type { Beside } from "./useBeside";
 
 const OTHER = "Other…";
-const SHOWS: readonly (readonly [Show, string])[] = [["both", "Both"], ["only", "Only the new words"], ["tap", "When I tap a paragraph"]];
+const SHOWS: readonly (readonly [Show, string])[] = [["both", "Both"], ["only", "Only new"], ["tap", "On a tap"]];
+
+const SAYS: Record<Show, string> = {
+  both: "The new words go under each paragraph.",
+  only: "The original is folded away; a press brings any paragraph back.",
+  tap: "Tap a paragraph to see its new words. This uses the fewest answers.",
+};
 
 export function LanguagePick({ value, onChange }: { value: string; onChange(v: string): void }) {
   const id = useId(), listed = LANGUAGES.some((l) => l.name === value), [other, setOther] = useState(!listed && !!value);
@@ -70,13 +76,16 @@ export function LanguageSheet({ mode, on, beside, reading, onStart, onShow, onSt
         ? <button type="button" className="rx-btn" onClick={onStop}>Switch it off</button>
         : <button type="button" className="rx-btn is-main" data-first disabled={(!can && !stored) || (mode === "translate" && !lang.trim())} onClick={() => { pick(mode === "translate" ? { lang: target.mode === "translate" ? target.lang : lang } : { level }); onStart(target, show); r.setSheet(null); }}>Show it</button>}
     >
+      <div className="lg-seg">
       {mode === "translate"
         ? <LanguagePick value={lang} onChange={(v) => pick({ lang: v })} />
         : <Seg name="How much simpler" value={level} options={[[1, "Simpler"], [2, "Much simpler"]]} onPick={(v) => pick({ level: v })} />}
       <h3 className="lg-h">Show</h3>
       <Seg name="Show" value={show} options={SHOWS} onPick={(v) => pick({ show: v })} />
+      </div>
+      <p className="rx-note">{SAYS[show]}</p>
       {can
-        ? <p className="rx-note">About 1 AI answer per screen{beside.left === null ? "" : `; ${beside.left} left today`}. What is translated once is kept, and free the next time.</p>
+        ? <p className="rx-note">About 1 AI answer per screen{beside.left === null ? "" : `; ${beside.left} left today`}. What is made once is kept, and free the next time.</p>
         : (
           <>
             <p className="rx-note">{help.ready ? "Your settings send only words you select: select a passage and press “Translate” there." : `${help.why} Showing paragraphs this way needs AI.`}{stored ? " What was made before is still here." : ""}</p>

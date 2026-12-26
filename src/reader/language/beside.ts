@@ -3,8 +3,9 @@
 // copying, search, highlights and reading aloud of the original stay exactly as they were.
 import type { KitApi } from "../kit";
 
-const STYLE = `:host{display:block;margin:0 0 1.2em;padding-inline-start:.8em;border-inline-start:2px solid var(--line);cursor:default}
-:host([data-folded]){border-inline-start-color:var(--accent-line)}
+const STYLE = `/* (!important: the page’s own reset would otherwise take the space away.) */
+:host{display:block;margin:-.4em 0 1.4em!important;padding-inline-start:.7em!important;border-inline-start:2px solid var(--rule)!important;cursor:default}
+:host([data-folded]){margin-top:0!important;border-inline-start-color:var(--accent)!important}
 :host([data-said]){background:var(--accent-soft)}
 p{margin:0;color:var(--ink);overflow-wrap:break-word;white-space:pre-line}
 :host(:not([data-folded])) p{color:var(--muted)}
@@ -12,6 +13,8 @@ button{all:unset;display:inline-flex;align-items:center;min-height:44px;cursor:p
 button:focus-visible{outline:2px solid var(--accent)}
 [hidden]{display:none}`;
 const TAG = "rd-beside";
+/** Lists take only their items, so for these the words go inside. */
+const INSIDE = /^(LI|DT|DD)$/;
 export const FOLDED = "data-rd-folded";
 
 export interface Words {
@@ -22,7 +25,7 @@ export interface Words {
 }
 
 export function besideOf(block: Element): HTMLElement | null {
-  const el = block.tagName === "LI" ? block.lastElementChild : block.nextElementSibling;
+  const el = INSIDE.test(block.tagName) ? block.lastElementChild : block.nextElementSibling;
   return el?.tagName.toLowerCase() === TAG ? (el as HTMLElement) : null;
 }
 
@@ -36,8 +39,7 @@ export function put(api: KitApi, block: Element, words: Words, onShow: () => voi
     root.innerHTML = `<style>${STYLE}</style><p dir="auto"></p><button type="button">Show the original</button>`;
     // A press here is about these words: it moves no guide and marks nothing.
     host.addEventListener("click", (e) => e.stopPropagation());
-    // A list takes only items, so there it goes inside its own.
-    if (block.tagName === "LI") block.append(host); else block.after(host);
+    if (INSIDE.test(block.tagName)) block.append(host); else block.after(host);
   }
   const root = host.shadowRoot!, p = root.querySelector("p")!, button = root.querySelector("button")!;
   p.textContent = words.text;
@@ -46,7 +48,7 @@ export function put(api: KitApi, block: Element, words: Words, onShow: () => voi
   button.onclick = onShow;
   host.toggleAttribute("data-folded", words.folded);
   // A list item holds the words, so it can't be taken away whole: its own letters are made to take no room.
-  if (block.tagName === "LI" && words.folded && !block.hasAttribute(FOLDED)) host.style.fontSize = getComputedStyle(block).fontSize;
+  if (INSIDE.test(block.tagName) && words.folded && !block.hasAttribute(FOLDED)) host.style.fontSize = getComputedStyle(block).fontSize;
   else if (!words.folded) host.style.fontSize = "";
   block.toggleAttribute(FOLDED, words.folded);
   back();

@@ -19,6 +19,7 @@ const TITLE = "Mr|Mrs|Miss|Ms|Mx|Dr|Sir|Lady|Lord|Captain|Capt|Colonel|Col|Gener
 const WORD = "\\p{Lu}[\\p{L}\\p{M}]*(?:[’'-]\\p{Lu}?[\\p{L}\\p{M}]+)*";
 /** A title and/or capitalised words, with "de", "von" and the like between them. */
 const NAME = new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])(?:(?:${TITLE})\\.?[ \\u00a0]+)?${WORD}(?:(?:[ \\u00a0]+(?:de|von|van|da|del|der|la|le|bin))*[ \\u00a0]+${WORD})*`, "gu");
+const PLACE = /\s(?:Park|Hall|House|Street|Road|Lane|Square|Court|Abbey|Castle|Lodge|Cottage|Manor|River|Lake|Island|City|County|Station|Bridge|Hill)$/u;
 const TITLED = new RegExp(`^(?:${TITLE})\\.?\\s+`, "u");
 const ONLY_TITLE = new RegExp(`^(?:${TITLE})$`, "u");
 /** Words written with a capital that are nobody's name, or only begin a sentence. */
@@ -107,7 +108,8 @@ export async function findPeople(text: string, blocks: readonly Span[], upTo: nu
     }
     people.push({ name, also: [], mentions: list.map(({ start, end }) => ({ start, end })) });
   }
-  return together(people).filter((p) => p.mentions.length > 1 || TITLED.test(p.name)).sort((a, b) => b.mentions.length - a.mentions.length || a.mentions[0].start - b.mentions[0].start);
+  // "Netherfield Park" is somewhere, and so is "Netherfield" where it stands for that.
+  return together(people).filter((p) => ![p.name, ...p.also].some((n) => !TITLED.test(n) && PLACE.test(n))).filter((p) => p.mentions.length > 1 || TITLED.test(p.name)).sort((a, b) => b.mentions.length - a.mentions.length || a.mentions[0].start - b.mentions[0].start);
 }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");

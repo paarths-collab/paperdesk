@@ -3,7 +3,6 @@ import "fake-indexeddb/auto";
 import { afterEach, describe, expect, it } from "vitest";
 import { useCommand } from "../reader";
 import { showPart, type Shown } from "../test-reader";
-import { Language } from "../language/Language";
 import { People } from "../people/People";
 import { Podcast } from "../podcast/Podcast";
 import { Talk } from "../talk/Talk";
@@ -20,7 +19,7 @@ function Takes() {
 
 describe("more ways in", () => {
   it("lists none that nobody takes on", async () => {
-    s = await showPart(<><Ways /><Language /><People /><Podcast /><Talk /></>);
+    s = await showPart(<><Ways /><People /><Podcast /><Talk /></>);
     await s.run("ways");
     expect(rows()).toEqual(["One sentence at a time", "Speed reading", "Listen", "Text, spacing and colours"]);
   });

@@ -106,7 +106,7 @@ function All({ cast, blocks, upTo, setup, ai: data, setAi, saidOf, onOpen, chang
   const [query, setQuery] = useState(""), [shown, setShown] = useState(60);
   const terms = useMemo(() => {
     if (!cast || !upTo) return [];
-    const names = new Set(cast.flatMap((p) => [p.name, ...p.also]).flatMap((n) => fold(n).split(" ")));
+    const names = new Set(["mr", "mrs", "miss", "dr", "sir", "lady", "lord", ...cast.flatMap((p) => [p.name, ...p.also]).flatMap((n) => fold(n).split(" "))]);
     return keyTerms(wordsOf(api.root, Math.max(0, upTo - 60_000), upTo), 16, unitsOf(api).lang).filter((t) => !fold(t).split(" ").some((w) => names.has(w))).slice(0, 10);
   }, [cast, upTo]); // eslint-disable-line react-hooks/exhaustive-deps
   const q = fold(query.trim());

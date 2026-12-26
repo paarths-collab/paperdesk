@@ -6,7 +6,7 @@ import { askParts, batchOf, keepParts, keptPart, piecesOf, translatedByBrowser, 
 import { getKept } from "../../lib/study";
 import { selectWords, showPart, type Shown, type ShowOptions } from "../test-reader";
 import { besideOf, put, takeAll } from "./beside";
-import { extraFor } from "./hard";
+import { extraFor, slowFactor } from "./hard";
 import { Language } from "./Language";
 
 const ai = vi.hoisted(() => ({ on: true, asked: vi.fn(), used: 0 }));
@@ -70,7 +70,7 @@ describe("translations beside the text", () => {
     await show();
     await s!.run("translate");
     await wait();
-    await s!.press("Only the new words");
+    await s!.press("Only new");
     await s!.press("Show it");
     await wait();
     const p = s!.page.querySelector("p")!;
@@ -100,7 +100,7 @@ describe("translations beside the text", () => {
     await show();
     await s!.run("translate");
     await wait();
-    await s!.press("When I tap a paragraph");
+    await s!.press("On a tap");
     await s!.press("Show it");
     await wait();
     expect(ai.asked).not.toHaveBeenCalled();
@@ -110,6 +110,30 @@ describe("translations beside the text", () => {
     expect(count(sent(ai.asked.mock.calls[0]))).toBe(1);
     await s!.act(() => s!.page.querySelector("p")!.click());
     expect(beside()).toEqual([]);
+  });
+  it("reads the other words aloud, paragraph by paragraph, in that language", async () => {
+    const said: { text: string; lang: string }[] = [];
+    vi.stubGlobal("SpeechSynthesisUtterance", class { lang = ""; rate = 1; voice = null; onend: (() => void) | null = null; onerror = null; constructor(public text: string) {} });
+    vi.stubGlobal("speechSynthesis", { getVoices: () => [], cancel: () => {}, speak: (u: { text: string; lang: string; onend(): void }) => { said.push({ text: u.text, lang: u.lang }); setTimeout(() => u.onend(), 5); }, addEventListener: () => {}, removeEventListener: () => {} });
+    try {
+      await show();
+      await start();
+      await s!.run("translate");
+      await wait();
+      await s!.press("Read it in Hindi");
+      await wait();
+      expect(said.map((x) => x.text)).toEqual(["अनुवाद 1", "अनुवाद 2", "अनुवाद 3", "अनुवाद 4"]);
+      expect(said[0].lang).toBe("hi");
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("offers simpler words after several asks for help, once, and switches nothing on by itself", async () => {
+    await show();
+    let now = Date.now();
+    const clock = vi.spyOn(Date, "now").mockImplementation(() => now);
+    for (let i = 0; i < 5; i++) { now += 5000; await s!.act(() => s!.r.emit("helped", { kind: "confused" })); }
+    clock.mockRestore();
+    expect(document.body.textContent!.split("Would simpler words help?")).toHaveLength(2);
+    expect(ai.asked).not.toHaveBeenCalled();
   });
   it("says what is needed without AI", async () => {
     ai.on = false;
@@ -175,6 +199,19 @@ describe("what is sent and kept", () => {
 });
 
 describe("slower over hard passages", () => {
+  it("takes longer at a sentence much harder than the item’s usual one, and comes back gently", async () => {
+    const easy = "The cat sat on the mat and the sun was warm that day. ";
+    const hard = "Notwithstanding considerable institutional heterogeneity, the epistemological presuppositions underlying contemporary macroeconomic interpretations necessitate extraordinarily circumspect reconsideration of methodological individualism. ";
+    await show({ html: `<p>${easy.repeat(8)}${hard}${easy.repeat(3)}</p>` });
+    const api = s!.api, at = (n: string, from = 0) => api.text().indexOf(n, from);
+    const h = slowFactor(api, at("Notwithstanding")), after = slowFactor(api, at("The cat", at("Notwithstanding"))), later = slowFactor(api, api.text().lastIndexOf("The cat"));
+    expect(slowFactor(api, 0)).toBe(1);
+    expect(h).toBeGreaterThan(1.2);
+    expect(h).toBeLessThanOrEqual(1 + 1 / 3);
+    expect(after).toBeGreaterThan(1);
+    expect(after).toBeLessThan(h);
+    expect(later).toBe(1);
+  });
   it("never speeds up, and slows by a third at most", () => {
     expect(extraFor(null, 8)).toBe(0);
     expect(extraFor(5, 8)).toBe(0);
