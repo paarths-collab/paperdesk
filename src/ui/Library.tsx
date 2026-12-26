@@ -474,6 +474,7 @@ function Item(props: {
             <div ref={menu} className={`menu${up ? " up" : ""}`}>
               <a href={hrefFor.read(d.id)}><Icon name="book" />Read</a>
               <a href={props.details}><Icon name="info" />Details</a>
+              <a href={hrefFor.read(d.id, { do: "overview" })}><Icon name="bulb" />What is this about?</a>
               <button type="button" onClick={props.onMove}><Icon name="folder-move" />Move to folder…</button>
               <label htmlFor={`g-${d.id}`}>Genre</label>
               <select id={`g-${d.id}`} value={d.genre} onChange={(e) => props.onGenre(e.target.value)}>

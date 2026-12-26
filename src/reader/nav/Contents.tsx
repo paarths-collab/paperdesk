@@ -2,7 +2,10 @@
 // The same list in both looks: a sheet in Pocket, a drawer (or a pane that stays) in Studio.
 import { memo, useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from "react";
 import { flushSync } from "react-dom";
+import { gistOf } from "../../lib/digest";
 import { inMinutes } from "../../lib/reading";
+import { ContentsExtras } from "../digest/ContentsExtras";
+import { useContents, useDigests } from "../digest/kept";
 import { useCommand, useKitEvent, useReader, type Reader } from "../reader";
 import { Sheet } from "../sheet";
 import { Icon } from "../shared";
@@ -76,6 +79,8 @@ function useMarkPlace(marks: Placed[], docked: boolean) {
 /** The list with everything around it. `done` closes what it is in; one that stays open (`docked`) follows the reading. */
 function ContentsList({ done, docked = false }: { done(): void; docked?: boolean }) {
   const r = useReader(), { api, list } = r, box = useRef<HTMLDivElement>(null), field = useRef<HTMLInputElement>(null);
+  // (The made list first: it gives the text its headings.)
+  const contents = useContents(), digests = useDigests();
   const entries = api ? outlineOf(api) : [], here = useHere(entries), marks = useBookmarks(), { place, marked } = useMarkPlace(marks, docked);
   const [query, setQuery] = useState("");
   const show = useMemo(() => toShow(entries, here.i, query), [entries, here.i, query]);
@@ -91,6 +96,9 @@ function ContentsList({ done, docked = false }: { done(): void; docked?: boolean
   const goTo = useRef((_i: number) => {});
   goTo.current = (i) => leave(() => goToSection(r, entries[i]));
   const onGo = useCallback((i: number) => goTo.current(i), []);
+  const points = useRef((_i: number) => {});
+  points.current = (i) => leave(() => r.run("digest", { offset: entries[i].start }));
+  const onPoints = useCallback((i: number) => points.current(i), []);
   if (!api) return null;
   const found = query.trim(), long = entries.length > LONG, listed = hasHeadings(entries);
   return (
@@ -100,6 +108,7 @@ function ContentsList({ done, docked = false }: { done(): void; docked?: boolean
           <button type="button" className="rx-btn nv-mark" data-on={marked} data-first={!listed || undefined} onClick={() => toggleBookmark(r, place())}>
             <Icon name="bookmark" />{marked ? "Remove bookmark" : "Bookmark this place"}
           </button>
+          {r.can("overview") && !found && <button type="button" className="nv-link" onClick={() => leave(() => r.run("overview"))}>What is this about?</button>}
           {long && !!marks.length && !found && <button type="button" className="nv-link" onClick={() => showMarks(box.current)}>{marks.length === 1 ? "1 bookmark" : `${marks.length} bookmarks`}</button>}
         </div>
         {long && (
@@ -121,10 +130,15 @@ function ContentsList({ done, docked = false }: { done(): void; docked?: boolean
       {!found && listed && !!marks.length && <h3 className="nv-h">Sections</h3>}
       {listed && (
         <ol className="nv-list" onKeyDown={moveFocus}>
-          {show.map((i) => <Row key={i} i={i} entry={entries[i]} state={stateOf(entries, i, here.i)} minutes={minutesIn(entries[i], api.text().length, api.totalMinutes)} left={i === here.i ? here.left : 0} marked={counts[i]} onGo={onGo} />)}
+          {show.map((i) => {
+            const state = stateOf(entries, i, here.i), read = state !== "ahead" && entries[i].level === 1, summed = read ? digests.find((d) => d.start === entries[i].start) : undefined;
+            return <Row key={i} i={i} entry={entries[i]} state={state} minutes={minutesIn(entries[i], api.text().length, api.totalMinutes)} left={i === here.i ? here.left : 0} marked={counts[i]} onGo={onGo}
+              gist={summed && gistOf(summed.summary, r.doc.lang)} onPoints={read && r.can("digest") ? onPoints : undefined} />;
+          })}
         </ol>
       )}
       {/* A text without headings has no list, but there is still a way through it. */}
+      {!found && <ContentsExtras parts={contents.parts} by={contents.by} made={listed && contents.parts.length > 0 && !api.sections().some((s) => s.el && /^H[23]$/.test(s.el.tagName))} />}
       {!listed && <p className="nv-note">This text has no headings, so there is no list of sections. A bookmark can keep a place for you instead.</p>}
       {!listed && <div className="nv-bar" aria-hidden="true"><span style={{ width: `${Math.round(r.progress.pct * 100)}%` }} /></div>}
       {found && !show.length && <p className="nv-note">No section has “{found}” in its title.</p>}
@@ -143,20 +157,21 @@ type State = "behind" | "in" | "here" | "ahead";
 /** "in" is the chapter around the part you are in. */
 const stateOf = (entries: Entry[], i: number, here: number): State => (i === here ? "here" : i > here ? "ahead" : entries[i].end > entries[here].start ? "in" : "behind");
 
-/** `left`: minutes left in it, when it is the one someone is in. Drawn again only when something about it changes. */
-const Row = memo(function Row({ i, entry, state, minutes, left, marked, onGo }: { i: number; entry: Entry; state: State; minutes: number; left: number; marked: number; onGo(i: number): void }) {
+/** `left`: minutes left in it, when it is the one someone is in. `gist`: what it said, in a line, once that was worked out. Drawn again only when something about it changes. */
+const Row = memo(function Row({ i, entry, state, minutes, left, marked, onGo, gist, onPoints }: { i: number; entry: Entry; state: State; minutes: number; left: number; marked: number; onGo(i: number): void; gist?: string; onPoints?(i: number): void }) {
   const here = state === "here", more = left > 0 && left < minutes ? `${inMinutes(left)} left` : "", lights = marked ? `${marked} highlight${marked === 1 ? "" : "s"}` : "";
   const line = [here && "You’re here", more, lights].filter(Boolean).join(" · ");
   return (
-    <li>
+    <li className={onPoints ? "has-points" : undefined}>
       <button
         type="button" className="nv-go" data-level={entry.level} data-state={state} aria-current={here ? "location" : undefined} data-first={here || undefined}
         onClick={() => onGo(i)}
       >
         {/* (The spaces between them are for screen readers and for voice control.) */}
-        <span className="nv-name"><b>{entry.title}</b>{line && <> <small>{line}</small></>}</span>{" "}
+        <span className="nv-name"><b>{entry.title}</b>{line && <> <small>{line}</small></>}{gist && <> <small className="nv-gist">{gist}</small></>}</span>{" "}
         {!!minutes && <span className="nv-min">{inMinutes(minutes)}</span>}
       </button>
+      {onPoints && <button type="button" className="nv-icon nv-points" aria-label={`Main points of “${entry.title}”`} title="Main points" onClick={() => onPoints(i)}><Icon name="points" /></button>}
     </li>
   );
 });

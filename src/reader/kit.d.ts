@@ -213,6 +213,8 @@ export interface KitApi {
   /** Where a saved spot is in the text now (its words are looked for when the text has changed). */
   findSpot(p: SavedSpot): number;
   sections(): Section[];
+  /** Headings for a text that has none of its own (a made contents list). `el` of such a section is its first paragraph. */
+  setSections(list: { title: string; start: number }[]): void;
   /** The text offset at a point of the window: -1 outside the article, and where something lies over it. */
   offsetAt(x: number, y: number): number;
   /** The same, whatever lies over the article: a sheet, a window, a card. */

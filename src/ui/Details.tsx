@@ -5,16 +5,20 @@ import type { Doc, Highlight, Note } from "../lib/types";
 import { coverFromFile } from "../lib/cover-image";
 import { flatten, folderOfDoc, NO_FOLDER, pathLabel } from "../lib/folders";
 import { canonColor, genreColor } from "../lib/palette";
-import { inMinutes } from "../lib/reading";
 import { Activity } from "./Activity";
 import { Empty } from "./common";
+import { FINISHED, TAKEAWAY, addToNote } from "../lib/digest";
 import { Cover, StatusPill } from "./Cover";
-import { allHighlights, GENRES, getDoc, listDocs, listNotes, moveDocs, removeDoc, updateDoc, useLive } from "./deps";
+import { allHighlights, GENRES, getDoc, getKept, keep as keepKept, listDocs, listNotes, moveDocs, newNote, removeDoc, saveNote, updateDoc, useLive } from "./deps";
 import { messageFor } from "./errors";
 import { folderHref, UNFILED, useFolders } from "./Folders";
 import { Icon } from "./icons";
 import { ItemOffline } from "./ItemOffline";
-import { kindLabel, lengthLabel, minutesLeft, relatedDocs, removeQuestion, statusOf } from "./library-logic";
+import { FinishCard } from "./item/FinishCard";
+import { Aim, Blocks, ByMeaning, leftLabel, WhereYouAre } from "./item/ItemBlocks";
+import { nextToRead, numbersOf } from "./item/numbers";
+import { useItem } from "./item/useItem";
+import { kindLabel, lengthLabel, relatedDocs, removeQuestion, statusOf } from "./library-logic";
 import { hrefFor, navigate, type Route } from "./router";
 import { toast } from "./toast";
 
@@ -61,7 +65,7 @@ export function Details({ route }: { route: Route }) {
       </div>
       {editing
         ? <Edit key={doc.id} doc={doc} done={hrefFor.item(id, keep)} back={back} />
-        : <Overview doc={doc} marks={mine} note={notes.find((n) => n.docId === id)} related={related} keep={keep} />}
+        : <Overview key={doc.id} doc={doc} docs={docs} marks={mine} note={notes.find((n) => n.docId === id)} related={related} keep={keep} />}
     </main>
   );
 }
@@ -116,23 +120,34 @@ function ReadingCard({ doc: d, marks, keep }: { doc: Doc; marks: number; keep: R
   );
 }
 
-function Overview({ doc: d, marks, note, related, keep }: { doc: Doc; marks: Highlight[]; note?: Note; related: Doc[]; keep: Record<string, string> }) {
-  const st = statusOf(d);
+function Overview({ doc: d, docs, marks, note, related, keep }: { doc: Doc; docs: Doc[]; marks: Highlight[]; note?: Note; related: Doc[]; keep: Record<string, string> }) {
+  const st = statusOf(d), item = useItem(d.id), [finished, setFinished] = useState(false);
   const pct = st === "finished" ? 100 : Math.round((d.progress || 0) * 100);
   async function finish(done: boolean) {
     // Past the end already: not finished again means starting over, or it would count as finished still.
     try { await updateDoc(d.id, { done, ...(!done && d.progress > 0.97 ? { progress: 0 } : {}) }); toast(done ? "Marked as finished" : "Marked as not finished"); }
-    catch (e) { toast(`Couldn’t save. ${messageFor(e)}`, true); }
+    catch (e) { toast(`Couldn’t save. ${messageFor(e)}`, true); return; }
+    setFinished(false);
+    // The card for finishing, the first time only.
+    if (done && !(await getKept(d.id, FINISHED).catch(() => true))) { setFinished(true); void keepKept(d.id, FINISHED, "", { at: Date.now() }).catch(() => {}); }
+  }
+  /** Their one sentence goes to the end of the item's notepad. */
+  async function takeAway(said: string) {
+    const draft = note ?? { ...newNote(), docId: d.id, title: d.title };
+    if (!(await saveNote(addToNote(draft, TAKEAWAY, said), note ? { expectedDoc: note.doc } : {}))) throw new Error("not saved");
   }
   return (
     <div className="d-grid">
       <div className="d-main">
+        <Aim doc={d} />
+        {finished && <FinishCard docId={d.id} numbers={numbersOf(marks.length, item.cards, item.tasks, item.sessions)} goal={d.goal ?? ""} next={nextToRead(docs, d)} onKeep={takeAway} onClose={() => setFinished(false)} />}
         <ReadingCard doc={d} marks={marks.length} keep={keep} />
 
         {d.summary && <section className="d-summary"><h2>Summary</h2><p>{d.summary}</p></section>}
 
         <section className="card d-marks" aria-labelledby="marks-h">
           <h2 id="marks-h">Highlights and notes</h2>
+          <ByMeaning marks={marks} meanings={item.meanings} />
           {marks.length ? (
             <table>
               <thead><tr><th scope="col">Highlight</th><th scope="col">Your note</th><th scope="col">Added</th></tr></thead>
@@ -148,14 +163,16 @@ function Overview({ doc: d, marks, note, related, keep }: { doc: Doc; marks: Hig
             </table>
           ) : <p className="muted">Nothing highlighted yet. While you read, select a few words to mark them; they are collected here.</p>}
         </section>
+        <Blocks doc={d} item={item} />
       </div>
 
       <aside className="d-side" aria-label="Progress, notepad and related items">
         <section className="card d-box">
           <h2>Progress</h2>
-          <p className="d-pct"><b>{pct}%</b><span className="muted">{st === "finished" ? "Finished" : st === "reading" ? `About ${inMinutes(minutesLeft(d))} left` : `${lengthLabel(d)} to read`}</span></p>
+          <p className="d-pct"><b>{pct}%</b><span className="muted">{st === "finished" ? "Finished" : st === "reading" ? leftLabel(d, item) : `${lengthLabel(d)} to read`}</span></p>
           <div className="bar" role="progressbar" aria-label="Read so far" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct}><span style={{ width: `${pct}%` }} /></div>
           <button className="btn wide" type="button" onClick={() => void finish(st !== "finished")}><Icon name={st === "finished" ? "undo" : "check"} />{st === "finished" ? "Mark as not finished" : "Mark as finished"}</button>
+          <WhereYouAre doc={d} item={item} />
         </section>
         {note && (
           <section className="card d-box">

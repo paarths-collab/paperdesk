@@ -1,0 +1,28 @@
+/* The blocks an item's page gathers (ItemBlocks.tsx), in the style of the page around them. */
+.ui .it-aim{margin:0 0 -8px;color:var(--muted);overflow-wrap:anywhere}
+.ui .it-aim q{color:var(--ink)}
+.ui .it-when{display:flex;flex-direction:column;gap:2px;margin:12px 0 0;font-size:14px;color:var(--muted)}
+.ui .it-ways{display:flex;flex-direction:column;margin:10px 0 0}
+.ui .it-ways a{display:flex;align-items:center;gap:10px;min-height:44px;font-size:14px;font-weight:500;text-decoration:none}
+.ui .it-ways a:hover{text-decoration:underline}
+.ui .it-ways .i{width:18px;height:18px;color:var(--muted)}
+.ui .it-counts{display:flex;flex-wrap:wrap;gap:6px 16px;margin:0;padding:0 18px 14px;list-style:none;font-size:14px}
+.ui .it-counts li{display:inline-flex;align-items:center;gap:7px}
+.ui .it-counts i{width:11px;height:11px;border-radius:50%;border:1px solid var(--line)}
+.ui .it-stages{display:flex;flex-wrap:wrap;gap:6px 18px;margin:0 0 4px}
+.ui .it-list{margin:0;padding-inline-start:18px;line-height:1.6;overflow-wrap:anywhere}
+.ui .it-fold{padding:0 18px}
+.ui .it-fold summary{display:flex;align-items:center;gap:12px;min-height:56px;cursor:pointer}
+.ui .it-fold summary h2{flex:1;margin:0}
+.ui .it-fold summary span{color:var(--muted);font-size:14px}
+.ui .it-fold summary::after{content:"";width:8px;height:8px;border:solid var(--muted);border-width:0 2px 2px 0;transform:rotate(45deg)}
+.ui .it-fold[open] summary::after{transform:rotate(-135deg)}
+.ui .it-fold summary::-webkit-details-marker{display:none}
+.ui .it-fold summary{list-style:none}
+.ui .it-fold > :last-child{margin-bottom:18px}
+.ui .it-parts{margin:0;padding:0;list-style:none;line-height:1.65;max-width:68ch;overflow-wrap:break-word}
+.ui .it-parts > li{padding:8px 0;border-top:1px solid var(--rule)}
+.ui .it-parts h3{margin:0;font:600 15px/1.4 var(--ui-font)}
+.ui .it-parts h3 a{display:inline-flex;align-items:center;min-height:44px}
+.ui .it-parts p{margin:0 0 6px;unicode-bidi:plaintext}
+.ui .it-parts ul{margin:0;padding-inline-start:18px}

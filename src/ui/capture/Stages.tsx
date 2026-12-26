@@ -84,6 +84,7 @@ function Ended({ from, outcome, onRetry }: { from: Captured; outcome: Outcome; o
   return (
     <Says title={state === "saved" ? <><Icon name="check" className="ok" />Saved</> : "Already in your library"} actions={<>
       <a className="btn primary" href={hrefFor.read(doc.id)}><Icon name="book" />Read now</a>
+      <a className="btn" href={hrefFor.read(doc.id, { do: "overview" })}>Quick overview</a>
       <a className="btn" href={hrefFor.library()}>Go to your library</a>
     </>}>
       <p className="lead">“{doc.title}”</p>
