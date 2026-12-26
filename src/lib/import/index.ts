@@ -8,7 +8,7 @@ import { startWork, type Progress } from "./steps";
 export { wasStopped, type Progress } from "./steps";
 
 /** For file pickers. Android and iOS show files greyed out unless their type or ending is named. */
-export const ACCEPT = ".epub,.pdf,.docx,.md,.markdown,.txt,.html,.htm,.xhtml,application/epub+zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain,text/html,application/xhtml+xml";
+export const ACCEPT = ".eml,message/rfc822,.epub,.pdf,.docx,.md,.markdown,.txt,.html,.htm,.xhtml,application/epub+zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain,text/html,application/xhtml+xml";
 
 export interface Imported {
   result: ExtractResult;
@@ -68,6 +68,10 @@ async function convert(file: File, onProgress: ((p: Progress) => void) | undefin
     const { sourceKey: _, pages = 0, ...result } = await pdfToResult(file, (done, total) => { signal?.throwIfAborted(); work.say(`Page ${done} of ${total}`, done, total); });
     const { guessLanguage } = await import("./language"), book = pages >= 80 || (!pages && result.words > BOOK_WORDS);
     return { result: { ...result, lang: guessLanguage(result.text) || undefined }, kind: book ? "book" : "pdf", kick: `${book ? "Book" : "PDF"} · ${file.name}`, summary: "", tags: [], genre: "", pages, left: 0, keepOriginal: true };
+  }
+  if (found.kind === "eml") {
+    const { readLetter } = await import("../mail/letter"), { result } = await readLetter(new Uint8Array(await file.arrayBuffer()));
+    return { result, kind: "article", kick: `Letter · ${file.name}`, summary: "", tags: [], genre: "", pages: 0, left: 0, keepOriginal: false };
   }
   let made: Converted;
   if ("zip" in found) made = found.kind === "epub" ? await (await import("./epub")).epubToResult(found.zip, file, work) : await (await import("./docx")).docxToResult(found.zip, file, work);

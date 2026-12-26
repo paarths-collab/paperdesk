@@ -22,6 +22,7 @@ import { HomeChat } from "./HomeChat";
 import { Cover } from "./Cover";
 import { HomeWelcome, SetupLine } from "./Dashboard";
 import { DailyLine } from "./highlights/DailyHome";
+import { LettersLine } from "./LettersLine";
 import { forTonight } from "./home/logic";
 import { Today } from "./home/Today";
 import { usePhone } from "./home/usePhone";
@@ -187,6 +188,7 @@ export function Home() {
         {docs.length ? !asked && <SetupLine /> : <HomeWelcome asked={asked} />}
         <Today docs={docs} data={today} above={docs.length && !asked ? 64 : 0} />
         {docs.length > 0 && <DailyLine />}
+        <LettersLine />
         <HomeSuggestion docs={docs} settings={today.settings} sessions={today.sessions} />
         {asked && <InstallHint saved={docs.length > 0 || notes.length > 0} />}
         <button className="compose-trigger" onClick={() => setDraft("")}><span className="personal-avatar">P</span>What’s on your mind?</button>

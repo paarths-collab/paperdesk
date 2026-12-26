@@ -166,3 +166,8 @@ export function sharedThings(params: URLSearchParams): { link?: Captured; words?
   if (!words) return { link };
   return words.split(/\s+/).length < ENOUGH_WORDS ? { link } : { link, words: { part: "selection", url, title: name, html: words, plain: true } };
 }
+
+/** A button for somebody's own page: it opens the page in the reader's Paperdesk, whose address it asks for once.
+ *  There is no central Paperdesk to send people to. */
+export const readInButton = (): string =>
+  `<button onclick="var k='paperdesk',h=localStorage.getItem(k)||prompt('Your Paperdesk address (https://…)');if(h&&/^https:\\/\\/[^/]+/.test(h)){h=h.match(/^https:\\/\\/[^/]+/)[0];localStorage.setItem(k,h);window.open(h+'/#/add?url='+encodeURIComponent(location.href),'_blank')}">Read in Paperdesk</button>`;

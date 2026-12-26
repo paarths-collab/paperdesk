@@ -6,6 +6,7 @@ import { damaged, openZip, type Bytes, type Zip } from "./zip";
 
 export type Sniffed =
   | { kind: "pdf" }
+  | { kind: "eml" }
   | { kind: "epub" | "docx"; zip: Zip }
   | { kind: "markdown" | "text" | "html"; text: string; encoding?: string };
 
@@ -97,6 +98,8 @@ export async function sniff(file: File, encoding = ""): Promise<Sniffed> {
   if (/^image\//.test(file.type) || starts(head, 0x89, 0x50, 0x4e, 0x47) || starts(head, 0xff, 0xd8, 0xff) || starts(head, 0x47, 0x49, 0x46, 0x38)) throw refuse(WHY.picture);
   if (/^(audio|video)\//.test(file.type)) throw refuse(WHY.media);
   if (!isText(head)) throw /^(epub|docx|pdf)$/.test(ext) ? damaged() : refuse(WHY.unknown);
+  // A saved letter (.eml). Its own parts say how their letters are written, so it isn't decoded here.
+  if (ext === "eml" || file.type === "message/rfc822") return { kind: "eml" };
   if (file.size > TEXT_MAX) throw new ReaderError("too-big", WHY.long);
   const bytes: Bytes = new Uint8Array(await file.arrayBuffer()), read = readText(bytes, namedEncoding(bytes), encoding);
   if (!read.text.trim()) throw refuse(WHY.empty);

@@ -6,6 +6,8 @@ import {
 } from "./deps";
 import { AiControls } from "./AiControls";
 import { Icon } from "./icons";
+import { LettersSection } from "./settings/LettersSection";
+import { ConnectSection } from "./settings/ConnectSection";
 import { toast } from "./toast";
 import { setAutoSync, syncNow, useSyncStatus } from "../lib/autoSync";
 import { useOnline } from "../lib/online";
@@ -42,7 +44,7 @@ const TABS: { label: string; sections: string[] }[] = [
   { label: "Reading", sections: ["reading", "learning", "shortcuts"] },
   { label: "AI and privacy", sections: ["ai", "privacy", "voice"] },
   { label: "Backup and storage", sections: ["backup", "storage"] },
-  { label: "Capture", sections: ["capture"] },
+  { label: "Capture", sections: ["capture", "letters", "connect"] },
   { label: "Sync", sections: ["devices"] },
 ];
 
@@ -82,7 +84,7 @@ export function Settings({ route }: { route: Route }) {
       </Section>
       </>)}
       {group("backup", <><Backup /><StorageSection /></>)}
-      {group("capture", <CaptureSection />)}
+      {group("capture", <><CaptureSection /><LettersSection active={tab.sections.includes("letters")} /><ConnectSection active={tab.sections.includes("connect")} /></>)}
       {group("devices", <SyncSettings />)}
     </main>
   );

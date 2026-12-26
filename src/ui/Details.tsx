@@ -35,6 +35,7 @@ import { toast } from "./toast";
 
 // Loaded only for items made from another reader's highlights; offline without it, the page just does without.
 const IntoBook = lazy(() => import("./bring/IntoBook").catch(() => ({ default: () => null })));
+const OpenOnPhone = lazy(() => import("./OpenOnPhone").catch(() => ({ default: () => null })));
 
 const LOADING = Symbol("loading");
 const NOUN: Record<Doc["kind"], string> = { article: "Article", book: "Book", pdf: "PDF", "web-summary": "Summary" };
@@ -222,6 +223,7 @@ function Overview({ doc: d, docs, marks, note, related, keep }: { doc: Doc; docs
             <a className="btn wide" href={hrefFor.notes(note.id)}><Icon name="note" />Open the notepad</a>
           </section>
         )}
+        <Suspense fallback={null}><OpenOnPhone doc={d} /></Suspense>
         {docs.length > 1 && <a className="btn wide" href={hrefFor.explore({ compare: d.id })}>Compare with another item</a>}
         <Activity times={[d.addedAt, ...marks.map(h => h.created), ...(note ? [note.created] : [])]} />
         {related.length > 0 && (

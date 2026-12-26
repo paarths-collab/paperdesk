@@ -7,6 +7,11 @@ import { FetchError, type ServerErrorCode } from "./errors";
 import { fetchPage } from "./fetchPage";
 import { handleFreeCopy } from "./freeCopy";
 import { handleInbox } from "./inbox";
+import { handleMail, handleMailIn } from "./mail/inbound";
+import { handleConnect } from "./connect";
+import { handleBotIn } from "./connect/adapters";
+import { handleFeed } from "./connect/feed";
+import { handleIn } from "./connect/incoming";
 import { handlePicture } from "./picture";
 import { handleTranscription } from "./transcribe";
 import { handleLookup } from "./lookup";
@@ -47,6 +52,13 @@ export interface Env {
   /** The speech model for the paid voice (unset = none) and its requests a day per person. */
   SPEECH_MODEL?: string;
   SPEECH_LIMIT?: string;
+  /** Newsletters by email (worker/mail): the domain addresses are on, the service, its shared secret and, for Resend, its API key. */
+  MAIL_DOMAIN?: string;
+  MAIL_PROVIDER?: string;
+  MAIL_INBOUND_SECRET?: string;
+  MAIL_API_KEY?: string;
+  /** Seals the tokens of other services (worker/connect). */
+  READER_SECRETS_KEY?: string;
   ASSETS?: { fetch(request: Request): Promise<Response> };
 }
 
@@ -106,6 +118,13 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
       return await handleSync(request, env);
     }
     if (pathname === "/api/inbox" || pathname.startsWith("/api/inbox/")) return await handleInbox(request, env);
+    // These take from outside and prove themselves their own way (a signature, a key, a secret address).
+    if (pathname === "/api/mail/in") return await handleMailIn(request, env);
+    if (pathname === "/api/in") return await handleIn(request, env);
+    if (pathname.startsWith("/api/in/")) return await handleBotIn(request, env);
+    if (pathname.startsWith("/api/out/")) return await handleFeed(request, env);
+    if (pathname.startsWith("/api/mail/")) return await handleMail(request, env);
+    if (pathname === "/api/connect" || pathname.startsWith("/api/connect/")) return await handleConnect(request, env);
     if (pathname === "/api/library") {
       if (request.method !== "GET" && request.method !== "POST") return methodNotAllowed("GET, POST");
       return json({ available: false, localOnly: true, error: "This legacy endpoint has been retired. Use Settings to configure sync." }, 410);

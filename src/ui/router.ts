@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-export type RouteName = "home" | "library" | "add" | "read" | "item" | "notes" | "settings" | "login" | "capture" | "recovery" | "practice" | "explore" | "actions" | "insights" | "bring" | "setup" | "continue" | "map" | "not-found";
+export type RouteName = "home" | "library" | "add" | "read" | "item" | "notes" | "settings" | "login" | "capture" | "recovery" | "practice" | "explore" | "actions" | "insights" | "bring" | "setup" | "continue" | "map" | "letters" | "not-found";
 
 export interface Route {
   name: RouteName;
@@ -28,6 +28,7 @@ const SIMPLE: Record<string, RouteName> = {
   setup: "setup",
   continue: "continue",
   map: "map",
+  letters: "letters",
 };
 
 /** "#/read/abc?x=1" → { name: "read", id: "abc", params }. Unknown paths are "not-found". */
@@ -88,6 +89,8 @@ export const hrefFor = {
   continue: () => "#/continue",
   /** Ideas and how they hang together; with `c`, one idea's page. */
   map: (params?: Record<string, string>) => "#/map" + (params && Object.keys(params).length ? "?" + new URLSearchParams(params) : ""),
+  /** Newsletters that arrived, and who may send. */
+  letters: () => "#/letters",
   capture: () => "#/capture",
   recovery: () => "#/recovery",
 };
