@@ -55,8 +55,8 @@
   .ui .hl-src a { min-height: 44px; margin: -4px 0; }
 }
 
-/* Above the phone's tab bar: what was just changed, and what to do with those selected. */
-.ui .hl-foot { position: fixed; z-index: 70; left: 50%; transform: translateX(-50%); bottom: calc(88px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 24px); }
+/* Above the phone’s tab bar: what was just changed, and what to do with those selected. Behind every dialog (60). */
+.ui .hl-foot { position: fixed; z-index: 55; left: 50%; transform: translateX(-50%); bottom: calc(88px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; align-items: center; gap: 8px; width: max-content; max-width: calc(100vw - 24px); }
 .ui :is(.hl-bar, .hl-undo) { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; max-width: 100%; padding: 8px 8px 8px 14px; box-sizing: border-box; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 32px rgba(var(--shade), .2); font-size: 14px; }
 .ui .hl-foot .btn { height: 38px; }
 .ui .hl-foot .hl-x, .ui .daily-count .hl-x { width: 38px; padding: 0; }

@@ -487,6 +487,17 @@ async function check() {
       await press(/from your reading/);
       await press('Keep showing');
       await until(async () => assert.equal((await table(page, 'kept')).filter((k) => k.kind === 'daily').length, 1));
+      // The dialogs for ticked highlights lie over the bar at the foot, on a phone too: each of their controls can be pressed.
+      await page.keyboard.press('Escape');
+      await page.locator('.hl-pick input').first().check();
+      for (const name of ['Add a tag', 'Change what they are']) {
+        await press('More for the selected highlights');
+        await page.getByRole('menuitem', { name }).click();
+        const covered = await page.locator('.dlg').evaluate((dlg) => [...dlg.querySelectorAll('button:not(:disabled), input')].filter((e) => { e.scrollIntoView({ block: 'nearest' }); const b = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); }).map((e) => e.textContent || e.getAttribute('aria-label')));
+        assert.deepEqual(covered, [], name);
+        await page.keyboard.press('Escape');
+      }
+      await press('Clear the selection');
     });
     await step('highlights from a Kindle file come in, once', async () => {
       const clippings = 'Walden (Henry David Thoreau)\r\n- Your Highlight on Location 12-13 | Added on Tuesday, March 5, 2024 9:00:00 AM\r\n\r\nI went to the woods because I wished to live deliberately.\r\n==========\r\n';

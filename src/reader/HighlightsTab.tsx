@@ -12,7 +12,7 @@ import { Filters } from "./after/Filters";
 import { hideMarks, useMarksHidden } from "./after/hide";
 import { Item, Items, swatch } from "./after/Item";
 import { cameOf, hasTag, isKind, kindsOf, tagsOf, withoutCard, type Came } from "./after/list";
-import { makeCards, takeBack } from "./after/made";
+import { makeCards, undoMade } from "./after/made";
 import { passageOf } from "./after/make";
 import { Summaries } from "./after/Summaries";
 import type { ArticleMeta } from "./kit";
@@ -107,7 +107,7 @@ function MakeCards({ from }: { from: Highlight[] }) {
     setBusy(true);
     try {
       const done = await makeCards(from, (h) => ({ does: meaningOf(h.color, settings.meanings)!, p: passageOf(api!, h) }), doc.title, (p) => knownMeaning(doc.id, p));
-      const undo = { label: "Undo", run: () => { void Promise.all(done.map(takeBack)).then(() => toast(`${many(done.length)} removed`), () => {}); } };
+      const undo = { label: "Undo", run: () => { void Promise.all(done.map(undoMade)).then(() => toast(`${many(done.length)} removed`), () => {}); } };
       toast(done.length ? `${many(done.length)} made` : "Those words are in your cards already", false, done.length ? undo : undefined);
       focusList();
     } catch (e) { toast(`Not all flashcards could be made. ${(e as Error).message}`, true); }

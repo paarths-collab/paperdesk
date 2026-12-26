@@ -7,6 +7,7 @@ import { messageFor } from "../errors";
 import { Dialog } from "../Folders";
 import { Icon } from "../icons";
 import { toast } from "../toast";
+import { useCounting } from "./counting";
 import type { Said } from "./Undo";
 import { TAG_MAX, cleanTag, countTags, retag, type TagCount } from "./tags";
 
@@ -18,13 +19,13 @@ export function TagsDialog({ onClose, say, onRenamed }: { onClose(): void; say(s
     const gone = new Set((await docPlaces()).filter((d) => d.deleted).map((d) => d.id));
     return countTags((await allHighlights()).filter((h) => !gone.has(h.docId)), await listDocs());
   }, [], null as TagCount[] | null);
-  const [editing, setEditing] = useState<{ from: string; to: string } | null>(null), [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState<{ from: string; to: string } | null>(null), [busy, setBusy] = useState(false), { line, run } = useCounting();
   const change = async (from: string, to: string) => {
     if (busy) return;
     setBusy(true);
     try {
       const joined = !!to && !!tags?.some((t) => fold(t.name) === fold(to) && fold(t.name) !== fold(from));
-      const { undo } = await retag(from, to);
+      const { undo } = await run("Changing", (told) => retag(from, to, told));
       onRenamed(from, cleanTag(to));
       say({ text: !to ? `Removed the tag “${from}”` : joined ? `“${from}” joined with “${cleanTag(to)}”` : `Renamed to “${cleanTag(to)}”`, undo });
       setEditing(null);
@@ -37,6 +38,7 @@ export function TagsDialog({ onClose, say, onRenamed }: { onClose(): void; say(s
   return (
     <Dialog title="Tags" onClose={onClose} onSubmit={() => { if (editing && to && to !== editing.from) void change(editing.from, to); }}
       foot={<button className="btn" type="button" onClick={onClose}>Done</button>}>
+      {line && <p className="muted" role="status">{line}</p>}
       {tags && !tags.length && <p className="muted">No tags yet.</p>}
       <ul className="hl-taglist">
         {tags?.map((t) => (

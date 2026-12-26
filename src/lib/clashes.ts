@@ -52,8 +52,12 @@ const CHOICES: Record<string, { name: string; say: (data: any) => string }> = {
   goal: { name: "Daily goal", say: (g) => (g?.minutes ? `${g.minutes} min` : "No goal") },
   recall: { name: "Practice", say: (r) => `${r?.plan === "adaptive" ? "Waits that fit each card" : "Fixed days"}, up to ${r?.perDay} cards, ${r?.questions ? "with" : "without"} questions` },
   needs: { name: "What you find hard", say: list },
+  daily: { name: "Passages to see again each day", say: (n) => (n ? `${n} a day` : "Off") },
   privacy: { name: "What the AI may see", say: (p) => `${{ passage: "The passage", part: "The part you’re on", all: "The whole item" }[p?.share as string] || "The whole item"}${p?.sort ? ", and it may sort new items" : ""}` },
 };
+
+/** Words the person wrote that are kept beside an item: what they are writing about a part, and what they remembered. */
+const WRITTEN = new Set(["recall-draft", "recall-note"]);
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const short = (s: unknown, n = 160) => { const t = String(s ?? "").trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
@@ -89,6 +93,10 @@ async function both(d: ReaderDB, revision: Revision) {
 /** The parts that differ, each with what the losing row had. */
 function compare(table: SyncTable, lost: any, now: any, folders: Map<string, string>): (Difference & { keys: string[] })[] {
   if (table === "kept") {
+    if (WRITTEN.has(lost.kind)) {
+      const words = lost.data?.text;
+      return words && !same(words, now.data?.text) ? [{ field: "data", label: "What you wrote", value: excerpt(words, now.data?.text), keys: ["data"] }] : [];
+    }
     const choice = lost.kind === "settings" ? CHOICES[lost.key] : undefined;
     if (!choice) return [];
     if (lost.key !== "meanings") return same(lost.data, now.data) ? [] : [{ field: "data", label: choice.name, value: choice.say(lost.data), keys: ["data"] }];
@@ -110,6 +118,9 @@ function compare(table: SyncTable, lost: any, now: any, folders: Map<string, str
   });
 }
 
+/** Whether Recovery has something to show of a row that lost against the one that stays. */
+export const shows = (table: SyncTable, lost: object, stays: object): boolean => compare(table, lost, stays, new Map()).length > 0;
+
 /**
  * The parts of a clash still to be decided: different in the clash itself and not dealt with yet. A later change to
  * the winning side doesn't decide anything: it may come from the other device, with nothing seen here.
@@ -121,6 +132,7 @@ function open(revision: Revision, lost: any, now: any, folders: Map<string, stri
 }
 
 async function nameOf(d: ReaderDB, table: SyncTable, row: any): Promise<string> {
+  if (table === "kept" && WRITTEN.has(row.kind)) return short((await d.docs.get(row.docId))?.title, 100) || "Untitled";
   if (table === "kept") return CHOICES[row.key]?.name || "Settings";
   if (table === "highlights") {
     const doc = await d.docs.get(row.docId);

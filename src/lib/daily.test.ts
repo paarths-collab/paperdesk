@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it } from "vitest";
 import { db } from "./db";
 import { dailyCount, markShown, pickDaily, showLess, todaysPick, type Past } from "./daily";
 import { dayStart, daysLater } from "./recall";
-import { getSettings, mergeSettings, removeDoc, setSettings } from "./repo";
+import { getSettings, mergeSettings, removeDoc, setSettings, shareOwnDaily } from "./repo";
 import type { Doc, Highlight } from "./types";
 
 const DAY = 86_400_000;
@@ -125,5 +125,34 @@ describe("the two settings", () => {
     const base = await getSettings();
     expect(mergeSettings(base, { atOnce: "yes", daily: 500 })).toMatchObject({ atOnce: true, daily: 3 });
     expect(mergeSettings(base, { daily: 0 }).daily).toBe(0);
+  });
+});
+
+describe("the number a day, on every device", () => {
+  const shared = () => db().kept.get("library:settings:daily");
+  const own = async (daily?: number) => { await db().settings.put({ ...(await getSettings()), daily, key: "me" } as never); };
+
+  it("goes with the library once chosen", async () => {
+    await setSettings({ daily: 0 });
+    expect(await shared()).toMatchObject({ data: 0, kind: "settings" });
+    expect(await db().outbox.get("kept:library:settings:daily")).toBeTruthy();
+    expect((await getSettings()).daily).toBe(0);
+  });
+
+  it("takes over a number chosen before, without writing over one that is already there", async () => {
+    await own(3);
+    expect((await getSettings()).daily).toBe(3);
+    await shareOwnDaily(db());
+    expect(await shared()).toMatchObject({ data: 3, updatedAt: 1 });
+    await setSettings({ daily: 10 });
+    await own(3);
+    await shareOwnDaily(db());
+    expect((await getSettings()).daily).toBe(10);
+  });
+
+  it("says nothing for a device that never chose", async () => {
+    await setSettings({ atOnce: true });
+    await shareOwnDaily(db());
+    expect(await shared()).toBeUndefined();
   });
 });

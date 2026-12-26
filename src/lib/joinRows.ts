@@ -5,7 +5,7 @@
 import { BASE_COLLECTIONS, type Collection } from "./syncProtocol";
 import type { SyncTable } from "./db";
 import { HISTORY_MAX, LOG_MAX } from "./studyRows";
-import { obj } from "./values";
+import { num, obj } from "./values";
 import { MADE } from "./bring/ids";
 import { joinBrought, isBrought } from "./bring/match";
 import type { Position } from "./types";
@@ -34,9 +34,11 @@ function hash(value: unknown): string {
   return `${s.length.toString(36)}.${(4294967296 * (2097151 & b) + (a >>> 0)).toString(36)}`;
 }
 
-/** The settings that go with the library are joined entry by entry: one colour's name, the daily goal… */
+/** Kept rows that are one value for two devices to add to: they are joined entry by entry. The settings that go with
+ *  the library (one colour's name, the daily goal…), what was learned about offering help, and the days' passages. */
+const BY_ENTRY = new Set(["settings", "learn", "daily"]);
 const DATA = "data.";
-const entries = (table: Collection, row: Row) => table === "kept" && row.kind === "settings" && !!row.data && typeof row.data === "object" && !Array.isArray(row.data);
+const entries = (table: Collection, row: Row) => table === "kept" && BY_ENTRY.has(row.kind as string) && !!row.data && typeof row.data === "object" && !Array.isArray(row.data);
 function flat(table: Collection, row: Row): Row {
   if (!entries(table, row)) return row;
   const { data, ...rest } = row;
@@ -94,8 +96,45 @@ const union = <T>(a: unknown, b: unknown, key: (x: T) => unknown = (x) => x): T[
 /** Two remarks on one passage, one under the other; a remark that already holds the other one stands alone. */
 const stack = (a: string, b: string) => (a.includes(b) ? a : b.includes(a) ? b : `${a}\n${b}`);
 
+/** An entry of a kept row that both sides changed. `older` and `newer` are its two values, by the time of their rows. */
+type Join = (older: any, newer: any) => unknown;
+const ENTRY_JOINS: Record<string, Join> = {
+  // Whoever switched learning off, or asked to forget, is taken at their word.
+  "learn:data.on": (a, b) => a !== false && b !== false,
+  "learn:data.since": (a, b) => Math.max(num(a), num(b)),
+  "learn:data.no": (a, b) => { const out: Row = { ...obj(a) }; for (const [k, v] of Object.entries(obj(b))) out[k] = Math.max(num(out[k]), num(v)); return out; },
+  "learn:data.offered": (a, b) => (num(a?.at) > num(b?.at) ? a : b),
+  "daily:data.ids": (a, b) => union(a, b),
+  // Each day keeps one side's passages, and everything that was shown on either.
+  "daily:data.days": (a, b) => {
+    const out: Row = { ...obj(a) };
+    for (const [day, v] of Object.entries(obj(b))) out[day] = out[day] ? { ...obj(v), seen: union(obj(out[day]).seen, obj(v).seen) } : v;
+    return out;
+  },
+};
+
+/**
+ * The list of tags both sides started from, found again by its hash: tags are added at the end and renamed in place, so
+ * it is nearly always some of one side's tags, in their order. Undefined when neither side holds all of it any more.
+ */
+function tagsBefore(was: string, mine: string[], theirs: string[]): string[] | undefined {
+  for (const side of [theirs, mine]) {
+    if (side.length > 12) continue; // 4,096 tries at most
+    for (let pick = (1 << side.length) - 1; pick >= 0; pick--) {
+      const some = side.filter((_, i) => pick & (1 << i));
+      if (hash(some) === was) return some;
+    }
+  }
+  return undefined;
+}
+/** Both sides' tags. One that either side took away since they last agreed stays away, when that can be told. */
+function joinTags(mine: string[], theirs: string[], was?: string): string[] {
+  const all = union<string>(theirs, mine), before = was === undefined ? undefined : tagsBefore(was, mine, theirs);
+  return before ? all.filter((t) => !before.includes(t) || (mine.includes(t) && theirs.includes(t))) : all;
+}
+
 /** Lists and words that both sides add to. Undefined for a field where one side has to win. */
-function both(table: Collection, field: string, mine: unknown, theirs: unknown, known: boolean): { value: unknown } | undefined {
+function both(table: Collection, field: string, mine: unknown, theirs: unknown, known: boolean, was?: string): { value: unknown } | undefined {
   // What was brought in on two devices: neither side's marks are forgotten.
   if (table === "kept" && field === "data" && isBrought(mine) && isBrought(theirs)) return { value: joinBrought(theirs, mine) };
   if (field === "userSet") return { value: { ...obj(theirs), ...obj(mine) } };
@@ -103,7 +142,7 @@ function both(table: Collection, field: string, mine: unknown, theirs: unknown, 
   if (field === "log") return { value: union<number>(mine, theirs).sort((a, b) => a - b).slice(-LOG_MAX) };
   if (field === "data" && Array.isArray(mine) && Array.isArray(theirs)) return { value: union(theirs, mine) };
   // Without knowing who changed what, only a highlight's tags are safe to put together.
-  if (field === "tags" && (known || table === "highlights")) return { value: union(theirs, mine) };
+  if (field === "tags" && (known || table === "highlights")) return { value: joinTags((mine as string[]) ?? [], (theirs as string[]) ?? [], was) };
   if (field === "note" && known && (table === "highlights" || table === "bookmarks")) return { value: stack(String(theirs ?? ""), String(mine ?? "")) };
   return undefined;
 }
@@ -120,7 +159,10 @@ export function joinRows<T extends { updatedAt: number }>(table: Collection, min
   const later = quiet(table) && mine.updatedAt > theirs.updatedAt ? "mine" : "theirs";
   const out: Row = { ...b, updatedAt: Math.max(mine.updatedAt, theirs.updatedAt) };
   const fields = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !NOT_CONTENT.has(k));
-  const changed = (row: Row, keys: string[]) => !base || keys.some((k) => hash(row[k]) !== (base[k] ?? hash(undefined)));
+  // A base from before these rows were joined by entry knows only the whole of `data`: it can still say that one side left it alone.
+  const whole = base?.data !== undefined && entries(table, mine as unknown as Row);
+  const changed = (row: Row, keys: string[]) => !base || keys.some((k) => hash(row[k]) !== (base[k] ?? hash(undefined))
+    && !(whole && k.startsWith(DATA) && hash(unflat(row).data) === base.data));
   let groups = together(table, a, b);
   // Removed on one side and written in on the other clashes, so that the words don't go away unseen. A removed
   // item or folder keeps the new values itself, and taking the other side whole could bring it back.
@@ -155,13 +197,20 @@ export function joinRows<T extends { updatedAt: number }>(table: Collection, min
     // Both answered the card: the later answer says when it comes back.
     if (field === "last") { if (Number(a.last) > Number(b.last)) take(keys, a); continue; }
     // A highlight brought in on two devices was made apart under one id: a note written on either side stays.
-    const joined = both(table, field, a[field], b[field], !!base || (table === "highlights" && String(a.id).startsWith(MADE)));
+    const entry = table === "kept" ? ENTRY_JOINS[`${a.kind}:${field}`] : undefined;
+    if (entry) { out[field] = later === "mine" ? entry(b[field], a[field]) : entry(a[field], b[field]); continue; }
+    const joined = both(table, field, a[field], b[field], !!base || (table === "highlights" && String(a.id).startsWith(MADE)), base && (base[field] ?? hash(undefined)));
     if (joined) { out[field] = joined.value; continue; }
     if (later === "mine") take(keys, a);
     if (!WORKED_OUT.has(field) && table !== "sessions") dropped.push(...differs);
   }
   // Two AI answers to the same question, or two times at which the setup was left, are not something the person wrote.
   if (table === "kept" && (a.kind === "settings" ? a.key === "setupAt" : a.by)) dropped.length = 0;
+  // What was turned down or offered before "Forget what you learned" is forgotten, whichever side still had it.
+  if (table === "kept" && a.kind === "learn") {
+    const since = num(out[`${DATA}since`]), no = obj(out[`${DATA}no`]);
+    if (out[`${DATA}no`]) out[`${DATA}no`] = Object.fromEntries(Object.entries(no).filter(([, at]) => num(at) >= since));
+  }
   const loser = later === "mine" ? "theirs" : "mine";
   return { row: unflat(out) as unknown as T, ...(dropped.length ? { lost: loser } : {}), dropped };
 }

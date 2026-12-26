@@ -115,7 +115,7 @@ All of this is built and passes its tests. It stays 🟡 until a second look at 
 | Insights: how much you understood and remember, beside minutes read | 🟡 | all of it | Ideas remembered, concepts learned, actions done, and a calm calendar of the year instead of a streak. |
 | What helps you ("Reading DNA") | 🟡 | all of it | Compares sittings with and without each aid, on the device, and only speaks up when there is enough to go by. |
 | Ideas that are slipping away | 🟡 | all of it | What you knew and missed again lately. |
-| Everything you marked in one place, with filters, tags and "a few a day" | 🟡 | all of it | |
+| Everything you marked in one place, with filters, tags and "a few a day" | 🟡 | all of it | Thousands can be tagged or changed at once, with one Undo. How many come back each day is the same on every device. |
 | A quote as a picture to share | 🟡 | all of it | Made on the device. |
 | Overview before reading, main points after a chapter, what the book gave you | 🟡 | the key sentences, each with its place | The card for a finished text waits, with what you typed in it, until you answer or close it. |
 | Highlights from Kindle, Kobo, Google Play Books, Apple Books, Readwise, Hypothesis and Zotero | 🟡 | all of it | From the files these apps write, read on the device; also into the book's own text when you have it. Tried with files made after their formats, not yet with real ones. Undoing an import keeps whatever you wrote or added since, and the same file on two devices comes in once. 🔑 Automatic sync isn't possible, see below. Amazon's own notebook page is recognised but not taken in: whether its terms allow that is for the owner to decide. |

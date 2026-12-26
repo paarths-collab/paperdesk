@@ -9,7 +9,10 @@ import { listTasks } from "../../lib/study";
 import type { Doc, Highlight } from "../../lib/types";
 import { HighlightsView } from "../NotesHighlights";
 import { byText, cleanup, click, flush, makeDoc, render, submit, type } from "../test-utils";
+import { make, makeCards, undoMade } from "../../reader/after/made";
+import { cardsFrom, changeMeaning, editHighlights, makeOne, removeHighlights } from "./changes";
 import { toCsv, toMarkdown } from "./export";
+import { passageFrom } from "./passage";
 import { filterHighlights, grouped, kindOf, kindsIn, rowsOf } from "./model";
 import { arrange, draw, wrap } from "./picture";
 import { renamed, retag, withTags } from "./tags";
@@ -151,6 +154,74 @@ describe("what can be done with a highlight", () => {
     expect(await listTasks()).toHaveLength(0);
   });
 
+  it("never takes away what was asked for by name when the highlight changes", async () => {
+    await seed([hl("a", { color: "coral" }), hl("b", { color: "yellow" })]);
+    await setSettings({ meanings: { coral: { does: "confusing", label: "" }, yellow: { does: "new", label: "" } } });
+    // One the colour made by itself still goes with the colour.
+    await make(hl("b"), "new", passageFrom(undefined, hl("b")), "On attention");
+    await makeOne(hl("a", { color: "coral" }), "card", { coral: { does: "confusing", label: "" } });
+    await makeOne(hl("a", { color: "coral" }), "action", { coral: { does: "confusing", label: "" } });
+    await changeMeaning([hl("a", { color: "coral" }), hl("b")], "blue", { coral: { does: "confusing", label: "" }, yellow: { does: "new", label: "" } });
+    expect((await listCards()).map((c) => c.highlightId)).toEqual(["a"]);
+    expect((await listTasks()).map((t) => t.highlightId)).toEqual(["a"]);
+  });
+
+  it("keeps a card the colour had made once it is asked for by name, or with several", async () => {
+    await seed([hl("a"), hl("b")]);
+    const meanings = { yellow: { does: "new" as const, label: "" } };
+    for (const id of ["a", "b"]) await make(hl(id), "new", passageFrom(undefined, hl(id)), "On attention");
+    expect((await makeOne(hl("a"), "card", meanings)).had).toBe(true);
+    await cardsFrom([hl("b")], meanings);
+    await changeMeaning([hl("a"), hl("b")], "blue", meanings);
+    expect(await listCards()).toHaveLength(2);
+  });
+
+  it("keeps a card with a looked-up meaning that was asked for, still says the AI wrote it, and Undo removes it", async () => {
+    const list = [hl("a", { text: "spotlight", color: "orange" }), hl("b", { text: "ennui", color: "orange" })];
+    await seed(list);
+    const meanings = { orange: { does: "word" as const, label: "" }, yellow: { does: "new" as const, label: "" } }, known = async () => "What it means";
+    await makeCards([list[0]], (h) => ({ does: "word", p: passageFrom(undefined, h) }), "On attention", known);
+    // This one the colour made by itself, and it is asked for later.
+    await make(list[1], "word", passageFrom(undefined, list[1]), "On attention", known);
+    await cardsFrom([list[1]], meanings);
+    await changeMeaning(list, "blue", meanings);
+    expect((await listCards()).map((c) => [c.back, c.source])).toEqual([["What it means", "ai"], ["What it means", "ai"]]);
+    await undoMade(list[0]);
+    expect((await listCards()).map((c) => c.highlightId)).toEqual(["b"]);
+  });
+
+  it("changes many in one transaction, says how far it is, and one Undo puts all back", async () => {
+    const list = Array.from({ length: 1000 }, (_, i) => hl(`m${i}`, { color: "coral" }));
+    await seed(list);
+    const meanings = { yellow: { does: "new" as const, label: "" }, coral: { does: "confusing" as const, label: "" } };
+    const transactions = vi.spyOn(db(), "transaction"), told: number[] = [];
+    const undo = await editHighlights(list, () => ({ tags: ["exam"] }), (done) => told.push(done));
+    expect(transactions).toHaveBeenCalledTimes(1);
+    expect(told).toEqual([250, 500, 750, 1000]);
+    expect((await allHighlights()).filter((h) => h.tags?.includes("exam"))).toHaveLength(1000);
+    await undo();
+    expect((await allHighlights()).filter((h) => h.tags?.length)).toHaveLength(0);
+    transactions.mockRestore();
+
+    const changed = await changeMeaning(await allHighlights(), "yellow", meanings);
+    expect(changed.cards).toBe(1000);
+    await changed.undo();
+    expect(await listCards()).toHaveLength(0);
+    expect((await allHighlights()).every((h) => h.color === "coral")).toBe(true);
+    const putBack = await removeHighlights(await allHighlights());
+    expect(await allHighlights()).toHaveLength(0);
+    await putBack();
+    expect(await allHighlights()).toHaveLength(1000);
+  }, 120_000);
+
+  it("changes nothing when it can’t save them all", async () => {
+    await seed([hl("a", { color: "coral" }), hl("b", { color: "coral" })]);
+    const full = vi.spyOn(db().cards, "bulkPut").mockRejectedValue(new Error("no room"));
+    await expect(changeMeaning([hl("a", { color: "coral" }), hl("b", { color: "coral" })], "yellow", { yellow: { does: "new", label: "" }, coral: { does: "confusing", label: "" } })).rejects.toThrow();
+    full.mockRestore();
+    expect((await allHighlights()).map((h) => h.color)).toEqual(["coral", "coral"]);
+  });
+
   it("does several at once: tag, flashcards, change what they are", async () => {
     await seed(SET);
     await setSettings({ meanings: { coral: { does: "confusing", label: "" } } });
@@ -164,6 +235,8 @@ describe("what can be done with a highlight", () => {
     await press(dlg, "Add tag");
     expect((await allHighlights()).every((h) => h.tags?.includes("exam"))).toBe(true);
     await more("Make flashcards");
+    // Working the questions out takes longer than a moment on a busy machine.
+    await vi.waitFor(() => expect(el.querySelector(".hl-undo")!.textContent).toContain("4 flashcards made"), { timeout: 4000 });
     expect(await listCards()).toHaveLength(4);
     await press(el.querySelector(".hl-undo")!, "Undo");
     expect(await listCards()).toHaveLength(0);

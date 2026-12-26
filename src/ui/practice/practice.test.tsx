@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../deps", async () => (await import("./test-practice")).realDeps());
 import { db } from "../../lib/db";
 import type { Highlight } from "../../lib/types";
-import { makeCards, takeBack } from "../../reader/after/made";
+import { makeCards, undoMade } from "../../reader/after/made";
 import { plainPassage } from "../../reader/after/make";
 import { passageIn } from "./FromHighlights";
 import { daysLater } from "../../lib/recall";
@@ -144,7 +144,7 @@ describe("before", () => {
     const p = (h: Highlight) => ({ ...plainPassage(`Sleep keeps memory number ${h.id}.`, "", "en"), before: "", after: "" });
     // Each card takes three seconds to work out, as a batch does on a slow phone.
     const done = await makeCards(marks, (h) => { later(3000); return { does: "new", p: p(h) }; }, "Why we sleep");
-    expect((await Promise.all(done.map(takeBack))).filter((m) => m.card)).toHaveLength(3);
+    expect((await Promise.all(done.map(undoMade))).filter((m) => m.card)).toHaveLength(3);
     expect((await db().cards.toArray()).map((c) => c.deleted)).toEqual([true, true, true]);
   });
 

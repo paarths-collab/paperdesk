@@ -547,15 +547,20 @@ export async function listHighlights(docId: string): Promise<Highlight[]> {
   return rows.filter((h) => !h.deleted).sort((a, b) => a.start - b.start || a.created - b.created);
 }
 
+/** A highlight as it is stored, over what is there under its id. */
+function stored(h: Highlight, old: Highlight | undefined): Highlight {
+  // A new highlight has a list of tags. One stored without stays without, unless this change names them:
+  // named but empty takes them off (Undo of a first tag); not named leaves what is there.
+  const row = normalizeHighlight({ ...h, tags: "tags" in h ? h.tags ?? [] : old ? old.tags : [], created: h.created || (old ? old.created : Date.now()), updatedAt: stamp(old?.updatedAt), deleted: false });
+  if (!row.id || !row.docId) throw new Error("A highlight needs an id and a docId.");
+  return row;
+}
+
 /** `spare`: a try in the background, which gives up nothing kept back when the disk is full. */
 export function putHighlight(h: Highlight, opts: { spare?: boolean } = {}): Promise<void> {
   return write((d) =>
     d.transaction("rw", d.highlights, d.outbox, async () => {
-      const old = await d.highlights.get(h.id);
-      // A new highlight has a list of tags. One stored without stays without, unless this change names them:
-      // named but empty takes them off (Undo of a first tag); not named leaves what is there.
-      const row = normalizeHighlight({ ...h, tags: "tags" in h ? h.tags ?? [] : old ? old.tags : [], created: h.created || (old ? old.created : Date.now()), updatedAt: stamp(old?.updatedAt), deleted: false });
-      if (!row.id || !row.docId) throw new Error("A highlight needs an id and a docId.");
+      const row = stored(h, await d.highlights.get(h.id));
       await d.highlights.put(row);
       await queue(d, "highlights", row.id);
     }),
@@ -564,15 +569,44 @@ export function putHighlight(h: Highlight, opts: { spare?: boolean } = {}): Prom
 }
 
 export function removeHighlight(id: string): Promise<void> {
+  return removeHighlights([id]);
+}
+
+/** So many rows are written in one request, after which whoever counts is told. */
+export const AT_ONCE = 250;
+const queueAll = (d: ReaderDB, ids: string[]) => d.outbox.bulkPut(ids.map((id) => ({ key: `highlights:${id}`, table: "highlights" as const, id, v: outboxVersion() })));
+
+/** Saves many highlights in one transaction: all of them or none, and everything that watches looks only once. */
+export function putHighlights(list: Highlight[], wrote?: (n: number) => void): Promise<void> {
   return write((d) =>
     d.transaction("rw", d.highlights, d.outbox, async () => {
-      const old = await d.highlights.get(id);
-      if (!old || old.deleted) return;
-      await d.highlights.put({ ...old, deleted: true, updatedAt: stamp(old.updatedAt) });
-      await queue(d, "highlights", id);
+      for (let i = 0; i < list.length; i += AT_ONCE) {
+        const some = list.slice(i, i + AT_ONCE), old = await d.highlights.bulkGet(some.map((h) => h.id));
+        const rows = some.map((h, k) => stored(h, old[k]));
+        await d.highlights.bulkPut(rows);
+        await queueAll(d, rows.map((r) => r.id));
+        wrote?.(some.length);
+      }
     }),
   );
 }
+
+export function removeHighlights(ids: string[], wrote?: (n: number) => void): Promise<void> {
+  return write((d) =>
+    d.transaction("rw", d.highlights, d.outbox, async () => {
+      for (let i = 0; i < ids.length; i += AT_ONCE) {
+        const some = ids.slice(i, i + AT_ONCE);
+        const rows = (await d.highlights.bulkGet(some)).flatMap((old) => (old && !old.deleted ? [{ ...old, deleted: true, updatedAt: stamp(old.updatedAt) }] : []));
+        await d.highlights.bulkPut(rows);
+        await queueAll(d, rows.map((r) => r.id));
+        wrote?.(some.length);
+      }
+    }),
+  );
+}
+
+/** Highlights, cards and actions changed together: what `work` writes is all saved or none of it is. */
+export const inOneGo = (work: () => Promise<void>): Promise<void> => write((d) => d.transaction("rw", d.highlights, d.cards, d.tasks, d.outbox, work));
 
 /** Every live highlight, newest first. */
 export async function allHighlights(): Promise<Highlight[]> {
@@ -663,15 +697,15 @@ export function markOpened(docId: string, at = Date.now()): Promise<void> {
 
 // ── Settings ──────────────────────────────────────────────────────────
 // Most settings belong to one device. What you decided about your reading (what the colours mean, your goal, how you
-// revise, what you find hard) and about what the AI may see goes with the library instead. Each of them has its own row
+// revise, how many passages come back each day, what you find hard) and about what the AI may see goes with the library instead. Each of them has its own row
 // in the `kept` table, so a choice made on one device never takes back another one made elsewhere.
-export const SHARED = ["meanings", "goal", "recall", "needs", "setupAt", "privacy"] as const;
-const sharedOf = (s: Settings) => ({ meanings: s.meanings, goal: s.goal, recall: s.recall, needs: s.needs, setupAt: s.setupAt, privacy: { share: s.ai.share, sort: s.ai.sort } });
+export const SHARED = ["meanings", "goal", "recall", "needs", "setupAt", "privacy", "daily"] as const;
+const sharedOf = (s: Settings) => ({ meanings: s.meanings, goal: s.goal, recall: s.recall, needs: s.needs, setupAt: s.setupAt, privacy: { share: s.ai.share, sort: s.ai.sort }, daily: s.daily });
 const sharedId = (key: string) => `library:settings:${key}`;
 /** What a shared setting is before anybody changes it. */
 export const usualShared = (key: string): unknown => (sharedOf(DEFAULT_SETTINGS) as Record<string, unknown>)[key];
 /** The part of the settings that is this device's own. What goes with the library, and the time of the row, are left out. */
-const ownOf = ({ meanings: _m, goal: _g, recall: _r, needs: _n, setupAt: _s, updatedAt: _u, ai: { share: _a, sort: _o, ...ai }, ...own }: Settings) => ({ ...own, ai });
+const ownOf = ({ meanings: _m, goal: _g, recall: _r, needs: _n, setupAt: _s, daily: _d, updatedAt: _u, ai: { share: _a, sort: _o, ...ai }, ...own }: Settings) => ({ ...own, ai });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const plain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 
@@ -704,6 +738,19 @@ export function takeLook(look: Settings): Promise<void> {
       await queue(d, "settings", "me");
     }),
   );
+}
+/**
+ * A number of daily passages chosen before the choice went with the library. Called once everything from the server
+ * is here: when no other device has said a number, this device's becomes the one for all. Its time is the oldest there
+ * is, so it never beats a choice made on purpose. A device that never chose says nothing.
+ */
+export async function shareOwnDaily(d: ReaderDB): Promise<void> {
+  await d.transaction("rw", d.settings, d.kept, d.outbox, async () => {
+    const own = (await d.settings.get("me"))?.daily, id = sharedId("daily");
+    if (own === undefined || (await d.kept.get(id))) return;
+    await d.kept.put({ id, docId: "", kind: "settings", key: "daily", data: own, by: "", created: Date.now(), updatedAt: 1, deleted: false });
+    await queue(d, "kept", id);
+  });
 }
 const readSettings = async (d: ReaderDB): Promise<Settings> => {
   const [row, kept] = await Promise.all([d.settings.get("me"), d.kept.bulkGet(SHARED.map(sharedId))]), own = mergeSettings(DEFAULT_SETTINGS, row);

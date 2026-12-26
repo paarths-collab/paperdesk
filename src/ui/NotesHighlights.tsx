@@ -17,7 +17,8 @@ import { toast } from "./toast";
 import { Icon } from "./icons";
 import { downloadBlob, stamp } from "./download";
 import { messageFor } from "./errors";
-import { cardsFrom, changeMeaning, editHighlights, makeOne, removeHighlights } from "./highlights/changes";
+import { cardsFrom, changeMeaning, editHighlights, makeOne, removeHighlights, type Told } from "./highlights/changes";
+import { useCounting } from "./highlights/counting";
 import { DailyLine } from "./highlights/DailyHome";
 import { EditDialog, KindDialog, TagDialog } from "./highlights/Dialogs";
 import { toCsv, toMarkdown } from "./highlights/export";
@@ -90,7 +91,8 @@ export function HighlightsView({ params }: { params: URLSearchParams }) {
   const withCard = useLive(async () => (f.nocard ? new Set((await listCards()).map((c) => c.highlightId)) : NONE), [f.nocard, hs], NONE);
   const aiOn = useAiOn();
   const [picked, setPicked] = useState<Set<string>>(new Set()), [draft, setDraft] = useState(false), [busy, setBusy] = useState(false);
-  const [open, setOpen] = useState<Open>(null), { said, say, clear } = useSaid();
+  const [open, setOpen] = useState<Open>(null), { said, say, clear } = useSaid(), { line, run } = useCounting();
+  const putBack = (undo: (told?: Told) => unknown) => () => run("Putting back", async (told) => { await undo(told); });
   const meanings = settings?.meanings ?? DEFAULT_MEANINGS, colors = settings?.colors ?? DEFAULT_COLORS;
   const set = useCallback((patch: Partial<Filters>) => navigate(addressOf({ ...filtersFrom(new URLSearchParams(location.hash.split("?")[1])), ...patch }), { replace: true }), []);
 
@@ -140,15 +142,15 @@ export function HighlightsView({ params }: { params: URLSearchParams }) {
     else toast("Copying isn’t allowed here. Use Download instead.", true);
   };
   const remove = (list: HlRow[]) => doing(async () => {
-    const undo = await removeHighlights(list.map((r) => r.h));
-    say({ text: list.length === 1 ? "Highlight removed" : `${many(list.length, "highlight")} removed`, undo });
+    const undo = await run("Removing", (told) => removeHighlights(list.map((r) => r.h), told));
+    say({ text: list.length === 1 ? "Highlight removed" : `${many(list.length, "highlight")} removed`, undo: putBack(undo) });
     setPicked((p) => new Set([...p].filter((id) => !list.some((r) => r.h.id === id))));
   });
   const recolour = (list: HlRow[], color: string, done?: string) => doing(async () => {
-    const { undo, cards, tasks } = await changeMeaning(list.map((r) => r.h), color, meanings);
+    const { undo, cards, tasks } = await run("Changing", (told) => changeMeaning(list.map((r) => r.h), color, meanings, told));
     const what = `${done ?? (list.length === 1 ? `Now “${kindOf(color, meanings).label}”` : `${many(list.length, "highlight")} are now “${kindOf(color, meanings).label}”`)}`;
     const also = cards ? `. ${many(cards, "flashcard")} made` : tasks ? `. ${many(tasks, "action")} made` : "";
-    say({ text: what + also, undo });
+    say({ text: what + also, undo: putBack(undo) });
   });
   /** It has been understood: the mark stays, without the meaning, unless it is now worth keeping as important. */
   const gotIt = (row: HlRow) => {
@@ -157,7 +159,7 @@ export function HighlightsView({ params }: { params: URLSearchParams }) {
     void doing(async () => {
       const { undo } = await changeMeaning([row.h], color, meanings);
       say({
-        text: "Cleared up", undo,
+        text: "Cleared up", undo: putBack(undo),
         more: plain && important ? { label: `Mark as ${kindOf(important, meanings).label}`, run: () => void recolour([{ ...row, h: { ...row.h, color } }], important) } : undefined,
       });
     });
@@ -187,12 +189,12 @@ export function HighlightsView({ params }: { params: URLSearchParams }) {
   const onAct = useCallback((what: Act, row: HlRow) => latest.current(what, row), []);
 
   const tagChosen = (typed: string) => doing(async () => {
-    const undo = await editHighlights(chosen.map((r) => r.h), (h) => ({ tags: withTags(h.tags, typed) }));
-    say({ text: `${many(chosen.length, "highlight")} tagged “${withTags([], typed).join("”, “")}”`, undo });
+    const undo = await run("Tagging", (told) => editHighlights(chosen.map((r) => r.h), (h) => ({ tags: withTags(h.tags, typed) }), told));
+    say({ text: `${many(chosen.length, "highlight")} tagged “${withTags([], typed).join("”, “")}”`, undo: putBack(undo) });
   });
   const flashcards = () => doing(async () => {
-    const { made, undo } = await cardsFrom(chosen.map((r) => r.h), meanings);
-    say(made ? { text: `${many(made, "flashcard")} made. You’ll be asked tomorrow.`, undo } : { text: "Each of these has a flashcard already" });
+    const { made, undo } = await run("Making flashcards", (told) => cardsFrom(chosen.map((r) => r.h), meanings, told));
+    say(made ? { text: `${many(made, "flashcard")} made. You’ll be asked tomorrow.`, undo: putBack(undo) } : { text: "Each of these has a flashcard already" });
   });
 
   async function make() {
@@ -258,12 +260,13 @@ export function HighlightsView({ params }: { params: URLSearchParams }) {
           {drawn.left > 0 && <ShowMore left={drawn.left} onMore={(everything) => setGrown({ address, many: everything ? shown.length : room + PAGE })} />}
         </>
       )}
-      {said || chosen.length ? (
+      {said || chosen.length || line ? (
         <div className="hl-foot">
           {said && <Undo key={said.n} said={said} clear={clear} />}
+          {line && !chosen.length ? <div className="hl-bar"><span className="hl-bar-n" role="status">{line}</span></div> : null}
           {chosen.length ? (
             <div className="hl-bar" role="region" aria-label="Selected highlights">
-              <span className="hl-bar-n">{chosen.length} selected</span>
+              <span className="hl-bar-n" role={line ? "status" : undefined}>{line || `${chosen.length} selected`}</span>
               {aiOn ? (
                 <label className="hl-draft"><input type="checkbox" checked={draft} onChange={(e) => setDraft(e.target.checked)} />AI first draft</label>
               ) : null}
@@ -287,7 +290,7 @@ export function HighlightsView({ params }: { params: URLSearchParams }) {
       {open && "kind" in open && <KindDialog colors={[...colors, ...(open.kind.length === 1 ? [open.kind[0].h.color] : [])]} meanings={meanings} now={open.kind.length === 1 ? open.kind[0].h.color : undefined} onClose={() => setOpen(null)} onPick={(c) => void recolour(open.kind, c)} />}
       {open && "tag" in open && <TagDialog n={open.tag.length} all={tags} onClose={() => setOpen(null)} onSave={(t) => void tagChosen(t)} />}
       {open && "picture" in open && <Suspense fallback={null}><PictureDialog row={open.picture} onClose={() => setOpen(null)} /></Suspense>}
-      {open && "tags" in open && <TagsDialog onClose={() => setOpen(null)} say={say} onRenamed={(from, to) => { if (fold(f.tag) === fold(from)) set({ tag: to }); }} />}
+      {open && "tags" in open && <TagsDialog onClose={() => setOpen(null)} say={(s) => say(s.undo ? { ...s, undo: putBack(s.undo) } : s)} onRenamed={(from, to) => { if (fold(f.tag) === fold(from)) set({ tag: to }); }} />}
     </div>
   );
 }

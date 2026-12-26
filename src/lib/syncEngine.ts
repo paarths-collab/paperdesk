@@ -1,8 +1,9 @@
 import { type ReaderDB, type OutboxEntry, outboxVersion } from "./db";
 import { keepRevision } from "./recovery";
-import { bumpDocsRev, queue, showReading, usualShared, withReading } from "./repo";
+import { bumpDocsRev, queue, shareOwnDaily, showReading, usualShared, withReading } from "./repo";
 import { APART_FROM, lightDoc, putDoc, wholeDoc } from "./content";
 import { normalizeRow } from "./normalizeRow";
+import { shows } from "./clashes";
 import { hashes, identical, joinRows, keepUnsaid, sameRow, type Hashes } from "./joinRows";
 import { packRow, TooLarge, unpackRow } from "./wire";
 import { BASE_COLLECTIONS, COLLECTIONS, MAX_BATCH, MAX_PAYLOAD, tablesIn, validItem, validNumber, type Change, type Collection, type Page, type Receipt, type Write, type SyncRequest } from "./syncProtocol";
@@ -145,7 +146,8 @@ async function pull(d: ReaderDB, send: Transport) {
             await queue(d, "notes", copy.id);
           }
         }
-        if (result.lost) conflicts++;
+        // Only what Recovery can show is announced as kept there.
+        if (result.lost && shows(table, result.lost === "mine" ? mine : row, joined)) conflicts++;
       } else if (previous) {
         joined = keepUnsaid(table, row, previous, raw);
         if (table === "notes") await keepRevision(d, table, previous, "edit");
@@ -266,6 +268,7 @@ export async function synchronize(d: ReaderDB, send: Transport) {
       await (await import("./bring/mend")).mendPages(d, [...new Set(joined)]);
       await d.meta.delete(JOINED);
     }
+    await shareOwnDaily(d);
     // Rows of a table the server doesn't keep yet wait in the outbox until it does.
     const keeps = hasTables(await cursor(d));
     const long = await tooLong(d);

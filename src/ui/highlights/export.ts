@@ -1,4 +1,5 @@
 // What is shown, to take elsewhere: Markdown grouped by item with a link back to each passage, or a table (CSV).
+import { mdQuote, mdRemark } from "../../lib/mdLines";
 import type { Meanings } from "../../lib/meanings";
 import { dayKey } from "../../lib/recall";
 import { hrefFor } from "../router";
@@ -6,8 +7,6 @@ import { kindOf, type HlRow } from "./model";
 
 /** The whole address of a passage, so the link also works from another program. */
 export const linkTo = (r: HlRow, base = location.origin + location.pathname) => (r.docGone ? "" : base + hrefFor.highlight(r.h.docId, r.h.id));
-
-const quote = (s: string) => s.trim().split(/\n+/).map((l) => `> ${l}`).join("\n");
 
 export function toMarkdown(rows: HlRow[], meanings: Meanings, base?: string): string {
   const items = new Map<string, HlRow[]>();
@@ -21,8 +20,8 @@ export function toMarkdown(rows: HlRow[], meanings: Meanings, base?: string): st
     for (const r of [...list].sort((a, b) => a.h.start - b.h.start)) {
       const { h } = r, link = linkTo(r, base);
       const about = [kindOf(h.color, meanings).label, h.section, ...(h.tags ?? []).map((t) => `#${t}`), link && `[Open](${link})`].filter(Boolean).join(" · ");
-      out.push(quote(h.text), "");
-      if (h.note.trim()) out.push(h.note.trim(), "");
+      out.push(mdQuote(h.text), "");
+      if (h.note.trim()) out.push(mdRemark(h.note), "");
       out.push(about, "");
     }
   }
