@@ -3,23 +3,12 @@ import { assertCurrentVersion, db, isQuotaError, keepReserve, mapStorageError, o
 import { putDoc, wholeDoc } from "./content";
 import type { Doc } from "./types";
 
-/** A short mark of a value, to tell later whether it is still the same. */
-export function markOf(value: unknown): number {
-  const s = JSON.stringify(value) ?? "";
-  let n = 2166136261;
-  for (let i = 0; i < s.length; i++) n = Math.imul(n ^ s.charCodeAt(i), 16777619);
-  return n >>> 0;
-}
-
-/** The marks of `won` in each field where `lost` differs from it; shared settings also entry by entry ("data.yellow"). */
-function marksOf(lost: Record<string, any>, won: Record<string, any>, under = ""): Record<string, number> {
-  const out: Record<string, number> = {};
-  for (const k of Object.keys({ ...lost, ...won })) {
-    if (markOf(lost[k]) === markOf(won[k])) continue;
-    out[under + k] = markOf(won[k]);
-    if (k === "data" && !under) Object.assign(out, marksOf(lost.data || {}, won.data || {}, "data."));
-  }
-  return out;
+/** The fields in which `lost` differs from `won`; shared settings also entry by entry ("data.yellow"). */
+function differing(lost: Record<string, any>, won: Record<string, any>, under = ""): string[] {
+  return Object.keys({ ...lost, ...won }).flatMap((k) => {
+    if (JSON.stringify(lost[k]) === JSON.stringify(won[k])) return [];
+    return k === "data" && !under ? [k, ...differing(lost.data || {}, won.data || {}, "data.")] : [under + k];
+  });
 }
 
 /** `won` is the row that took this one's place in a clash between devices. */
@@ -28,7 +17,7 @@ export async function keepRevision(d: ReaderDB, table: SyncTable, row: Record<st
   if (!rowId) return;
   const existing = await d.revisions.where("[table+rowId]").equals([table, rowId]).sortBy("savedAt");
   if (reason === "edit" && existing.length && Date.now() - existing.at(-1)!.savedAt < 60_000) return;
-  await d.revisions.put({ id: crypto.randomUUID(), table, rowId, savedAt: Date.now(), reason, row: structuredClone(row), ...(won ? { won: marksOf(row, won) } : {}) });
+  await d.revisions.put({ id: crypto.randomUUID(), table, rowId, savedAt: Date.now(), reason, row: structuredClone(row), ...(won ? { won: differing(row, won) } : {}) });
   // What lost in a clash between devices is kept longer than the everyday versions of a note.
   const older = [...existing.filter((r) => r.reason !== "sync-conflict"), ...existing.filter((r) => r.reason === "sync-conflict")];
   if (existing.length >= 25) await d.revisions.bulkDelete(older.slice(0, existing.length - 24).map((r) => r.id));

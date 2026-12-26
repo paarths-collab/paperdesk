@@ -3,7 +3,7 @@
 import { assertCurrentVersion, db, mapStorageError, notifyLocalWrite, withRoom, type ReaderDB, type Revision, type SyncTable } from "./db";
 import { putDoc, wholeDoc } from "./content";
 import { normalizeRow } from "./normalizeRow";
-import { keepRevision, markOf } from "./recovery";
+import { keepRevision } from "./recovery";
 import { fillGap } from "./recall";
 import { bumpDocsRev, queue } from "./repo";
 import { HL_COLORS } from "./palette";
@@ -104,17 +104,13 @@ function compare(table: SyncTable, lost: any, now: any, folders: Map<string, str
 }
 
 /**
- * The parts of a clash still to be decided: not dealt with yet, different in the clash itself, and not changed
- * since (a later edit is the person's own choice, not a clash). Versions from before this was noted have no marks.
+ * The parts of a clash still to be decided: different in the clash itself and not dealt with yet. A later change to
+ * the winning side doesn't decide anything: it may come from the other device, with nothing seen here.
+ * Versions from before the differing fields were noted count in every field.
  */
 function open(revision: Revision, lost: any, now: any, folders: Map<string, string>) {
   const { won, settled = [] } = revision;
-  return compare(revision.table, lost, now, folders).filter((x) => {
-    if (settled.includes(x.field)) return false;
-    if (!won) return true;
-    const clashed = x.keys.filter((k) => k in won);
-    return clashed.length > 0 && clashed.every((k) => markOf(at(now, k)) === won[k]);
-  });
+  return compare(revision.table, lost, now, folders).filter((x) => !settled.includes(x.field) && (!won || x.keys.some((k) => won.includes(k))));
 }
 
 async function nameOf(d: ReaderDB, table: SyncTable, row: any): Promise<string> {
@@ -146,26 +142,38 @@ export async function listClashes(noteId = ""): Promise<Clash[]> {
   return out;
 }
 
-/** Marks a part as dealt with, on this clash and on every other one of the same row that lost the very same. */
-async function settle(d: ReaderDB, revision: Revision, field: string): Promise<void> {
+/** Marks a part as dealt with, on this clash and on every other one of the same row that lost the very same. Says on which it was new. */
+async function settle(d: ReaderDB, revision: Revision, field: string): Promise<string[]> {
   const found = await both(d, revision);
   const part = found && compare(revision.table, found.lost, found.now, new Map()).find((x) => x.field === field);
   const lost = (row: any) => JSON.stringify((part?.keys || []).map((k) => at(normalizeRow(revision.table, row), k)));
+  const marked: string[] = [];
   await d.revisions.where("[table+rowId]").equals([revision.table, revision.rowId]).modify((r) => {
     if (r.reason !== "sync-conflict" || r.settled?.includes(field)) return;
-    if (r.id === revision.id || (part && lost(r.row) === lost(revision.row))) r.settled = [...(r.settled || []), field];
+    if (r.id === revision.id || (part && lost(r.row) === lost(revision.row))) { r.settled = [...(r.settled || []), field]; marked.push(r.id); }
   });
+  return marked;
 }
 
-/** "Keep it as it is now": nothing changes and the version is kept, but it is no longer asked about. */
-export async function keepAsNow(revisionId: string, fields: string[]): Promise<void> {
+/** "Keep it as it is now": nothing changes and the version is kept, but it is no longer asked about. Returns the Undo. */
+export async function keepAsNow(revisionId: string, fields: string[]): Promise<() => Promise<void>> {
   const d = db(); assertCurrentVersion(d);
+  let put: { field: string; ids: string[] }[] = [];
   try {
     await withRoom(d, () => d.transaction("rw", [d.docs, d.contents, d.folders, d.highlights, d.cards, d.tasks, d.notes, d.presets, d.bookmarks, d.feeds, d.kept, d.positions, d.settings, d.revisions], async () => {
       const revision = await d.revisions.get(revisionId);
-      if (revision) for (const field of fields) await settle(d, revision, field);
+      put = [];
+      if (revision) for (const field of fields) put.push({ field, ids: await settle(d, revision, field) });
     }));
   } catch (e) { throw mapStorageError(e); }
+  return async () => {
+    assertCurrentVersion(d);
+    try {
+      await withRoom(d, () => d.transaction("rw", d.revisions, async () => {
+        for (const { field, ids } of put) await d.revisions.where("id").anyOf(ids).modify((r) => { r.settled = r.settled?.filter((f) => f !== field); });
+      }));
+    } catch (e) { throw mapStorageError(e); }
+  };
 }
 
 /** Puts one part of what lost back; everything else stays as it is today, and what is replaced is kept in history. */

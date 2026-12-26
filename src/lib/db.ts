@@ -29,8 +29,8 @@ export interface Revision {
   id: string; table: SyncTable; rowId: string; savedAt: number;
   reason: "edit" | "sync-conflict" | "restore";
   row: Record<string, any>;
-  /** A clash: a mark of what the row that won had, in each field where the two differed (see markOf). */
-  won?: Record<string, number>;
+  /** A clash: the fields in which this row differed from the one that won. */
+  won?: string[];
   /** A clash: the parts the person has dealt with on this device. */
   settled?: string[];
 }

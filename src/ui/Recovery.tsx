@@ -59,7 +59,7 @@ export function Recovery() {
           <div><p className="muted small">{x.label}</p><p className="recovery-preview">{x.value}</p></div>
           <button className="btn" disabled={busy} aria-label={`Bring back ${x.label.toLowerCase()}: ${clash.name}`} onClick={() => void run(async () => { await bringBack(clash.id, x.field); toast("Brought back"); })}>Bring back</button>
         </li>)}</ul>
-        <button className="btn ghost recovery-keep" disabled={busy} aria-label={`Keep it as it is now: ${clash.name}`} onClick={() => void run(() => keepAsNow(clash.id, clash.differs.map((x) => x.field)))}>Keep it as it is now</button>
+        <button className="btn ghost recovery-keep" disabled={busy} aria-label={`Keep it as it is now: ${clash.name}`} onClick={() => void run(async () => { const undo = await keepAsNow(clash.id, clash.differs.map((x) => x.field)); toast("Kept as it is now", false, { label: "Undo", run: () => void run(undo) }); })}>Keep it as it is now</button>
       </li>)}</ul>
     </section>}
     <DictationRecovery />

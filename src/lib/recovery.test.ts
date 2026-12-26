@@ -223,16 +223,17 @@ describe("a clash between devices", () => {
   const clashed = (table: "highlights" | "notes" | "cards", lost: any, won: any) => db().transaction("rw", db().revisions, () => keepRevision(db(), table, lost, "sync-conflict", won));
   const won = { ...mine, color: "mint", note: "", updatedAt: 2 };
 
-  it("stays dealt with: a later edit is not a new clash, nor is removing", async () => {
+  it("stays dealt with: editing what was brought back is not a new clash, nor is removing", async () => {
     await clashed("highlights", mine, won);
     await db().highlights.put(won);
     const [clash] = await listClashes();
     await bringBack(clash.id, "note");
     await db().highlights.update("h", { note: "Asked her. She said rest." });
     expect((await listClashes())[0].differs.map((x) => x.field)).toEqual(["color"]);
+    await keepAsNow(clash.id, ["color"]);
     await db().highlights.update("h", { color: "blue", deleted: true });
     expect(await listClashes()).toEqual([]);
-    expect(await db().revisions.get(clash.id)).toMatchObject({ row: { note: "My remark" }, settled: ["note"] });
+    expect(await db().revisions.get(clash.id)).toMatchObject({ row: { note: "My remark" }, settled: ["note", "color"] });
   });
 
   it("can be kept as it is now, without losing the version, also when the same was lost twice", async () => {
@@ -245,6 +246,27 @@ describe("a clash between devices", () => {
     expect(await listClashes()).toEqual([]);
     expect(await db().highlights.get("h")).toMatchObject({ note: "", color: "mint" });
     expect((await db().revisions.toArray()).map((r) => r.row.note)).toEqual(["My remark", "My remark"]);
+  });
+
+  it("still lists what was left out after the winning side is changed again, until the person decides", async () => {
+    await clashed("highlights", mine, won);
+    await db().highlights.put(won);
+    // The other device words its remark again, and that arrives here as an ordinary sync.
+    await db().highlights.put({ ...won, note: "Their remark, reworded", color: "blue", updatedAt: 3 });
+    expect((await listClashes())[0].differs).toEqual([{ field: "note", label: "Remark", value: "My remark" }, { field: "color", label: "Colour", value: "Yellow" }]);
+  });
+
+  it("can be asked about again after \"Keep it as it is now\", only for what that press put away", async () => {
+    await clashed("highlights", mine, won);
+    await clashed("highlights", mine, won);
+    await db().highlights.put(won);
+    await bringBack((await listClashes())[0].id, "color");
+    const [clash] = await listClashes();
+    const undo = await keepAsNow(clash.id, clash.differs.map((x) => x.field));
+    expect(await listClashes()).toEqual([]);
+    await undo();
+    expect((await listClashes()).map((c) => c.differs.map((x) => x.field))).toEqual([["note"]]);
+    expect((await db().revisions.toArray()).filter((r) => r.reason === "sync-conflict").map((r) => r.settled)).toEqual([["color"], ["color"]]);
   });
 
   it("shows the place where a long text differs, not only how it starts", async () => {

@@ -34,16 +34,19 @@ describe("Recovery", () => {
     expect(await db().highlights.get("h")).toMatchObject({ note: "My lost remark", color: "mint" });
   });
 
-  it("lets a clash be put away as it is now, with the version kept", async () => {
+  it("lets a clash be put away as it is now, with the version kept, and Undo asks about it again", async () => {
     const h = { id: "h", docId: "d", color: "yellow", note: "Left out", start: 0, end: 3, text: "abc", prefix: "", suffix: "", created: 1, updatedAt: 1, deleted: false };
     await db().transaction("rw", db().revisions, () => keepRevision(db(), "highlights", h, "sync-conflict", { ...h, note: "" }));
     await db().highlights.put({ ...h, color: "yellow", note: "" });
-    const el = await render(<Recovery />);
+    const el = await render(<><Recovery /><Toaster /></>);
     await patiently(() => expect(el.textContent).toContain("Left out"));
     await click(byText(el, "button", "Keep it as it is now"));
     await patiently(() => expect(el.textContent).not.toContain("Changed on two devices"));
     expect((await db().highlights.get("h"))!.note).toBe("");
     expect(await db().revisions.count()).toBe(1);
+    expect(el.querySelector(".toast")!.textContent).toContain("Kept as it is now");
+    await click(byText(el, ".toast button", "Undo"));
+    await patiently(() => expect(el.querySelector(".recovery-clash")?.textContent).toContain("Left out"));
   });
 
   it("has no part about two devices when nothing clashed, and lists a removed flashcard", async () => {
