@@ -196,7 +196,7 @@ export interface KitApi {
   totalMinutes: number;
   narrator: Narrator;
   icon(name: string, cls?: string): string;
-  toast(msg: string, warn?: boolean, action?: { label: string; run: () => void }): void;
+  toast(msg: string, warn?: boolean, action?: { label: string; run: () => void; stays?: boolean }): void;
   /** Follow along with the reader. Returns a function that stops it. */
   on<K extends keyof KitEvents>(name: K, fn: (data: KitEvents[K]) => void): () => void;
   /** Does a command (keyboard, gesture, button). False when nothing could take it. */

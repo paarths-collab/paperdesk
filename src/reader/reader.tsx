@@ -41,7 +41,7 @@ export interface Reader {
   panel: Panel;
   look: "pocket" | "studio";
   size: ScreenSize;
-  toast(msg: string, warn?: boolean, action?: { label: string; run: () => void }): void;
+  toast(msg: string, warn?: boolean, action?: { label: string; run: () => void; stays?: boolean }): void;
   /** Does a command. False when nothing in the reader can do it now. */
   run(id: CommandId, arg?: CommandArg): boolean;
   /** Is there something that does this command? (For a list of what there is; `run` says whether it could be done.) */

@@ -827,3 +827,42 @@ describe("a highlight inside another one", () => {
     expect(on("blue")).toEqual(["There is a small sound a pencil makes"]);
   });
 });
+
+describe("Undo after highlighting", () => {
+  const buttons = () => [...document.querySelectorAll(".kit-toast button")].map((b) => b.textContent);
+  const press = (label: string) => [...document.querySelectorAll<HTMLButtonElement>(".kit-toast button")].find((b) => b.textContent === label)!.click();
+
+  it("stays beside what the colour has to say, and takes the highlight back", () => {
+    const a = mount(), edit = vi.fn(), at = a.text().indexOf("small sound");
+    selectText(para(0), "small sound");
+    a.run("highlight", { color: "yellow" });
+    expect([a.highlights[0].start, buttons()]).toEqual([at, ["Undo"]]);
+    a.toast("Flashcard made", false, { label: "Edit", run: edit });
+    a.toast("Kept with your ideas");
+    expect(buttons()).toEqual(["Undo"]);
+    a.toast("Flashcard made", false, { label: "Edit", run: edit });
+    expect(buttons()).toEqual(["Undo", "Edit"]);
+    press("Undo");
+    expect(a.highlights).toHaveLength(0);
+    expect(buttons()).toEqual([]);
+  });
+
+  it("is gone when something else is said later, or the change was taken back with the keys", () => {
+    vi.useFakeTimers();
+    const a = mount();
+    a.toast("Highlighted", false, { label: "Undo", stays: true, run: () => {} });
+    vi.advanceTimersByTime(3500);
+    a.toast("Marked as finished");
+    expect(buttons()).toEqual([]);
+    selectText(para(0), "small sound");
+    a.run("highlight", { color: "yellow" });
+    a.run("undo");
+    expect(buttons()).toEqual([]);
+    vi.useRealTimers();
+  });
+});
+
+function selectText(el: Element, words: string) {
+  const node = el.firstChild as Text, i = node.data.indexOf(words);
+  window.getSelection()!.setBaseAndExtent(node, i, node, i + words.length);
+}

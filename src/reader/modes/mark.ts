@@ -36,18 +36,18 @@ function change(api: KitApi, place: Place, color: string | undefined, toast: Rea
   if (!anchor) return false;
   const there = api.highlights.find((h) => h._pos && h._pos[0] === anchor.start && h._pos[1] === anchor.end);
   const same = there && (!color || canonColor(there.color) === canonColor(color));
-  // Said first: what a colour does ("Added to your questions") may have something better to say.
+  // Said first: what a colour does ("Added to your questions") may have something better to say. The Undo stays with it.
   if (there && same) {
     const gone = bare(there);
-    toast("Highlight removed", false, { label: "Undo", run: () => { api.putBack(gone); toast("Highlight restored"); } });
+    toast("Highlight removed", false, { label: "Undo", stays: true, run: () => { api.putBack(gone); toast("Highlight restored"); } });
     api.remove(there.id);
   } else if (there && color) {
     const { id, color: was } = there;
-    toast("Colour changed", false, { label: "Undo", run: () => { api.update(id, { color: was }); toast("Change undone"); } });
+    toast("Colour changed", false, { label: "Undo", stays: true, run: () => { api.update(id, { color: was }); toast("Change undone"); } });
     api.update(id, { color });
   } else {
     let id = "";
-    toast("Highlighted", false, { label: "Undo", run: () => { api.remove(id); toast("Highlight undone"); } });
+    toast("Highlighted", false, { label: "Undo", stays: true, run: () => { if (!api.get(id)) return; api.remove(id); toast("Highlight undone"); } });
     id = api.add(anchor, { color: color ?? api.colors()[0] }).id;
   }
   return true;

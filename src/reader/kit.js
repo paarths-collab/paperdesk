@@ -154,7 +154,8 @@ const BASE_CSS = `
 .kit-toast.is-on{opacity:1;transform:translate(-50%,0)}
 .kit-toast:has(button){display:flex;align-items:center;padding:5px 6px 5px 16px}
 .kit-toast.is-on:has(button){pointer-events:auto}
-.kit-toast button{all:unset;cursor:pointer;flex:none;white-space:nowrap;margin-left:10px;padding:8px 12px;border-radius:999px;font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.kit-toast button{all:unset;position:relative;cursor:pointer;flex:none;white-space:nowrap;margin-left:10px;padding:8px 12px;border-radius:999px;font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.kit-toast button::after{content:"";position:absolute;inset:-6px 0}
 .kit-toast button:hover{background:var(--kit-hover,rgba(255,255,255,.13))}
 .kit-toast button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 ::highlight(kit-note){text-decoration:underline dotted;text-underline-offset:5px}
@@ -279,25 +280,31 @@ export function create(opts) {
   offs.push(keepMarkRules(doc));
 
   // ── Toast ──
-  let toastEl = null, toastTimer = 0, warnUntil = 0;
-  /** `action` ({ label, run }) adds one button, e.g. Undo, and keeps the message up longer. */
+  let toastEl = null, toastTimer = 0, warnUntil = 0, standing = null;
+  /**
+   * `action` ({ label, run }) adds one button, e.g. Undo, and keeps the message up longer. With `stays` (the Undo of a
+   * highlight) it is kept beside whatever is said right after: what a colour does has its own line, and button.
+   */
   function toast(msg, warn, action) {
     if (dead) return;
     // A save warning stays readable: a plain message right after it is dropped.
     const now = Date.now();
     if (!warn && now < warnUntil) return;
+    if (action?.stays) standing = { action, until: now + 3000 };
+    const kept = standing && now < standing.until && standing.action !== action && standing.action.label !== action?.label ? standing.action : null;
     if (!toastEl) { toastEl = el(doc, '<div class="kit-toast" role="status" aria-live="polite"></div>'); doc.body.append(toastEl); }
     toastEl.textContent = msg;
-    if (action) {
-      const b = el(doc, `<button type="button">${esc(action.label)}</button>`);
-      b.addEventListener("click", () => { toastEl.classList.remove("is-on"); toastEl.textContent = ""; action.run(); });
+    for (const a of [kept, action]) {
+      if (!a) continue;
+      const b = el(doc, `<button type="button">${esc(a.label)}</button>`);
+      b.addEventListener("click", () => { toastEl.classList.remove("is-on"); toastEl.textContent = ""; if (a === standing?.action) standing = null; a.run(); });
       toastEl.append(b);
     }
     toastEl.classList.add("is-on");
     cancel(toastTimer);
-    const ms = action ? 7000 : warn ? 4000 : 2200;
+    const ms = kept || action ? 7000 : warn ? 4000 : 2200;
     if (warn) warnUntil = now + ms;
-    toastTimer = later(() => { if (!toastEl) return; toastEl.classList.remove("is-on"); toastEl.querySelector("button")?.remove(); }, ms);
+    toastTimer = later(() => { if (!toastEl) return; toastEl.classList.remove("is-on"); toastEl.querySelectorAll("button").forEach((b) => b.remove()); }, ms);
   }
 
   let chosen = validColors(opts.settings && opts.settings.colors);
@@ -857,7 +864,13 @@ export function create(opts) {
     const same = api.highlights.find((h) => h._pos && h._pos[0] === anchor.start && h._pos[1] === anchor.end);
     if (color) {
       clear();
-      if (same) api.update(same.id, { color }); else api.add(anchor, { color });
+      if (same) api.update(same.id, { color });
+      else {
+        // Said first, so that what the colour does has its say after.
+        let id = "";
+        toast("Highlighted", false, { label: "Undo", stays: true, run: () => { if (!api.get(id)) return; api.remove(id); toast("Highlight undone"); } });
+        id = api.add(anchor, { color }).id;
+      }
       return;
     }
     // To notepad / Send to note…: the passage becomes a highlight first (if it isn't one), then goes to a note.
@@ -1000,7 +1013,7 @@ export function create(opts) {
       if (x === "delete") {
         const gone = plain(api.get(id) || h);
         closePop(false); api.remove(id);
-        toast("Highlight removed", false, { label: "Undo", run: () => { api.putBack(gone); toast("Highlight restored"); } });
+        toast("Highlight removed", false, { label: "Undo", stays: true, run: () => { api.putBack(gone); toast("Highlight restored"); } });
       }
       if (x === "ask") { closePop(); opts.onAsk && opts.onAsk({ text: passageWords(h), section: h.section, anchor: h }); }
       if (x === "tonotepad" || x === "sendnote") { closePop(); const cur = api.get(id); const fn = x === "tonotepad" ? opts.onToNotepad : opts.onSendToNote; if (cur && fn) fn(plain(cur)); }
@@ -1014,6 +1027,7 @@ export function create(opts) {
   /** Does one command. With words selected, `mark` and `highlight` can be given a colour. */
   api.run = (id, arg) => {
     if (id === "undo" || id === "redo") {
+      standing = null; // taken back another way: the button of a message would take back something else
       const did = id === "undo" ? api.undo() : api.redo();
       toast(did ? (id === "undo" ? UNDONE : REDONE)[did] : id === "undo" ? "Nothing to undo" : "Nothing to redo");
       return true;
