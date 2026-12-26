@@ -213,6 +213,9 @@
 }
 
 /* ── Quote cards ── */
+.note-prose .note-unknown{margin:0 0 1em;padding:8px 12px;border:1px dashed var(--line);border-radius:10px;white-space:pre-wrap}
+.note-prose .note-unknown p:first-child{margin:0 0 4px;color:var(--muted);font:13px var(--ui-font)}
+.note-prose .note-unknown p:last-child{margin:0}
 .ui .note-prose .note-quote { position: relative; margin: 0 0 1em; padding: 10px 14px 9px 16px; border-radius: 4px 12px 12px 4px; border-left: 4px solid var(--q, var(--note-mark)); background: color-mix(in srgb, var(--q, var(--note-mark)) 30%, var(--bg)); cursor: default; user-select: none; -webkit-user-select: none; }
 .ui .note-prose .note-quote blockquote { margin: 0; padding: 0; border: 0; color: var(--ink); white-space: pre-wrap; }
 .ui .note-prose .note-quote-note { margin: 6px 0 0; font-family: var(--ui-font); font-size: 14px; color: var(--ink); opacity: .85; }

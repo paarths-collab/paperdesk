@@ -7,6 +7,7 @@ import type { SaveStatus } from "../lib/notesAutosave";
 import { docToMarkdown, docToText, markdownToDoc, fileNameFor, previewFromText, titleFromText } from "../lib/notesMarkdown";
 import { getDoc, getNote, listNotes, newNote, pinNote, removeNote, restoreNote, saveNote, setNoteTags, useLive } from "./notesDeps";
 import { hrefFor, navigate, type Route } from "./router";
+import { rescueUnsaved } from "../lib/noteAdd";
 import { NotesEditor, whenSaved, type NotesEditorHandle } from "./NotesEditor";
 import { aboutNote, AskPanel, useAiOn } from "./NotesAiUi";
 import { HighlightsView } from "./NotesHighlights";
@@ -100,6 +101,10 @@ export default function Notes({ route }: { route: Route }) {
   // The open note as it was when it was opened; the editor owns it from then on.
   const [open, setOpen] = useState<{ id: string; note: Note | null; fresh: boolean } | null>(null);
   const [deleted, setDeleted] = useState<{ id: string; title: string } | null>(null);
+  /** The note that the words went to when the open one had changed elsewhere. */
+  const [moved, setMoved] = useState<{ id: string; focus: boolean } | null>(null);
+  // Words kept aside when a page closed too soon, or the storage was full, become notes again.
+  useEffect(() => { void rescueUnsaved(); }, []);
 
   useEffect(() => {
     if (!id) { setOpen(null); return; }
@@ -107,7 +112,7 @@ export default function Notes({ route }: { route: Route }) {
     // What is stored always wins; the unsaved draft is only for a note that isn't stored yet.
     const mine = draft?.id === id ? draft : null;
     // Wait for the save of a note that was just closed, so this reads what that save stored.
-    whenSaved(id).then(() => getNote(id)).then(
+    whenSaved(id).then(rescueUnsaved).then(() => getNote(id)).then(
       (n) => { if (live) setOpen(n ? { id, note: n.deleted ? null : n, fresh: false } : { id, note: mine, fresh: !!mine }); },
       () => { if (live) setOpen({ id, note: mine, fresh: !!mine }); },
     );
@@ -261,8 +266,10 @@ export default function Notes({ route }: { route: Route }) {
         ) : (
           <OpenNote
             key={current.note.id}
-            note={current.note}
-            fresh={current.fresh}
+            note={listed && listed.updatedAt > current.note.updatedAt ? listed : current.note}
+            fresh={current.fresh || (moved?.id === current.note.id && moved.focus)}
+            recovered={moved?.id === current.note.id}
+            onMoved={(to, focus) => { setMoved({ id: to, focus }); navigate(hrefFor.notes(to), { replace: true }); }}
             pinned={listed ? listed.pinned : current.note.pinned}
             tags={listed ? listed.tags : current.note.tags || []}
             allTags={tags.map((t) => t.tag)}
@@ -362,6 +369,8 @@ function OpenNote(props: {
   allTags: string[];
   article: { id: string; title: string; known: boolean } | null;
   autoDraft?: boolean;
+  recovered: boolean;
+  onMoved: (id: string, hadFocus: boolean) => void;
   onDeleted: (d: { id: string; title: string } | null) => void;
 }) {
   const { note } = props;
@@ -485,7 +494,7 @@ function OpenNote(props: {
       ) : null}
       <TagsRow tags={props.tags} allTags={props.allTags} onChange={changeTags} />
       <div className={`note-body${asking ? " is-asking" : ""}`}>
-        <NotesEditor note={note} fresh={props.fresh} handle={editor} onStatus={setStatus} onWords={setWords} onAsk={aiOn ? () => setAsking(true) : undefined} autoAi={autoAi} />
+        <NotesEditor note={note} fresh={props.fresh} handle={editor} onStatus={setStatus} onWords={setWords} onAsk={aiOn ? () => setAsking(true) : undefined} autoAi={autoAi} recovered={props.recovered} onMoved={props.onMoved} />
         {asking ? (
           <AskPanel key={note.id} noteId={note.id}
             article={!!note.docId} about={() => { const c = now(); return aboutNote(note.docId, c.title, c.doc); }}

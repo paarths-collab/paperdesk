@@ -8,6 +8,7 @@ vi.mock("./notesDeps", async () => ({
   getArticleNote: vi.fn(async () => undefined),
 }));
 import { act, createRef } from "react";
+import { createRoot } from "react-dom/client";
 import type { Editor } from "@tiptap/core";
 import * as deps from "./notesDeps";
 import { NotesEditor, whenSaved, type NotesEditorHandle } from "./NotesEditor";
@@ -376,5 +377,66 @@ describe("AI actions", () => {
     await click(byText(el.querySelector(".note-ai-card")!, "button", "Use these"));
     expect(md(handle)).toBe("## Sleep plan\n\nfirst words\n");
     expect(deps.setNoteTags).toHaveBeenCalledWith("n7", ["old", "health", "sleep"]);
+  });
+});
+
+describe("written in from elsewhere, or by a newer Paperdesk", () => {
+  const para = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+  const at = (updatedAt: number, ...lines: string[]) => makeNote({ id: "n5", doc: { type: "doc", content: lines.map(para) }, text: lines.join("\n"), updatedAt });
+  const shown = (note: ReturnType<typeof makeNote>, handle: React.RefObject<NotesEditorHandle | null>) => <div className="ui"><NotesEditor note={note} handle={handle} /></div>;
+
+  it("shows what another device added while nothing is being typed, and goes on in the same note", async () => {
+    const handle = createRef<NotesEditorHandle>();
+    const el = document.body.appendChild(document.createElement("div")), root = createRoot(el);
+    const rerender = async (ui: React.ReactNode) => { await act(async () => root.render(ui)); await flush(); };
+    await rerender(shown(at(1, "Shopping"), handle));
+    const editor = (el.querySelector(".ProseMirror") as unknown as { editor: Editor }).editor;
+    await rerender(shown(at(2, "Shopping", "bread"), handle));
+    expect(el.querySelector(".ProseMirror")!.textContent).toBe("Shoppingbread");
+    expect(deps.saveNote).not.toHaveBeenCalled();
+    await act$(() => editor.commands.undo()); // the other device's line is not this one's to take back
+    expect(el.querySelector(".ProseMirror")!.textContent).toBe("Shoppingbread");
+    await act$(() => editor.commands.insertContentAt(editor.state.doc.content.size, para("eggs")));
+    await savedDraft(handle);
+    const [, opts] = vi.mocked(deps.saveNote).mock.calls[0];
+    expect(opts).toMatchObject({ expectedDoc: at(2, "Shopping", "bread").doc });
+    await act(async () => root.unmount());
+    el.remove();
+  });
+
+  it("keeps a block it doesn't know, shows its words, and saves it unchanged", async () => {
+    const later = { type: "linkCard", attrs: { to: "x" }, content: [{ type: "text", text: "Water the hose" }] };
+    const note = makeNote({ id: "n6", doc: { type: "doc", content: [para("Garden"), later] }, text: "Garden\nWater the hose" });
+    const { el, handle, editor } = await open(note);
+    expect(el.querySelector(".note-unknown")!.textContent).toContain("can’t be shown here");
+    expect(el.querySelector(".note-unknown")!.textContent).toContain("Water the hose");
+    await act$(() => editor.commands.insertContentAt(editor.state.doc.content.size, para("new")));
+    expect((await savedDraft(handle)).doc).toMatchObject({ content: [{ type: "paragraph" }, later, { type: "paragraph" }] });
+  });
+
+  it("counts the words it shows, also those that came back from a kept copy", async () => {
+    localStorage.setItem("reader:unsaved-note:n9", JSON.stringify({ doc: { type: "doc", content: [para("six words are written down here")] }, text: "six words are written down here", quotes: [], at: 5 }));
+    const counted = vi.fn();
+    await render(<div className="ui"><NotesEditor note={makeNote({ id: "n9", updatedAt: 1, text: "six" })} onWords={counted} /></div>);
+    expect(counted).toHaveBeenLastCalledWith(6);
+  });
+
+  it("goes on in the recovered note once nothing typed is waiting, under a name that says so", async () => {
+    const moved = vi.fn();
+    vi.mocked(deps.saveNote).mockImplementation(async (d) => makeNote({ ...(d as object), id: "other", title: "Recovered: Garden", updatedAt: 3 }));
+    const h = createRef<NotesEditorHandle>();
+    const el = await render(<div className="ui"><NotesEditor note={at(1, "Garden")} onMoved={moved} handle={h} /></div>);
+    const editor = (el.querySelector(".ProseMirror") as unknown as { editor: Editor }).editor;
+    await act$(() => editor.commands.insertContentAt(editor.state.doc.content.size, para("peas")));
+    await savedDraft(h);
+    expect(moved).toHaveBeenCalledWith("other", false);
+    await act$(() => editor.commands.insertContentAt(editor.state.doc.content.size, para("hose")));
+    expect(await savedDraft(h)).toMatchObject({ id: "other", title: "Recovered: Garden" });
+  });
+
+  it("stores a new note with its first words, not after a pause", async () => {
+    const { editor } = await open(makeNote({ id: "n8", updatedAt: 0, doc: { type: "doc", content: [{ type: "paragraph" }] }, text: "" }));
+    await act$(() => editor.commands.insertContent("C"));
+    expect(deps.saveNote).toHaveBeenCalledTimes(1);
   });
 });

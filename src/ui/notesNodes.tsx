@@ -1,11 +1,11 @@
 // Our own editor parts (Tiptap's ready-made versions are paid): quote cards, collapsible sections,
 // Move up / Move down for the current block, and spotting a "/" command being typed.
-import { Node, mergeAttributes, type Editor } from "@tiptap/core";
+import { Node, mergeAttributes, type Editor, type JSONContent } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import { TextSelection, type EditorState } from "@tiptap/pm/state";
-import type { Node as PMNodeType } from "@tiptap/pm/model";
+import type { Node as PMNodeType, Schema } from "@tiptap/pm/model";
 import type { Highlight } from "../lib/types";
-import { quoteHref } from "../lib/notesMarkdown";
+import { docToText, quoteHref } from "../lib/notesMarkdown";
 import { listHighlights, useLive } from "./notesDeps";
 import { cardColor } from "./quoteCard";
 
@@ -62,6 +62,34 @@ export const QuoteCard = Node.create({
   },
   addNodeView() { return ReactNodeViewRenderer(QuoteCardView); },
 });
+
+// ── A block this version doesn't know (written by a newer one) ──
+// The editor can only hold what it knows, and would open such a note as an empty page. So the block is set aside
+// whole, shown with its words, and put back as it was when the note is saved.
+export const UnknownBlock = Node.create({
+  name: "unknownBlock",
+  group: "block",
+  atom: true,
+  selectable: true,
+  addAttributes() { return { raw: { default: null, rendered: false } }; },
+  renderHTML({ node }) {
+    return ["div", { class: "note-unknown" }, ["p", {}, "This part can’t be shown here. Update Paperdesk to edit it."], ["p", {}, docToText({ type: "doc", content: [node.attrs.raw] })]];
+  },
+});
+
+/** The document as this editor can hold it. */
+export function shelve(doc: unknown, schema: Schema): JSONContent | undefined {
+  const d = doc as JSONContent | undefined;
+  if (!d?.content) return d;
+  const fits = (block: JSONContent) => { try { schema.nodeFromJSON(block).check(); return true; } catch { return false; } };
+  return { ...d, content: d.content.map((block) => (fits(block) ? block : { type: "unknownBlock", attrs: { raw: block } })) };
+}
+
+/** And back: what was set aside stands where it stood, unchanged. */
+export function unshelve(node: JSONContent): JSONContent {
+  if (node.type === "unknownBlock") return node.attrs!.raw as JSONContent;
+  return node.content ? { ...node, content: node.content.map(unshelve) } : node;
+}
 
 // ── Collapsible section: a title line and a body that can be folded away ──
 export const CollapsibleSummary = Node.create({
