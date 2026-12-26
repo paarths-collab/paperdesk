@@ -53,7 +53,9 @@ export const READING_INSTRUCTIONS: Record<ReadingTask, string> = {
   library:
     "You answer a question from a person's own reading: the material holds passages from their books, articles, highlights and notes. Answer from these passages only. " +
     `${MARKS} Point out where the sources agree or disagree. ` +
-    `If the passages don't answer the question, say so and say what they do cover. ${STYLE}`,
+    `If the passages don't answer the question, say so and say what they do cover. ` +
+    "If the message begins with “Other words to look for:”, don't answer it: reply with only 3 to 6 other words or short phrases that the same thing might be written as, in the language of the question, separated by commas. " +
+    STYLE,
   quiz:
     "You write questions that help someone remember what they just read. They may find reading hard, so each question is one short, plain sentence about one thing. It can be understood without the text in view: say what it is about, never \"in this passage\" or \"the author says\". " +
     "Ask about the main ideas, how they connect and what follows from them, not about trivia or exact wording. The easiest question comes first. No trick questions, nothing asked with \"not\", no \"all of the above\". " +

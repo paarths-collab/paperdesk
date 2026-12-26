@@ -313,6 +313,13 @@ async function check() {
       await page.getByRole('textbox', { name: 'Note' }).pressSequentially('Ask what is different.');
       await until(async () => assert.equal((await table(page, 'notes'))[0]?.text, 'Ask what is different.'));
     });
+    await step('a question to the library finds where one read about it, without AI', async () => {
+      await go('#/explore?ask=What+have+I+read+about+the+beetle%3F');
+      await press(/^(Find the passages|Only find the passages)$/);
+      const passage = page.locator('.ask-items a.xp-passage').filter({ hasText: /beetle/i }).first();
+      await passage.waitFor();
+      assert.match(await passage.getAttribute('href'), new RegExp(`^#/read/${item}[?](at|h)=`));
+    });
     await step('everything goes into one file, and an empty browser has it all back', async () => {
       await go('#/settings?section=backup');
       const [file] = await Promise.all([page.waitForEvent('download'), press('Export everything (JSON)')]), backup = await readFile(await file.path(), 'utf8');
@@ -575,7 +582,7 @@ async function check() {
     });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
-      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/bring', '#/recovery', '#/setup', `${read}?do=overview`, read];
+      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/explore?ask=street', `#/explore?compare=${item}`, '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/bring', '#/recovery', '#/setup', `${read}?do=overview`, read];
       const over = { w: 'Ways to read', r: 'Reading help', c: 'Contents', t: 'Reading settings', o: 'One sentence at a time', q: 'Quick check', p: 'Main points', '?': 'Keyboard shortcuts', '\\': 'Side panel', l: 'Listening' };
       const wrong = new Map();
       let looked = 0;

@@ -1,8 +1,10 @@
 // Search in everything: one field, and below it what was found, grouped by what it is. Without words: ways to look around.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent } from "react";
 import { holdSearch } from "../../lib/find";
+import { isQuestion } from "../../lib/libraryAsk";
+import AskScreen from "../ask/AskScreen";
 import { Icon } from "../icons";
-import { navigate, type Route } from "../router";
+import { hrefFor, navigate, type Route } from "../router";
 import { asks, isScoped, linkTo, LONGEST, viewOf } from "./address";
 import { Browse } from "./Browse";
 import { Kinds, Where } from "./Filters";
@@ -25,7 +27,13 @@ interface Place { address: string; top: number; link: string }
 const placeHere = (address: string): Place | null => { const p = (history.state as { explore?: Place } | null)?.explore; return p?.address === address ? p : null; };
 const keepPlace = (explore: Place) => history.replaceState({ ...history.state, explore }, "");
 
+/** Explore is the search, and the place to ask the library or to set two items side by side. */
 export default function Explore({ route }: { route: Route }) {
+  const asking = route.params.has("ask") || route.params.has("compare");
+  return asking ? <AskScreen key={route.params.toString()} route={route} /> : <Search route={route} />;
+}
+
+function Search({ route }: { route: Route }) {
   const view = useMemo(() => viewOf(route.params), [route]), here = linkTo(view);
   const { found, looking, failed, more, again } = useResults(view, here);
   const [text, setText] = useState(view.q);
@@ -133,6 +141,9 @@ export default function Explore({ route }: { route: Route }) {
         <p className="sr" role="status">{none ? `Nothing found${view.q && ` for “${view.q}”`}.` : done ? `${state}${view.q && ` for “${view.q}”`}.` : ""}</p>
         {failed && <p className="xp-wait" role="alert">The search stopped before it was done. <button type="button" className="linkish" onClick={() => { again(); toField(); }}>Try again</button></p>}
         <div className="xp-results">
+          {isQuestion(view.q) && <a className="xp-row xp-ask" data-hit href={hrefFor.explore({ ask: view.q })}>
+            <span className="xp-icon"><Icon name="sparkles" /></span><span className="xp-body"><b dir="auto">Ask your library: {view.q}</b></span>
+          </a>}
           {found && <Results view={view} found={found} looking={looking} onMore={more} />}
           {none ? <Nothing view={view} address={here} empty={!found.of && !isScoped(view.scope)} /> : done && view.kind !== "all" && !countOf(found, view.kind, view) && (
             <div className="xp-nothing"><h2 tabIndex={-1}>Nothing of this kind</h2><p><a data-hit href={linkTo({ ...view, kind: "all" })}>Show everything found</a></p></div>

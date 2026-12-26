@@ -219,6 +219,7 @@ function Overview({ doc: d, docs, marks, note, related, keep }: { doc: Doc; docs
             <a className="btn wide" href={hrefFor.notes(note.id)}><Icon name="note" />Open the notepad</a>
           </section>
         )}
+        {docs.length > 1 && <a className="btn wide" href={hrefFor.explore({ compare: d.id })}>Compare with another item</a>}
         <Activity times={[d.addedAt, ...marks.map(h => h.created), ...(note ? [note.created] : [])]} />
         {related.length > 0 && (
           <section className="d-related">

@@ -413,6 +413,7 @@ export function Library({ route }: { route: Route }) {
           <b>{selected.size} selected</b>
           <button className="btn sm ghost" type="button" onClick={() => setSelected(allPicked ? new Set() : new Set(visibleIds))}>{allPicked ? "Select none" : "Select all"}</button>
           <span className="sp" />
+          {selected.size === 2 && <a className="btn sm ghost" href={hrefFor.explore({ compare: [...selected].join(",") })}>Compare</a>}
           <button className="btn sm primary" type="button" disabled={!selected.size}
             onClick={() => actions.open({ kind: "move-docs", ids: [...selected], from: folder ? folder.id : NO_FOLDER, done: () => { setSelected(new Set()); setSelecting(false); } })}>
             <Icon name="folder-move" />Move to folder
