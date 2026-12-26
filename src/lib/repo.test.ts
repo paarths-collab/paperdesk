@@ -89,6 +89,17 @@ describe("docs", () => {
     await removeDoc(d.id); // twice is fine
   });
 
+  it("takes a first tag off again on an older highlight, and leaves it when the change says nothing of tags", async () => {
+    const d = await saveDoc(newDoc());
+    const old = hl({ docId: d.id }); // no list of tags, as the former version stored it
+    await putHighlight(old);
+    await putHighlight({ ...old, tags: ["exam"] });
+    await putHighlight({ ...old, note: "Longer" });
+    expect((await listHighlights(d.id))[0].tags).toEqual(["exam"]);
+    await putHighlight({ ...old, tags: undefined }); // what Undo hands over
+    expect((await listHighlights(d.id))[0].tags).toEqual([]);
+  });
+
   it("revives a removed item with the same sourceKey: same id, highlights and progress back", async () => {
     const d = await saveDoc(newDoc());
     await updateDoc(d.id, { progress: 0.4 });

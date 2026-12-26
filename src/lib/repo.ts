@@ -519,8 +519,9 @@ export function putHighlight(h: Highlight): Promise<void> {
   return write((d) =>
     d.transaction("rw", d.highlights, d.outbox, async () => {
       const old = await d.highlights.get(h.id);
-      // A new highlight has a list of tags. One stored without stays without, unless this change brings some.
-      const row = normalizeHighlight({ ...h, tags: h.tags ?? (old ? old.tags : []), created: h.created || old?.created || Date.now(), updatedAt: stamp(old?.updatedAt), deleted: false });
+      // A new highlight has a list of tags. One stored without stays without, unless this change names them:
+      // named but empty takes them off (Undo of a first tag); not named leaves what is there.
+      const row = normalizeHighlight({ ...h, tags: "tags" in h ? h.tags ?? [] : old ? old.tags : [], created: h.created || old?.created || Date.now(), updatedAt: stamp(old?.updatedAt), deleted: false });
       if (!row.id || !row.docId) throw new Error("A highlight needs an id and a docId.");
       await d.highlights.put(row);
       await queue(d, "highlights", row.id);
