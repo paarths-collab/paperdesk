@@ -80,7 +80,7 @@ export function articleContext(share: Share, r: Reading): AiContext[] {
 
 /** One line for the person about what goes along. */
 export function sharedNote(share: Share, hasPassage: boolean, story = false): string {
-  if (share === "passage") return hasPassage ? "Only the words you selected are sent." : "Your settings send only words you select, so select some first.";
+  if (share === "passage") return hasPassage ? "Only the words you selected are sent, with the heading or title above them." : "Your settings send only words you select, so select some first.";
   if (story) return share === "part" ? "About two pages are sent, up to where you’ve read." : "Only what you’ve read so far is sent.";
   return share === "part" ? "The part you’re reading is sent, about two pages (a short text is sent whole)." : "The article is sent (for a long book, the part around where you are).";
 }
