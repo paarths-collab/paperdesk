@@ -15,6 +15,27 @@ import { longDay } from "./words";
 
 const PAUSE_MS = 600;
 
+/** Beside an unsaved copy: the texts it was typed over, so that a correction isn't taken for something new. */
+const overKey = (id: string) => `reader:unsaved-day:${id}`;
+const keepOver = (id: string, body: string, over: string[]) => {
+  try { localStorage.setItem(overKey(id), JSON.stringify({ body, over })); } catch { /* blocked or full: both texts are kept then */ }
+};
+/** The stored text this unsaved one takes the place of: `stored` itself when nothing was written since. */
+function typedOver(id: string, body: string, stored: string): string {
+  try {
+    const kept = JSON.parse(localStorage.getItem(overKey(id)) ?? "null") as { body?: unknown; over?: unknown } | null;
+    if (kept?.body !== body || !Array.isArray(kept.over)) return "";
+    const over = kept.over.filter((x): x is string => typeof x === "string");
+    return over.includes(stored) ? stored : over[0] ?? "";
+  } catch {
+    return "";
+  }
+}
+const forget = (id: string) => {
+  forgetUnsaved(id);
+  try { localStorage.removeItem(overKey(id)); } catch { /* nothing to do */ }
+};
+
 export function DayNote({ day, today }: { day: string; today: boolean }) {
   const title = longDay(day, true);
   /** The note written into: the day's own, or the copy made if a save ever clashed. */
@@ -23,6 +44,8 @@ export function DayNote({ day, today }: { day: string; today: boolean }) {
   const [text, setText] = useState<string | null>(null), [rich, setRich] = useState(false), [saved, setSaved] = useState(false);
   /** The note as last seen or saved here, and what the box holds. */
   const note = useRef<Note | null>(null), box = useRef<string | null>(null), told = useRef(false);
+  /** The text on its way to the database, which may or may not have arrived when the page goes. */
+  const sending = useRef<string | null>(null);
 
   const show = (n: Note | null) => {
     note.current = n;
@@ -55,11 +78,12 @@ export function DayNote({ day, today }: { day: string; today: boolean }) {
     } else if (!body.trim()) {
       if (stored) await removeNote(at);
       note.current = null;
-      forgetUnsaved(at);
+      forget(at);
       return;
     }
+    sending.current = bodyOf({ doc });
     const next = await saveNote({ ...newNote(), ...stored, id: at, title, doc, text: said }, stored ? { expectedDoc: stored.doc } : {});
-    forgetUnsaved(at);
+    forget(at);
     if (next) {
       note.current = next;
       if (next.id !== at) { target.current = next.id; setId(next.id); }
@@ -71,7 +95,13 @@ export function DayNote({ day, today }: { day: string; today: boolean }) {
   const latest = useRef(save);
   latest.current = save;
   /** Kept in this browser too, for when the database can't be written. */
-  const aside = () => { if (box.current?.trim()) keepUnsaved(target.current, draft(box.current)); };
+  const aside = () => {
+    const body = box.current, was = note.current ? bodyOf(note.current) : "";
+    if (!body?.trim()) return;
+    keepUnsaved(target.current, draft(body));
+    // A note only the notes editor can change is added to, never replaced.
+    if (was !== null) keepOver(target.current, body, sending.current === null ? [was] : [was, sending.current]);
+  };
   const [saver] = useState(() => createAutosave<string>({
     delay: PAUSE_MS,
     save: () => latest.current().catch((e) => {
@@ -91,7 +121,13 @@ export function DayNote({ day, today }: { day: string; today: boolean }) {
       // Words that couldn't be saved the last time come back.
       const kept = unsavedFor(id, stored?.updatedAt ?? 0), body = kept && bodyOf(kept);
       if (body && stored && bodyOf(stored) === null) { box.current = body; saver.change(body); setText(stored.text); }
-      else if (body) { put(joinBodies("", stored ? bodyOf(stored)! : "", body)); saver.change(body); }
+      else if (body) {
+        const now = stored ? bodyOf(stored)! : "";
+        const over = typedOver(id, body, now);
+        // Nothing written since: what was kept is simply the newer text, corrections and deletions too.
+        put(over === now ? body : joinBodies(over, now, body));
+        saver.change(box.current!);
+      }
       return;
     }
     const was = note.current;

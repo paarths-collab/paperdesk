@@ -8,7 +8,7 @@ import { db } from "../../lib/db";
 import { getNote, removeNote, saveNote, newNote } from "../../lib/repo";
 import { listSessions, saveSession } from "../../lib/study";
 import type { Note } from "../../lib/types";
-import { click, render, type } from "../test-utils";
+import { cleanup, click, render, type } from "../test-utils";
 import { parseHash } from "../router";
 import Insights from "./Insights";
 
@@ -188,6 +188,24 @@ describe("Insights", () => {
     }
     expect((await noteNow())!.text).toMatch(/Alpha words\nBeta words one two three$/);
     expect(await db().notes.count()).toBe(1);
+  });
+
+  it("brings a correction that wasn’t saved back once, not under what it corrects", async () => {
+    const el = await open();
+    await write(el, "Slept badly but read teh book on the train");
+    await until(async () => expect((await noteNow())?.text).toContain("teh book"));
+    // The page goes before the correction reaches the database.
+    const stuck = vi.spyOn(db(), "transaction").mockImplementation((() => Promise.reject(new Error("gone"))) as never);
+    await type(el.querySelector("textarea")!, "Slept badly but read the book");
+    await act(async () => { window.dispatchEvent(new Event("pagehide")); });
+    cleanup();
+    await act(async () => { await new Promise((done) => setTimeout(done, 50)); });
+    stuck.mockRestore();
+    const again = await open();
+    // Past the pause, so that it is saved.
+    await act(async () => { await new Promise((done) => setTimeout(done, 900)); });
+    expect(again.querySelector("textarea")!.value).toBe("Slept badly but read the book");
+    expect((await noteNow())!.text.split("\n").slice(1)).toEqual(["Slept badly but read the book"]);
   });
 
   it("doesn’t put words in Trash that this box never showed", async () => {
