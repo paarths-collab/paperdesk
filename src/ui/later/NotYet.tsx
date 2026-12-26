@@ -35,19 +35,23 @@ export function NotYet({ doc }: { doc: Doc }) {
   }, [doc.id]);
 
   return (
-    <div className="rd rd-missing">
-      <main>
+    <div className="ui later-page">
+      <main className="wrap page">
+        <p><a className="btn ghost" href={wayBack().library}>Back to the library</a></p>
         <h1>{doc.title}</h1>
-        <p>{[doc.author, paper?.journal || doc.siteName, paper?.year].filter(Boolean).join(" · ")}</p>
+        <p className="muted">{[doc.author, paper?.journal || doc.siteName, paper?.year].filter(Boolean).join(" · ")}</p>
         <p role="status">{busy ? "Getting the text…" : why}</p>
         {paper?.abstract && <p>{paper.abstract}</p>}
         {!busy && (
-          <p className="later-acts">
-            {doc.url && <a className="rd-btn" href={doc.url} target="_blank" rel="noreferrer">{paper ? "Open at the publisher" : "Open the original"}</a>}
-            {paper && <button type="button" className="rd-btn is-quiet" onClick={() => input.current?.click()}>Add the PDF</button>}
-            {doc.url && <button type="button" className="rd-btn is-quiet" onClick={() => void attempt(() => getText(doc.id))}>Try again</button>}
-            <button type="button" className="rd-btn is-quiet" aria-expanded={pasting} onClick={() => setPasting(!pasting)}>Paste the text</button>
-          </p>
+          // One thing to press; the other ways out are quieter.
+          <div className="later-acts">
+            {doc.url && <a className="btn primary" href={doc.url} target="_blank" rel="noreferrer">{paper ? "Open at the publisher" : "Open the original"}</a>}
+            <p>
+              <button type="button" className="btn ghost" aria-expanded={pasting} onClick={() => setPasting(!pasting)}>Paste the text</button>
+              {paper && <button type="button" className="btn ghost" onClick={() => input.current?.click()}>Add the PDF</button>}
+              {doc.url && <button type="button" className="btn ghost" onClick={() => void attempt(() => getText(doc.id))}>Try again</button>}
+            </p>
+          </div>
         )}
         <input ref={input} type="file" accept="application/pdf,.pdf" hidden aria-label="Choose the PDF" onChange={(e) => {
           const file = e.target.files?.[0];
@@ -56,14 +60,13 @@ export function NotYet({ doc }: { doc: Doc }) {
         }} />
         {!busy && pasting && <>
           <textarea rows={8} aria-label="The text of the page" value={text} onChange={(e) => setText(e.target.value)} />
-          <p><button type="button" className="rd-btn" disabled={!text.trim()} onClick={() => void attempt(async () => fillIn(doc.id, textToResult(text)))}>Save this text</button></p>
+          <p><button type="button" className="btn primary" disabled={!text.trim()} onClick={() => void attempt(async () => fillIn(doc.id, textToResult(text)))}>Save this text</button></p>
         </>}
         {waiting.length > 0 && <>
           <h2>{waiting.length === 1 ? "Your highlight" : "Your highlights"}</h2>
           <p>{waiting.length === 1 ? "It finds its place" : "They find their places"} once the text is here.</p>
           {waiting.slice(0, 30).map((m, i) => <blockquote className="later-quotes" key={i}>{m.text}{m.note && <p><em>{m.note}</em></p>}</blockquote>)}
         </>}
-        <a className="rd-btn is-quiet" href={wayBack().library}>Back to the library</a>
       </main>
     </div>
   );

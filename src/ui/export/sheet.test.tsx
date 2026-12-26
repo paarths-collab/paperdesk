@@ -34,3 +34,14 @@ describe("Take it with you", () => {
     expect(JSON.parse(localStorage.getItem("reader:take")!).target).toBe("anki");
   });
 });
+
+describe("what it opens on", () => {
+  it("is a place that can take something, with the rest behind “More”", async () => {
+    const doc = await saveDoc({ kind: "article", title: "Unmarked", author: "", siteName: "", url: "", sourceKey: "", html: "<p>Rest well.</p>", text: "Rest well.", words: 2, leadImage: "", published: "", summary: "", genre: "", tags: [], userSet: {}, previewOnly: false, extractor: "test" });
+    const el = await render(<Sheet scope={{ docId: doc.id }} onClose={() => {}} />);
+    await vi.waitFor(() => expect(el.querySelector(".take-more")).toBeTruthy());
+    await vi.waitFor(() => expect([...el.querySelectorAll("button")].find((b) => b.textContent === "Save file")?.disabled).toBe(false));
+    expect(el.querySelector(".take-more summary")?.textContent).toBe("More");
+    expect(el.textContent).not.toContain("There is nothing of this kind to take.");
+  });
+});

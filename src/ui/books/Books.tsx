@@ -1,7 +1,6 @@
 // "#/books": free books and your own book server. It opens with the search field, a short row of good first
 // books and the catalogues. Nothing is asked of any library until something is pressed.
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { said } from "../../lib/feeds/server";
 import { keepSecret, originOf, secretFor } from "../../lib/opds/client";
 import { FIRST_BOOKS, gutenberg, MEMBER, SOURCES, type Source } from "../../lib/opds/catalogues";
 import type { Entry } from "../../lib/opds/parse";
@@ -11,7 +10,7 @@ import { Icon } from "../icons";
 import { hrefFor, navigate, parseHash } from "../router";
 import { toast } from "../toast";
 import { Detail, type Picked } from "./Detail";
-import { join, searchAt, type Hit } from "./search";
+import { join, searchAt, toReader, type Hit } from "./search";
 import { Rows, Shelf } from "./Shelf";
 import "./books.css";
 
@@ -101,7 +100,7 @@ function Results({ words, sources, onBook, onMore }: { words: string; sources: S
         if (signal.aborted) return;
         setHits((h) => join(h, entries, s));
         setDone((d) => ({ ...d, [s.id]: { url, count: entries.filter((e) => e.type === "book").length } }));
-      }, (e) => { if (!signal.aborted) setDone((d) => ({ ...d, [s.id]: { error: said(e) } })); });
+      }, (e) => { if (!signal.aborted) setDone((d) => ({ ...d, [s.id]: { error: toReader(e) } })); });
     }
   }, [ids, words]); // eslint-disable-line react-hooks/exhaustive-deps
   const waiting = sources.filter((s) => !done[s.id]);

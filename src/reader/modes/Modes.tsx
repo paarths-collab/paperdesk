@@ -5,7 +5,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Place } from "../../lib/search";
 import type { ReadingModes } from "../../lib/types";
 import { prefs } from "../../ui/prefs";
-import { useCommand, useReader } from "../reader";
+import { useCommand, useReader, useReaderEvent } from "../reader";
 import { unitsOf } from "../units";
 import { Bold } from "./Bold";
 import { pointedAt } from "./eyes";
@@ -56,6 +56,8 @@ export function Modes() {
 
   const step = (by: 1 | -1) => { const to = guide?.step(by) ?? null; if (!wanted) setFlash(to); };
   const go = (by: 1 | -1) => { if (!guide || speaking()) return false; step(by); };
+  // A page was turned: the mark goes to where the new one begins.
+  useReaderEvent("turned", (offset) => guide?.jump(offset));
   useCommand("next", () => go(1));
   useCommand("previous", () => go(-1));
   const speed = (by: 1 | -1) => { const wpm = nextSpeed(latest.current.wpm, by); set({ wpm }); return wpm; };

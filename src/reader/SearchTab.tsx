@@ -7,7 +7,7 @@ import { getDoc, searchAll } from "../lib/repo";
 import { fold } from "../lib/search";
 import { short, type KitApi } from "./kit";
 import { Icon } from "./shared";
-import { openBeside, type Target } from "./beside/open";
+import { besideName, openBeside, type Target } from "./beside/open";
 
 export interface SearchApi { focus(): void; /** Searches for these words. */ look(words: string): void }
 const MAX_MATCHES = 300;
@@ -23,7 +23,7 @@ export function findAll(text: string, q: string, max = MAX_MATCHES): [number, nu
 }
 
 /** Puts a result next to the text instead of going to it. Shift-click on the result does the same. */
-const Beside = ({ what, to }: { what: string; to: Target }) => <button type="button" className="kit-btn rp-beside" aria-label={`Open beside: ${what}`} title="Open beside" onClick={() => openBeside(to)}><Icon name="panel" /></button>;
+const Beside = ({ what, to }: { what: string; to: Target }) => <button type="button" className="kit-btn rp-beside" aria-label={`${besideName()}: ${what}`} title={besideName()} onClick={() => openBeside(to)}><Icon name="panel" /></button>;
 
 const readHref = (id: string, h?: string) => `#/read/${encodeURIComponent(id)}${h ? `?h=${encodeURIComponent(h)}` : ""}`;
 

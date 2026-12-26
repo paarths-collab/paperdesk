@@ -11,7 +11,7 @@ import { Extras, HelpButton } from "./extras";
 import { HighlightPicker, ToneCards } from "../ui/ColourChoices";
 import { LayoutSheet } from "./LayoutSheet";
 import { ReaderMenu } from "./ReaderMenu";
-import { setChoosing } from "./beside/open";
+import { setChoosing, besideName } from "./beside/open";
 import { shortcutsName } from "./nav/Shortcuts";
 import { guessLang } from "./listen/language";
 import { useBackButton } from "./backButton";
@@ -181,7 +181,7 @@ export function PocketView(props: ViewProps) {
                   reader.can("session") && { label: "Short session", icon: "clock", run: () => reader.run("session") },
                   reader.can("digest") && { label: "Main points", icon: "points", run: () => reader.run("digest") },
                   reader.can("check") && { label: "Check what you remember", icon: "cards", run: () => reader.run("check") },
-                  { label: "Open beside…", icon: "panel", run: () => setChoosing(true) },
+                  { label: `${besideName()}…`, icon: "panel", run: () => setChoosing(true) },
                   { label: "Focus mode", icon: "focus", run: () => setFocus(true) },
                   { label: doc.done ? "Mark as not finished" : "Mark as finished", icon: "check", run: toggleDone },
                 ],
@@ -225,6 +225,8 @@ export function PocketView(props: ViewProps) {
         </details>
         <hr className="rule" />
         <article className="article-body" lang={lang} dir={shown.dir} ref={rootRef} dangerouslySetInnerHTML={{ __html: shown.html }} />
+        {/* With no words there is no end to reach. */}
+        {api?.totalWords !== 0 && (
         <div className="end">
           <div>You reached the end of “{doc.title}”.</div>
           {doc.done && <p className="finished"><Icon name="check" />Finished</p>}
@@ -237,6 +239,7 @@ export function PocketView(props: ViewProps) {
           <a className="lib" href={libraryHref}>Back to library</a>
           <AlsoAtEnd docId={doc.id} />
         </div>
+        )}
       </main>
 
       <div className="dock">

@@ -5,7 +5,7 @@ import { mention, related, type Idea } from "../../lib/concepts";
 import { readMap, updateIndex, type MapItem } from "../../lib/conceptStore";
 import { useLive } from "../../lib/useLive";
 import { hrefFor } from "../router";
-import { openBeside, readingId } from "../../reader/beside/open";
+import { besideName, openBeside, readingId } from "../../reader/beside/open";
 import { passagesOf, type Passage } from "./passages";
 import "./also.css";
 
@@ -39,7 +39,7 @@ export function Also({ docId }: { docId: string }) {
         {rows.map(({ item, idea, passage }) => (
           <li key={item.id}>
             <a className="also-item" href={passage ? passage.href : hrefFor.item(item.id)}><b dir="auto">{item.title || "Untitled"}</b>{passage && <q dir="auto">{passage.text}</q>}</a>
-            {readingId() === docId && <button type="button" className="also-beside" onClick={() => openBeside({ kind: "item", id: item.id })}>Open beside</button>}
+            {readingId() === docId && <button type="button" className="also-beside" onClick={() => openBeside({ kind: "item", id: item.id })}>{besideName()}</button>}
             <a className="also-idea" href={hrefFor.map({ c: idea.key })}>Both on {idea.name}</a>
           </li>
         ))}

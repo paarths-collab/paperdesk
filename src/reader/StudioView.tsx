@@ -19,7 +19,7 @@ import { HighlightPicker, ToneCards } from "../ui/ColourChoices";
 import { LayoutSheet } from "./LayoutSheet";
 import { TurnChoice } from "./pages/TurnChoice";
 import { ReaderMenu } from "./ReaderMenu";
-import { setChoosing } from "./beside/open";
+import { setChoosing, besideName } from "./beside/open";
 import { editLayout } from "./layouts";
 import { useFocusInside } from "./sheet";
 import { usualComfort } from "./ways/aids";
@@ -237,7 +237,7 @@ export function StudioView(props: ViewProps) {
                     !bar("ask") && { label: "Ask AI", icon: "sparkles", run: () => panel.question() },
                   ],
                   [
-                    { label: "Open beside…", icon: "panel", run: () => setChoosing(true) },
+                    { label: `${besideName()}…`, icon: "panel", run: () => setChoosing(true) },
                     reader.can("session") && { label: "Short session", icon: "clock", run: () => reader.run("session") },
                     reader.can("digest") && { label: "Main points", icon: "points", run: () => reader.run("digest") },
                     reader.can("check") && { label: "Check what you remember", icon: "cards", run: () => reader.run("check") },
@@ -292,6 +292,8 @@ export function StudioView(props: ViewProps) {
 
           <article className="article-body" lang={lang} dir={shown.dir} ref={rootRef} dangerouslySetInnerHTML={{ __html: shown.html }} />
 
+          {/* With no words there is no end to reach. */}
+          {api?.totalWords !== 0 && (
           <section className="end">
             <p>You reached the end.{goal ? " Did it answer your question?" : ""}</p>
             <div className="acts">
@@ -302,6 +304,7 @@ export function StudioView(props: ViewProps) {
             </div>
             <AlsoAtEnd docId={doc.id} />
           </section>
+          )}
         </main>
       </div>
 

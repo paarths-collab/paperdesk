@@ -31,6 +31,11 @@ function lastChoice(): Choice {
 }
 const remember = (c: Choice) => { try { localStorage.setItem(LAST, JSON.stringify(c)); } catch { /* private window: nothing is kept */ } };
 
+/** The places shown at once (an e-reader only takes one item); the rest are under "More". */
+const FIRST: TargetId[] = ["read", "obsidian", "anki", "ereader", "notion"], SHOWN_PLACES = 4;
+/** Tried in this order when the last choice has nothing to take. */
+const FALLBACK: TargetId[] = ["read", "obsidian", "anki", "calendar", "ereader"];
+
 const KIND_NAMES: Record<Kind, [string, string, string]> = { highlights: ["Highlights", "highlight", "highlights"], notes: ["Notes", "note", "notes"], cards: ["Cards", "card", "cards"], actions: ["Actions", "action", "actions"] };
 const FORMATS: Partial<Record<TargetId, [string, string][]>> = { read: [["html", "A page"], ["txt", "Plain text"]], zotero: [["ris", "RIS (keeps the most)"], ["bib", "BibTeX"]] };
 
@@ -65,7 +70,23 @@ export default function Sheet({ scope, to, onClose }: { scope: Scope; /** The pl
   const target = targetOf(choice.target === "ereader" && !ereader ? "read" : choice.target);
   const kinds = target.takes.filter((k) => choice.kinds.includes(k));
   const format = choice.formats[target.id] ?? FORMATS[target.id]?.[0][0] ?? "";
-  const set = (patch: Partial<Choice>) => setChoice((c) => { const next = { ...c, ...patch }; remember(next); return next; });
+  const chosen = useRef(false);
+  const set = (patch: Partial<Choice>) => { chosen.current ||= !!patch.target; setChoice((c) => { const next = { ...c, ...patch }; remember(next); return next; }); };
+  const shown = places.filter((t) => FIRST.includes(t.id)).sort((a, b) => FIRST.indexOf(a.id) - FIRST.indexOf(b.id)).slice(0, SHOWN_PLACES);
+  if (!shown.includes(target)) shown[shown.length - 1] = target;
+  const place = (t: (typeof TARGETS)[number]) => <button key={t.id} type="button" className="chip" aria-pressed={t.id === target.id} onClick={() => set({ target: t.id })}>{t.name}</button>;
+
+  // It opens on a place that works: the last one, unless there is nothing of its kind here. (Not remembered: it wasn't chosen.)
+  useEffect(() => {
+    let live = true;
+    void (async () => {
+      const b = await gather(now, [...KINDS], (await getSettings()).meanings ?? DEFAULT_MEANINGS);
+      const works = (id: TargetId) => (id === "ereader" ? ereader && !!b.groups[0]?.source : filesFor(id, b, { format: "", anki: choice.anki, link: linkHere }).length > 0);
+      const other = !works(target.id) && FALLBACK.find(works);
+      if (live && other && !chosen.current) setChoice((c) => ({ ...c, target: other }));
+    })().catch(() => {}); // (the sheet says what went wrong)
+    return () => { live = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const asked = `${all}|${target.id}|${kinds.join()}`;
   useEffect(() => {
@@ -145,9 +166,11 @@ export default function Sheet({ scope, to, onClose }: { scope: Scope; /** The pl
           </fieldset>
           <fieldset>
             <legend>Where to?</legend>
-            <div className="take-places">
-              {places.map((t) => <button key={t.id} type="button" className="chip" aria-pressed={t.id === target.id} onClick={() => set({ target: t.id })}>{t.name}</button>)}
-            </div>
+            <div className="take-places">{shown.map(place)}</div>
+            <details className="take-more">
+              <summary>More</summary>
+              <div className="take-places">{places.filter((t) => !shown.includes(t)).map(place)}</div>
+            </details>
           </fieldset>
           <p className="muted small take-help">{target.help[0]}<br />{target.help[1]}</p>
           {FORMATS[target.id] && (

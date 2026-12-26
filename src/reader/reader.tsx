@@ -69,6 +69,8 @@ export interface Reader {
 
 /** What parts tell each other about, besides commands. */
 export interface ReaderEvents {
+  /** A page was turned: the text offset its words begin at. */
+  turned: number;
   /** A question about the text was answered. */
   answered: { right: boolean; section?: string };
   /** How well someone says they followed (0 not at all – 5 completely). */

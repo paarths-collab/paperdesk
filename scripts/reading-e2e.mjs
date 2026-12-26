@@ -352,19 +352,56 @@ async function check() {
       await page.setViewportSize(DESK);
       await go(`#/read/${item}`);
       await page.locator('.s-more > button, .p-more > button').click();
-      await page.getByRole('menuitem', { name: 'Open beside…' }).click();
+      await page.getByRole('menuitem', { name: /^Open (beside|and come back)…$/ }).click();
       await page.getByRole('button', { name: 'My note on this' }).click();
       await page.locator('.bs .ProseMirror').waitFor();
       await go(`#/read/${item}?beside=i%3A${item}`);
       const words = page.locator('.bs .article-body p').first();
       await words.waitFor();
-      const before = (await table(page, 'highlights')).length;
+      assert.equal(await page.locator('.bs .article-body h2').first().evaluate((e) => getComputedStyle(e).fontWeight), '600', 'a heading beside looks like one');
+      // A selection dragged from one side over the line or into the other keeps to its own side.
+      const start = await words.boundingBox(), line = await page.locator('.bs-divider').boundingBox();
+      for (const x of [line.x + line.width / 2, start.x - 300]) {
+        await page.mouse.move(start.x + 60, start.y + 10);
+        await page.mouse.down();
+        await page.mouse.move(x, start.y + 200, { steps: 12 });
+        await page.mouse.up();
+        const picked = await page.evaluate(() => getSelection().toString().length);
+        assert.ok(picked < 1500, `${picked} letters are selected`);
+        await page.evaluate(() => getSelection().removeAllRanges());
+      }
+      // The side panel takes its own room and covers none of the text beside.
+      await press(/Research/);
+      await page.locator('.rp-host:not([inert])').waitFor();
+      await until(async () => assert.ok(await page.evaluate(() => { const side = document.querySelector('.bs').getBoundingClientRect(), panel = document.querySelector('.rp-host').getBoundingClientRect(); return side.right <= panel.left + 1 || side.bottom <= panel.top + 1; }), 'the panel lies beside the two texts'));
+      await press('Close panel');
+      // A click near the right edge of the left text turns its page.
+      await page.evaluate(() => localStorage.setItem('paperdesk:turn', 'pages'));
+      await page.reload();
+      await words.waitFor();
+      const foot = page.locator('.turn-foot p');
+      await foot.waitFor();
+      await page.waitForTimeout(1500); // back to where one stopped
+      await page.keyboard.press('Home');
+      await page.waitForTimeout(800);
+      const first = await foot.innerText();
+      await page.mouse.click((await page.locator('.bs').boundingBox()).x - 12, DESK.height / 2);
+      await until(async () => assert.notEqual(await foot.innerText(), first));
+      await page.evaluate(() => localStorage.removeItem('paperdesk:turn'));
+      await page.reload();
+      await words.waitFor();
+      const had = (await table(page, 'highlights')).map((h) => h.id), before = had.length;
       await words.selectText();
       await page.locator('.bs-swatch').first().click();
       for (let i = 0; i < 50 && (await table(page, 'highlights')).length === before; i++) await page.waitForTimeout(100);
-      const made = (await table(page, 'highlights')).at(-1);
+      const made = (await table(page, 'highlights')).find((h) => !had.includes(h.id));
       assert.equal((await table(page, 'highlights')).length, before + 1);
       assert.equal(made.docId, item);
+      // Undo takes away what was marked on the side, not what was marked before it.
+      await table(page, 'highlights', [{ ...made, id: 'before', text: 'before', updatedAt: Date.now() }]);
+      await press('Undo');
+      await until(async () => assert.deepEqual((await table(page, 'highlights')).filter((h) => h.id === 'before' || h.id === made.id).map((h) => h.id), ['before']));
+      await table(page, 'highlights', [{ ...made, id: 'before', deleted: true, updatedAt: Date.now() }]);
       await page.locator('.bs-head').getByRole('button', { name: 'Close' }).click();
       await page.locator('.bs').waitFor({ state: 'detached' });
       // The same address on a phone shows one text, with the other a press away.
@@ -492,7 +529,8 @@ async function check() {
     await step('a Hindi PDF comes in with its words whole, and the file itself can be opened', async () => {
       const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true }), words = 'नदी के किनारे हर दिन धूप में नाव और चिट्ठी।';
       const printer = await context.newPage();
-      await printer.setContent(`<meta charset="utf-8"><p>${words}</p>`);
+      const long = 'Slowly the barge came down the river with its load of salt and timber, and everyone on the bank stopped to watch it pass under the old stone bridge before going back to work.';
+      await printer.setContent(`<meta charset="utf-8"><p>${words}</p><p>${long}</p>`);
       const pdf = await printer.pdf();
       await printer.close();
       await go('#/add?tab=pdf');
@@ -501,9 +539,23 @@ async function check() {
       await page.waitForURL(/#\/read\//);
       assert.equal((await page.locator('article p').first().innerText()).trim(), words);
       await press('More');
-      await page.getByRole('menuitem', { name: 'Open the original file' }).waitFor();
+      // The menu has one way to the original; the file itself is opened from there.
+      assert.equal(await page.getByRole('menuitem', { name: 'Open the original file' }).count(), 0);
       await page.getByRole('menuitem', { name: 'Original pages' }).click();
       await page.locator('.pg-text span').first().waitFor();
+      await page.locator('.pg-bar summary', { hasText: 'More' }).click();
+      await page.getByRole('button', { name: 'Open the original file' }).waitFor();
+      await page.locator('.pg-bar summary', { hasText: 'More' }).click();
+      // More than a line or two, selected on the page: all of it is highlighted, and that can be taken back.
+      await page.evaluate(() => {
+        const spans = [...document.querySelectorAll('.pg-text span')].filter((s) => s.firstChild?.nodeType === 3), from = spans.find((s) => s.textContent.startsWith('Slowly')), last = spans.at(-1).firstChild;
+        getSelection().setBaseAndExtent(from.firstChild, 0, last, last.length);
+        document.querySelector('.pg-room').dispatchEvent(new PointerEvent('pointerup', { bubbles: true }));
+      });
+      await page.locator('.pg-pick').getByRole('button', { name: 'Highlight' }).click();
+      await until(async () => assert.equal((await table(page, 'highlights'))[0]?.text.replace(/\s+/g, ' '), long.slice(0, -1))); // up to the last word
+      await press('Undo');
+      await until(async () => assert.equal((await table(page, 'highlights')).length, 0));
       await press('Text', page.locator('.pg-full'));
       await context.close();
     });
@@ -529,6 +581,72 @@ async function check() {
       await page.mouse.click(12, PHONE.height / 2);
       await until(async () => assert.equal(await foot.innerText(), first));
       assert.deepEqual(await faults(page), []);
+      // The player takes room at the foot: the page number stays above it.
+      await press('Listen');
+      await page.locator('.rd-pocket .ln-phone').waitFor();
+      await until(async () => assert.ok((await foot.boundingBox()).y + (await foot.boundingBox()).height <= (await page.locator('.rd-pocket .dock').boundingBox()).y, 'the page number is behind the player'));
+      await context.close();
+    });
+    await step('turned pages keep up with jumps, and a drag or End stays with the words', async () => {
+      const { context, page, go, press } = await visit({ viewport: DESK });
+      const words = (n) => `Paragraph ${n}. ${'The orchard is walked slowly, and every apple is looked at. '.repeat(4)}`;
+      const part = (from) => Array.from({ length: 12 }, (_, i) => `<p>${words(from + i)}${from + i === 1 ? '<sup><a href="#n1">1</a></sup>' : ''}</p>`).join('');
+      await page.addInitScript(() => localStorage.setItem('paperdesk:turn', 'pages'));
+      await go('#/add?tab=pdf');
+      await page.locator('main input[type=file]').first().setInputFiles({ name: 'walk.html', mimeType: 'text/html', buffer: Buffer.from(`<title>The walk</title><article><h1>The walk</h1><h2>Spring</h2>${part(1)}<h2>Summer</h2>${part(13)}<h2>Autumn</h2>${part(25)}<h2>Notes</h2><ol><li id="n1">Counted by hand, one autumn.</li></ol></article>`) });
+      await press('Save & read');
+      const foot = page.locator('.turn-foot p');
+      await foot.waitFor();
+      /** Is it on the page, between the two covers, once everything has come to rest? */
+      const onPage = async (selector, text) => {
+        await page.waitForTimeout(800);
+        const at = await page.evaluate(({ selector, text }) => {
+          const e = [...document.querySelectorAll(selector)].find((x) => x.textContent.startsWith(text)), b = e.getBoundingClientRect(), foot = document.querySelector('.turn-foot').getBoundingClientRect().top;
+          return [Math.round(b.top), Math.round(foot)];
+        }, { selector, text });
+        assert.ok(at[0] >= 0 && at[0] < at[1], `“${text}” is at ${at[0]} px, the page ends at ${at[1]} px`);
+      };
+      await onPage('.rd h1', 'The walk'); // opening something new begins at its title
+      await page.keyboard.press('Shift+J');
+      await onPage('article h2', 'Summer');
+      await press(/^Contents/);
+      await page.getByRole('button', { name: /^Autumn/ }).first().click();
+      await page.keyboard.press('Escape');
+      await onPage('article h2', 'Autumn');
+      await page.keyboard.press('Home');
+      await onPage('.rd h1', 'The walk');
+      await page.getByRole('link', { name: 'Note 1' }).click();
+      await press('Go there', page.getByRole('dialog', { name: 'Note 1' }));
+      await onPage('article li', 'Counted by hand');
+      await page.keyboard.press('End');
+      await onPage('article li', 'Counted by hand');
+      assert.ok((await table(page, 'positions'))[0].progress < 1.001);
+      await page.keyboard.press('Home');
+      await onPage('.rd h1', 'The walk');
+      // A selection dragged down onto the page number ends with the page, not with the book.
+      const from = await page.locator('article p').first().boundingBox(), end = await foot.boundingBox();
+      await page.mouse.move(from.x + 40, from.y + 10);
+      await page.mouse.down();
+      await page.mouse.move(end.x + end.width / 2, end.y + end.height / 2, { steps: 12 });
+      await page.mouse.up();
+      const picked = await page.evaluate(() => getSelection().toString().length);
+      assert.ok(picked < 4000, `${picked} letters are selected`);
+      await page.evaluate(() => getSelection().removeAllRanges());
+      // The button that leaves focus covers no words.
+      await page.keyboard.press('f');
+      await page.locator('.focus-exit').waitFor();
+      await page.keyboard.press('ArrowRight');
+      await page.waitForTimeout(800);
+      assert.ok(await page.evaluate(() => document.querySelector('.turn-top').getBoundingClientRect().bottom >= document.querySelector('.focus-exit').getBoundingClientRect().bottom), 'the page begins under “Exit focus”');
+      await page.keyboard.press('f');
+      // The mark of dynamic highlighting goes over to the new page.
+      await page.keyboard.press('Home');
+      await page.waitForTimeout(800);
+      await page.keyboard.press('g');
+      await until(async () => assert.ok((await marks(page))['kit-guide']));
+      await page.keyboard.press('ArrowRight');
+      await page.keyboard.press('ArrowRight');
+      await until(async () => assert.ok(await page.evaluate(() => { const b = [...CSS.highlights.get('kit-guide')][0].getBoundingClientRect(); return b.top >= 0 && b.bottom <= document.querySelector('.turn-foot').getBoundingClientRect().top; }), 'the marked words are on the page'));
       await context.close();
     });
     await step('a book of 250,000 words doesn’t hold up a slow phone', async () => {
@@ -675,6 +793,13 @@ async function check() {
       await press('Bring them in');
       await page.getByRole('button', { name: 'Undo this import' }).waitFor();
       assert.equal((await table(page, 'docs')).filter((d) => !d.deleted && d.extractor === 'later').length, 1);
+      // On a phone the first item of the library is still in sight under everything above it. (In a second tab: Undo stays on this one.)
+      const tab = watch(await page.context().newPage(), problems);
+      await tab.setViewportSize(PHONE);
+      await tab.goto(`${base}/#/library`);
+      await tab.locator('.later-bar').waitFor();
+      await until(async () => assert.ok(await tab.evaluate(() => document.querySelector('#library-list .item h3').getBoundingClientRect().bottom < document.querySelector('nav.nav').getBoundingClientRect().top), 'the first item is in sight'));
+      await tab.close();
       await press('Undo this import');
       await until(async () => assert.equal((await table(page, 'docs')).filter((d) => !d.deleted && d.extractor === 'later').length, 0));
     });
@@ -825,7 +950,7 @@ async function check() {
         await page.waitForTimeout(350);
         // Nor has choosing what to open beside.
         await page.locator('.s-more > button, .p-more > button').first().click();
-        await page.getByRole('menuitem', { name: 'Open beside…' }).click();
+        await page.getByRole('menuitem', { name: /^Open (beside|and come back)…$/ }).click();
         await page.getByRole('dialog').waitFor();
         await page.waitForTimeout(300);
         await look(page, `Open beside (${size})`);

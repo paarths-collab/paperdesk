@@ -51,6 +51,9 @@ export function forgetBack(): void { try { sessionStorage.removeItem(BACK); } ca
 
 export const isWide = () => window.matchMedia?.(WIDE_QUERY).matches ?? window.innerWidth >= BESIDE_FROM;
 
+/** A narrow window has no room for two: the other thing takes the text's place, and the name says so. */
+export const besideName = () => (isWide() ? "Open beside" : "Open and come back");
+
 /** What a narrow window does for a place in the text already on the page, and for this item's own note. */
 export interface Here { goTo(t: Extract<Target, { kind: "item" }>): void; notepad(): void }
 let here: Here | null = null;

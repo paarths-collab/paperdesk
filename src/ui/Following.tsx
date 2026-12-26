@@ -125,7 +125,7 @@ function Item({ source, item }: Row) {
       <p className="fw-from">{source.title} · {WHEN.format(item.published)}{teaser ? "" : ` · ${minutes(item.words)}`}{item.saved ? " · In your library" : ""}</p>
       <h3 lang={item.lang || undefined} dir="auto">{item.title}</h3>
       {item.summary && <p className="fw-summary" lang={item.lang || undefined} dir="auto">{item.summary}</p>}
-      <div className="fw-acts">
+      <div className="fl-acts">
         {teaser && <button type="button" className="btn" disabled={!!busy} onClick={() => void full()}>{busy === "full" ? "Fetching…" : "Get the full article"}</button>}
         <button type="button" className="btn" disabled={!!busy} onClick={() => void read()}>Read{teaser ? " the summary" : ""}</button>
         {!item.saved && <button type="button" className="btn ghost" disabled={!!busy} onClick={() => void run("save", async () => { await saveItem(source, item); toast("Saved to your library"); })}>Save for later</button>}
@@ -199,7 +199,7 @@ function Add({ onNoServer }: { onNoServer: () => void }) {
       )}
       <details className="adv">
         <summary>A whole list (OPML)</summary>
-        <div className="fw-acts">
+        <div className="fl-acts">
           <button type="button" className="btn" onClick={() => file.current?.click()}><Icon name="upload" />Choose an OPML file</button>
           <button type="button" className="btn" onClick={save}><Icon name="download" />Save my list</button>
         </div>
@@ -254,7 +254,7 @@ function Source({ source, state }: { source: Followed; state?: SourceState }) {
           </select>
         </label>
         <label className="field">Tag for what you save from it<input defaultValue={source.tag ?? ""} onBlur={(e) => { const tag = e.target.value.trim(); if (tag !== (source.tag ?? "")) void change({ tag }); }} /></label>
-        <div className="fw-acts">
+        <div className="fl-acts">
           <button type="button" className="btn" onClick={() => void change({ paused: !source.paused })}>{source.paused ? "Check it again" : "Pause"}</button>
           <button type="button" className="btn danger" onClick={() => void stop()}>Stop following</button>
         </div>

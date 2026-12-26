@@ -1,11 +1,11 @@
 // Lists of a catalogue: folders and books, filters, and the next page once the end is reached (never before:
 // the libraries ask for that). Also signing in, when a catalogue asks.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
-import { said } from "../../lib/feeds/server";
 import { keepSecret, loadCatalogue, originOf, SignIn } from "../../lib/opds/client";
 import type { Source } from "../../lib/opds/catalogues";
 import type { Catalogue, Entry } from "../../lib/opds/parse";
 import { ShowMore } from "../common";
+import { toReader } from "./search";
 
 export function Rows({ entries, onBook, onFolder }: { entries: { entry: Entry; note?: string }[]; onBook: (e: Entry) => void; onFolder?: (e: Entry) => void }) {
   return (
@@ -54,7 +54,7 @@ export function Shelf({ url, source, onBook, onFolder, onSearch }: { url: string
   const end = useRef<HTMLDivElement>(null);
   const loading = useRef<AbortController | null>(null);
 
-  const fail = (e: unknown) => { if (e instanceof SignIn) setSignIn(e); else setProblem(said(e)); };
+  const fail = (e: unknown) => { if (e instanceof SignIn) setSignIn(e); else setProblem(toReader(e)); };
   useEffect(() => {
     const c = (loading.current = new AbortController());
     setBusy(true); setProblem(""); setSignIn(null); setEntries([]); setNext(""); setFirst(null);
