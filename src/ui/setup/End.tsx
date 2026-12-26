@@ -47,6 +47,7 @@ export function Summary({ now, answers, docs, leave }: { now: Settings; answers:
           : <button type="button" className="btn primary" disabled={busy} onClick={() => void sample()}>Read a short sample</button>}
         <p>Opens “{(item ?? editions[0]).title}”</p>
         {!item && <button type="button" className="btn" onClick={() => leave(hrefFor.add())}>Add something to read</button>}
+        <button type="button" className="btn ghost" onClick={() => leave(hrefFor.bring())}>Bring highlights from Kindle, Kobo and others</button>
         <button type="button" className="btn ghost" onClick={() => leave(hrefFor.home())}>Go to Home</button>
       </div>
     </>

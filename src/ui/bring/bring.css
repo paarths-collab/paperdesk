@@ -1,0 +1,61 @@
+/* Bringing in from another reader: one question at a time, large choices, few words. */
+.ui .bring { max-width: 640px; }
+.ui .bring h2 { margin: 22px 0 12px; font-size: 1.25rem; line-height: 1.3; }
+.ui .bring h2:focus { outline: none; }
+.ui .bring h2:focus-visible { outline: 2px solid var(--accent); outline-offset: 4px; }
+.ui .bring h3 { margin: 28px 0 10px; font-size: 1rem; }
+.ui .bring-lede { max-width: 56ch; line-height: 1.6; }
+.ui .bring-crumb { margin: 8px 0 0; }
+.ui .bring-crumb a { display: inline-flex; align-items: center; gap: 6px; min-height: 44px; color: var(--muted); }
+.ui .bring-crumb + h2 { margin-top: 4px; }
+
+.ui .bring-choices { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.ui .bring-choices a { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 4px; border-bottom: 1px solid var(--rule); color: var(--ink); }
+.ui .bring-choices a:hover { background: var(--chip); }
+.ui .bring-choices b { display: block; font-weight: 500; }
+.ui .bring-choices small { display: block; color: var(--muted); }
+.ui .bring-choices .i { flex: none; color: var(--muted); }
+
+.ui .bring-steps { margin: 0 0 14px; padding-left: 1.4em; list-style: decimal; line-height: 1.6; }
+.ui .bring-else .btn { margin-left: -10px; }
+.ui .bring-steps li { margin-bottom: 8px; padding-left: 4px; overflow-wrap: anywhere; }
+
+.ui .bring-drop { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px 14px; margin: 18px 0 12px; padding: 22px 16px; border: 2px dashed var(--line); border-radius: 14px; }
+.ui .bring-drop[data-over] { border-color: var(--accent); background: var(--accent-soft); }
+.ui .bring-drop p { margin: 0; }
+.ui .bring-drop > .btn.ghost { flex-basis: 100%; }
+.ui .bring-paste { flex-basis: 100%; box-sizing: border-box; width: 100%; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: inherit; resize: vertical; }
+
+.ui .bring-busy { display: flex; align-items: center; gap: 12px; }
+.ui .bring-busy:not(:empty) { margin: 12px 0; }
+.ui .bring-said, .ui .bring-note { margin: 12px 0; padding: 12px 14px; border-radius: 10px; background: var(--chip); line-height: 1.5; }
+.ui .bring-said p { margin: 0; }
+.ui .bring-said p + p { margin-top: 8px; }
+
+.ui .bring-books { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--rule); }
+.ui .bring-book { display: flex; align-items: flex-start; gap: 12px; padding: 14px 0; border-bottom: 1px solid var(--rule); }
+.ui .bring-tick { flex: none; display: grid; place-items: center; width: 44px; height: 44px; margin: -8px -10px 0; cursor: pointer; }
+.ui .bring-tick input { width: 22px; height: 22px; margin: 0; accent-color: var(--accent); }
+.ui .bring-cover { flex: none; display: grid; place-items: center; width: 48px; height: 68px; border-radius: 4px 8px 8px 4px; background: var(--accent-soft); border-left: 4px solid var(--accent-line); color: var(--ink); font: 600 17px/1 var(--read-font); }
+.ui .bring-book[data-off] .bring-cover { background: var(--chip); border-left-color: var(--line); }
+.ui .bring-about { display: flex; flex-direction: column; gap: 2px; min-width: 0; overflow-wrap: anywhere; }
+.ui .bring-about em { font-style: normal; font-weight: 600; }
+.ui .bring-title { box-sizing: border-box; flex-basis: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
+.ui .bring-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
+.ui .bring-change { margin-left: -10px; }
+.ui .bring-hand { margin: 8px 0; }
+.ui .bring-hand .btn { margin-left: -10px; }
+.ui .bring select { max-width: 100%; min-height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: .875rem; }
+
+.ui .bring-check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.ui .bring-check input { width: 22px; height: 22px; accent-color: var(--accent); }
+.ui .bring-skipped pre { margin: 4px 0 10px; white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8125rem; color: var(--muted); }
+.ui .bring-foot { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0; }
+.ui .bring-offer, .ui .bring-into { margin: 14px 0; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
+.ui .bring-offer p, .ui .bring-into p { margin: 0 0 8px; }
+.ui .bring-offer p:only-child { margin: 0; }
+
+@media (pointer: coarse) {
+  .ui .bring .btn, .ui .bring select, .ui .bring-title, .ui .bring-into .btn, .ui .bring-into select, .ui .bring-hand .btn { min-height: 44px; }
+  .ui .bring-tick input, .ui .bring-check input { width: 26px; height: 26px; }
+}

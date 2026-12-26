@@ -75,6 +75,7 @@ function WelcomeCard() {
         <div className="more-ways">
           <a href={hrefFor.add("paste")}>Paste text</a>
           <a href={hrefFor.add("file")}>Upload a file</a>
+          <a href={hrefFor.bring()}>From Kindle, Kobo and others</a>
         </div>
       </div>
     </section>

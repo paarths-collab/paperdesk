@@ -99,6 +99,7 @@ function CreateMenu() {
       <a href={hrefFor.add()}><Icon name="book" />Article</a>
       <a href={hrefFor.add("paste")}><Icon name="clipboard" />Paste text</a>
       <a href={hrefFor.add("file")}><Icon name="upload" />Upload a file</a>
+      <a href={hrefFor.bring()}><Icon name="bookmark" />From Kindle, Kobo and others</a>
     </div>}
   </div>;
 }

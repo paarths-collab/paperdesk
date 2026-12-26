@@ -1,7 +1,8 @@
 // An item's own page: what it is, how far you are, its highlights and notepad, what is related, and a form to
 // correct any of it. Reading itself happens in the reader; this page is about the item.
-import { useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { Doc, Highlight, Note } from "../lib/types";
+import { SOURCE_NAMES } from "../lib/bring/types";
 import { coverFromFile } from "../lib/cover-image";
 import { flatten, folderOfDoc, NO_FOLDER, pathLabel } from "../lib/folders";
 import { canonColor, genreColor } from "../lib/palette";
@@ -17,6 +18,9 @@ import { ItemOffline } from "./ItemOffline";
 import { kindLabel, lengthLabel, minutesLeft, relatedDocs, removeQuestion, statusOf } from "./library-logic";
 import { hrefFor, navigate, type Route } from "./router";
 import { toast } from "./toast";
+
+// Loaded only for items made from another reader's highlights; offline without it, the page just does without.
+const IntoBook = lazy(() => import("./bring/IntoBook").catch(() => ({ default: () => null })));
 
 const LOADING = Symbol("loading");
 const NOUN: Record<Doc["kind"], string> = { article: "Article", book: "Book", pdf: "PDF", "web-summary": "Summary" };
@@ -130,6 +134,7 @@ function Overview({ doc: d, marks, note, related, keep }: { doc: Doc; marks: Hig
         <ReadingCard doc={d} marks={marks.length} keep={keep} />
 
         {d.summary && <section className="d-summary"><h2>Summary</h2><p>{d.summary}</p></section>}
+        {d.extractor in SOURCE_NAMES && <Suspense fallback={null}><IntoBook docId={d.id} /></Suspense>}
 
         <section className="card d-marks" aria-labelledby="marks-h">
           <h2 id="marks-h">Highlights and notes</h2>

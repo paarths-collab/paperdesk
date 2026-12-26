@@ -346,9 +346,24 @@ async function check() {
       await page.getByText('Saved to your notes').waitFor();
       assert.match((await table(page, 'notes')).find((n) => n.id.startsWith('day:'))?.text ?? '', /\nRead by the window\.$/);
     });
+    await step('highlights from a Kindle file come in, once', async () => {
+      const clippings = 'Walden (Henry David Thoreau)\r\n- Your Highlight on Location 12-13 | Added on Tuesday, March 5, 2024 9:00:00 AM\r\n\r\nI went to the woods because I wished to live deliberately.\r\n==========\r\n';
+      const bring = async () => {
+        await go('#/inbox');
+        await go('#/bring');
+        await page.locator('main input[type=file]').setInputFiles({ name: 'My Clippings.txt', mimeType: 'text/plain', buffer: Buffer.from(clippings) });
+        await page.getByRole('heading', { name: 'Here is what was found' }).waitFor();
+      };
+      await bring();
+      await press('Save 1 book');
+      await page.getByRole('heading', { name: 'Done' }).waitFor();
+      await bring();
+      await page.getByText('Already here').waitFor();
+      assert.equal((await table(page, 'highlights')).filter((h) => h.text.startsWith('I went to the woods')).length, 1);
+    });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
-      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/recovery', '#/setup', read];
+      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/bring', '#/recovery', '#/setup', read];
       const over = { w: 'Ways to read', r: 'Reading help', c: 'Contents', t: 'Reading settings', o: 'One sentence at a time', q: 'Quick check', '?': 'Keyboard shortcuts', '\\': 'Side panel', l: 'Listening' };
       const wrong = new Map();
       let looked = 0;
