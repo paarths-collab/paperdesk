@@ -45,6 +45,19 @@ describe("fetchPage", () => {
     await expect(fetchPage("https://example.com")).rejects.toMatchObject({ code: "no-server", message: expect.not.stringContaining("offline") });
   });
 
+  it("gives up on a connection that doesn't answer", async () => {
+    vi.useFakeTimers();
+    // Without a signal nothing ever ends the wait, as with a real connection that hangs.
+    fetchMock.mockImplementation((_u: string, init: RequestInit) => new Promise((_, no) => init.signal?.addEventListener("abort", () => no(new DOMException("aborted", "AbortError")))));
+    let ended: { code?: string; message?: string } | undefined;
+    fetchPage("https://example.com").catch((e) => { ended = e; });
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(ended).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(ended).toMatchObject({ code: "no-server", message: expect.stringContaining("Paste the article instead") });
+    vi.useRealTimers();
+  });
+
   it("keeps the server's own error code and words", async () => {
     fetchMock.mockResolvedValueOnce(json({ error: "The site refused the request.", code: "blocked" }, 502));
     await expect(fetchPage("https://example.com")).rejects.toMatchObject({ code: "blocked", message: "The site refused the request." });

@@ -1,5 +1,5 @@
 // Pocket: the quiet, phone-first reading view (prototypes/b-pocket.html).
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useMemo } from "react";
 import { inMinutes } from "../lib/reading";
 import type { Highlight, Settings } from "../lib/types";
 import type { NarrationState } from "./kit";
@@ -11,6 +11,7 @@ import { HighlightPicker, ToneCards } from "../ui/ColourChoices";
 import { LayoutSheet } from "./LayoutSheet";
 import { ReaderMenu } from "./ReaderMenu";
 import { shortcutsName } from "./nav/Shortcuts";
+import { guessLang } from "./listen/language";
 import { useBackButton } from "./backButton";
 import { editLayout } from "./layouts";
 import { trapTab } from "../ui/focusTrap";
@@ -40,6 +41,8 @@ const DRAW: Draw = {
 
 export function PocketView(props: ViewProps) {
   const { doc, html, settings, onSettings } = props;
+  // An item saved without its language is told in the one its words look like, as the voice hears it.
+  const lang = useMemo(() => doc.lang || guessLang(doc.text) || undefined, [doc.id, doc.lang]); // eslint-disable-line react-hooks/exhaustive-deps
   const libraryHref = props.libraryHref ?? "#/inbox";
   const rootRef = useRef<HTMLElement>(null);
   const goalRef = useRef<HTMLSpanElement>(null);
@@ -177,7 +180,7 @@ export function PocketView(props: ViewProps) {
 
       <main className="page">
         <p className="kicker">{[kindLabel(doc), doc.genre].filter(Boolean).join(" · ")}</p>
-        <h1 lang={doc.lang || undefined} dir="auto">{doc.title}</h1>
+        <h1 lang={lang} dir="auto">{doc.title}</h1>
         <p className="meta">{meta}</p>
         {doc.previewOnly && <p className="preview-note">Only the start of this article was available: the site keeps the rest for subscribers.</p>}
         <details className="pocket-goal">
@@ -202,7 +205,7 @@ export function PocketView(props: ViewProps) {
           {goal && <button className="goal-ask" onClick={() => panel.ask(`Am I on track for my goal: ${goal}`, "goal")}><Icon name="sparkles" />Am I on track?</button>}
         </details>
         <hr className="rule" />
-        <article className="article-body" lang={doc.lang || undefined} dir="auto" ref={rootRef} dangerouslySetInnerHTML={{ __html: html }} />
+        <article className="article-body" lang={lang} dir="auto" ref={rootRef} dangerouslySetInnerHTML={{ __html: html }} />
         <div className="end">
           <div>You reached the end of “{doc.title}”.</div>
           <button className="done" onClick={toggleDone}>

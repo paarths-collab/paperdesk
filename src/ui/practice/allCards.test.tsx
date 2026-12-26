@@ -238,3 +238,10 @@ describe("how it is going", () => {
     expect(text(el)).not.toMatch(/streak/i);
   });
 });
+
+it("tells the cards of a Hindi item in Hindi", async () => {
+  await put([card({ id: "h", docId: "hi", front: "आदत कैसे बनती है?", back: "धीरे धीरे" })], [{ id: "hi", title: "सुबह की सैर", lang: "hi" }]);
+  const el = await open("#/practice?view=all");
+  await until(() => !!el.querySelector(".pr-q"));
+  expect([...el.querySelectorAll(".pr-q, .pr-a, .pr-meta a")].map((e) => e.getAttribute("lang"))).toEqual(["hi", "hi", "hi"]);
+});

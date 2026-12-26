@@ -4,14 +4,15 @@ import { lazy, Suspense, useMemo, useRef, useState, type CSSProperties, type For
 import type { Doc, Highlight, Note } from "../lib/types";
 import { SOURCE_NAMES } from "../lib/bring/types";
 import { coverFromFile } from "../lib/cover-image";
+import { openOriginal } from "../lib/original";
 import { flatten, folderOfDoc, NO_FOLDER, pathLabel } from "../lib/folders";
 import { labelOf } from "../lib/meanings";
 import { canonColor, genreColor } from "../lib/palette";
 import { Activity } from "./Activity";
-import { Empty } from "./common";
+import { Empty, otherLang } from "./common";
 import { FINISHED, TAKEAWAY, addToNote } from "../lib/digest";
 import { Cover, StatusPill } from "./Cover";
-import { allHighlights, GENRES, getDoc, getKept, keep as keepKept, listDocs, listNotes, moveDocs, newNote, saveNote, updateDoc, useLive } from "./deps";
+import { allHighlights, GENRES, getDoc, getFile, getKept, keep as keepKept, listDocs, listNotes, moveDocs, newNote, saveNote, updateDoc, useLive } from "./deps";
 import { messageFor } from "./errors";
 import { folderHref, UNFILED, useFolders } from "./Folders";
 import { Icon } from "./icons";
@@ -98,6 +99,7 @@ function ReadingCard({ doc: d, marks, keep }: { doc: Doc; marks: number; keep: R
   const { tree } = useFolders();
   const folder = folderOfDoc(tree, d);
   const link = webLink(d.url);
+  const file = useLive(() => getFile(d.id).catch(() => undefined), [d.id], undefined);
   const st = statusOf(d);
   const pct = st === "finished" ? 100 : Math.round((d.progress || 0) * 100);
   return (
@@ -110,7 +112,7 @@ function ReadingCard({ doc: d, marks, keep }: { doc: Doc; marks: number; keep: R
           <span className="sp" />
           <StatusPill d={d} />
         </div>
-        <h1 className="feature-title">{d.title}</h1>
+        <h1 className="feature-title" lang={otherLang(d.lang)}>{d.title}</h1>
         {(d.author || d.siteName) && <p className="d-by">{d.author ? `by ${d.author}` : `from ${d.siteName}`}</p>}
         <dl className="d-stats">
           <Fact label="Length">{lengthLabel(d)}</Fact>
@@ -134,6 +136,7 @@ function ReadingCard({ doc: d, marks, keep }: { doc: Doc; marks: number; keep: R
         <div className="d-actions">
           <a className="btn primary" href={hrefFor.read(d.id)}><Icon name="book" />{st === "reading" ? "Continue reading" : st === "finished" ? "Read again" : "Start reading"}</a>
           <a className="btn" href={hrefFor.item(d.id, { ...keep, tab: "edit" })}><Icon name="pencil" />Edit details</a>
+          {file && <button className="btn" type="button" onClick={() => openOriginal(file, d.extractor === "pdf")}><Icon name="external" />Open the original file</button>}
         </div>
       </div>
     </section>
@@ -163,7 +166,7 @@ function Overview({ doc: d, docs, marks, note, related, keep }: { doc: Doc; docs
         {finished && <FinishCard docId={d.id} numbers={numbersOf(marks.length, item.cards, item.tasks, item.sessions)} goal={d.goal ?? ""} next={nextToRead(docs, d)} onKeep={takeAway} onClose={() => setFinished(false)} />}
         <ReadingCard doc={d} marks={marks.length} keep={keep} />
 
-        {d.summary && <section className="d-summary"><h2>Summary</h2><p>{d.summary}</p></section>}
+        {d.summary && <section className="d-summary"><h2>Summary</h2><p lang={otherLang(d.lang)}>{d.summary}</p></section>}
         {d.extractor in SOURCE_NAMES && <Suspense fallback={null}><IntoBook docId={d.id} /></Suspense>}
 
         <section className="card d-marks" aria-labelledby="marks-h">
@@ -175,7 +178,7 @@ function Overview({ doc: d, docs, marks, note, related, keep }: { doc: Doc; docs
               <tbody>
                 {marks.map((h) => (
                   <tr key={h.id} style={{ "--hc": `var(--sw-${canonColor(h.color)})` } as CSSProperties}>
-                    <td><a href={`${hrefFor.read(d.id)}?h=${encodeURIComponent(h.id)}`} title="Open in the text"><b>{labelOf(h.color, item.meanings)} </b><span>{h.text}</span></a></td>
+                    <td><a href={`${hrefFor.read(d.id)}?h=${encodeURIComponent(h.id)}`} title="Open in the text"><b>{labelOf(h.color, item.meanings)} </b><span lang={otherLang(d.lang)}>{h.text}</span></a></td>
                     <td className={h.note ? undefined : "none"}><span className="sr">Your note: </span>{h.note || "None"}</td>
                     <td>{day(h.created)}</td>
                   </tr>
@@ -209,7 +212,7 @@ function Overview({ doc: d, docs, marks, note, related, keep }: { doc: Doc; docs
             <ul>
               {related.map((r) => (
                 <li key={r.id} style={{ "--c": genreColor(r.genre) } as CSSProperties}>
-                  <a href={hrefFor.item(r.id, keep)}><Cover d={r} /><b>{r.title}</b><span className="muted">{kindLabel(r.kind)} · {lengthLabel(r)}</span></a>
+                  <a href={hrefFor.item(r.id, keep)}><Cover d={r} /><b lang={otherLang(r.lang)}>{r.title}</b><span className="muted">{kindLabel(r.kind)} · {lengthLabel(r)}</span></a>
                 </li>
               ))}
             </ul>
@@ -287,7 +290,7 @@ function Edit({ doc: d, done, back }: { doc: Doc; done: string; back: string }) 
     <form className="d-edit" onSubmit={save}>
       <div className="d-head">
         <Cover d={{ ...d, title: title || d.title, author, leadImage: cover }} />
-        <div><h1>{d.title}</h1><p className="meta">{d.author && <span>{d.author}</span>}{when && <span>{when}</span>}{!d.author && !when && <span>{d.siteName || kindLabel(d.kind)}</span>}</p></div>
+        <div><h1 lang={otherLang(d.lang)}>{d.title}</h1><p className="meta">{d.author && <span>{d.author}</span>}{when && <span>{when}</span>}{!d.author && !when && <span>{d.siteName || kindLabel(d.kind)}</span>}</p></div>
       </div>
       <h2 className="f-h">Basic info</h2>
       <Field id="e-title" label="Title"><input id="e-title" value={title} onChange={(e) => setTitle(e.target.value)} aria-invalid={!title.trim()} /></Field>

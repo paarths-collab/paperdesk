@@ -1,8 +1,9 @@
 // Files can be dropped anywhere in the app's window: they are brought in on the Add screen.
 import { useEffect, useState } from "react";
-import { filesIn, handOver } from "./file-queue";
+import { filesIn, handOver, NOTHING_THERE } from "./file-queue";
 import { Icon } from "./icons";
 import { hrefFor, navigate, parseHash } from "./router";
+import { toast } from "./toast";
 import "./files.css";
 
 export function FileDrop() {
@@ -27,7 +28,7 @@ export function FileDrop() {
       if (!mine) return;
       e.preventDefault();
       void filesIn(e.dataTransfer!).then((list) => {
-        if (!list.length) return;
+        if (!list.length) return toast(NOTHING_THERE, true);
         handOver(list);
         // On the Add screen itself nothing changes place, so what is being written there stays.
         if (parseHash(location.hash).name !== "add") navigate(hrefFor.add("file"));

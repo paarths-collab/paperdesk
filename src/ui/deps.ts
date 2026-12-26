@@ -6,6 +6,7 @@ export {
   docFolders,
   getDoc,
   findBySource,
+  findRemoved,
   saveDoc,
   updateDoc,
   removeDoc,

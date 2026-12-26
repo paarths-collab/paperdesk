@@ -173,6 +173,9 @@ async function check() {
     await step('a file is brought in and opens the way the answers asked for', async () => {
       await page.getByRole('tab', { name: 'Upload a file' }).click();
       await page.locator('main input[type=file]').first().setInputFiles({ name: 'habit.md', mimeType: 'text/markdown', buffer: Buffer.from(HABIT) });
+      await page.locator('.result').waitFor();
+      await go('#/inbox');
+      await go('#/add'); // what isn't saved yet is still there
       await press('Save & read');
       await page.waitForURL(/#\/read\//);
       item = /#\/read\/([^?]+)/.exec(page.url())[1];
@@ -378,6 +381,21 @@ async function check() {
       await press('Everything so far', after);
       await page.getByRole('dialog', { name: 'The story so far' }).waitFor();
       await page.keyboard.press('Escape');
+    });
+    await step('a Hindi PDF comes in with its words whole, and the file itself can be opened', async () => {
+      const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true }), words = 'नदी के किनारे हर दिन धूप में नाव और चिट्ठी।';
+      const printer = await context.newPage();
+      await printer.setContent(`<meta charset="utf-8"><p>${words}</p>`);
+      const pdf = await printer.pdf();
+      await printer.close();
+      await go('#/add?tab=pdf');
+      await page.locator('main input[type=file]').first().setInputFiles({ name: 'river.pdf', mimeType: 'application/pdf', buffer: pdf });
+      await press('Save & read');
+      await page.waitForURL(/#\/read\//);
+      assert.equal((await page.locator('article p').first().innerText()).trim(), words);
+      await press('More');
+      await page.getByRole('menuitem', { name: 'Open the original file' }).waitFor();
+      await context.close();
     });
     await step('a book of 250,000 words doesn’t hold up a slow phone', async () => {
       const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true });

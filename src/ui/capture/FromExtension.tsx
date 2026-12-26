@@ -12,11 +12,13 @@ import { wayOf } from "./ways";
 const EVERY = 400, TIMES = 25;
 
 /** What the extension is told: enough for its popup, nothing about the rest of the library. */
-const newsOf = (o: Outcome, page: Captured) => (o.state === "failed" ? { state: o.state, note: o.why } : { state: o.state, id: o.doc.id, title: o.doc.title, note: o.state === "saved" ? noteOn(o.doc, page) : "" });
+const newsOf = (o: Outcome, page: Captured) => (o.state === "failed" ? { state: o.state, note: o.why } : { state: o.state, id: o.doc.id, title: o.doc.title, note: o.state === "saved" ? [noteOn(o.doc, page), o.like?.said].filter(Boolean).join(" ") : "" });
 
 export function FromExtension({ params }: { params: URLSearchParams }) {
   const [{ key, way }] = useState(() => ({ key: params.get("key") || "", way: wayOf(params.get("then")) }));
   const [lost, setLost] = useState(false);
+  // The page is kept while the screen is open: its key works only once, so a second try can't ask for it again.
+  const [again, setAgain] = useState<{ run(): void }>();
   const { stage, run } = useCapture();
   const sent = useSent();
 
@@ -25,6 +27,7 @@ export function FromExtension({ params }: { params: URLSearchParams }) {
     const say = (note: object) => window.postMessage({ ...note, key }, location.origin);
     const stop = () => { over = true; clearInterval(ping); window.removeEventListener("message", hear); };
     async function take(page: Captured) {
+      setAgain({ run: () => void take(page) });
       const outcome = await run(page, way);
       if (!outcome) return;
       // After the last word the extension closes this tab, when it is only here to save something for later.
@@ -56,7 +59,7 @@ export function FromExtension({ params }: { params: URLSearchParams }) {
           <p className="lead">Go back to the page and press the Paperdesk button there once more.</p>
         </Says>
       ) : stage.at === "start" ? <Says title="Getting the page from your browser…" />
-        : <Stages stage={stage} onLeave={() => navigate(hrefFor.library(), { replace: true })} />}
+        : <Stages stage={stage} onRetry={again?.run} onLeave={() => navigate(hrefFor.library(), { replace: true })} />}
     </main>
   );
 }

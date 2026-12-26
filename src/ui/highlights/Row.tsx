@@ -3,6 +3,7 @@
 import { memo, useState, type CSSProperties } from "react";
 import { quoteHref } from "../../lib/notesMarkdown";
 import type { Highlight } from "../../lib/types";
+import { otherLang } from "../common";
 import { Icon } from "../icons";
 import { cardColor } from "../quoteCard";
 import { hrefFor } from "../router";
@@ -32,7 +33,7 @@ export const Row = memo(function Row({ row, kind, picked, grouped, onPick, onAct
         <input type="checkbox" checked={picked} onChange={() => onPick(h.id)} aria-label={`Select: ${h.text.slice(0, 60)}`} />
       </label>
       <div className="hl-body">
-        <blockquote dir="auto">{long && !all ? `${h.text.slice(0, LONG).replace(/\s+\S*$/, "")}…` : h.text}</blockquote>
+        <blockquote dir="auto" lang={otherLang(row.lang)}>{long && !all ? `${h.text.slice(0, LONG).replace(/\s+\S*$/, "")}…` : h.text}</blockquote>
         {long && <button type="button" className="hl-all" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all of it"}</button>}
         {h.note.trim() ? <p className="hl-note" dir="auto"><Icon name="note" /><span className="sr">Note: </span>{h.note}</p> : null}
         <div className="hl-foot-row">
@@ -42,7 +43,7 @@ export const Row = memo(function Row({ row, kind, picked, grouped, onPick, onAct
               <a href={quoteHref(h.docId, h.id)} title="Show in the article">
                 <span className="sr">Show in </span><span>{grouped ? h.section || "Open" : h.section && h.section !== "Introduction" ? `${title} · ${h.section}` : title}</span> ↗
               </a>
-            ) : <span>{title}</span>}
+            ) : <span lang={otherLang(row.lang)}>{title}</span>}
             {h.tags?.map((t) => <span key={t} className="note-tag">{t}</span>)}
           </p>
           <Menu label={`More for “${h.text.slice(0, 40)}”`} className="btn ghost sm hl-dots" items={[

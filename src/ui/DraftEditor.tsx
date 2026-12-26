@@ -1,4 +1,4 @@
-import { useRef, useEffect, useMemo, useState } from "react";
+import { useRef, useEffect, useId, useMemo, useState } from "react";
 import type { Doc, DocKind } from "../lib/types";
 import { classifyDoc, findDoubles, GENRES, sanitizeArticle, saveDoc, useAiSettings } from "./deps";
 import { beginning, fileSize, keepFile, newDocOf, readingTime, saidDouble, sortingOf, type Draft, type NewDoc } from "./draft-logic";
@@ -30,24 +30,25 @@ function useDouble(draft: Draft): { doc: Doc; said: string } | null {
   useEffect(() => {
     const stop = new AbortController();
     void (async () => {
-      const [first] = await findDoubles({ ...draft.result, kind: draft.kind, sourceKey: draft.sourceKey }, stop.signal);
-      const said = first && await saidDouble(first.doc);
-      if (first && !stop.signal.aborted) setLike({ doc: first.doc, said });
+      const doc = draft.like ?? (await findDoubles({ ...draft.result, kind: draft.kind, sourceKey: draft.sourceKey }, stop.signal))[0]?.doc;
+      const said = doc && await saidDouble(doc);
+      if (doc && !stop.signal.aborted) setLike({ doc, said: said! });
     })().catch(() => { /* a hint only */ });
     return () => stop.abort();
   }, [draft]);
   return like;
 }
 
-export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER }: { draft: Draft; onDiscard?: () => void; folder?: string }) {
+export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER, hidden }: { draft: Draft; onDiscard?: () => void; folder?: string; hidden?: boolean }) {
   const r = draft.result, original = draft.original;
   const rules = useMemo(() => sortingOf(draft), [draft]);
   // The suggestion shown: keyword rules at once, then the AI's when it is asked and answers (it never replaces a field the
   // person changed). It is asked by itself only when Settings → Privacy says so, and never about a file: that is the person's own.
   const { enabled, available, share, sort } = useAiSettings(), mayAsk = enabled && available && share !== "passage";
   const [ai, setAi] = useState<{ genre: string; tags: string[]; summary: string; level: string; by: "ai" | "rules" | "asking" | "failed" }>({ ...rules, by: "rules" });
-  const [title, setTitle] = useState(r.title);
-  const [author, setAuthor] = useState(r.author);
+  const [title, setTitle] = useState(draft.edited?.title ?? r.title);
+  const [author, setAuthor] = useState(draft.edited?.author ?? r.author);
+  useEffect(() => { draft.edited = { title, author }; }, [draft, title, author]);
   const [kind, setKind] = useState<DocKind>(draft.kind);
   const [genre, setGenre] = useState(rules.genre);
   const [tags, setTags] = useState(rules.tags.join(", "));
@@ -71,7 +72,7 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER 
   useEffect(() => { if (mayAsk && sort && !original && asked.current !== r) suggest(); }, [r, mayAsk, sort, original]); // eslint-disable-line react-hooks/exhaustive-deps
   const [keepImages, setKeepImages] = useState(true);
   const [keepOriginal, setKeepOriginal] = useState(true);
-  const like = useDouble(draft);
+  const like = useDouble(draft), hint = useId();
   const [saving, setSaving] = useState(false);
   const { folders, tree } = useFolders();
   const [folderId, setFolderId] = useState(startFolder);
@@ -108,6 +109,7 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER 
     try {
       const saved = await saveDoc(doc);
       if (original?.keep && keepOriginal && !(await keepFile(saved.id, original.file))) toast("Saved. There was no room to keep the original file too.", true);
+      draft.forget?.();
       navigate(andRead ? hrefFor.read(saved.id) : hrefFor.library({ added: saved.id, ...(inFolder ? { folder: inFolder } : {}) }));
     } catch (err) {
       toast(`Couldn’t save. ${messageFor(err)}`, true);
@@ -125,7 +127,7 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER 
 
   const by = [author, r.siteName].filter(Boolean).join(" · "), [time, unit] = readingTime(r.words).split(" ");
   return (
-    <section className="result" aria-label="Preview" ref={panel}>
+    <section className="result" aria-label="Preview" ref={panel} hidden={hidden}>
       <div className="double-note" role="status">
         {like && (
           <div className="card">
@@ -162,13 +164,14 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER 
             <Switch name="Keep the original file on this device" on={keepOriginal} onChange={setKeepOriginal} />
           </div>
         )}
+        {r.extractor === "pdf" && <p className="why">Pictures and tables stay in the PDF.{original?.keep && keepOriginal ? " You can open it from the reader’s ⋯ menu." : ""}</p>}
         {!!original?.left && !keepOriginal && <p className="why">{original.left === 1 ? "One picture is" : `${original.left} pictures are`} only in the original file. Without it you see a short note in {original.left === 1 ? "its" : "their"} place.</p>}
         <details className="adv optional-fields">
           <summary>Edit details and tags</summary>
           {mayAsk && ai.by !== "ai" && (
             <div className="field">
-              <button type="button" className="btn" disabled={ai.by === "asking"} aria-describedby="ai-sort-hint" onClick={suggest}><Icon name="sparkles" />{ai.by === "asking" ? "Asking AI…" : "Suggest these with AI"}</button>
-              <span className="muted small" id="ai-sort-hint">Sends {share === "part" ? "the first two pages" : r.text.length > 60_000 ? "the beginning" : "this text"} to OpenAI for a genre, tags and a short summary. What you typed stays.</span>
+              <button type="button" className="btn" disabled={ai.by === "asking"} aria-describedby={hint} onClick={suggest}><Icon name="sparkles" />{ai.by === "asking" ? "Asking AI…" : "Suggest these with AI"}</button>
+              <span className="muted small" id={hint}>Sends {share === "part" ? "the first two pages" : r.text.length > 60_000 ? "the beginning" : "this text"} to OpenAI for a genre, tags and a short summary. What you typed stays.</span>
             </div>
           )}
           <label className="field">Author<input value={author} onChange={(e) => setAuthor(e.target.value)} /></label>

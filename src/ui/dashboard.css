@@ -144,7 +144,7 @@
   .ui .d-card .d-stats { gap: 4px; padding: 10px 0; }
   .ui .d-card .d-stats dt { font-size: 11px; }
   .ui .d-stats dd { font-size: 14px; }
-  .ui .d-card .d-actions .btn { flex: 1; padding: 0 8px; gap: 5px; }
+  .ui .d-card .d-actions .btn { flex: 1 1 auto; padding: 0 8px; gap: 5px; }
   .ui .d-side { gap: 22px; }
 }
 

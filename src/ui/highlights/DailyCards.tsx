@@ -10,6 +10,7 @@ import { gapFor, plainPassage } from "../../reader/after/make";
 import { docTitles, getSettings, listCards } from "../deps";
 import { messageFor } from "../errors";
 import { Dialog } from "../Folders";
+import { otherLang } from "../common";
 import { Icon } from "../icons";
 import { cardColor } from "../quoteCard";
 import { hrefFor } from "../router";
@@ -29,7 +30,7 @@ export function gapOf(h: Highlight, lang?: string): [string, string, string] | n
   return [text.slice(0, start), m[1], text.slice(end)];
 }
 
-interface State extends Today { titles: Map<string, string>; meanings: Meanings; cards: Set<string> }
+interface State extends Today { titles: Map<string, string>; langs: Map<string, string | undefined>; meanings: Meanings; cards: Set<string> }
 
 export default function DailyCards({ onClose }: { onClose(): void }) {
   const [state, setState] = useState<State | null>(null), [at, setAt] = useState(0), [filled, setFilled] = useState(false), [busy, setBusy] = useState(false);
@@ -41,7 +42,7 @@ export default function DailyCards({ onClose }: { onClose(): void }) {
       // Where you left off.
       const first = today.list.findIndex((h) => !today.seen.has(h.id));
       setAt(first < 0 ? 0 : first);
-      setState({ ...today, titles: new Map(docs.map((d) => [d.id, d.title])), meanings: settings.meanings, cards: new Set(cards.map((c) => c.highlightId)) });
+      setState({ ...today, titles: new Map(docs.map((d) => [d.id, d.title])), langs: new Map(docs.map((d) => [d.id, d.lang])), meanings: settings.meanings, cards: new Set(cards.map((c) => c.highlightId)) });
     }, (e) => { toast(`They couldn’t be read. ${messageFor(e)}`, true); onClose(); });
     return () => { live = false; };
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -94,7 +95,7 @@ export default function DailyCards({ onClose }: { onClose(): void }) {
         <button type="button" className="btn ghost sm hl-x" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
       </p>
       <figure className="daily-card" style={{ borderColor: cardColor(h.color) }}>
-        <blockquote dir="auto">
+        <blockquote dir="auto" lang={otherLang(state.langs.get(h.docId))}>
           {gap ? <>{gap[0]}{filled ? <mark>{gap[1]}</mark> : <span className="daily-gap"><span className="sr">a missing part</span></span>}{gap[2]}</> : h.text}
         </blockquote>
         {h.note.trim() && (!gap || filled) ? <p className="hl-note" dir="auto"><Icon name="note" /><span className="sr">Note: </span>{h.note}</p> : null}

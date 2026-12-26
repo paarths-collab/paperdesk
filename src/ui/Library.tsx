@@ -8,7 +8,7 @@ import { Icon } from "./icons";
 import { toast } from "./toast";
 import { messageFor } from "./errors";
 import { Welcome, LibraryActions, PickUp } from "./Dashboard";
-import { Empty, ShowMore } from "./common";
+import { Empty, ShowMore, otherLang } from "./common";
 import { hrefFor, navigate, type Route } from "./router";
 import { BackupReminder, ago } from "./backup";
 import { prefs, KEYS } from "./prefs";
@@ -22,10 +22,10 @@ import { removeItem } from "./removing";
 
 const SORTS: Filters["sort"][] = ["recent", "opened", "title", "progress", "length"];
 
-export function Snippet({ pieces }: { pieces: Piece[] }) {
+export function Snippet({ pieces, lang }: { pieces: Piece[]; lang?: string }) {
   if (!pieces.length) return null;
   return (
-    <p className="snippet">
+    <p className="snippet" lang={lang}>
       {pieces.map((p, i) => (p.mark ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
     </p>
   );
@@ -453,9 +453,9 @@ function Item(props: {
       <Cover d={{ ...d, leadImage: imageFor(d) }} />
       <div className="body">
         <h3><a className="open" href={hrefFor.read(d.id)} draggable={false}
-          onClick={props.selecting ? (e) => { e.preventDefault(); props.onPick(); } : undefined}>{d.title}</a></h3>
-        {props.snippet.length ? <Snippet pieces={props.snippet} /> :
-          <p className="snippet">{d.text.slice(0, 220)}</p>}
+          lang={otherLang(d.lang)} onClick={props.selecting ? (e) => { e.preventDefault(); props.onPick(); } : undefined}>{d.title}</a></h3>
+        {props.snippet.length ? <Snippet pieces={props.snippet} lang={otherLang(d.lang)} /> :
+          <p className="snippet" lang={otherLang(d.lang)}>{d.text.slice(0, 220)}</p>}
         <div className="meta">
           {d.author && <span>{d.author}</span>}
           <span>{kindLabel(d.kind)}</span>

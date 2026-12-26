@@ -10,17 +10,19 @@ export interface HlRow {
   h: Highlight;
   title: string;
   docGone: boolean;
+  /** The language of the item, for the voice of a screen reader. */
+  lang?: string;
   folderId?: string;
   /** The item's own tags: a tag means the same on an item and on a highlight in it. */
   docTags?: string[];
 }
-export type ItemPlace = Pick<Doc, "id" | "title"> & Partial<Pick<Doc, "folderId" | "tags">>;
+export type ItemPlace = Pick<Doc, "id" | "title"> & Partial<Pick<Doc, "folderId" | "tags" | "lang">>;
 
 export function rowsOf(list: Highlight[], items: ItemPlace[]): HlRow[] {
   const by = new Map(items.map((d) => [d.id, d]));
   return list.map((h) => {
     const d = by.get(h.docId);
-    return { h, title: d ? d.title || "Untitled" : "Removed article", docGone: !d, folderId: d?.folderId ?? "", docTags: d?.tags ?? [] };
+    return { h, title: d ? d.title || "Untitled" : "Removed article", docGone: !d, lang: d?.lang, folderId: d?.folderId ?? "", docTags: d?.tags ?? [] };
   });
 }
 

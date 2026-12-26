@@ -6,13 +6,13 @@ import { ReaderError, type Doc } from "../lib/types";
 import * as deps from "./deps";
 import { Add } from "./Add";
 import { FileDrop } from "./FileDrop";
-import { clearFiles, filesIn, queueNow, setQueueKeep, stopFiles } from "./file-queue";
+import { clearFiles, dropOne, filesIn, queueNow, setQueueKeep, stopFiles } from "./file-queue";
 import { parseHash } from "./router";
 import { byText, cleanup, click, flush, imported, makeDoc, makeFolder, render } from "./test-utils";
 import { Toaster } from "./toast";
 
 // The list outlives the screen: each test starts without one.
-afterEach(async () => { cleanup(); stopFiles(); await flush(); clearFiles(); await setQueueKeep(true); vi.resetAllMocks(); location.hash = ""; });
+afterEach(async () => { cleanup(); stopFiles(); dropOne(); await flush(); clearFiles(); await setQueueKeep(true); vi.resetAllMocks(); location.hash = ""; });
 
 const book = (name: string) => new File(["PK"], name);
 const open = (hash = "#/add?tab=file") => render(<Add route={parseHash(hash)} />);
@@ -127,6 +127,28 @@ describe("Several files", () => {
     await flush(20);
     expect(says(el)[0]).toBe("One: Added. There was no room to keep the original file too.");
   });
+
+  it("keeps the rows that wait for an answer when more files are chosen", async () => {
+    vi.mocked(deps.importFile).mockImplementation(async (f) => { if (f.name === "Bad.epub") throw new ReaderError("no-article", "This file is damaged, so it can’t be opened."); return imported(f); });
+    looksLike(makeDoc({ id: "e", title: "Emma" }));
+    const el = await open();
+    await choose(el, book("Dracula.epub"), book("Bad.epub"), book("Emma again.epub"));
+    await flush(20);
+    await choose(el, book("One.epub"), book("Two.epub"));
+    await flush(20);
+    expect(says(el).map((r) => r.split(":")[0])).toEqual(["Bad.epub", "Emma again.epub", "One", "Two"]);
+  });
+
+  it("leaves a file that is ready where it is when another is dropped on it", async () => {
+    vi.mocked(deps.importFile).mockImplementation(async (f) => imported(f));
+    const el = await open();
+    await choose(el, book("Emma.epub"));
+    await flush();
+    await choose(el, book("Dracula.epub"));
+    await flush();
+    expect(el.querySelector(".preview h2")?.textContent).toBe("Emma");
+    expect(says(el)).toEqual(["Dracula: Added"]);
+  });
 });
 
 /** A drag from the desktop, as far as the app looks at it. */
@@ -171,6 +193,17 @@ describe("Dropping files anywhere", () => {
     await send(new Event("dragend", { bubbles: true }));
     await send(drag("dragover", []));
     expect(el.textContent).toBe("Drop to add to your library");
+  });
+
+  it("says so when a dropped folder holds nothing that can be read", async () => {
+    const entry = { isDirectory: true, isFile: false, createReader: () => ({ readEntries: (done: (x: unknown[]) => void) => done([]) }) };
+    const el = await render(<><Add route={parseHash("#/add?tab=file")} /><Toaster /></>);
+    const drop = new Event("drop", { bubbles: true, cancelable: true }) as Event & { dataTransfer?: unknown };
+    drop.dataTransfer = { files: [new File([], "photos")], items: [{ kind: "file", webkitGetAsEntry: () => entry }] };
+    await act(async () => { el.querySelector("label.drop")!.dispatchEvent(drop); });
+    await flush();
+    expect(el.textContent).toContain("Nothing in this folder can be opened here.");
+    expect(deps.importFile).not.toHaveBeenCalled();
   });
 
   it("finds the books inside a folder, in order", async () => {

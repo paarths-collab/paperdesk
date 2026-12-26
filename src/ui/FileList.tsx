@@ -1,6 +1,7 @@
 // The list of files that are brought in together: how far each one is, what came of it, and a way to open it.
 import { memo, useRef, useState } from "react";
 import { NO_FOLDER, pathLabel } from "../lib/folders";
+import { otherLang } from "./common";
 import { fileSize } from "./draft-logic";
 import { messageFor } from "./errors";
 import { FolderPicker, useFolders } from "./Folders";
@@ -21,14 +22,14 @@ const SAID: Record<Row["state"], string> = { waiting: "Waiting", working: "", ad
 const ICON: Partial<Record<Row["state"], string>> = { added: "check", known: "check", double: "info", failed: "info" };
 
 const OneFile = memo(function OneFile({ row }: { row: Row }) {
-  const line = useRef<HTMLLIElement>(null), { state, doc, text } = row, name = doc && state !== "double" ? doc.title : row.file.name;
+  const line = useRef<HTMLLIElement>(null), { state, doc, text } = row, titled = doc && state !== "double", name = titled ? doc.title : row.file.name;
   const words = state === "working" ? `${text}…` : [SAID[state], text].filter(Boolean).join(state === "failed" ? ": " : ". ");
   /** The button goes away, so the keyboard waits on the line, where "Open" comes. */
   const again = (anyway: boolean) => { line.current?.focus(); retryFile(row.id, anyway); };
   return (
     <li ref={line} tabIndex={-1} className={`file is-${state}`}>
       <div className="file-words">
-        <b>{name}</b>
+        <b lang={titled ? otherLang(doc.lang) : undefined}>{name}</b>
         <span className="file-state">{ICON[state] && <Icon name={ICON[state]} />}<span>{words}</span></span>
         {state === "working" && <div className="bar"><span style={{ width: `${Math.round(row.part * 100)}%` }} /></div>}
       </div>
