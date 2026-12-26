@@ -320,7 +320,7 @@ describe("flashcards for older highlights", () => {
     await s!.press("More");
     await s!.press("Make 3 flashcards from these");
     await until(() => last()?.msg === "3 flashcards made");
-    expect((await cards()).map((c) => [c.highlightId, c.kind, c.source]).sort()).toEqual([["light", "cloze", "auto"], ["rest", "cloze", "auto"], ["word", "word", "auto"]]);
+    expect((await cards()).map((c) => [c.highlightId, c.kind, c.source]).sort()).toEqual([["light", "cloze", "me"], ["rest", "cloze", "me"], ["word", "word", "me"]]);
     expect([last().msg, s!.button("Make 3 flashcards from these")]).toEqual(["3 flashcards made", null]);
     await s!.act(() => last().action!.run());
     await until(() => last().msg === "3 flashcards removed");

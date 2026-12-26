@@ -1,6 +1,6 @@
 // The cards and actions a colour makes, and how they are taken back. Each one's id follows from its highlight, so a
 // highlight never makes the same thing twice (not on two devices either), and it stays clear what a colour made and
-// what the person made. Only rows nobody has touched since are ever taken back.
+// what the person made (asked for by name). Only what a colour made, and nobody has touched since, goes with it.
 import { firstReview } from "../../lib/recall";
 import { fold } from "../../lib/search";
 import { addCard, addCards, addTask, cardsFor, listCards, listTasks, removeCard, removeTask, updateCard, updateTask, type NewCard } from "../../lib/study";
@@ -29,18 +29,21 @@ const MOMENT = 2000;
 const asMade = (r: { created: number; updatedAt: number }) => r.updatedAt - r.created < MOMENT;
 /** Makes a row the person's own, however soon after it was made: it won't be taken back any more. */
 export const theirs = (r: { created: number }) => ({ created: r.created - MOMENT });
-const untouchedCard = (c: Card) => c.source === "auto" && !c.reviews && !c.suspended && asMade(c);
+const untouchedCard = (c: Card, asked: boolean) => (asked || c.source === "auto") && !c.reviews && !c.suspended && asMade(c);
 const untouchedTask = (t: Task) => !t.done && !t.due && !t.repeat && !t.remind && asMade(t);
 
-/** Takes away what a colour made of this highlight, as long as nobody has touched it. Returns what went. */
-export async function takeBack(h: Mark): Promise<Made> {
+async function take(h: Mark, asked: boolean): Promise<Made> {
   const { cards, tasks } = await madeFrom(h), out: Made = {};
-  out.card = cards.find((c) => (c.id === idFor(h, "card") || c.id === idFor(h, "word")) && untouchedCard(c));
+  out.card = cards.find((c) => (c.id === idFor(h, "card") || c.id === idFor(h, "word")) && untouchedCard(c, asked));
   out.task = tasks.find((t) => t.id === idFor(h, "task") && untouchedTask(t));
   if (out.card) await removeCard(out.card.id);
   if (out.task) await removeTask(out.task.id);
   return out;
 }
+/** Takes away what a colour made of this highlight, as long as nobody has touched it. Returns what went. */
+export const takeBack = (h: Mark): Promise<Made> => take(h, false);
+/** For the Undo of "Make flashcards": the person's own, just made and still untouched, go again. */
+export const undoMade = (h: Mark): Promise<Made> => take(h, true);
 
 /** Puts back what was taken away, for Undo. It counts as made now, so it can be taken back again. */
 export async function bringBack({ card, task }: Made): Promise<void> {
@@ -53,6 +56,9 @@ export async function keepIt({ card, task }: Made): Promise<void> {
   if (card) await updateCard(card.id, { source: "me" });
   if (task) await updateTask(task.id, theirs(task));
 }
+
+/** It was asked for by name: from now on it stays, whatever happens to the highlight. An AI card keeps saying so. */
+export const askedFor = ({ card, task }: Made) => keepIt({ card: card?.source === "auto" ? card : undefined, task });
 
 /** A card or an action from this highlight that the meaning would make, when there is one already. */
 async function had(h: Mark, does: MeaningId): Promise<Made | undefined> {
@@ -92,7 +98,7 @@ export async function make(h: Mark, does: MeaningId, p: Passage, title: string, 
 
 /** So many are worked out and saved in one go, with a breath in between: the page goes on answering. */
 const BATCH = 25;
-/** The cards of many highlights at once. Returns the highlights that got one: a word that has a card gets no second. */
+/** The cards of many highlights at once, asked for with a button, so they are the person's own. Returns the highlights that got one: a word that has a card gets no second. */
 export async function makeCards(list: Highlight[], about: (h: Highlight) => { does: MeaningId; p: Passage }, title: string, known?: Known): Promise<Highlight[]> {
   const words = new Set((await listCards()).filter((c) => c.kind === "word").map((c) => fold(c.front))), done: Highlight[] = [];
   for (let i = 0; i < list.length; i += BATCH) {
@@ -101,7 +107,7 @@ export async function makeCards(list: Highlight[], about: (h: Highlight) => { do
       const { does, p } = about(h), word = does === "word" && isPhrase(p) ? fold(wordOf(p)) : "";
       if (word && words.has(word)) continue;
       if (word) words.add(word);
-      rows.push(await newCard(h, does, p, title, known));
+      rows.push({ ...(await newCard(h, does, p, title, known)), source: "me" });
       from.push(h);
     }
     // One time for them all, taken just before they are saved: working out a batch can take seconds on a slow phone, and

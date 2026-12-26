@@ -1,6 +1,6 @@
 // Before a sitting: how much there is for today and one large button. Everything else waits behind "Options" and below.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { takeBack } from "../../reader/after/made";
+import { undoMade } from "../../reader/after/made";
 import type { Card, Highlight, Settings } from "../../lib/types";
 import { Icon } from "../icons";
 import { hrefFor, navigate } from "../router";
@@ -60,7 +60,7 @@ export function Start({ which, settings, back, onBegin }: Props) {
 function Made({ list, onDone }: { list: Highlight[]; onDone(): void }) {
   const many = (n: number) => (n === 1 ? "1 flashcard" : `${n} flashcards`);
   // (One that was answered or changed meanwhile stays, so what went is counted.)
-  const undo = () => Promise.all(list.map(takeBack)).then((gone) => { onDone(); toast(`${many(gone.filter((m) => m.card).length)} removed`); }, () => toast("Couldn’t take them back.", true));
+  const undo = () => Promise.all(list.map(undoMade)).then((gone) => { onDone(); toast(`${many(gone.filter((m) => m.card).length)} removed`); }, () => toast("Couldn’t take them back.", true));
   return (
     <div className="note-undo">
       <span>{many(list.length)} made</span>

@@ -9,7 +9,10 @@ import { listTasks } from "../../lib/study";
 import type { Doc, Highlight } from "../../lib/types";
 import { HighlightsView } from "../NotesHighlights";
 import { byText, cleanup, click, flush, makeDoc, render, submit, type } from "../test-utils";
+import { make } from "../../reader/after/made";
+import { cardsFrom, changeMeaning, makeOne } from "./changes";
 import { toCsv, toMarkdown } from "./export";
+import { passageFrom } from "./passage";
 import { filterHighlights, grouped, kindOf, kindsIn, rowsOf } from "./model";
 import { arrange, draw, wrap } from "./picture";
 import { renamed, retag, withTags } from "./tags";
@@ -149,6 +152,28 @@ describe("what can be done with a highlight", () => {
     expect(await listTasks()).toHaveLength(1);
     await press(el.querySelector(".hl-undo")!, "Undo");
     expect(await listTasks()).toHaveLength(0);
+  });
+
+  it("never takes away what was asked for by name when the highlight changes", async () => {
+    await seed([hl("a", { color: "coral" }), hl("b", { color: "yellow" })]);
+    await setSettings({ meanings: { coral: { does: "confusing", label: "" }, yellow: { does: "new", label: "" } } });
+    // One the colour made by itself still goes with the colour.
+    await make(hl("b"), "new", passageFrom(undefined, hl("b")), "On attention");
+    await makeOne(hl("a", { color: "coral" }), "card", { coral: { does: "confusing", label: "" } });
+    await makeOne(hl("a", { color: "coral" }), "action", { coral: { does: "confusing", label: "" } });
+    await changeMeaning([hl("a", { color: "coral" }), hl("b")], "blue", { coral: { does: "confusing", label: "" }, yellow: { does: "new", label: "" } });
+    expect((await listCards()).map((c) => c.highlightId)).toEqual(["a"]);
+    expect((await listTasks()).map((t) => t.highlightId)).toEqual(["a"]);
+  });
+
+  it("keeps a card the colour had made once it is asked for by name, or with several", async () => {
+    await seed([hl("a"), hl("b")]);
+    const meanings = { yellow: { does: "new" as const, label: "" } };
+    for (const id of ["a", "b"]) await make(hl(id), "new", passageFrom(undefined, hl(id)), "On attention");
+    expect((await makeOne(hl("a"), "card", meanings)).had).toBe(true);
+    await cardsFrom([hl("b")], meanings);
+    await changeMeaning([hl("a"), hl("b")], "blue", meanings);
+    expect(await listCards()).toHaveLength(2);
   });
 
   it("does several at once: tag, flashcards, change what they are", async () => {

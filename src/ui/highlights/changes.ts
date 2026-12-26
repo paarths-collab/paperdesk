@@ -3,7 +3,7 @@
 import type { Meanings } from "../../lib/meanings";
 import { meaningOf } from "../../lib/meanings";
 import type { Card, Highlight, Task } from "../../lib/types";
-import { bringBack, make, makeCards, rowIds, takeBack, type Made } from "../../reader/after/made";
+import { askedFor, bringBack, make, makeCards, rowIds, takeBack, type Made } from "../../reader/after/made";
 import { getDoc, listCards, putHighlight, removeCard, removeHighlight } from "../notesDeps";
 import { passageFrom } from "./passage";
 
@@ -69,7 +69,10 @@ export async function changeMeaning(list: Highlight[], color: string, meanings: 
 
 /** Flashcards for those that have none yet. Returns how many were made. */
 export async function cardsFrom(list: Highlight[], meanings: Meanings): Promise<{ made: number; undo: Undo }> {
-  const before = await listCards(), have = new Set(before.map((c: Card) => c.highlightId));
+  const before = await listCards(), picked = new Set(list.map((h) => h.id));
+  // Those a colour had made already were asked for now, too.
+  await each(before.filter((c: Card) => c.source === "auto" && picked.has(c.highlightId)), (c) => askedFor({ card: c }));
+  const have = new Set(before.map((c: Card) => c.highlightId));
   const byDoc = new Map<string, Highlight[]>();
   for (const h of list) if (!have.has(h.id)) byDoc.set(h.docId, [...(byDoc.get(h.docId) ?? []), h]);
   const text = texts(), done: Highlight[] = [];
@@ -82,9 +85,11 @@ export async function cardsFrom(list: Highlight[], meanings: Meanings): Promise<
 }
 
 export interface OneMade { card?: Card; task?: Task; had?: boolean }
-/** A card or an action from one highlight, asked for by name. */
+/** A card or an action from one highlight, asked for by name: it is the person's own, also when the colour had made it. */
 export async function makeOne(h: Highlight, what: "card" | "action", meanings: Meanings): Promise<OneMade> {
   const doc = await getDoc(h.docId);
   const does = what === "action" ? "action" : meaningOf(h.color, meanings) === "word" ? "word" : "new";
-  return make(h, does, passageFrom(doc, h), doc?.title ?? "");
+  const out = await make(h, does, passageFrom(doc, h), doc?.title ?? "");
+  await askedFor(out);
+  return out;
 }
