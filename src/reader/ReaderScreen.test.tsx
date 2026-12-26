@@ -6,6 +6,7 @@ import { docToMarkdown } from "../lib/notesMarkdown";
 import type { Doc, Highlight, Note, Settings } from "../lib/types";
 import { installDomStubs, installHighlightAPI, removeHighlightAPI, settle } from "./test-env";
 import { defaultLayouts } from "./layouts";
+import { ReaderError } from "../lib/types";
 
 // ── Mocks for the other parts (repo, useLive, sanitize) ──
 const repo = vi.hoisted(() => ({
@@ -273,6 +274,16 @@ describe("ReaderScreen", () => {
     await click([...container.querySelectorAll(".rp-note .kit-btn")].find((b) => b.textContent === "Save note") ?? null);
     expect(repo.putHighlight).toHaveBeenCalledWith(expect.objectContaining({ id: "h1", docId: "d1", note: "Like a pencil" }));
   });
+
+  it("says a highlight isn’t saved when the storage is full, and stores it when there is room", async () => {
+    repo.putHighlight.mockRejectedValueOnce(new ReaderError("quota", "full"));
+    await render(<ReaderScreen docId="d1" />);
+    select("pencil");
+    await act(async () => { document.querySelector<HTMLElement>('.kit-toolbar [data-color]')!.click(); await settle(80); });
+    expect(toastText()).toContain("This highlight isn’t saved yet: the storage is full.");
+    await vi.waitFor(() => expect(repo.putHighlight).toHaveBeenCalledTimes(2), { timeout: 8000 });
+    expect(repo.putHighlight).toHaveBeenLastCalledWith(expect.objectContaining({ text: "pencil" }), { spare: true });
+  }, 15_000);
 
   it("saves settings through the repo and applies them at once", async () => {
     await render(<ReaderScreen docId="d1" />);

@@ -1,29 +1,61 @@
-import { assertCurrentVersion, db, mapStorageError, notifyLocalWrite } from "./db";
+import { assertCurrentVersion, db, mapStorageError, notifyLocalWrite, withRoom } from "./db";
 import { bumpDocsRev, queue } from "./repo";
 
-export type TrashTable = "docs" | "notes" | "highlights";
+export type TrashTable = "docs" | "notes" | "highlights" | "cards" | "tasks";
 export interface TrashItem { table: TrashTable; id: string; title: string; deletedAt: number; canRestore: boolean; }
+/** An item from a version that didn't keep the text in Trash can only come back by adding it again. */
+const restorable = (table: TrashTable, r: any) => table !== "docs" || !!(r.apart || r.html || r.text);
+
+/** What a highlight's colour made of it: these ids go and come with the highlight. */
+const MADE = [["cards", "card"], ["cards", "word"], ["tasks", "task"]] as const;
+/** Removed within this time of its highlight: it went with it, not on its own, earlier. */
+const TOGETHER_MS = 5000;
+const wentWith = (row: any, highlight: any) => !!row?.deleted && !!highlight?.deleted && Math.abs(row.updatedAt - highlight.updatedAt) <= TOGETHER_MS;
+
 export async function listTrash(): Promise<TrashItem[]> {
   const d = db(); const result: TrashItem[] = [];
-  for (const table of ["docs", "notes", "highlights"] as const) {
-    for (const row of await d[table].toArray()) {
+  const along = new Set<string>();
+  for (const table of ["docs", "notes", "highlights", "cards", "tasks"] as const) {
+    for (const row of await (d[table] as any).toArray()) {
       if (!row.deleted) continue;
-      const r = row as any;
-      result.push({ table, id: r.id, title: r.title || r.text?.slice(0, 100) || "Untitled", deletedAt: r.updatedAt, canRestore: table !== "docs" || !!(r.apart || r.html || r.text) });
+      // It comes back with its highlight, so it isn't listed a second time.
+      if (along.has(`${table}:${row.id}`)) continue;
+      if (table === "highlights") {
+        for (const [t, kind] of MADE) if (wentWith(await (d[t] as any).get(`${row.id}:${kind}`), row)) along.add(`${t}:${row.id}:${kind}`);
+      }
+      result.push({ table, id: row.id, title: row.title || row.front || row.text?.slice(0, 100) || "Untitled", deletedAt: row.updatedAt, canRestore: restorable(table, row) });
     }
   }
   return result.sort((a, b) => b.deletedAt - a.deletedAt);
 }
+
+/** Whether an item's page can offer to bring it back: it is in Trash, with its text. */
+export async function inTrash(docId: string): Promise<boolean> {
+  const row = await db().docs.get(docId);
+  return !!row?.deleted && restorable("docs", row);
+}
+
 export async function restoreFromTrash(table: TrashTable, id: string): Promise<void> {
-  const d = db(); assertCurrentVersion(d); const target = d[table] as any;
+  const d = db(); assertCurrentVersion(d);
+  const tables = [d.docs, d.notes, d.highlights, d.cards, d.tasks, d.outbox, d.meta];
   try {
-    await d.transaction("rw", [target, d.outbox, d.meta], async () => {
+    await withRoom(d, () => d.transaction("rw", tables, async () => {
+      const target = d[table] as any;
       const row = await target.get(id);
       if (!row?.deleted) return;
-      await target.put({ ...row, deleted: false, updatedAt: Math.max(Date.now(), row.updatedAt + 1) });
-      await queue(d, table, id);
+      const back = async (t: TrashTable, r: any) => {
+        await (d[t] as any).put({ ...r, deleted: false, updatedAt: Math.max(Date.now(), r.updatedAt + 1) });
+        await queue(d, t, r.id);
+      };
+      if (table === "highlights") {
+        for (const [t, kind] of MADE) {
+          const made = await (d[t] as any).get(`${id}:${kind}`);
+          if (wentWith(made, row)) await back(t, made);
+        }
+      }
+      await back(table, row);
       if (table === "docs") await bumpDocsRev(d);
-    });
+    }));
   } catch (e) { throw mapStorageError(e); }
   notifyLocalWrite();
 }

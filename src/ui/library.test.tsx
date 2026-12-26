@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 vi.mock("./deps", async () => (await import("./test-utils")).makeDeps());
 import * as deps from "./deps";
 import { markPieces, matchDoc, minutesLeft, relatedDocs, removeQuestion, statusOf, articleLink, type Filters } from "./library-logic";
+import { Toaster } from "./toast";
 import { Library, Snippet } from "./Library";
 import { NameDialog } from "./Folders";
 import { menuKeyDown } from "./focusTrap";
@@ -59,11 +60,10 @@ describe("search marks", () => {
     expect(statusOf({ done: false, progress: 0.4 })).toBe("reading");
     expect(statusOf({ done: false, progress: 0.98 })).toBe("finished");
     expect(statusOf({ done: true, progress: 0 })).toBe("finished");
-    expect(removeQuestion(makeDoc(), 0)).not.toContain("highlights");
-    expect(removeQuestion(makeDoc(), 2)).toContain("add the same link again");
-    expect(removeQuestion(makeDoc({ sourceKey: "pdf:x:1" }), 2)).toContain("upload the same PDF");
-    expect(removeQuestion(makeDoc({ sourceKey: "file:ab12" }), 2)).toContain("upload the same file");
-    expect(removeQuestion(makeDoc({ sourceKey: "" }), 2)).toContain("won’t come back");
+    // Whatever the item is, the question says where it goes, what goes with it, and that it can come back.
+    for (const d of [makeDoc(), makeDoc({ sourceKey: "pdf:x:1" }), makeDoc({ sourceKey: "" })]) {
+      expect(removeQuestion(d)).toContain("It goes to Trash with its highlights, flashcards and actions. You can bring it back in Recovery.");
+    }
     expect(articleLink("nytimes.com")).toBe(false);
     expect(articleLink("https://x.com/p/a")).toBe(true);
   });
@@ -220,8 +220,17 @@ describe("Library screen", () => {
     const el = await show();
     await click(el.querySelector('[data-id="a"] [aria-label="More actions"]'));
     await click(byText(el, ".menu button", "Remove from library"));
-    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("add the same link again"));
+    expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("It goes to Trash with its highlights, flashcards and actions"));
     expect(deps.removeDoc).toHaveBeenCalledWith("a");
+  });
+
+  it("offers Undo after removing", async () => {
+    window.confirm = vi.fn(() => true);
+    const said = await render(<Toaster />), el = await show();
+    await click(el.querySelector('[data-id="a"] [aria-label="More actions"]'));
+    await click(byText(el, ".menu button", "Remove from library"));
+    await click(byText(said, ".toast button", "Undo"));
+    expect(deps.restoreFromTrash).toHaveBeenCalledWith("docs", "a");
   });
 
   it("previews starter essays without adding them until Save and read", async () => {

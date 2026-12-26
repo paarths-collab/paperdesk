@@ -9,12 +9,14 @@ import { inMinutes } from "../lib/reading";
 import { Activity } from "./Activity";
 import { Empty } from "./common";
 import { Cover, StatusPill } from "./Cover";
-import { allHighlights, GENRES, getDoc, listDocs, listNotes, moveDocs, removeDoc, updateDoc, useLive } from "./deps";
+import { allHighlights, GENRES, getDoc, listDocs, listNotes, moveDocs, updateDoc, useLive } from "./deps";
 import { messageFor } from "./errors";
 import { folderHref, UNFILED, useFolders } from "./Folders";
 import { Icon } from "./icons";
 import { ItemOffline } from "./ItemOffline";
 import { kindLabel, lengthLabel, minutesLeft, relatedDocs, removeQuestion, statusOf } from "./library-logic";
+import { removeItem } from "./removing";
+import { BringBack, useInTrash } from "./BringBack";
 import { hrefFor, navigate, type Route } from "./router";
 import { toast } from "./toast";
 
@@ -43,12 +45,18 @@ export function Details({ route }: { route: Route }) {
   const back = from ? folderHref(from) : hrefFor.library();
   const keep: Record<string, string> = from ? { folder: from } : {};
   const editing = route.params.get("tab") === "edit";
+  const removed = useInTrash(id);
 
   const mine = useMemo(() => marks.filter((h) => h.docId === id && !h.deleted).sort((a, b) => a.start - b.start), [marks, id]);
   const related = useMemo(() => (doc && doc !== LOADING ? relatedDocs(doc, docs) : []), [doc, docs]);
 
   if (doc === LOADING) return <main className="wrap page details" aria-busy="true"><p className="muted loading">Opening…</p></main>;
-  if (!doc) return <main className="wrap page details"><Empty title="That item isn’t in your library">It may have been removed. <a href={hrefFor.library()}>Go to your library</a> or look in <a href={hrefFor.recovery()}>Recovery</a>.</Empty></main>;
+  if (!doc) return (
+    <main className="wrap page details"><Empty title="That item isn’t in your library">
+      {removed ? <>It is in Trash, with its highlights, flashcards and actions.<span className="row d-gone"><BringBack docId={id} /><a className="btn ghost" href={hrefFor.library()}>Go to your library</a></span></>
+        : <>It may have been removed. <a href={hrefFor.library()}>Go to your library</a> or look in <a href={hrefFor.recovery()}>Recovery</a>.</>}
+    </Empty></main>
+  );
 
   return (
     <main className="wrap page details" style={{ "--c": genreColor(doc.genre) } as CSSProperties}>
@@ -236,9 +244,8 @@ function Edit({ doc: d, done, back }: { doc: Doc; done: string; back: string }) 
     } catch (err) { setError(`Couldn’t save. ${messageFor(err)}`); setBusy(false); }
   }
   async function remove() {
-    const n = (await allHighlights().catch(() => [])).filter((h) => h.docId === d.id).length;
-    if (!confirm(removeQuestion(d, n))) return;
-    try { await removeDoc(d.id); toast("Removed"); navigate(back); } catch (err) { setError(`Couldn’t remove it. ${messageFor(err)}`); }
+    if (!confirm(removeQuestion(d))) return;
+    if (await removeItem(d.id)) navigate(back);
   }
 
   return (
