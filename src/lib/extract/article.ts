@@ -293,15 +293,15 @@ export interface Extracted extends ExtractResult {
 }
 
 /** Extracts the article from downloaded page HTML. Throws ReaderError("blocked" | "no-article"). */
-export async function extractArticle(html: string, pageUrl: string): Promise<ExtractResult> {
+export async function extractArticle(html: string, pageUrl: string, own = false): Promise<ExtractResult> {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { candidates, ...result } = extractArticleDetailed(html, pageUrl);
+  const { candidates, ...result } = extractArticleDetailed(html, pageUrl, own);
   return result;
 }
 
-export function extractArticleDetailed(html: string, pageUrl: string): Extracted {
+export function extractArticleDetailed(html: string, pageUrl: string, own = false): Extracted {
   const doc = parsePage(html, pageUrl);
-  if (isBlockPage(doc, html)) throw new ReaderError("blocked", "The site showed a bot check instead of the article. Try opening it in your browser and pasting the text.");
+  if (isBlockPage(doc, html, own)) throw new ReaderError("blocked", "The site showed a bot check instead of the article. Try opening it in your browser and pasting the text.");
   const meta = readMeta(doc);
   preparePage(doc);
   // The extractors keep of a formula only its letters, unless it says itself how it reads.

@@ -63,7 +63,7 @@ function unplaced(r: ExtractResult): ExtractResult {
 
 /** The extractor's result, with the pictures from the page in their places again. */
 async function fromSite(html: string, address: string, pics: Pictures, work: Work): Promise<ExtractResult> {
-  const found = await extractArticle(html, address || NOWHERE), result = address ? found : unplaced(found), tags = new Map<string, string>();
+  const found = await extractArticle(html, address || NOWHERE, true), result = address ? found : unplaced(found), tags = new Map<string, string>();
   await work.step();
   for (const [tag] of result.html.matchAll(PICTURES)) {
     const name = nameIn(/ src="([^"]*)"/.exec(tag)?.[1]);

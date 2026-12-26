@@ -38,7 +38,7 @@ export async function prepare(from: Captured): Promise<Prepared> {
     const again = finalKey === key ? undefined : await known(finalKey); // the link led on to a page that is saved
     return again ? { known: again } : draftOf({ ...r, title: r.title || from.title, url }, finalKey, "Article");
   }
-  const r = from.url && !from.plain ? await extractArticle(from.html, from.url) : await asTheyAre(from, from.title);
+  const r = from.url && !from.plain ? await extractArticle(from.html, from.url, true) : await asTheyAre(from, from.title);
   return draftOf({ ...r, title: r.title || from.title, url: r.url || from.url }, key);
 }
 

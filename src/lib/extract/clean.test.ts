@@ -100,6 +100,13 @@ describe("trimJunk", () => {
 
 describe("isBlockPage", () => {
   const check = (html: string) => isBlockPage(doc(html), html);
+  it("wants more than a title from a page the person has in their own browser", () => {
+    const article = `<head><title>Just a moment on the pier</title></head><body>${para(300)}</body>`, stub = `<head><title>Just a moment...</title></head><body><p>Checking.</p></body>`;
+    expect(isBlockPage(doc(article), article)).toBe(true);
+    expect(isBlockPage(doc(article), article, true)).toBe(false);
+    expect(isBlockPage(doc(stub), stub, true)).toBe(true);
+  });
+
   it("detects Cloudflare, DataDome, PerimeterX and similar checks", () => {
     expect(check(`<html><head><title>Just a moment...</title></head><body><p>Checking your browser</p></body></html>`)).toBe(true);
     expect(check(`<html><head><title>Attention Required! | Cloudflare</title></head><body>Sorry, you have been blocked</body></html>`)).toBe(true);
