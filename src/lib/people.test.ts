@@ -83,3 +83,14 @@ describe("names found in a text", () => {
     expect(people[0].mentions.length).toBeGreaterThan(1000);
   });
 });
+
+describe("a picked name written another way in the text", () => {
+  const found = (text: string, name: string) => mentionsOf(text, [name], text.length).map((m) => text.slice(m.start, m.end));
+  it("is found with a capital at the start of a sentence", () => expect(found("Van Gogh painted. Later van Gogh left.", "van Gogh")).toEqual(["Van Gogh", "van Gogh"]));
+  it("is found whatever the apostrophe, accent or dot after a title", () => {
+    expect(found("O’Brien sat.", "O'Brien")).toEqual(["O’Brien"]);
+    expect(found("André came.", "Andre")).toEqual(["André"]);
+    expect(found("Mr. Darcy bowed.", "Mr Darcy")).toEqual(["Mr. Darcy"]);
+  });
+  it("needs no word edges where words aren’t spaced", () => expect(found("メロスは激怒した。", "メロス")).toEqual(["メロス"]));
+});

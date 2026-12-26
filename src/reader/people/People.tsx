@@ -4,7 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { askData } from "../../lib/ai";
 import { keyTerms } from "../../lib/gist";
-import { appearsWith, byHand, findPeople, join, mentionsOf, tellingPassages, type ByHand, type Person, type Span } from "../../lib/people";
+import { appearsWith, byHand, findPeople, join, mentionsOf, nameKey, standsFor, tellingPassages, type ByHand, type Person, type Span } from "../../lib/people";
 import { fold } from "../../lib/search";
 import { useService } from "../../lib/service";
 import { getKept, keep } from "../../lib/study";
@@ -80,10 +80,16 @@ function Cast({ about, seen, onOpen }: { about: { name: string; end: number } | 
     if (!people || !setup) return null;
     const list = people.map((p) => ({ ...p, also: [...p.also], mentions: [...p.mentions] }));
     for (const t of told) {
-      const names = [t.name, ...t.also].map(fold);
-      const mine = list.filter((p) => [p.name, ...p.also].some((n) => names.includes(fold(n))));
-      if (!mine.length) { const mentions = mentionsOf(text, [t.name, ...t.also], upTo); if (mentions.length) list.push({ name: t.name, also: t.also, mentions }); continue; }
+      const own = [t.name, ...t.also];
+      // A name the text never writes as the AI does (a fuller one, another grammatical case) is found by what stands for it.
+      const stand = own.some((n) => mentionsOf(text, [n], upTo).length) ? []
+        : standsFor(text, t.name, upTo).filter((n) => !told.some((o) => o !== t && [o.name, ...o.also].some((m) => nameKey(m) === nameKey(n))));
+      const names = [...own, ...stand].map(nameKey);
+      const mine = list.filter((p) => [p.name, ...p.also].some((n) => names.includes(nameKey(n))));
+      // What was paid for is listed even when no mention of it can be counted.
+      if (!mine.length) { list.push({ name: t.name, also: t.also, mentions: mentionsOf(text, [...own, ...stand], upTo) }); continue; }
       mine.slice(1).forEach((p) => { join(mine[0], p); list.splice(list.indexOf(p), 1); });
+      if (stand.length) { mine[0].also = [...new Set([mine[0].name, ...mine[0].also])].filter((n) => n !== t.name); mine[0].name = t.name; }
     }
     return byHand(list, text, upTo, setup);
   }, [people, told, setup, upTo]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -93,7 +99,7 @@ function Cast({ about, seen, onOpen }: { about: { name: string; end: number } | 
     setSetup(next);
     keep(doc.id, "characters", "setup", next).catch(() => r.toast("That couldn’t be saved.", true));
   };
-  const saidOf = (p: Person) => told.find((t) => [t.name, ...t.also].some((n) => [p.name, ...p.also].some((m) => fold(m) === fold(n))));
+  const saidOf = (p: Person) => told.find((t) => [t.name, ...t.also].some((n) => [p.name, ...p.also].some((m) => nameKey(m) === nameKey(n))));
   if (about) return <One name={about.name} cast={cast} blocks={blocks} upTo={upTo} all={all} by={ai.by} saidOf={saidOf} onOpen={onOpen} change={change} setup={setup} />;
   return <All cast={cast} blocks={blocks} upTo={upTo} setup={setup} ai={ai} setAi={setAi} saidOf={saidOf} onOpen={onOpen} change={change} />;
 }
@@ -104,7 +110,7 @@ function All({ cast, blocks, upTo, setup, ai: data, setAi, saidOf, onOpen, chang
   cast: Person[] | null; blocks: Span[]; upTo: number; setup: Setup | null; ai: Characters; setAi(d: Characters): void; saidOf(p: Person): Said; onOpen(name: string): void; change(p: Partial<Setup>): void;
 }) {
   const r = useReader(), api = r.api!, { doc } = r, help = useAiHelp(), task = useAiTask<Characters>();
-  const [query, setQuery] = useState(""), [shown, setShown] = useState(60);
+  const [query, setQuery] = useState(""), [shown, setShown] = useState(60), [none, setNone] = useState(false);
   const terms = useMemo(() => {
     if (!cast || !upTo) return [];
     const names = new Set(["mr", "mrs", "miss", "dr", "sir", "lady", "lord", ...cast.flatMap((p) => [p.name, ...p.also]).flatMap((n) => fold(n).split(" "))]);
@@ -117,24 +123,30 @@ function All({ cast, blocks, upTo, setup, ai: data, setAi, saidOf, onOpen, chang
   const asks = toAsk(data, api.text(), upTo, size, part), can = help.ready && help.share !== "passage";
   const steps = Math.min(STEPS, asks.reduce((n, [a, b]) => n + Math.ceil((b - a) / size), 0));
   const tell = () => void task.run(async (signal) => {
-    let now = data, by = data.by;
+    setNone(false);
+    // `tried` moves on even where nothing could be used, so that one press never asks about the same part twice.
+    let now = data, by = data.by, tried = data.sent, used = false;
     for (let i = 0; i < (part ? 1 : STEPS); i++) {
-      const [gap] = toAsk(now, api.text(), upTo, size, part);
+      const [gap] = toAsk({ ...now, sent: tried }, api.text(), upTo, size, part);
       if (!gap) break;
       const [from, end] = gap, to = stepEnd(blocks, from, end, size);
       const out = await askData("characters", { prompt: PROMPT, context: [...knownSoFar(now, to, room), ...help.context({ text: wordsOf(api.root, from, to), at: 0 })], signal });
       by = out.by;
-      now = absorb(now, out.data, api.text(), to, by, { from, blocks });
-      setAi(now);
+      tried = [...tried, [from, to]];
+      const next = absorb(now, out.data, api.text(), to, by, { from, blocks });
+      if (next === now) continue;
+      used = true;
+      setAi((now = next));
       await saveCharacters(doc.id, now).catch(() => {});
     }
+    setNone(!used && !signal.aborted);
     return { data: now, by };
   });
 
   // Up to twelve people, those who matter most, and only the links between them.
   const drawn = useMemo(() => {
     const told = (cast ?? []).flatMap((p) => { const t = saidOf(p); return t ? [{ p, t }] : []; }).slice(0, 12);
-    const idOf = (name: string) => told.findIndex((x) => [x.p.name, ...x.p.also].some((n) => fold(n) === fold(name)));
+    const idOf = (name: string) => told.findIndex((x) => [x.p.name, ...x.p.also].some((n) => nameKey(n) === nameKey(name)));
     const links: { from: string; to: string; label: string }[] = [];
     told.forEach((x, i) => x.t.links.forEach((l) => {
       const to = idOf(l.name), pair = [String(i), String(to)];
@@ -157,6 +169,7 @@ function All({ cast, blocks, upTo, setup, ai: data, setAi, saidOf, onOpen, chang
           </ul>
           {found.length > shown && <ShowMore left={found.length - shown} onMore={(every) => setShown(every ? found.length : shown + 60)} />}
           {data.by && saidOfAny(cast, saidOf) && <AiBy by={data.by} />}
+          {none && task.state === "done" && <p className="rx-note" role="status">Nothing in the AI’s answer could be checked against what you’ve read, so none of it is shown. You can ask again.</p>}
           {task.state === "asking" && <AiWait onStop={task.stop}>Reading what you’ve read…</AiWait>}
           {task.state === "failed" && <AiProblem error={task.error} onRetry={tell} />}
           {task.state !== "asking" && upTo > 0 && (can
@@ -183,7 +196,7 @@ function One({ name, cast, blocks, upTo, all, by, saidOf, onOpen, change, setup 
   const r = useReader(), api = r.api!, text = api.text();
   const person = useMemo(() => {
     if (!cast) return null;
-    const known = cast.find((p) => [p.name, ...p.also].some((n) => fold(n) === fold(name)));
+    const known = cast.find((p) => [p.name, ...p.also].some((n) => nameKey(n) === nameKey(name)));
     return known ?? { name, also: [], mentions: mentionsOf(text, [name], upTo) };
   }, [cast, name, upTo]); // eslint-disable-line react-hooks/exhaustive-deps
   const passages = useMemo(() => (person ? tellingPassages(text, blocks, person.mentions, upTo, unitsOf(api).lang) : []), [person, upTo]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -197,7 +210,7 @@ function One({ name, cast, blocks, upTo, all, by, saidOf, onOpen, change, setup 
       {!person ? <AiWait>Looking…</AiWait> : (
         <>
           {person.also.length > 0 && <p className="rx-note">Also: {person.also.join(", ")}</p>}
-          {said && <><p className="pp-who">{said.who}</p>{said.links.length > 0 && <ul className="pp-links">{said.links.map((l) => <li key={l.name}>{l.name}: {l.how}</li>)}</ul>}<AiBy by={by} /></>}
+          {said && <><p className="pp-who">{said.who}</p>{said.quote && <p className="rx-note">From the text: <q dir="auto">{said.quote}</q></p>}{said.links.length > 0 && <ul className="pp-links">{said.links.map((l) => <li key={l.name}>{l.name}: {l.how}</li>)}</ul>}<AiBy by={by} /></>}
           {!n ? <p className="rx-note">Not named {all ? "in this text" : "in what you’ve read"}.</p> : (
             <p className="pp-times">
               Named {n === 1 ? "once" : `${n} times`}{all ? "" : " so far"}.
@@ -211,13 +224,13 @@ function One({ name, cast, blocks, upTo, all, by, saidOf, onOpen, change, setup 
               <summary>Join or split names</summary>
               {cast.length > 1 && (
                 <label>The same person as
-                  <select className="rx-field" value="" onChange={(e) => { if (e.target.value) change({ joins: [...setup.joins, [person.name, e.target.value]], apart: setup.apart.filter((a) => fold(a) !== fold(e.target.value)) }); }}>
+                  <select className="rx-field" value="" onChange={(e) => { if (e.target.value) change({ joins: [...setup.joins, [person.name, e.target.value]], apart: setup.apart.filter((a) => nameKey(a) !== nameKey(e.target.value)) }); }}>
                     <option value="">Choose a name</option>
                     {cast.filter((p) => p.name !== person.name).slice(0, 80).map((p) => <option key={p.name} value={p.name}>{p.name}</option>)}
                   </select>
                 </label>
               )}
-              {person.also.map((a) => <button key={a} type="button" className="rx-btn" onClick={() => change({ apart: [...setup.apart, a], joins: setup.joins.map((g) => g.filter((x) => fold(x) !== fold(a))).filter((g) => g.length > 1) })}>“{a}” is someone else</button>)}
+              {person.also.map((a) => <button key={a} type="button" className="rx-btn" onClick={() => change({ apart: [...setup.apart, a], joins: setup.joins.map((g) => g.filter((x) => nameKey(x) !== nameKey(a))).filter((g) => g.length > 1) })}>“{a}” is someone else</button>)}
             </details>
           )}
           <button ref={back} type="button" className="rx-btn" onClick={() => r.setSheet("people")}><Icon name="people" />Everyone</button>

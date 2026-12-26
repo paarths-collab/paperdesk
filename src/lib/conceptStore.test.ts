@@ -7,7 +7,7 @@ import { askable, editIdea, findIdeas, linkName, linkedFrom, moreToRead, readLin
 import { db, setCurrentUser } from "./db";
 import { exportAll, exportNotesMarkdown, importAll } from "./exporter";
 import { putHighlight, removeDoc, saveDoc, saveNote, setSettings, updateDoc } from "./repo";
-import { listKept } from "./study";
+import { keep, listKept } from "./study";
 
 beforeEach(() => setCurrentUser(`map-${crypto.randomUUID()}`));
 const save = (id: string, text: string, over: Record<string, unknown> = {}) => saveDoc({ id, kind: "article", title: `Title ${id}`, author: "", siteName: "", url: "", sourceKey: `t:${id}`, html: `<p>${text}</p>`, text, words: text.split(" ").length, leadImage: "", published: "", summary: "", genre: "", tags: [], userSet: {}, previewOnly: false, extractor: "test", ...over });
@@ -178,5 +178,30 @@ describe("links between notes", () => {
     await updateDoc("a", { title: "A new name" });
     expect(await (await exportNotesMarkdown()).text()).toContain("[[A new name]] and [[focus]]");
     expect((await db().notes.get("n1"))!.doc).toBeTruthy();
+  });
+});
+
+describe("ideas the AI found further on", () => {
+  const shown = async () => [...(await readMap()).graph.ideas.values()].map((i) => i.name);
+  const found = () => keep("n", "concepts", "", { concepts: [{ name: "confession", what: "The gravedigger did it.", quote: "The gravedigger confessed" }], links: [] }, "m");
+  it("wait while the reader has gone back, or has marked a story unread", async () => {
+    await save("n", "One. Two. The gravedigger confessed.", { genre: "Fiction" });
+    await found();
+    await keep("n", "concepts", "read", { upTo: 0.62, at: 0.6 });
+    await updateDoc("n", { progress: 0.6 });
+    expect(await shown()).toEqual(["confession"]);
+    await updateDoc("n", { progress: 0.2 });
+    expect(await shown()).toEqual([]);
+    expect((await readMap()).asked.has("n")).toBe(true);
+    await updateDoc("n", { done: true });
+    expect(await shown()).toEqual(["confession"]);
+  });
+  it("wait when something read as an article turns out to be a story not begun", async () => {
+    await save("n", "One. Two. The gravedigger confessed.");
+    await found();
+    await keep("n", "concepts", "read", { upTo: 1 });
+    expect(await shown()).toEqual(["confession"]);
+    await updateDoc("n", { genre: "Fiction", progress: 0 });
+    expect(await shown()).toEqual([]);
   });
 });

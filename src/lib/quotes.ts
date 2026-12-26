@@ -5,6 +5,9 @@ import { fold, type Place } from "./search";
 
 const WORD = /[\p{L}\p{N}]+/gu;
 const between = "[^\\p{L}\\p{N}]+";
+// Chinese, Japanese, Korean, Thai and the like have no spaces or stick endings to words: a quote may start and stop inside a run of them.
+const JOINED = "[\\p{scx=Han}\\p{scx=Hiragana}\\p{scx=Katakana}\\p{scx=Hangul}\\p{scx=Thai}\\p{scx=Lao}\\p{scx=Khmer}\\p{scx=Myanmar}]";
+const joined = new RegExp(JOINED, "u"), letter = `(?!${JOINED})[\\p{L}\\p{N}]`;
 
 /** Where the quote is in the text (the place nearest `near` when it is there more than once), or null. */
 export function findQuote(text: string, quote: string, near = 0): Place | null {
@@ -16,7 +19,7 @@ export function quotePlaces(text: string, quote: string): Place[] {
   const folded = fold(text), q = fold(quote);
   const words = q.match(WORD) ?? [];
   if (!words.length) return [];
-  const all = (ws: readonly string[]): Place[] => Array.from(folded.matchAll(new RegExp(`(?<![\\p{L}\\p{N}])${ws.join(between)}(?![\\p{L}\\p{N}])`, "gu")), (m): Place => [m.index, m.index + m[0].length]);
+  const all = (ws: readonly string[]): Place[] => Array.from(folded.matchAll(new RegExp(`${joined.test(ws[0].charAt(0)) ? "" : `(?<!${letter})`}${ws.join(between)}${joined.test(ws[ws.length - 1].slice(-1)) ? "" : `(?!${letter})`}`, "gu")), (m): Place => [m.index, m.index + m[0].length]);
   const whole = all(words);
   if (whole.length || words.length < 8) return whole;
   // A long quote with a word changed or left out: six words in a row are enough to know the place.

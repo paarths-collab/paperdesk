@@ -206,3 +206,56 @@ describe("asking again", () => {
     expect(sizes(false, 12_000).text + sizes(false, 12_000).known).toBeLessThan(12_000);
   });
 });
+
+describe("an answer that was paid for is not dropped", () => {
+  const kept = (text: string, name: string, quote: string) => asOf(absorb(NOBODY, told({ name, quote }), text, text.length, "T"), text.length).length;
+  it.each([
+    ["a straight apostrophe for a curly one", "Then O’Brien came in. O’Brien was a tall man.", "O'Brien", "O'Brien was a tall man"],
+    ["a title without its dot", "Mr. Darcy was a proud man of ten thousand a year.", "Mr Darcy", "Mr. Darcy was a proud man"],
+    ["a fuller name than the sentence has", "Miss Bennet smiled. Elizabeth was the second daughter.", "Miss Elizabeth Bennet", "Elizabeth was the second daughter"],
+    ["a quote that says “she”", "Elizabeth Bennet came. She was the second daughter of the house.", "Elizabeth Bennet", "She was the second daughter"],
+    ["a name in another case, in Russian", "Раскольникова знали все. Соня любила Раскольникова.", "Раскольников", "Соня любила Раскольникова"],
+    ["a name in another case, in Finnish", "Matin veli Pekka tuli. Matille annettiin kirja.", "Matti", "Matille annettiin kirja"],
+    ["Chinese", "贾宝玉是贾政的儿子。林黛玉来到贾府。", "林黛玉", "林黛玉来到贾府"],
+    ["Japanese", "メロスは激怒した。セリヌンティウスは石工である。", "メロス", "メロスは激怒した"],
+    ["Korean", "철수는 영희의 오빠이다. 철수가 웃었다.", "철수", "철수는 영희의 오빠이다"],
+  ])("with %s", (_what, text, name, quote) => expect(kept(text, name, quote)).toBe(1));
+
+  it("lists someone whose name the text writes another way, with the words the answer rests on", async () => {
+    ai.on = true;
+    ai.asked.mockResolvedValue({ by: "Test", data: told({ name: "Раскольников", quote: "Соня любила Раскольникова" }) });
+    s = await showPart(<People />, { html: "<p>Все знали Раскольникова. Соня любила Раскольникова.</p><p>Конец.</p>", doc: { kind: "book", id: "ru" } });
+    await s.act(() => { s!.r.attention!.steady = () => s!.api.text().indexOf("Конец") + 2; });
+    await open();
+    await s.press("Tell me who they are");
+    await wait();
+    expect(sheet()).toContain("About Раскольников.");
+    await s.press(/^Раскольников/);
+    expect(sheet()).toContain("Named 2 times so far.");
+    expect(sheet()).toContain("From the text: Соня любила Раскольникова");
+  });
+  it("says when nothing could be used, and keeps the button", async () => {
+    ai.on = true;
+    ai.asked.mockResolvedValue({ by: "Test", data: told({ name: "Elizabeth", quote: "words that are not there" }) });
+    await show();
+    await open();
+    await s!.press("Tell me who they are");
+    await wait();
+    expect(sheet()).toContain("Nothing in the AI’s answer could be checked");
+    expect(s!.button("Tell me who they are")).not.toBeNull();
+    expect((await loadCharacters(s!.r.doc.id)).sent).toEqual([]);
+  });
+});
+
+describe("another name the AI brings", () => {
+  const also = (text: string, name: string, other: string, quote: string) => asOf(absorb(NOBODY, told({ name, also: [other], quote }), text, text.length, "T"), text.length)[0].also;
+  it("is not taken just because both come in one paragraph", () => {
+    const text = "Scabbers was a rat. Peter was dead, they said. That night Ron told of Scabbers and of Peter.";
+    expect(also(text, "Scabbers", "Peter", "Scabbers was a rat")).toEqual([]);
+    expect(also(text, "Scabbers", "Peter", "told of Scabbers and of Peter")).toEqual([]);
+  });
+  it("is taken when it shares a word, or the quote says they are one", () => {
+    expect(also("Elizabeth Bennet came. Elizabeth sat down.", "Elizabeth", "Elizabeth Bennet", "Elizabeth Bennet came")).toEqual(["Elizabeth Bennet"]);
+    expect(also("The man they called Strider rose. Aragorn, known as Strider, rose.", "Aragorn", "Strider", "Aragorn, known as Strider, rose")).toEqual(["Strider"]);
+  });
+});
