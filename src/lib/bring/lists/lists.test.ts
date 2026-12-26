@@ -6,7 +6,7 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, setCurrentUser } from "../../db";
 import { listHighlights, listNotes, removeDoc, saveDoc, updateDoc, listDocs, listFolders } from "../../repo";
-import { getKept, listKept } from "../../study";
+import { addTask, getKept, listKept } from "../../study";
 import { statusOf } from "../../../ui/library-logic";
 import { zipFile } from "../../import/testing";
 import { pocketMarks, readListText, readLists } from "./detect";
@@ -221,3 +221,21 @@ it("goes through crafted words in a list file once", () => {
   readRis(`TY  - JOUR\nTI  - T\nAU  - a,${gap},\nER  - \n`);
   expect(performance.now() - start).toBeLessThan(3000);
 }, 60_000);
+
+describe("things that must not be lost", () => {
+  const paper = (who: string, year: number, note: string) => `TY  - JOUR\nTI  - Introduction\nAU  - ${who}\nPY  - ${year}\nN1  - ${note}\nER  - \n`;
+  it("keeps two papers of one title apart, and both notes of a true double", async () => {
+    const plan = await planList(read("a.ris", paper("Doe, Jane", 2001, "first") + paper("Roe, Rick", 2015, "second") + paper("Doe, Jane", 2001, "third")));
+    await saveList(plan, all(plan));
+    expect((await listDocs()).map((d) => d.author).sort()).toEqual(["Jane Doe", "Rick Roe"]);
+    expect((await listNotes()).map((x) => x.text).sort()).toEqual(["first\nthird", "second"]);
+  });
+  it("leaves what was changed or worked on since when the import is undone", async () => {
+    const plan = await planList(read("a.csv", "title,url,time_added,tags,status\nOne,https://a.example/1,1700000000,x,unread\nTwo,https://a.example/2,1700000000,,unread\nThree,https://a.example/3,1700000000,,unread\n"));
+    await saveList(plan, all(plan));
+    const [a, b] = (await listDocs()).sort((x, y) => x.title.localeCompare(y.title));
+    await updateDoc(a.id, { tags: ["mine"] });
+    await addTask({ id: "t", text: "do", docId: b.id });
+    expect(await undoListImport()).toEqual({ removed: 1, stayed: 2 });
+  });
+});

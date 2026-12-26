@@ -4,7 +4,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { happened, feedItems, takeSent, type Sent } from "./connect";
 import { setCurrentUser } from "./db";
 import type { Letter } from "./inbox";
-import { listDocs, listFolders, listHighlights, putHighlight } from "./repo";
+import { listDocs, listFolders, listHighlights, putHighlight, updateDoc } from "./repo";
 import { addTask } from "./study";
 
 beforeEach(() => setCurrentUser(`connect-${crypto.randomUUID()}`));
@@ -55,4 +55,16 @@ it("sends only the chosen highlights, and tells what happened since", async () =
   const events = await happened(0);
   expect(events.map((e) => e.type)).toEqual(expect.arrayContaining(["item.saved", "highlight.created", "task.created"]));
   expect(await happened(Date.now() + 1000, Date.now() + 1000)).toEqual([]);
+});
+
+it("sends nothing of an item kept away from AI, and no letter's own address", async () => {
+  await take("eeeeeeee1", { title: "Private", text: "Alpha beta gamma delta." });
+  await take("eeeeeeee2", { title: "News", text: "Epsilon zeta eta theta." });
+  await updateDoc("in-eeeeeeee1", { noAi: true });
+  await updateDoc("in-eeeeeeee2", { extractor: "mail", url: "https://news.example/view?e=WHO" });
+  for (const n of [1, 2]) await putHighlight({ id: `h${n}`, docId: `in-eeeeeeee${n}`, color: "yellow", note: "mine", start: 0, end: 5, text: "Words", prefix: "", suffix: "", tags: [], created: 0, updatedAt: 0, deleted: false });
+  await addTask({ id: "t1", text: "ring", docId: "in-eeeeeeee1" });
+  const out = JSON.stringify([await feedItems({ by: "all", value: "" }), await happened(0)]);
+  expect(out).toContain("News");
+  expect(out).not.toMatch(/Private|in-eeeeeeee1|ring|WHO/);
 });

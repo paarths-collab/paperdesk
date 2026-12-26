@@ -203,6 +203,7 @@ function Add({ onNoServer }: { onNoServer: () => void }) {
           <button type="button" className="btn" onClick={() => file.current?.click()}><Icon name="upload" />Choose an OPML file</button>
           <button type="button" className="btn" onClick={save}><Icon name="download" />Save my list</button>
         </div>
+        <p className="muted small">The list holds each feed’s address. A private or paid feed’s address can let anyone read it, so take care who gets the file.</p>
         <input ref={file} type="file" accept=".opml,.xml,text/x-opml,application/xml,text/xml" hidden onChange={chosen} aria-label="OPML file" />
       </details>
     </section>

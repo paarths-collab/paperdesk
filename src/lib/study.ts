@@ -2,6 +2,7 @@
 // reading presets, results worth keeping, and the original files. Local-first like repo.ts: each write is
 // stamped and queued for sync, and deletes are soft.
 import { db, outboxVersion, type ReaderDB, type StudyTable } from "./db";
+import { isGone } from "./gone";
 import { docPlaces, queue, stamp, write } from "./repo";
 import { firstReview, isDue, nextReview } from "./recall";
 import { normalizeStudy, type StudyRows } from "./studyRows";
@@ -31,9 +32,12 @@ function laidOver<T extends StudyTable>(name: T, stored: StudyRows[T] | undefine
 /** Adds or changes rows by id: each is laid over what is stored, so a patch with an id is enough. */
 function save<T extends StudyTable>(name: T, patches: (Partial<StudyRows[T]> & { id: string })[]): Promise<StudyRows[T][]> {
   return write((d) =>
-    d.transaction("rw", d[name], d.outbox, async () => {
+    d.transaction("rw", [d[name], d.outbox, ...(name === "kept" ? [d.docs] : [])], async () => {
       const out: StudyRows[T][] = [];
       for (const patch of patches) {
+        // Nothing is kept about an item that was deleted for good, whatever still shows it.
+        const about = name === "kept" ? (patch as { docId?: string }).docId : "";
+        if (about && isGone(await d.docs.get(about))) throw new Error("That item isn’t in your library any more.");
         const row = laidOver(name, await table(d, name).get(patch.id), patch);
         await table(d, name).put(row);
         await queue(d, name, patch.id);

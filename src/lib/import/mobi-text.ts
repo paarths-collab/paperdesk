@@ -53,10 +53,15 @@ export async function mobi6Parts(book: Book, work: Work): Promise<string[]> {
   if (!hasHeadings(book.raw)) for (const e of book.contents) { const at = e.tags.get(1)?.[0], h = heading(book, e); if (at !== undefined && h) marks.push([at, h]); }
   await work.step();
   const html = decodeWith(book.raw, book.encoding, marks)
-    .replace(/(<a\b[^>]*?)\bfilepos=["']?0*(\d+)["']?/gi, (_, a: string, n: string) => `${a}href="#fp${n}"`)
-    .replace(/<img\b[^>]*?\brecindex=["']?0*(\d+)["']?[^>]*>/gi, (tag, n: string) => { const name = book.picture(Number(n) - 1); return name ? `<img data-pic="${name}" alt="${/\balt="([^"]*)"/i.exec(tag)?.[1] ?? ""}">` : ""; });
+    .replace(/<a\b[^>]*>?/gi, (tag) => tag.replace(/\bfilepos=["']?0*(\d+)["']?/i, (_, n: string) => `href="#fp${n}"`))
+    .replace(/<img\b[^>]*>?/gi, (tag) => {
+      const n = tag.endsWith(">") ? /\brecindex=["']?0*(\d+)/i.exec(tag)?.[1] : undefined;
+      if (n === undefined) return tag;
+      const name = book.picture(Number(n) - 1);
+      return name ? `<img data-pic="${name}" alt="${/\balt="([^"]*)"/i.exec(tag)?.[1] ?? ""}">` : "";
+    });
   await work.step();
-  return pieces(html.split(/<mbp:pagebreak\b[^>]*>|<\/mbp:pagebreak>/i));
+  return pieces(html.split(/<mbp:pagebreak\b[^<>]*>|<\/mbp:pagebreak>/i));
 }
 
 /** A long piece is cut between paragraphs, so that no single parse holds the page up. */
@@ -128,10 +133,10 @@ export async function kf8Parts(book: Book, fdst: Bytes | null, skeletons: Entry[
   const out: string[] = [];
   for (const p of parts) {
     const page = decodeWith(p.bytes, book.encoding, p.marks)
-      .replace(/<svg\b[\s\S]*?<\/svg>/gi, (svg) => { const name = embed(svg); return name ? `<img data-pic="${name}" alt="">` : svg; })
-      .replace(/<img\b[^>]*>/gi, (tag) => { if (/^<img data-pic=/.test(tag)) return tag; const name = embed(tag); return name ? `<img data-pic="${name}" alt="${escAttr(/\balt="([^"]*)"/i.exec(tag)?.[1] ?? "")}">` : ""; })
+      .replace(/<svg\b[\s\S]*?(?:<\/svg>|$)/gi, (svg) => { const name = /<\/svg>$/i.test(svg) ? embed(svg) : ""; return name ? `<img data-pic="${name}" alt="">` : svg; })
+      .replace(/<img\b[^>]*>?/gi, (tag) => { if (/^<img data-pic=/.test(tag) || !tag.endsWith(">")) return tag; const name = embed(tag); return name ? `<img data-pic="${name}" alt="${escAttr(/\balt="([^"]*)"/i.exec(tag)?.[1] ?? "")}">` : ""; })
       .replace(/kindle:pos:fid:[0-9A-V]+:off:[0-9A-V]+/gi, (all) => (links.get(all) ? `#${links.get(all)}` : ""));
-    out.push(asHtml(page).replace(/<head\b[\s\S]*?<\/head>/i, "").replace(/<\/?(?:html|body)\b[^>]*>/gi, ""));
+    out.push(asHtml(page).replace(/<head\b[\s\S]*?(<\/head>|$)/i, (head, end) => (end ? "" : head)).replace(/<\/?(?:html|body)\b[^>]*>/gi, ""));
     await work.step();
   }
   return pieces(out);

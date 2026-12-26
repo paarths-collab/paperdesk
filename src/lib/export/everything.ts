@@ -4,6 +4,7 @@
 import { wholeDoc } from "../content";
 import { db } from "../db";
 import { buildTree, pathLabel } from "../folders";
+import { sharedUrl } from "../shareable";
 import type { Meanings } from "../meanings";
 import { gather, KINDS, safeName, titleOf, type Link } from "./base";
 import { plainPage } from "./markdown";
@@ -37,7 +38,7 @@ export async function everythingZip(meanings: Meanings, link: Link, told: (done:
   for (const [i, row] of docs.entries()) {
     told(i, docs.length);
     const doc = await wholeDoc(d, row);
-    const g = groups.get(doc.id) ?? { source: { id: doc.id, title: doc.title, author: doc.author, site: doc.siteName, url: doc.url, published: doc.published, added: doc.addedAt, lang: doc.lang ?? "", tags: doc.tags, kind: doc.kind, previewOnly: doc.previewOnly }, marks: [], notes: [], cards: [], actions: [] };
+    const g = groups.get(doc.id) ?? { source: { id: doc.id, title: doc.title, author: doc.author, site: doc.siteName, url: sharedUrl(doc), published: doc.published, added: doc.addedAt, lang: doc.lang ?? "", tags: doc.tags, kind: doc.kind, previewOnly: doc.previewOnly }, marks: [], notes: [], cards: [], actions: [] };
     const name = safeName(titleOf(g.source), used);
     const folder = doc.folderId ? pathLabel(tree, doc.folderId) : "";
     const file = await d.files.get(doc.id);

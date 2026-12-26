@@ -195,6 +195,7 @@ function Inside() {
       {all && !all.available && <p className="muted">Sending things in and out needs a Paperdesk server. The ways below that need none still work.</p>}
       {all?.available && (
         <>
+          <p className="muted small">Nothing from items you keep away from AI is sent out, by the feed or by messages.</p>
           <Part title="Send things to Paperdesk" about="From Shortcuts, n8n, Zapier or your own tools."><Keys all={all} reload={reload} /></Part>
           <Part title="A feed of your highlights" about="For feed readers, Zapier and n8n."><Feed all={all} reload={reload} /></Part>
           <Part title="Messages to another service" about="When you highlight, save or finish."><Messages all={all} reload={reload} /></Part>

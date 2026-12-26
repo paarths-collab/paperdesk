@@ -4,6 +4,7 @@ import { wholeDoc } from "../content";
 import { db } from "../db";
 import { openZip } from "../import/zip";
 import { PICTURES } from "../pictures";
+import { dropPersonalLinks, sharedUrl } from "../shareable";
 import type { Doc } from "../types";
 import { escapeHtml, type Mark } from "./base";
 import { zipWriter } from "./zip";
@@ -99,6 +100,8 @@ export async function epubOf(row: Doc, marks: Mark[] = [], now = new Date()): Pr
     else if (a.name === "href" && !/^(https?:|mailto:|#)/i.test(a.value)) el.removeAttribute(a.name);
   }
 
+  dropPersonalLinks(doc, body);
+
   const parts = chapters(blocksOf(body));
   // A link within the text must say which chapter its target landed in; a second use of an id is dropped.
   const places = new Map<string, string>();
@@ -129,7 +132,7 @@ export async function epubOf(row: Doc, marks: Mark[] = [], now = new Date()): Pr
   const item = (i: string, href: string, type: string, extra = "") => `<item id="${i}" href="${href}" media-type="${type}"${extra}/>`;
   const opf = `<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
-<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">${id}</dc:identifier><dc:title>${xml(title)}</dc:title><dc:language>${lang}</dc:language>${doc.author ? `<dc:creator>${xml(doc.author)}</dc:creator>` : ""}${/^https?:/i.test(doc.url) ? `<dc:source>${xml(doc.url)}</dc:source>` : ""}<meta property="dcterms:modified">${modified}</meta></metadata>
+<metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">${id}</dc:identifier><dc:title>${xml(title)}</dc:title><dc:language>${lang}</dc:language>${doc.author ? `<dc:creator>${xml(doc.author)}</dc:creator>` : ""}${/^https?:/i.test(sharedUrl(doc)) ? `<dc:source>${xml(doc.url)}</dc:source>` : ""}<meta property="dcterms:modified">${modified}</meta></metadata>
 <manifest>${item("nav", "nav.xhtml", "application/xhtml+xml", ' properties="nav"')}${item("ncx", "toc.ncx", "application/x-dtbncx+xml")}${item("css", "style.css", "text/css")}${files.map((f) => item(f.id, `${f.id}.xhtml`, "application/xhtml+xml")).join("")}${pictures.map((p, i) => item(`p${i + 1}`, p.name, p.type)).join("")}</manifest>
 <spine toc="ncx">${files.map((f) => `<itemref idref="${f.id}"/>`).join("")}</spine>
 </package>`;

@@ -67,9 +67,13 @@ async function asPage(main: Part, others: Part[], file: File, work: Work): Promi
     try { at = new URL(src, base).href; } catch { /* an address that is only a name */ }
     const found = byName.get(src) ?? byName.get(at);
     img.removeAttribute("srcset");
+    img.removeAttribute("data-src");
+    // A picture the file doesn't hold is left out: showing it would ask its own site for it.
     if (found) img.setAttribute("src", `data:${found.type};base64,${btoa(binary(found.bytes))}`);
+    else if (!/^data:/i.test(src)) img.remove();
     await work.step();
   }
+  page.querySelectorAll('picture source, meta[property^="og:image" i], meta[name^="twitter:image" i], link[rel="image_src" i]').forEach((e) => e.remove());
   if (/^https?:\/\//i.test(base)) {
     page.querySelectorAll('link[rel~="canonical" i], meta[property="og:url" i]').forEach((e) => e.remove());
     const link = page.createElement("link");
