@@ -4,7 +4,7 @@
 // The page is gone through once, for its paragraphs, headings and pictures ("stops"). What costs time, cutting a
 // paragraph into sentences and words, waits until someone gets there, so a long book opens at once.
 import type { Place } from "../../lib/search";
-import { phrases, sentenceEnds, sentences, words as cutWords } from "../../lib/sentences";
+import { sentenceEnds, sentences, words as cutWords } from "../../lib/sentences";
 import { firstWhere } from "../../lib/values";
 import type { KitApi } from "../kit";
 
@@ -58,8 +58,6 @@ const BLOCK_LIST = [...BLOCKS].join(",");
 const WHOLE_MAX = 4000;
 /** A paragraph longer than this is cut into parts first: a whole book can arrive as one paragraph. */
 const PART = 12_000;
-/** A sentence longer than this never ends (a transcript without full stops): it is shown a few lines at a time. */
-const ENDLESS = 900, LINES = 300;
 
 const made = new WeakMap<KitApi, { text: string; steps: Steps }>();
 /** The steps of the item on screen (listed again only when its text changed). */
@@ -93,7 +91,7 @@ function makeSteps(api: KitApi, text: string): Steps {
     let out = cut.get(stop);
     if (!out) {
       const { words, back } = spaced(stop, stop.start, stop.end), one: Place = [stop.start, stop.end];
-      const places = stop.whole || stop.kind === "heading" ? [one] : sentences(words, lang).flatMap((p) => linesOf(words, p, lang)).map(back);
+      const places = stop.whole || stop.kind === "heading" ? [one] : sentences(words, lang).map(back);
       out = (places.length ? places : [one]).map(([start, end], n, all) => ({ stop, start, end, n, of: all.length }));
       cut.set(stop, out);
     }
@@ -121,17 +119,6 @@ function makeSteps(api: KitApi, text: string): Steps {
     },
     say: (s, [start, end] = [s.start, s.end]) => spaced(s.stop, start, end).words.replace(/\s+/g, " ").trim(),
   };
-}
-
-/** A sentence that goes on for ever, in parts of a few lines, cut between phrases. */
-function linesOf(text: string, [a, b]: Place, lang: string): Place[] {
-  if (b - a <= ENDLESS) return [[a, b]];
-  const out: Place[] = [];
-  for (const [s, e] of phrases(text.slice(a, b), 6, lang)) {
-    const last = out[out.length - 1];
-    if (last && a + e - last[0] <= LINES) last[1] = a + e; else out.push([a + s, a + e]);
-  }
-  return out;
 }
 
 const isElement = (n: Node): n is Element => n.nodeType === 1;

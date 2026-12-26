@@ -21,6 +21,28 @@ describe("sentences", () => {
   });
 });
 
+describe("a sentence that never ends", () => {
+  const over = "so then we went over the hill and down to the river again ".repeat(60).trim();
+  it("comes in parts of a few lines, cut between phrases, with nothing lost", () => {
+    const parts = cut(over, sentences(over));
+    expect(parts.join(" ")).toBe(over);
+    expect(parts.length).toBeGreaterThan(8);
+    for (const p of parts) expect(p.length).toBeLessThanOrEqual(300);
+    expect(new Set(parts.slice(1, -1).map((p) => p.split(" ")[0])).size).toBeLessThan(6);
+    // The same without spaces between the words, and with ordinary sentences around it.
+    const ja = "昨日図書館で本を読みました".repeat(120);
+    expect(cut(ja, sentences(ja, "ja")).join("")).toBe(ja);
+    expect(sentences(ja, "ja").length).toBeGreaterThan(4);
+    const text = `First. S${over.slice(1)}. Last.`, all = cut(text, sentences(text));
+    expect([all[0], all[all.length - 1]]).toEqual(["First.", "Last."]);
+  });
+  it("leaves a merely long sentence whole", () => {
+    const long = `It went on, ${"and on, ".repeat(100)}until it stopped.`;
+    expect(long.length).toBeLessThan(900);
+    expect(sentences(long)).toHaveLength(1);
+  });
+});
+
 describe("phrases", () => {
   const p = (t: string, n?: number, lang?: string) => cut(t, phrases(t, n, lang));
   it("cuts at punctuation and before small joining words", () => {

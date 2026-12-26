@@ -1,7 +1,8 @@
 // @vitest-environment jsdom
 import { useEffect, useRef } from "react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CommandArg } from "../../lib/commands";
+import { now as said, putVoicesIn, takeVoicesOut } from "../listen/test-voice";
 import { useCommand, useKitEvent, useReader } from "../reader";
 import { Sheet } from "../sheet";
 import { DOC, selectWords, SETTINGS, showPart, type ShowOptions, type Shown } from "../test-reader";
@@ -307,58 +308,80 @@ describe("one sentence at a time", () => {
 });
 
 describe("the sentence and the voice", () => {
-  /** A stand-in for the browser's voice: it says things when told to. */
-  class Utterance {
-    voice = null; lang = ""; rate = 1;
-    onstart?: () => void; onend?: () => void; onboundary?: (e: { name: string; charIndex: number }) => void;
-    constructor(public text: string) {}
-  }
-  let said: Utterance[] = [];
-  const last = () => said[said.length - 1];
-  const w = window as unknown as Record<string, unknown>, g = globalThis as unknown as Record<string, unknown>;
-  const withVoice = async (at: string) => {
-    said = [];
-    w.speechSynthesis = { speak: (u: Utterance) => said.push(u), cancel() {}, getVoices: () => [{ name: "Samantha", lang: "en-US", localService: true }], addEventListener() {} };
-    g.SpeechSynthesisUtterance = Utterance;
-    await open("sentence", at);
+  const withVoice = async (at: string, o: ShowOptions = {}) => {
+    putVoicesIn();
+    await open("sentence", at, o);
     await s!.press("Read to me");
-    await s!.act(() => last().onstart?.());
+    await s!.act(() => said().onstart?.());
   };
-  const word = (i: number) => s!.act(() => last().onboundary?.({ name: "word", charIndex: i }));
-  afterEach(() => { delete w.speechSynthesis; delete g.SpeechSynthesisUtterance; });
+  const word = (i: number) => s!.act(() => said().onboundary?.({ name: "word", charIndex: i }));
+  /** The voice has said it. It is quiet for a moment before the next paragraph. */
+  const done = async () => { await s!.act(() => said().onend?.()); await later(1000); };
+  beforeEach(() => { quickClock(); });
+  afterEach(takeVoicesOut);
   const marked = () => { const h = (CSS as unknown as { highlights: Map<string, { ranges: Range[] }> }).highlights.get("full-now"); return h ? String(h.ranges[0]) : null; };
 
   it("goes along with the voice, with the word marked, and a step by hand takes the voice along", async () => {
     await withVoice("One");
-    await word(last().text.indexOf("Two"));
-    expect([now(), marked()]).toEqual(["Two is the second here.", "Two"]);
-    await word(last().text.indexOf("second"));
+    await word(0);
+    expect([now(), marked()]).toEqual(["One is the first.", "One"]);
+    await done();
+    expect([now(), marked(), said().text]).toEqual(["Two is the second here.", null, "Two is the second here."]);
+    await word(said().text.indexOf("second"));
     expect(marked()).toBe("second");
     await key("ArrowRight"); await key("ArrowRight");
-    expect([now(), last().text]).toEqual(["A part", "A part"]);
+    await later(1000);
+    expect([now(), said().text]).toEqual(["A part", "A part"]);
     await s!.press("Pause");
     expect([s!.r.narr?.playing, now()]).toEqual([false, "A part"]);
+  });
+  it("goes along sentence by sentence with a voice that doesn’t say which word it is at", async () => {
+    await withVoice("One");
+    const seen = [now()];
+    for (let n = 0; n < 4; n++) { await done(); seen.push(now()); }
+    expect(seen).toEqual(["One is the first.", "Two is the second here.", "Three.", "A part", "Four comes after it."]);
   });
   it("reads from the place it is asked for, also when it is reading already", async () => {
     await withVoice("One");
     await s!.run("listen", { offset: s!.api.text().indexOf("Last") });
-    expect([now(), last().text, asked]).toEqual(["Last of all.", "Last of all.", []]);
+    await later(1000);
+    expect([now(), said().text, asked]).toEqual(["Last of all.", "Last of all.", []]);
     await s!.run("listen");
     expect([s!.r.narr?.playing, now()]).toEqual([false, "Last of all."]);
   });
-  it("lets a picture have its turn in silence, then reads on", async () => {
-    await withVoice("Four");
-    await s!.act(() => last().onend?.());
+  it("keeps to the part someone went to in a text without full stops", async () => {
+    await withVoice("so then", { html: `<p>${"so then we went over the hill and down to the river again ".repeat(40)}</p>` });
+    await key("ArrowRight"); await key("ArrowRight");
+    await later(1000);
+    const here = now();
     await word(0);
-    expect(now()).toBe("The hill at noon.");
-    expect([s!.r.narr?.playing, s!.button("Pause") !== null]).toEqual([false, true]);
-    const before = said.length;
+    expect([now(), here!.startsWith(said().text.trim())]).toEqual([here, true]);
+  });
+  it("shows a picture while its caption is read", async () => {
+    await withVoice("Four");
+    await done();
+    expect([now(), said().text, s!.r.narr?.playing]).toEqual(["The hill at noon.", "Picture: The hill at noon.", true]);
+    expect(document.querySelector(".fw-room img")).not.toBeNull();
+    await done();
+    expect(now()).toBe("•Shoes.");
+  });
+  it("lets a table have its turn in silence, then reads on", async () => {
+    await withVoice("Before", { html: "<p>Before.</p><table><tr><th>Day</th><td>Rain</td></tr></table><p>After it.</p>" });
+    await done();
+    expect(document.querySelector(".fw-room table")).not.toBeNull();
+    expect([s!.r.narr?.playing, s!.button("Pause") !== null, said().text]).toEqual([false, true, "Before."]);
+    await later(12_000);
+    expect([now(), said().text, s!.r.narr?.playing]).toEqual(["After it.", "After it.", true]);
+    // Nobody has to wait for it.
+    await key("ArrowLeft");
+    expect([document.querySelector(".fw-room table") !== null, s!.r.narr?.playing]).toEqual([true, false]);
     await key("ArrowRight");
-    expect([said.length > before, now(), last().text]).toEqual([true, "•Shoes.", "Shoes."]);
+    await later(1000);
+    expect([now(), s!.r.narr?.playing]).toEqual(["After it.", true]);
   });
   it("ends with the last card, and closing the window stops the voice", async () => {
     await withVoice("Last");
-    await s!.act(() => last().onend?.());
+    await done();
     expect(now()).toMatch(/^That’s the end\./);
     await key("ArrowLeft");
     await s!.press("Read to me");

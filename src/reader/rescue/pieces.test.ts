@@ -29,7 +29,7 @@ describe("a passage in short pieces", () => {
   });
   it("copes with a sentence as long as a page", () => {
     const text = `${Array.from({ length: 400 }, (_, i) => `word${i}`).join(" ")}.`;
-    expect(cut(text)[0].join(" ")).toBe(text);
+    expect(cut(text).flat().join(" ")).toBe(text);
   });
 });
 

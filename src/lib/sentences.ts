@@ -18,6 +18,16 @@ function falseEnd(before: string, after: string): boolean {
     || (/^(\d+|[ivxlc]+|[a-z])$/i.test(word) && !/\S\s+\S+\.\s*$/.test(before)); // "1." at the start of a line
 }
 
+/** A sentence longer than this never ends (a transcript without full stops): it is cut into parts of a few lines. */
+const ENDLESS = 900, LINES = 300;
+/** Where to cut it: between phrases. */
+function linesIn(text: string, a: number, b: number, lang?: string): number[] {
+  const cuts: number[] = [];
+  let from = a;
+  for (const [s, e] of phrases(text.slice(a, b), 6, lang)) if (a + e - from > LINES && a + s > from) cuts.push((from = a + s));
+  return cuts;
+}
+
 /** Where each sentence ends (the start of the next one). */
 export function sentenceEnds(text: string, lang?: string): number[] {
   let ends: number[];
@@ -25,10 +35,11 @@ export function sentenceEnds(text: string, lang?: string): number[] {
   catch { ends = [...text.matchAll(/[.!?…।]+["'”’)\]]*\s+/g)].map((m) => m.index + m[0].length).concat(text.length); }
   ends = [...new Set(ends)];
   let start = 0;
-  return ends.filter((e, i) => {
-    if (i < ends.length - 1 && falseEnd(text.slice(start, e), text.slice(e, e + 40))) return false;
+  return ends.flatMap((e, i) => {
+    if (i < ends.length - 1 && falseEnd(text.slice(start, e), text.slice(e, e + 40))) return [];
+    const from = start;
     start = e;
-    return true;
+    return e - from > ENDLESS ? [...linesIn(text, from, e, lang), e] : [e];
   });
 }
 
