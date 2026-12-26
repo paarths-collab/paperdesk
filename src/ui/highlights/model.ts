@@ -119,6 +119,7 @@ function dateHeads(now: number) {
   const today = dayKey(now), yesterday = dayKey(daysLater(now, -1)), week = since("week", now), month = since("month", now);
   const names = new Map<string, string>();
   return (at: number): string => {
+    if (!at) return "Date unknown"; // brought in from a file that gave none
     if (at >= week) { const k = dayKey(at); return k >= today ? "Today" : k === yesterday ? "Yesterday" : "Earlier this week"; }
     if (at >= month) return "Earlier this month";
     const d = new Date(dayStart(at)), k = `${d.getFullYear()}-${d.getMonth()}`;

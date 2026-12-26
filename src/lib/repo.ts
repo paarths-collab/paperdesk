@@ -536,7 +536,7 @@ export function putHighlight(h: Highlight, opts: { spare?: boolean } = {}): Prom
       const old = await d.highlights.get(h.id);
       // A new highlight has a list of tags. One stored without stays without, unless this change names them:
       // named but empty takes them off (Undo of a first tag); not named leaves what is there.
-      const row = normalizeHighlight({ ...h, tags: "tags" in h ? h.tags ?? [] : old ? old.tags : [], created: h.created || old?.created || Date.now(), updatedAt: stamp(old?.updatedAt), deleted: false });
+      const row = normalizeHighlight({ ...h, tags: "tags" in h ? h.tags ?? [] : old ? old.tags : [], created: h.created || (old ? old.created : Date.now()), updatedAt: stamp(old?.updatedAt), deleted: false });
       if (!row.id || !row.docId) throw new Error("A highlight needs an id and a docId.");
       await d.highlights.put(row);
       await queue(d, "highlights", row.id);
