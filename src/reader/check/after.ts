@@ -53,6 +53,12 @@ export async function oneAsk(api: KitApi, docId: string, s: Section): Promise<As
   return gapAsks(api, docId, part, undefined, 1)[0] ?? null;
 }
 
+/** Offers after sections, a question or the main points, keep at least this far apart. */
+const APART_MS = 4 * 60_000;
+const lastOffer = new WeakMap<Attention, number>();
+export const tooSoon = (reading: Attention) => Date.now() - (lastOffer.get(reading) ?? -APART_MS) < APART_MS;
+export const offered = (reading: Attention) => { lastOffer.set(reading, Date.now()); };
+
 const KEY = "reader:no-questions";
 /** "Not today" holds on this device until the next morning. */
 export const notToday = { get: () => prefs.get(KEY) === dayKey(Date.now()), set: () => prefs.set(KEY, dayKey(Date.now())) };

@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { validItem, type Item } from "./syncProtocol";
 import { addToNote, beforeReading, digestKey, digestsMarkdown, digestsOf, firstWords, gistOf, isStory, readContents, stretches } from "./digest";
 import { nextToRead, saidNumbers } from "../ui/item/numbers";
 import type { Doc, Kept } from "./types";
@@ -12,6 +13,21 @@ describe("kept digests", () => {
     expect(list.map((d) => [d.start, d.title, d.summary])).toEqual([[0, "One", "All of the first."], [500, "Two", "Second."]]);
     expect(digestsMarkdown("Book", list)).toContain("**One**\n\nAll of the first.\n\n- A point.");
     expect(digestsMarkdown("Book", list)).toContain("*Written by AI (Test).*");
+  });
+  it("keep one summary of a part's last pages, and none once the whole of it reaches as far", () => {
+    const last = (start: number, end: number, summary: string) => row(digestKey(start, end, `w${end}`, "Springs, the last pages", 0), summary);
+    const early = row(digestKey(0, 3000, "a", "Springs"), "Early.");
+    const rows = [early, last(3300, 9200, "Nine."), last(8200, 14_000, "Fourteen."), last(12_600, 18_600, "Eighteen.")];
+    expect(digestsOf(rows).map((d) => [d.start, d.summary])).toEqual([[0, "Early."], [12_600, "Eighteen."]]);
+    expect(digestsOf([...rows, row(digestKey(0, 19_000, "z", "Springs"), "All of it.")]).map((d) => d.summary)).toEqual(["All of it."]);
+  });
+  it("have a key a sync server takes, however the heading is written", () => {
+    const sent = (title: string) => validItem({ table: "kept", id: `${"d".repeat(36)}:digest:${digestKey(0, 9, "a", title)}`, v: "v", checksum: "a".repeat(64), payload: "x" } as Item);
+    expect(sent("How light\n bends\tin water")).toBe(true);
+    expect(sent("long ".repeat(130))).toBe(true);
+    expect(digestsOf([row(digestKey(0, 9, "a", "How light\n bends"), "Said.")])[0].title).toBe("How light bends");
+    // One kept under the key as it used to be is still found.
+    expect(digestsOf([row("0-a#9~How light\n bends", "Said.")])).toHaveLength(1);
   });
   it("show their first sentence in the contents", () => {
     expect(gistOf("Attention is small. It tires easily.", "en")).toBe("Attention is small.");
@@ -33,6 +49,38 @@ describe("before reading", () => {
     expect(isStory("Fiction", "")).toBe(true);
     expect(isStory("General", "“Go,” she said. ".repeat(8))).toBe(true);
     expect(isStory("Science", text)).toBe(false);
+  });
+  it("knows a story by its talk, in whatever way it is written", () => {
+    const told = (...lines: string[]) => isStory("General", lines.join("\n"));
+    expect(told("“Where were you?” said Alice.", "“Out,” said the constable.", "“Out where?” cried Clara.")).toBe(true);
+    expect(told("‘I sold it,’ said Edwin.", "‘You did what?’ asked his sister.", "‘The farm. It’s gone.’")).toBe(true);
+    expect(told("— Où étais-tu ?", "— Dehors.", "— Tu mens, dit-elle.")).toBe(true);
+    expect(told("«Где ты был?» — спросила она.", "«Гулял».", "«Ты лжёшь!»")).toBe(true);
+    expect(told("„Wo warst du?“, fragte sie.", "„Draußen.“", "„Du lügst!“")).toBe(true);
+  });
+  it("isn't talked out of a story by its date and its hours", () => {
+    const story = [
+      "Tom Barrow came home to the farm on 31 March 1931, and nobody was there to meet him.",
+      "“You are late,” said his brother from the barn.",
+      "“The train stood at Carden for 2 hours,” said Tom.",
+      "“There was a letter for you,” said Edwin, and he looked away.",
+      "“I burnt the letter,” said Edwin. “I was ashamed.”",
+      "“Then tell me what it said,” said Tom.",
+      "“We will go together,” said Tom.",
+    ];
+    expect(isStory("General", story.join("\n"))).toBe(true);
+    // Also when nobody in it speaks to anybody: the same ones keep answering.
+    expect(isStory("General", story.filter((l) => !/you|me /.test(l)).join("\n"))).toBe(true);
+    // And where who speaks can't be made out, it can't be told.
+    expect(isStory("General", "Il rentra le 31 mars 1931, après 2 heures.\n« Il est tard. »\n« Le train attendait. »\n« La lettre est brûlée. »")).toBe(true);
+  });
+  it("doesn't take a report for a story because it quotes people", () => {
+    const news = ["The council voted on 4 May to close 2 bridges.", ...["the mayor", "a driver", "Anna Hill", "a spokesman", "the engineer", "one resident"].map((who) => `“We will have to wait and see,” said ${who}.`)].join("\n");
+    expect(isStory("General", news)).toBe(false);
+    // Full of figures, the same person may well be heard twice.
+    const figures = ["Sales rose 4% to 320 million in 2025, from 307 million in 2024, over 12 months.", "“We are pleased with the year,” Hill said.", "“Costs fell by 3%,” Hill said.", "“The next year looks steady,” she said."].join("\n");
+    expect(isStory("General", figures)).toBe(false);
+    expect(isStory("Science", "The so-called “spotlight” and the “filter” and the “gate” are three pictures of attention.")).toBe(false);
   });
 });
 

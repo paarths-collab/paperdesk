@@ -327,7 +327,7 @@ export function create(opts) {
     const w = doc.createTreeWalker(root, NodeFilter.SHOW_TEXT);
     let pos = 0;
     for (let n; (n = w.nextNode());) { at.set(n, nodes.length); nodes.push(n); starts.push(pos); parts.push(n.data); pos += n.data.length; ends.push(pos); }
-    return (index = { nodes, starts, ends, at, text: parts.join(""), heads: null });
+    return (index = { nodes, starts, ends, at, text: parts.join("") });
   }
   // The first text node at or after the point between nodes (el, k), or null at the very end.
   function textFrom(node, k) {
@@ -390,6 +390,8 @@ export function create(opts) {
     if (key === givenKey) return;
     given = list; givenKey = key; textIndex().parts = undefined;
   };
+  /** A heading may be written over several lines in the HTML. */
+  const oneLine = (s) => s.replace(/\s+/g, " ").trim();
   /** The paragraph a place is in. */
   const paragraphAt = (offset) => {
     const at = api.rangeAt(offset, offset + 1)?.startContainer.parentElement, el = at?.closest("p,li,blockquote,pre,h1,h4,h5,h6,dt,dd,td,figcaption,div");
@@ -401,7 +403,7 @@ export function create(opts) {
     let hs = [...root.querySelectorAll("h2")];
     if (!hs.length) hs = [...root.querySelectorAll("h3")];
     if (!hs.length) hs = [...root.querySelectorAll("h4")];
-    const out = hs.length || !given.length ? hs.map((el) => ({ title: el.textContent.trim(), start: api.offsetOf(el, 0), end: 0, el })).filter((p) => p.start >= 0)
+    const out = hs.length || !given.length ? hs.map((el) => ({ title: oneLine(el.textContent), start: api.offsetOf(el, 0), end: 0, el })).filter((p) => p.start >= 0)
       : given.map(({ title, start }) => ({ title, start, end: 0, el: paragraphAt(start) })).filter((p) => p.el);
     if (!out.length || x.text.slice(0, out[0].start).trim()) out.unshift({ title: "Introduction", start: 0, end: 0, el: null });
     out.forEach((p, i) => { p.end = i + 1 < out.length ? out[i + 1].start : x.text.length; });

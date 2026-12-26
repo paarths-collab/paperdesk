@@ -110,7 +110,8 @@ export function Result({ c, onRead, onLook }: { c: Check; onRead(): void; onLook
           ))}</ul>
         </section>
       )}
-      {!gaps && !!got.length && !unproved && <p className="ck-lead">Nothing important is missing.</p>}
+      {c.compared!.lastOnly && !nothing && <p className="ck-lead">Only the last two pages of this part were compared.</p>}
+      {!gaps && !!got.length && !unproved && !c.compared!.lastOnly && <p className="ck-lead">Nothing important is missing.</p>}
       {!!unproved && !nothing && <p className="ck-lead">Some of what the AI said couldn’t be matched to the text, so it is left out.</p>}
       {!!gaps && (c.brought === null
         ? <button type="button" className="ck-link" onClick={() => void c.bring()}><Icon name="cards" />Add what I missed to my flashcards</button>

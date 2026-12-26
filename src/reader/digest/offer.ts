@@ -1,7 +1,8 @@
 // "Main points of the part you finished?" For those who asked to be questioned as they read: offered once for a
-// section, after a quiet moment, and only when the check's one question didn't come (never both).
+// section, after a quiet moment, and only when the check's one question didn't come (never both). "Not today" to the
+// question quiets this too, and the two keep their distance from each other.
 import { useEffect, useRef } from "react";
-import { watchSections } from "../check/after";
+import { notToday, offered, tooSoon, watchSections } from "../check/after";
 import { short } from "../kit";
 import { useReader } from "../reader";
 
@@ -30,7 +31,8 @@ export function useMainPointsOffer(): void {
       waiting.current = null;
       had.current.add(w.start);
       // At the very end there is the card for finishing instead.
-      if (asked || w.seconds >= LATE || api.progress >= 0.995) return;
+      if (asked || w.seconds >= LATE || api.progress >= 0.995 || notToday.get() || tooSoon(attention)) return;
+      offered(attention);
       offer({
         id: OFFER, icon: "points", priority: -3, seconds: 30, text: w.title ? `Main points of “${short(w.title, 40)}”?` : "Main points of what you just read?",
         actions: [{ label: "Show them", run: () => { run("digest", { offset: w.start }); } }],
@@ -38,6 +40,14 @@ export function useMainPointsOffer(): void {
     });
     return () => { off(); tick(); waiting.current = null; };
   }, [on, api, attention]);
+
+  // The question has come for this section, also when it is answered or refused before the next look.
+  const questioned = offers.some((o) => o.id === QUESTION);
+  useEffect(() => {
+    if (!questioned || !waiting.current) return;
+    had.current.add(waiting.current.start);
+    waiting.current = null;
+  }, [questioned]);
 
   // Whatever else is offered goes first; by then this moment has passed.
   const other = offers.length > 1 && offers.some((o) => o.id === OFFER);

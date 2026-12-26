@@ -11,15 +11,13 @@ import { useReader } from "../reader";
 import { Icon } from "../shared";
 import { unitsOf } from "../units";
 import type { Ask } from "./asks";
-import { notToday, oneAsk, watchSections } from "./after";
+import { notToday, offered, oneAsk, tooSoon, watchSections } from "./after";
 import { comeBack } from "./save";
 import { missing } from "./Steps";
 import { hasKeyboard } from "./turn";
 import type { Voice } from "./voice";
 
 const OFFER = "quick-question";
-/** Not more often than this. */
-const APART_MS = 4 * 60_000;
 /** It leaves by itself when nobody takes it up. */
 const SECONDS = 40;
 
@@ -28,15 +26,15 @@ interface One { q: Ask; title: string }
 /** `asked`: the sections (by where they begin) that were asked about in this visit. `busy`: a check is open. */
 export function AfterSection({ asked, busy, voice }: { asked: RefObject<Set<number>>; busy: boolean; voice: Voice }) {
   const r = useReader(), { api, attention, offers, withdraw } = r, [one, setOne] = useState<One | null>(null), [off, setOff] = useState(notToday.get);
-  const last = useRef(-APART_MS), on = !off && (r.settings.recall.questions || !!r.visit?.preset.questions);
+  const on = !off && (r.settings.recall.questions || !!r.visit?.preset.questions);
   const ended = useRef((_: Section) => {});
   ended.current = (s) => void (async () => {
     const free = () => !busy && !one && !r.sheet && !r.offers.length;
-    if (!api || !free() || asked.current.has(s.start) || Date.now() - last.current < APART_MS) return;
+    if (!api || !attention || !free() || asked.current.has(s.start) || tooSoon(attention)) return;
     const q = await oneAsk(api, r.doc.id, s);
     if (!q) return;
     const title = s.el ? s.title : "";
-    asked.current.add(s.start); last.current = Date.now();
+    asked.current.add(s.start); offered(attention);
     r.offer({
       id: OFFER, icon: "bulb", priority: -1, seconds: SECONDS, text: `One quick question about ${title ? `“${short(title, 40)}”` : "what you just read"}?`,
       actions: [{ label: "Ask me", run: () => setOne({ q, title }) }, { label: "Not today", run: () => { notToday.set(); setOff(true); } }],

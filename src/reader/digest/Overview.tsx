@@ -3,6 +3,7 @@
 // request the AI says more, without giving a story away. One optional line about what they want from it.
 import { SummaryBy } from "../../ui/SummaryBy";
 import { useEffect, useRef, useState } from "react";
+import { canSpoil } from "../../lib/aiContext";
 import type { DataOf } from "../../lib/aiTasks";
 import { beforeReading, isStory, type Before } from "../../lib/digest";
 import { ownPace } from "../../lib/habit";
@@ -12,6 +13,7 @@ import { inMinutes, WPM } from "../../lib/reading";
 import { updateDoc } from "../../lib/repo";
 import { listSessions } from "../../lib/study";
 import { useLive } from "../../lib/useLive";
+import { wordsOf } from "../../lib/words";
 import { AiBy, AiProblem, AiWait, useAiTask } from "../../ui/AiTask";
 import { hrefFor, navigate } from "../../ui/router";
 import { toast } from "../../ui/toast";
@@ -29,8 +31,11 @@ const SAMPLE = 30_000;
 const MONTH_MS = 30 * 86_400_000;
 /** So many parts are shown before the rest is folded away. */
 const PARTS_SHOWN = 6;
+/** Fewer words than this, read or heard, are not yet a beginning. */
+const BEGUN_WORDS = 20;
 
-export function Overview() {
+/** `saved`: how far they were when the item was opened. */
+export function Overview({ saved }: { saved: number }) {
   const r = useReader(), { api, doc, setSheet } = r, ai = useAiHelp(), length = api!.text().length;
   const own = useLive(async () => ownPace(await listSessions(Date.now() - MONTH_MS), Date.now()), [], 0);
   // The text is gone through after the sheet is on screen, so it opens at once even for a long book.
@@ -39,16 +44,21 @@ export function Overview() {
     let timer = 0;
     const frame = requestAnimationFrame(() => {
       timer = window.setTimeout(() => {
-        const { text } = linesOf(api!, [[0, Math.min(length, SAMPLE)]], false), lang = unitsOf(api!).lang, story = isStory(doc.genre, text);
-        setFound({ text, story, before: beforeReading(text, story, lang), level: level(text, lang) });
+        const { text } = linesOf(api!, [[0, Math.min(length, SAMPLE)]], false), lang = unitsOf(api!).lang;
+        // With every line on its own, as verse and talk are written.
+        const lines = wordsOf(api!.root, 0, SAMPLE), story = isStory(doc.genre, lines);
+        // Of a story, and of a book that may be one, only the beginning is picked out.
+        setFound({ text, story, before: beforeReading(text, story || canSpoil(doc), lang), level: level(lines, lang) });
       });
     });
     return () => { cancelAnimationFrame(frame); clearTimeout(timer); };
-  }, [api, length, doc.genre]);
+  }, [api, length, doc.genre, doc.kind, doc.done]); // eslint-disable-line react-hooks/exhaustive-deps
   const before = found?.before;
 
   const pace = own || WPM, minutes = (from: number, to: number) => Math.max(1, Math.round((api!.totalWords * (to - from)) / Math.max(1, length) / pace));
-  const read = r.progress.pct, begun = read > 0.02 && read < 0.98;
+  // On a short text the first screen alone is a fair share of it: there has to be a sign that it was read.
+  const read = r.progress.pct, heard = r.attention ? r.attention.read.words + r.attention.heard.words : 0;
+  const begun = read > 0.02 && read < 0.98 && (saved > 0 || window.scrollY > window.innerHeight || heard >= BEGUN_WORDS);
   const time = `About ${inMinutes(minutes(begun ? read * length : 0, length))}${begun ? " left" : ""}${own ? " at your pace" : ""}`;
   const parts = api!.sections().filter((s) => s.el);
 

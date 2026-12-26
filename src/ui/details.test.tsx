@@ -74,6 +74,22 @@ describe("an item's page", () => {
     expect(deps.updateDoc).toHaveBeenLastCalledWith("a", { done: false, progress: 0 });
   });
 
+  it("keeps the card for finishing wherever in the text they are, and takes it away only when marked as not finished", async () => {
+    const waiting = { key: "k", docId: "a", kind: "finished-card", updatedAt: 1, deleted: false, data: { said: "Slowing down helps" } };
+    vi.mocked(deps.getKept).mockResolvedValue(waiting as never);
+    const el = await show("#/item/a", { ...doc, done: true, progress: 0.6 });
+    expect(el.querySelector<HTMLInputElement>(".fin input")!.value).toBe("Slowing down helps");
+    await click(byText(el, "button", "Mark as not finished"));
+    expect(el.querySelector(".fin")).toBeNull();
+    expect(deps.keep).toHaveBeenLastCalledWith("a", "finished-card", "", { said: "Slowing down helps", back: true });
+    cleanup();
+    vi.mocked(deps.getKept).mockResolvedValue({ ...waiting, data: { said: "Slowing down helps", back: true } } as never);
+    const later = await show("#/item/a", { ...doc, progress: 0.9 });
+    expect(later.querySelector(".fin")).toBeNull();
+    await click(byText(later, "button", "Mark as finished"));
+    expect(later.querySelector<HTMLInputElement>(".fin input")!.value).toBe("Slowing down helps");
+  });
+
   it("says that a summary is the AI's, for as long as it reads as the AI wrote it", async () => {
     let el = await show("#/item/a", { ...doc, aiSummary: "About the moon." });
     expect(el.querySelector(".d-summary")!.textContent).toContain("Summary written by AI");

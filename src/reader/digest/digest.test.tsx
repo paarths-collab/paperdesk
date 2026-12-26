@@ -2,11 +2,13 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiRequest } from "../../lib/ai";
-import { digestKey } from "../../lib/digest";
+import { digestKey, FINISHED } from "../../lib/digest";
 import { saveDoc } from "../../lib/repo";
-import { keep, listCards, listKept } from "../../lib/study";
+import { getKept, keep, listCards, listKept } from "../../lib/study";
 import type { Highlight } from "../../lib/types";
 import * as after from "../check/after";
+import { PART_MAX } from "../../lib/aiContext";
+import { digestsOf } from "../../lib/digest";
 import type { Section } from "../kit";
 import { Navigation } from "../nav/Navigation";
 import { useCommand, useReader, type CommandArg, type Reader } from "../reader";
@@ -127,6 +129,52 @@ describe("the main points of a part", () => {
     expect(s!.button("Write a summary")).toBeNull();
   });
 
+  it("say that they rest on the last pages only, when only a part may be sent", async () => {
+    ai.settings.share = "part";
+    await show({ html: `<h2>Springs</h2><p>The first pages are about rain.</p>${`<p>${filler(8)}</p>`.repeat(10)}<p>Testing yourself is the strongest of these habits.</p>`, at: "Testing yourself" });
+    s!.r.attention!.follow(() => s!.api.text().length);
+    await s!.run("digest");
+    await s!.press("Write a summary");
+    await seen(() => expect(said()).toContain("It tells only the last pages you read of this part."));
+    const req = ai.data.mock.calls[0][1] as AiRequest;
+    expect(req.context![0].text).not.toContain("about rain");
+    expect(req.context![0].text.length).toBeLessThanOrEqual(PART_MAX);
+    // Kept as what it is, also for the item's page.
+    const [kept] = digestsOf(await listKept(s!.r.doc.id, "digest"));
+    expect(kept.start).toBeGreaterThan(0);
+    expect(kept.title).toBe("Springs, the last pages");
+    await s!.press("Go on reading");
+    await s!.run("digest");
+    await seen(() => expect(said()).toContain("It tells only the last pages you read of this part."));
+  });
+
+  it("show the rewritten summary of the last pages from then on, and keep one of them for the item", async () => {
+    ai.settings.share = "part";
+    let answers = 0;
+    ai.data.mockImplementation(async () => ({ data: { ...DIGEST, summary: `Answer ${++answers}.` }, by: "Test" }));
+    const pages = Array.from({ length: 30 }, (_, i) => `<p>Page ${i}. ${filler(8)}</p>`).join("");
+    await show({ html: `<h2>Springs</h2>${pages}` });
+    const openAt = async (words: string) => { readAt(words); await s!.run("digest"); };
+    const shows = (n: number) => seen(() => expect(texts(".dg-summary")).toEqual([`Answer ${n}.`]));
+    await openAt("Page 4.");
+    await s!.press("Write a summary");
+    await shows(1);
+    for (const [n, words] of [[2, "Page 12."], [3, "Page 20."]] as const) {
+      await s!.press("Go on reading");
+      await openAt(words);
+      await seen(() => expect(said()).toContain("Written when you had read less of it."));
+      await s!.press("Write it again");
+      await shows(n);
+      await s!.press("Go on reading");
+      await s!.run("digest");
+      await shows(n);
+      expect(said()).not.toContain("Written when you had read less of it.");
+    }
+    const rows = await listKept(s!.r.doc.id, "digest");
+    expect(rows).toHaveLength(3);
+    expect(digestsOf(rows).map((d) => [d.title, d.summary])).toEqual([["Springs", "Answer 1."], ["Springs, the last pages", "Answer 3."]]);
+  });
+
   it("lead on to questions and to things to do", async () => {
     await show({ at: "Halfway down" });
     await s!.run("digest");
@@ -167,6 +215,34 @@ describe("before reading", () => {
     expect(texts(".rx-foot button")).toEqual(["Start reading", "Listen instead", "Save for later"]);
     expect(s!.button("Tell me more")).toBeNull();
     expect(ai.data).not.toHaveBeenCalled();
+  });
+
+  it("picks nothing out of the middle of a book, or of a story that isn't marked as one", async () => {
+    ai.settings.available = false;
+    const told = ["“Where is the necklace?” asked Clara.", "“Gone,” said the constable.", "“Gone where?” cried Alice."].map((t) => `<p>${t}</p>`).join("");
+    for (const o of [{ html: `${told}${ARTICLE}` }, { doc: { kind: "book" as const, genre: "" } }]) {
+      await show(o);
+      await s!.run("overview");
+      await seen(() => expect(texts(".rx-group h3")).toContain("How it begins"));
+      expect(texts(".rx-group h3")).not.toContain("Sentences that say a lot");
+      await s!.close();
+    }
+    await show();
+    await s!.run("overview");
+    await seen(() => expect(texts(".rx-group h3")).toContain("Sentences that say a lot"));
+  });
+
+  it("says “Start reading” on a short text whose first screen is already a fair share of it", async () => {
+    await show();
+    await s!.act(() => s!.r.api!.goTo(0));
+    await s!.act(() => Object.defineProperty(s!.r.progress, "pct", { value: 0.1, configurable: true }));
+    await s!.run("overview");
+    expect(texts(".rx-foot button")[0]).toBe("Start reading");
+    await s!.close();
+    await show({ doc: { progress: 0.1 } });
+    await s!.act(() => Object.defineProperty(s!.r.progress, "pct", { value: 0.1, configurable: true }));
+    await s!.run("overview");
+    expect(texts(".rx-foot button")[0]).toBe("Continue reading");
   });
 
   it("says more when asked, without spoilers, and keeps it", async () => {
@@ -304,6 +380,35 @@ describe("the offer after a section", () => {
     expect(offer()).toBeUndefined();
   });
 
+  it("stays away after “Not today” to the question, also for the same section", async () => {
+    await sectionEnds();
+    await s!.act(() => s!.r.offer({ id: "quick-question", text: "One quick question?", actions: [{ label: "Not today", run: () => after.notToday.set() }] }));
+    // Refused before the next look.
+    await s!.press("Not today");
+    await seconds(20);
+    expect(offer()).toBeUndefined();
+    await s!.act(() => ends.forEach((e) => e(s!.api.sections()[2])));
+    await seconds(20);
+    expect(offer()).toBeUndefined();
+  });
+
+  it("keeps four minutes from the last one", async () => {
+    await sectionEnds();
+    const now = Date.now(), clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    await seconds(12);
+    expect(offer()).toBe("Main points of “What attention does”?");
+    await s!.press("Show them");
+    await s!.press("Go on reading");
+    clock.mockReturnValue(now + 3 * 60_000);
+    await s!.act(() => ends.forEach((e) => e(s!.api.sections()[2])));
+    await seconds(20);
+    expect(offer()).toBeUndefined();
+    clock.mockReturnValue(now + 5 * 60_000);
+    await s!.act(() => ends.forEach((e) => e(s!.api.sections()[0])));
+    await seconds(20);
+    expect(offer()).toContain("Main points of");
+  });
+
   it("isn't made to someone who didn't ask to be questioned", async () => {
     await sectionEnds({ settings: { recall: { ...SETTINGS.recall, questions: false } } });
     expect(ends).toEqual([]);
@@ -339,6 +444,55 @@ describe("finishing", () => {
     await end();
     await s!.act(() => {});
     expect(card()).toBeNull();
+  });
+
+  it("keeps what was typed when the card is taken down, until it is answered or closed", async () => {
+    await open({ doc: { id: "finish-2" } });
+    await end();
+    await seen(() => expect(card()).not.toBeNull());
+    await s!.act(() => typeInto(card()!.querySelector("input"), "Sleep on it"));
+    // A turned phone or a reload: the card is taken down and the reader made again.
+    await s!.close();
+    await open({ doc: { id: "finish-2", progress: 1 } });
+    await seen(() => expect(card()?.querySelector("input")?.value).toBe("Sleep on it"));
+    await s!.press("Close this card");
+    await s!.close();
+    await open({ doc: { id: "finish-2" } });
+    await end();
+    await s!.act(() => {});
+    expect(card()).toBeNull();
+  });
+
+  it("doesn't come back to an item that isn't finished any more", async () => {
+    await keep("finish-3", FINISHED, "", { said: "Half a thought", back: true });
+    await open({ doc: { id: "finish-3", progress: 1 } });
+    await s!.act(() => {});
+    expect(card()).toBeNull();
+    // Read to its end again, it is finished again, and what was typed is still there.
+    await end();
+    await seen(() => expect(card()?.querySelector("input")?.value).toBe("Half a thought"));
+  });
+
+  it("is still there with what was typed when the reader had scrolled up before a reload", async () => {
+    await keep("finish-5", FINISHED, "", { said: "Slowing down helps" });
+    await open({ doc: { id: "finish-5", progress: 0.6 } });
+    await seen(() => expect(card()?.querySelector("input")?.value).toBe("Slowing down helps"));
+  });
+
+  it("stays away after it is taken back as finished, until it is marked so again", async () => {
+    await open({ doc: { id: "finish-4" } });
+    await end();
+    await seen(() => expect(card()).not.toBeNull());
+    // As the button that says Finished does it: the item's own flag changes, and the reader is drawn again.
+    const mark = (done: boolean) => s!.act(() => { s!.r.doc.done = done; s!.r.onSettings({ size: done ? 20 : 19 }); });
+    await mark(true);
+    await mark(false);
+    await end();
+    await s!.act(() => {});
+    expect(card()).toBeNull();
+    await seen(async () => expect((await getKept("finish-4", FINISHED))?.data).toEqual({ said: "", back: true }));
+    await mark(true);
+    await seen(() => expect(card()).not.toBeNull());
   });
 
   it("is not for someone who only skimmed down to look, or who had finished it before", async () => {

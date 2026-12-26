@@ -6,6 +6,7 @@ import * as study from "../../../lib/study";
 import { useReaderEvent } from "../../reader";
 import { Check } from "../Check";
 import { answered, box, buttons, cards, press, s, seen, show, startClock, title, type, words } from "../test-check";
+import { typeInto } from "../../test-reader";
 
 const ai = vi.hoisted(() => ({ settings: { enabled: true, available: false, share: "all" }, data: vi.fn() }));
 vi.mock("../../../lib/ai", async (real) => ({ ...(await real<typeof import("../../../lib/ai")>()), useAiSettings: () => ai.settings, askData: ai.data }));
@@ -148,6 +149,22 @@ describe("what is being written, part by part", () => {
 });
 
 describe("explaining it back, with AI", () => {
+  it("says when only the last pages could be compared, and counts nothing", async () => {
+    withAi("part");
+    const long = "<p>The mind wanders when a page asks too much of it at once, and that is no fault of the reader.</p>".repeat(90);
+    ai.data.mockResolvedValue({ data: { got: ["Minds wander"], missing: [], mistaken: [], ask: "" }, by: "Test" });
+    await open({ html: `<h2>Springs</h2>${long}<p>Then the spring came.</p>`, at: "Then the spring" });
+    const about = document.querySelector<HTMLSelectElement>(".ck-about select")!;
+    await s.act(() => typeInto(about, "all"));
+    await say(EXPLANATION);
+    expect(words(".tb-sends")).toBe("Your explanation and the last two pages of this part are sent.");
+    await press("How did I do?");
+    await seen(() => expect(box()!.textContent).toContain("Only the last two pages of this part were compared."));
+    expect(box()!.textContent).not.toContain("Nothing important is missing");
+    expect(understood).toEqual([]);
+    expect((await notes())[0].of).toBeUndefined();
+  });
+
   it("says what is sent, then what they got, what is missing and what differs, each backed by the text", async () => {
     withAi();
     await open();

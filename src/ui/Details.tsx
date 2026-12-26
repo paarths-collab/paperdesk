@@ -1,7 +1,7 @@
 // An item's own page: what it is, how far you are, its highlights and notepad, what is related, and a form to
 // correct any of it. Reading itself happens in the reader; this page is about the item.
 import { SummaryBy } from "./SummaryBy";
-import { lazy, Suspense, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { Doc, Highlight, Note } from "../lib/types";
 import { SOURCE_NAMES } from "../lib/bring/types";
 import { coverFromFile } from "../lib/cover-image";
@@ -11,7 +11,7 @@ import { labelOf } from "../lib/meanings";
 import { canonColor, genreColor } from "../lib/palette";
 import { Activity } from "./Activity";
 import { Empty, otherLang } from "./common";
-import { FINISHED, TAKEAWAY, addToNote } from "../lib/digest";
+import { FINISHED, TAKEAWAY, addToNote, cardShows, cardWaits, type Finished } from "../lib/digest";
 import { Cover, StatusPill } from "./Cover";
 import { allHighlights, GENRES, getDoc, getFile, getKept, keep as keepKept, listDocs, listNotes, moveDocs, newNote, saveNote, updateDoc, useLive } from "./deps";
 import { messageFor } from "./errors";
@@ -145,26 +145,38 @@ function ReadingCard({ doc: d, marks, keep }: { doc: Doc; marks: number; keep: R
 }
 
 function Overview({ doc: d, docs, marks, note, related, keep }: { doc: Doc; docs: Doc[]; marks: Highlight[]; note?: Note; related: Doc[]; keep: Record<string, string> }) {
-  const st = statusOf(d), item = useItem(d.id), [finished, setFinished] = useState(false);
+  const st = statusOf(d), item = useItem(d.id), [card, setCard] = useState<{ draft: string } | null>(null);
+  // A card that was neither answered nor closed waits here too, with what was typed in it.
+  const row = useLive(() => getKept<Finished>(d.id, FINISHED).catch(() => undefined), [d.id], undefined), waits = cardShows(row);
+  useEffect(() => { if (waits) setCard((now) => now ?? { draft: row!.data.said! }); }, [waits]); // eslint-disable-line react-hooks/exhaustive-deps
+  const noteCard = (data: Finished) => void keepKept(d.id, FINISHED, "", data).catch(() => {});
+  const settled = () => noteCard({ at: Date.now() });
   const pct = st === "finished" ? 100 : Math.round((d.progress || 0) * 100);
   async function finish(done: boolean) {
     // Past the end already: not finished again means starting over, or it would count as finished still.
     try { await updateDoc(d.id, { done, ...(!done && d.progress > 0.97 ? { progress: 0 } : {}) }); toast(done ? "Marked as finished" : "Marked as not finished"); }
     catch (e) { toast(`Couldn’t save. ${messageFor(e)}`, true); return; }
-    setFinished(false);
-    // The card for finishing, the first time only.
-    if (done && !(await getKept(d.id, FINISHED).catch(() => true))) { setFinished(true); void keepKept(d.id, FINISHED, "", { at: Date.now() }).catch(() => {}); }
+    setCard(null);
+    // The card for finishing, until it has been answered or closed once.
+    const old = await getKept<Finished>(d.id, FINISHED).catch(() => null);
+    if (old === null || (old && !cardWaits(old))) return;
+    const said = old?.data.said ?? "";
+    if (!done) { if (old) noteCard({ said, back: true }); return; }
+    setCard({ draft: said });
+    noteCard({ said });
   }
   /** Their one sentence goes to the end of the item's notepad. */
   async function takeAway(said: string) {
     const draft = note ?? { ...newNote(), docId: d.id, title: d.title };
     if (!(await saveNote(addToNote(draft, TAKEAWAY, said), note ? { expectedDoc: note.doc } : {}))) throw new Error("not saved");
+    settled();
   }
   return (
     <div className="d-grid">
       <div className="d-main">
         <Aim doc={d} />
-        {finished && <FinishCard docId={d.id} numbers={numbersOf(marks.length, item.cards, item.tasks, item.sessions)} goal={d.goal ?? ""} next={nextToRead(docs, d)} onKeep={takeAway} onClose={() => setFinished(false)} />}
+        {card && <FinishCard docId={d.id} numbers={numbersOf(marks.length, item.cards, item.tasks, item.sessions)} goal={d.goal ?? ""} next={nextToRead(docs, d)}
+          draft={card.draft} onDraft={(said) => noteCard({ said })} onKeep={takeAway} onClose={() => { settled(); setCard(null); }} />}
         <ReadingCard doc={d} marks={marks.length} keep={keep} />
 
         {d.summary && <section className="d-summary"><h2>Summary</h2><p lang={otherLang(d.lang)}>{d.summary}</p><SummaryBy doc={d} /></section>}
