@@ -78,11 +78,11 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
   leave.current = () => { tell.current(); keepMine(); memory.current.draft = part && written && step === "words" ? { kind: part.kind, start: part.start, end: part.end, text: written, since: since.current } : null; };
   useLayoutEffect(() => () => leave.current(), []); // (while the other parts still listen, also when the item is closed)
 
-  const begin = (what: Round["kind"], asks: Ask[]) => {
+  const begin = (what: Round["kind"], asks: Ask[], onceMore = false) => {
     tell.current();
     told.current = 0;
     cameUp(before.current, asks);
-    setRound(asks.length ? newRound(what, asks) : null);
+    setRound(asks.length ? { ...newRound(what, asks), onceMore } : null);
     setStep(asks.length ? "round" : "little");
   };
 
@@ -211,7 +211,7 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
     choices, part, step, round, over, note, more, lang, task, wanted,
     mine: (kind && mine[kind]) ?? "", write: (text: string) => { if (kind) setMine((m) => ({ ...m, [kind]: text })); },
     mayAsk: !!part && mayAsk(ai, part), choose, points, sumUp, questions, gaps: () => gaps(), askCards, answer, grade, undo, dontBring,
-    askMissed: () => { if (round) begin("due", round.answers.flatMap((a) => (!a.right && a.card ? [{ card: a.card, at: null }] : []))); },
+    askMissed: () => { if (round) begin("due", round.answers.flatMap((a) => (!a.right && a.card ? [{ card: a.card, at: null }] : [])), true); },
     show: (tried?: string[]) => setRound((x) => x && { ...x, shown: true, tried: tried ?? x.tried }),
     setTried: (tried: string[]) => setRound((x) => x && { ...x, tried }),
     /** Goes on where it was, when a request to the AI is stopped or failed. */

@@ -482,6 +482,19 @@ describe("the flashcards that are due", () => {
     expect(words(".pc-ask")).toBe("clauses");
   });
 
+  it("shows two buttons for a missed card asked once more, also with the plan that adapts", async () => {
+    await show(<Check />, { settings: { recall: { ...SETTINGS.recall, plan: "adaptive" } } });
+    await due();
+    for (const id of ["b", "c", "d"]) await study.removeCard(`${s.r.doc.id}-${id}`);
+    await s.run("check", { text: "due" });
+    await key(" ");
+    await key("1");
+    await press("Ask me the missed one again");
+    await key(" ");
+    expect(buttons().slice(-2)).toEqual(["Again10 min1", expect.stringMatching(/^Got it/)]);
+    expect(s.button("Hard")).toBeFalsy();
+  });
+
   it("says when none are due, and offers the part just read instead", async () => {
     await show(<Check />);
     await s.run("check", { text: "due" });
