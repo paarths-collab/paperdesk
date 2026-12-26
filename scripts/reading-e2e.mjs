@@ -99,15 +99,27 @@ const expectMark = (page, name, words) => until(async () => assert.match((await 
 /** What is in the way of people who use a screen reader or a thumb, on the page as it is now: the rules of WCAG 2.2 AA (axe-core),
  *  buttons that are too small to hit, and a page wider than its window. */
 const faults = (page) => page.evaluate(async () => {
+  // A message that is just fading out has no colours of its own yet: look once nothing moves any more.
+  const moving = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity && a.playState === 'running');
+  await Promise.race([Promise.allSettled(moving.map((a) => a.finished)), new Promise((r) => setTimeout(r, 2000))]);
   const found = [], { violations } = await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'], resultTypes: ['violations'] });
   for (const rule of violations) for (const node of rule.nodes) found.push(`${rule.id} at ${node.target.join(' ')}: ${(node.any[0] ?? node.all[0] ?? node.none[0])?.message ?? rule.help}`);
   if (matchMedia('(pointer: coarse)').matches) for (const e of document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=switch], [role=tab]')) {
-    const box = e.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2, inWindow = (px, py) => px > 0 && py > 0 && px < innerWidth && py < innerHeight;
-    if (!box.width || !box.height || !inWindow(x, y) || e.closest('article, [inert]') || (e.tagName === 'A' && getComputedStyle(e).display === 'inline')) continue;
-    // A label or something around the button can make the target larger than the button: what matters is what a finger beside its middle hits.
-    const hits = (px, py) => { const at = document.elementFromPoint(px, py); return !!at && (e.contains(at) || at.closest('label')?.control === e || (at.contains(e) && !!at.closest('label, button, a'))); };
-    const reach = (dx, dy) => [-1, 1].reduce((all, way) => { let n = 0; while (n < 44 && (!inWindow(x + dx * way * (n + 1), y + dy * way * (n + 1)) || hits(x + dx * way * (n + 1), y + dy * way * (n + 1)))) n++; return all + n; }, 0);
-    if (hits(x, y) && (reach(1, 0) < 42 || reach(0, 1) < 42)) found.push(`too small for a thumb (${Math.round(box.width)} × ${Math.round(box.height)} px): ${e.getAttribute('aria-label') ?? e.textContent.trim().slice(0, 40)}`);
+    const small = () => {
+      const box = e.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2, inWindow = (px, py) => px > 0 && py > 0 && px < innerWidth && py < innerHeight;
+      if (!box.width || !box.height || !inWindow(x, y) || e.closest('article, [inert]') || (e.tagName === 'A' && getComputedStyle(e).display === 'inline')) return false;
+      // A label or something around the button can make the target larger than the button: what matters is what a finger beside its middle hits.
+      const hits = (px, py) => { const at = document.elementFromPoint(px, py); return !!at && (e.contains(at) || at.closest('label')?.control === e || (at.contains(e) && !!at.closest('label, button, a'))); };
+      const reach = (dx, dy) => [-1, 1].reduce((all, way) => { let n = 0; while (n < 44 && (!inWindow(x + dx * way * (n + 1), y + dy * way * (n + 1)) || hits(x + dx * way * (n + 1), y + dy * way * (n + 1)))) n++; return all + n; }, 0);
+      return hits(x, y) && (reach(1, 0) < 42 || reach(0, 1) < 42);
+    };
+    if (!small()) continue;
+    // One that is half behind a bar at the edge of the window is measured again in the middle of it.
+    const from = scrollY;
+    e.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const still = small(), box = e.getBoundingClientRect();
+    scrollTo({ top: from, behavior: 'instant' });
+    if (still) found.push(`too small for a thumb (${Math.round(box.width)} × ${Math.round(box.height)} px): ${e.getAttribute('aria-label') ?? e.textContent.trim().slice(0, 40)}`);
   }
   const wider = document.documentElement.scrollWidth - innerWidth;
   if (wider > 0) found.push(`${wider} px wider than the window`);
