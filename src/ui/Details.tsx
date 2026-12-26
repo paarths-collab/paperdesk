@@ -31,6 +31,8 @@ export function publishedLabel(s: string): string {
   const v = s.trim();
   if (!v || !/^\d{4}-\d{2}-\d{2}/.test(v)) return v;
   const [y, m, d] = v.slice(0, 10).split("-").map(Number);
+  // Pages without a date often say 0001-01-01 or 0000-00-00: nothing, not a day that was made up (books draw the same line).
+  if (y <= 1000 || !m || !d) return "";
   const at = new Date(y, m - 1, d);
   return Number.isNaN(at.getTime()) ? v : dated(at); // (not day(): most old books are from before 1970)
 }
@@ -210,7 +212,7 @@ function Edit({ doc: d, done, back }: { doc: Doc; done: string; back: string }) 
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
-  const folder = folderOfDoc(tree, d);
+  const folder = folderOfDoc(tree, d), when = publishedLabel(d.published);
   // Leaving with changes asks first. Compared with what the form opened with, not with what has been saved since.
   const fields = [title, author, published, genre, tags, summary, cover, away], [opened] = useState(fields), gone = useRef(false);
   const typed = () => !gone.current && (fields.some((v, i) => v !== opened[i]) || (folderId !== null && folderId !== folder));
@@ -254,7 +256,7 @@ function Edit({ doc: d, done, back }: { doc: Doc; done: string; back: string }) 
     <form className="d-edit" onSubmit={save}>
       <div className="d-head">
         <Cover d={{ ...d, title: title || d.title, author, leadImage: cover }} />
-        <div><h1>{d.title}</h1><p className="meta">{d.author && <span>{d.author}</span>}{d.published && <span>{publishedLabel(d.published)}</span>}{!d.author && !d.published && <span>{d.siteName || kindLabel(d.kind)}</span>}</p></div>
+        <div><h1>{d.title}</h1><p className="meta">{d.author && <span>{d.author}</span>}{when && <span>{when}</span>}{!d.author && !when && <span>{d.siteName || kindLabel(d.kind)}</span>}</p></div>
       </div>
       <h2 className="f-h">Basic info</h2>
       <Field id="e-title" label="Title"><input id="e-title" value={title} onChange={(e) => setTitle(e.target.value)} aria-invalid={!title.trim()} /></Field>

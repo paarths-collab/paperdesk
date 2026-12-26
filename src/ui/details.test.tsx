@@ -197,6 +197,8 @@ describe("small parts", () => {
     // Old books: every date before 1970 is a negative number.
     expect(publishedLabel("1928-05-01")).toMatch(/1928/);
     expect(publishedLabel("1887-03-02")).toMatch(/1887/);
+    // What some pages say when they have no date: nothing, not a day that was made up.
+    for (const none of ["0001-01-01", "0001-01-01T00:00:00", "0000-00-00", "1000-01-01", "2025-00-12", "2025-03-00"]) expect(publishedLabel(none)).toBe("");
   });
 
   it("shrinks a cover to 720px and never enlarges it", () => {
