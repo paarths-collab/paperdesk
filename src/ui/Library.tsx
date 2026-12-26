@@ -352,7 +352,7 @@ export function Library({ route }: { route: Route }) {
         {rows.length > 0 && <div className="lhead" aria-hidden="true"><span>Title</span><span>Genre</span><span>Length</span><span>Status</span></div>}
         {list}
       </div>
-      {rows.length > upTo && <ShowMore left={rows.length - upTo} onMore={() => setGrown({ scope, filters, many: upTo + PAGE })} />}
+      {rows.length > upTo && <ShowMore left={rows.length - upTo} onMore={(all) => setGrown({ scope, filters, many: all ? rows.length : upTo * 2 })} />}
     </div>
   );
 

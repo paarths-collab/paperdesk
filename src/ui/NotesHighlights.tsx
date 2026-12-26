@@ -174,7 +174,7 @@ export function HighlightsView() {
               ))}
             </ul>
           )}
-          {shown.length > many && <ShowMore left={shown.length - many} onMore={() => setGrown({ asked, many: many + PAGE })} />}
+          {shown.length > many && <ShowMore left={shown.length - many} onMore={(all) => setGrown({ asked, many: all ? shown.length : many * 2 })} />}
         </>
       )}
       {chosen.length ? (

@@ -153,6 +153,28 @@ describe("Library screen", () => {
     expect(byText(again, "button", /^Show more/)!.textContent).toBe("Show more (15)");
   });
 
+  it("goes on at the first new row after “Show more”, doubles each time, and draws everything for paper", async () => {
+    vi.mocked(deps.listDocs).mockResolvedValue(Array.from({ length: 400 }, (_, i) => makeDoc({ id: `m${i}`, title: `Item ${i}`, addedAt: 1000 - i })));
+    vi.mocked(deps.allHighlights).mockResolvedValue([]);
+    let near = () => {};
+    vi.stubGlobal("IntersectionObserver", class { constructor(fn: (es: { isIntersecting: boolean }[]) => void) { near = () => fn([{ isIntersecting: true }]); } observe() {} disconnect() {} });
+    const el = await render(<Library route={parseHash("#/library?folder=unfiled")} />), n = () => el.querySelectorAll(".item").length;
+    const more = () => byText(el, "button", /^Show more/) as HTMLElement;
+    // With the focus on it, the list doesn't grow by itself and carry the button away.
+    more().focus();
+    await act(async () => near());
+    expect(n()).toBe(60);
+    await click(more());
+    expect(n()).toBe(120);
+    expect(document.activeElement).toBe(el.querySelectorAll(".item")[60].querySelector("a.open"));
+    await click(more());
+    expect(n()).toBe(240);
+    await act(async () => { window.dispatchEvent(new Event("beforeprint")); });
+    expect(n()).toBe(400);
+    expect(more()).toBeFalsy();
+    vi.unstubAllGlobals();
+  });
+
   it("draws an item that was just added, however far down it stands", async () => {
     vi.mocked(deps.listDocs).mockResolvedValue(Array.from({ length: 150 }, (_, i) => makeDoc({ id: `m${i}`, title: `Item ${i}`, addedAt: 1000 - i })));
     vi.mocked(deps.allHighlights).mockResolvedValue([]);

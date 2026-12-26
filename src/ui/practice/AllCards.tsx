@@ -109,7 +109,7 @@ export function AllCards({ view, params }: { view: "all" | "words"; params: URLS
       {shelf && !total && <div className="empty"><b>{onlyWords ? "No words yet" : "No cards yet"}</b>{onlyWords ? "Look up a word while you read and add it to your words. It then comes back until you know it." : "Highlight something worth remembering while you read, or write a card yourself."}</div>}
       {total > 0 && !n && <div className="empty"><b>Nothing found</b><p><button className="btn" type="button" onClick={() => { setQ(""); go({ q: "", docId: "", kind: "", stage: "" }); }}>Show all</button></p></div>}
       {n > 0 && <ul className="pr-items" ref={list}>{found!.slice(0, many).map((r) => <Line key={r.card.id} row={r} words={words} sentence={onlyWords} onEdit={setEditing} onRemove={remove.current} leave={leave} />)}</ul>}
-      {n > many && <ShowMore left={n - many} onMore={() => setMany((x) => x + PAGE)} />}
+      {n > many && <ShowMore left={n - many} onMore={(all) => setMany((x) => (all ? n : x * 2))} />}
       {editing && <EditCard card={editing === "new" ? undefined : editing} form={onlyWords ? "word" : undefined} docId={f.docId} items={shelf?.recent} onClose={() => setEditing(null)}
         onSaved={() => { toast(editing === "new" ? "Saved. It comes tomorrow for the first time." : "Saved"); setEditing(null); }} />}
       <div role="status">{gone.length > 0 && !editing && (
