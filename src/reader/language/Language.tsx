@@ -7,6 +7,7 @@ import { InDock } from "../dock";
 import { lookingAt } from "../passage";
 import { useCommand, usePassageAction, useReader, useReaderEvent } from "../reader";
 import { Icon } from "../shared";
+import { join, take, type Sound } from "../sounding";
 import { unitsOf } from "../units";
 import { sayAll } from "./aloud";
 import { besideOf } from "./beside";
@@ -92,21 +93,32 @@ function useReadAloud(on: Now | null, beside: Beside) {
   const r = useReader(), { api } = r, [reading, setReading] = useState(false);
   const stopper = useRef<AbortController | null>(null), latest = useRef(beside);
   latest.current = beside;
-  const stop = useCallback(() => { stopper.current?.abort(); stopper.current = null; setReading(false); }, []);
+  /** The paragraph it has come to, what takes it off the list of things that sound, and when it stops by itself. */
+  const at = useRef(0), leave = useRef<(() => void) | null>(null), timer = useRef(0);
+  const again = useRef<() => void>(() => {});
+  const pause = useCallback(() => { stopper.current?.abort(); stopper.current = null; setReading(false); }, []);
+  const stop = useCallback(() => { pause(); clearTimeout(timer.current); leave.current?.(); leave.current = null; }, [pause]);
   useEffect(() => stop, [stop]);
-  // The other voice was started: one at a time.
-  useEffect(() => { if (r.narr?.playing) stop(); }, [r.narr?.playing, stop]);
+  // One voice at a time, and "pause" or "stop in ten minutes" reach this one too (sounding.ts).
+  const sound = useRef<Sound>({
+    playing: () => !!stopper.current,
+    pause,
+    resume: () => again.current(),
+    stopAfter: (minutes) => { clearTimeout(timer.current); if (minutes) timer.current = window.setTimeout(pause, minutes * 60_000); },
+  }).current;
 
-  const read = () => {
+  const read = (from?: number) => {
     if (!api || on?.target.mode !== "translate") return;
     const lang = codeOf(on.target.lang), tap = on.show === "tap", { signal } = (stopper.current = new AbortController());
-    if (api.narrator.state().playing) api.narrator.pause();
+    leave.current ??= join(api, sound);
+    take(api, sound);
     setReading(true);
     const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
     void (async () => {
       const units = unitsOf(api);
-      for (let i = units.blockAt(lookingAt(r))?.index ?? 0; i < units.blocks.length && !signal.aborted; i++) {
+      for (let i = from ?? units.blockAt(lookingAt(r))?.index ?? 0; i < units.blocks.length && !signal.aborted; i++) {
         const block = units.blocks[i];
+        at.current = i;
         api.goTo(block.start, { share: 0.3 });
         if (tap && !besideOf(block.el)) latest.current.toggle(block);
         for (let n = 0; n < 60 && !signal.aborted && latest.current.wordsFor(block) === undefined && !latest.current.problem; n++) await wait(500);
@@ -119,9 +131,10 @@ function useReadAloud(on: Now | null, beside: Beside) {
         host?.removeAttribute("data-said");
         if (!said) break;
       }
-      if (!signal.aborted) setReading(false);
+      if (!signal.aborted) stop();
     })();
   };
+  again.current = () => read(at.current);
   return { reading, read, stop };
 }
 

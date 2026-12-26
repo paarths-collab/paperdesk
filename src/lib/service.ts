@@ -10,6 +10,8 @@ export interface Service {
   priced: boolean;
   /** Who turns speech into text, when that isn't OpenAI ("" when nobody on the server does). */
   voice?: string;
+  /** How much quoted text it keeps of a request. Unset: as much as each task takes. */
+  contextChars?: number;
 }
 interface Told { service: Service; speech: boolean }
 
@@ -19,7 +21,7 @@ const KEY = "paperdesk.service";
 function read(value: { service?: unknown; speech?: unknown } | null): Told {
   const s = value?.service as Partial<Service> | undefined;
   const service = s && typeof s.name === "string" && s.name
-    ? { name: s.name, openAi: s.openAi !== false, webSearch: s.webSearch !== false, priced: s.priced !== false, ...(typeof s.voice === "string" ? { voice: s.voice } : {}) }
+    ? { name: s.name, openAi: s.openAi !== false, webSearch: s.webSearch !== false, priced: s.priced !== false, ...(typeof s.voice === "string" ? { voice: s.voice } : {}), ...(typeof s.contextChars === "number" && s.contextChars > 0 ? { contextChars: s.contextChars } : {}) }
     : OPENAI;
   return { service, speech: value?.speech === true };
 }

@@ -118,7 +118,9 @@ const DEFINE = [
   /^(.{1,60}?) (?:ka|ki|का|की) (?:matlab|arth|meaning|मतलब|अर्थ)(?: kya| क्या)?(?: hai| hota hai| है| होता है)?(?: batao| बताओ)?$/u,
   /^(.{1,60}?) (?:matlab|मतलब) (?:kya|क्या)(?: hai| hota hai| है| होता है)?$/u,
 ];
-const NOTE = /^\s*(?:(?:please|add a|make a|take a|write a)\s+)?(?:note\s+karo|note(?:\s+(?:down|that))?|नोट(?:\s+करो)?)\s*[:,\-–]?\s+(.+)$/iu;
+const NOTE = /^\s*(?:(?:please|add a|make a|take a|write a)\s+)?(?:note\s+karo|note(?:\s+(?:down|that))?|नोट(?:\s+करो)?)(?:\s*[:,\-–]\s*|\s+|$)(.*)$/iu;
+/** After "note", these are still part of asking for one: there is nothing to write down yet. */
+const ASKING = new Set([...SMALL, ..."down here one karo kar do likho lo लिखो लिख लो करो कर दो".split(" ")]);
 const QUESTION = /^(?:what|why|how|who|whom|when|where|which|is|are|was|were|does|do|did|can|could|should|kya|kyun|kyon|kaise|kaun|kab|kahan|क्या|क्यों|कैसे|कौन|कब|कहाँ|कहां)\b|(?:^|\s)(?:kya|kyun|kyon|kaise|kaun|क्या|क्यों|कैसे|कौन)(?=\s|$)/u;
 
 /** How many letters would have to change. */
@@ -151,12 +153,15 @@ export function understand(heard: string): Understood {
   const sure = (order: Order): Understood => ({ order, near: [] });
   const said = heard.replace(/\s+/g, " ").trim().replace(/[.!।]+$/u, "");
   if (!said) return { order: null, near: [] };
-  // What follows "note" is the person's own words, kept as said.
-  const note = NOTE.exec(said);
-  if (note) return sure({ kind: "note", text: note[1].trim() });
   const all = tidy(said), short = plain(said);
   const known = TABLE.get(all) ?? TABLE.get(short);
   if (known) return sure(known);
+  // What follows "note" is the person's own words, kept as said. With none there, a note is opened for them.
+  const note = NOTE.exec(said);
+  if (note) {
+    const text = note[1].trim().replace(/^(?:likho|लिखो)(?:\s*[:,\-–]\s*|\s+)/iu, "");
+    return sure(tidy(text).split(" ").every((w) => !w || ASKING.has(w)) ? cmd("note") : { kind: "note", text });
+  }
   for (const pattern of STOP_IN) {
     const m = pattern.exec(all) ?? pattern.exec(short), minutes = m ? numberIn(m[1]) : NaN;
     if (minutes >= 1 && minutes <= 240) return sure({ kind: "stop-in", minutes });

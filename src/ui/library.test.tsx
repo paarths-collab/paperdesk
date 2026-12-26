@@ -6,6 +6,7 @@ import { markPieces, matchDoc, minutesLeft, relatedDocs, removeQuestion, statusO
 import { Toaster } from "./toast";
 import { Library, Snippet } from "./Library";
 import { NameDialog } from "./Folders";
+import { PlayAll } from "./PlayAll";
 import { menuKeyDown } from "./focusTrap";
 import { parseHash } from "./router";
 import { act } from "react";
@@ -549,5 +550,15 @@ describe("dialogs and menus", () => {
     menuKeyDown({ key: "ArrowDown", currentTarget: box, preventDefault() {} });
     expect(document.activeElement).toBe(a);
     box.remove();
+  });
+});
+
+describe("play all", () => {
+  it("leaves out what has no text to read", async () => {
+    const docs = [makeDoc({ id: "a", title: "Rockets" }), makeDoc({ id: "b", title: "Only a picture", words: 0, text: "", html: "", previewOnly: true }), makeDoc({ id: "c", title: "Gardens" })];
+    await render(<PlayAll docs={docs} />);
+    await click(byText(document.body, "button", "Play all"));
+    expect([...document.querySelectorAll(".playall li span")].map((e) => e.textContent)).toEqual(["Rockets", "Gardens"]);
+    cleanup();
   });
 });

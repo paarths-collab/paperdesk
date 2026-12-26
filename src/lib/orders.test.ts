@@ -69,3 +69,12 @@ describe("what is said to the reader", () => {
     expect(understand("stop in 9000 minutes").order).toBeNull();
   });
 });
+
+describe("asking for a note", () => {
+  it.each(["note", "note likho", "नोट लिखो", "note please", "note this", "make a note please", "note that down", "note it down", "take a note", "नोट करो", "note likho please"])("“%s” opens one and saves none of those words", (said) => {
+    expect(understand(said).order).toEqual({ kind: "command", id: "note" });
+  });
+  it.each([["note this is the main point", "this is the main point"], ["note likho Ravi se poochna", "Ravi se poochna"], ["note: down with it all", "down with it all"]])("keeps the words of “%s”", (said, text) => {
+    expect(understand(said).order).toEqual({ kind: "note", text });
+  });
+});

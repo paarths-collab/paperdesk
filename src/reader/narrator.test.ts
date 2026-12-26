@@ -529,3 +529,17 @@ describe("a passage that was asked for", () => {
     expect(n.state()).toMatchObject({ playing: false, active: false, ended: "passage" });
   });
 });
+
+describe("a voice from elsewhere", () => {
+  it("is slowed over hard passages too", () => {
+    page("<p>One sentence that is hard going.</p>");
+    const paid = { prime: vi.fn(), say: vi.fn(), stop: vi.fn(), rate: vi.fn() };
+    const n = makeNarrator({ ...host(), slow: () => 2 });
+    made.push(n);
+    n.setPaid(paid);
+    n.play();
+    expect(paid.say.mock.calls[0][1]).toBe(0.5);
+    n.setRate(1.5);
+    expect(paid.rate).toHaveBeenLastCalledWith(0.75);
+  });
+});

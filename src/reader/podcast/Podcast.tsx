@@ -6,18 +6,20 @@ import { RATES } from "../../lib/reading";
 import { AiBy } from "../../ui/AiTask";
 import { useAiHelp } from "../aiHelp";
 import { InDock } from "../dock";
-import { useCommand, useKitEvent, useReader } from "../reader";
+import { useCommand, useReader } from "../reader";
 import { Seg, Sheet } from "../sheet";
 import { Icon } from "../shared";
 import { makeAwake, makeButtons } from "../listen/device";
 import { guessLang } from "../listen/language";
 import { rateSaid } from "../listen/say";
 import { voicesFor } from "../listen/voices";
+import { join, take, type Sound } from "../sounding";
 import { useNaturalVoice, useMaySpeak } from "./natural";
+import { useService } from "../../lib/service";
 import { PaidToggle } from "./PaidToggle";
 import { deviceVoice, makeLinePlayer, paidVoice, type LinePlayer, type PlayState } from "./player";
 import { useQueue } from "./queue";
-import { choicesFor, keptTalks, makeTalk, passageOf, type Choice, type Minutes, type Talk, type What } from "./script";
+import { choicesFor, keptTalks, makeTalk, passageOf, planFor, roomFor, type Choice, type Minutes, type Talk, type What } from "./script";
 import "./podcast.css";
 
 const SPEAKER = { A: "First voice", B: "Second voice" } as const;
@@ -28,6 +30,7 @@ export function Podcast() {
   const [talk, setTalk] = useState<Talk | null>(null);
   const [state, setState] = useState<PlayState | null>(null);
   const player = useRef<LinePlayer | null>(null);
+  const sound = useRef<Sound | null>(null);
   const paid = useMaySpeak() && !!settings.paidVoice;
   useNaturalVoice();
 
@@ -59,18 +62,29 @@ export function Podcast() {
     });
     player.current = p;
     setState(p.state());
-    if (opening.current?.talk === talk && opening.current.play) { api?.narrator.pause(); p.play(0); }
+    const mine: Sound = {
+      playing: () => p.state().playing,
+      pause: () => p.pause(),
+      resume: () => { if (player.current === p) play(); },
+      stopAfter: (minutes) => p.stopAfter(minutes ?? 0),
+      skip: (by) => p.skip(by),
+    };
+    sound.current = mine;
+    const leave = api ? join(api, mine) : undefined;
+    if (opening.current?.talk === talk && opening.current.play) play(0);
     opening.current = null;
-    return () => { p.close(); player.current = null; setState(null); };
+    return () => { leave?.(); p.close(); player.current = null; sound.current = null; setState(null); };
   }, [talk]);
   // Switching the paid voice on or off changes who says the next line.
   const was = useRef(paid);
   useEffect(() => { if (was.current !== paid) { was.current = paid; player.current?.setVoice(voice()); } }, [paid]);
-  // One voice at a time.
-  useKitEvent("narration", (s) => { if (s.playing) player.current?.pause(); });
 
   const playing = !!state?.playing;
-  const play = (from?: number) => { api?.narrator.pause(); player.current?.play(from); };
+  /** Starts it, with everything else quiet. */
+  function play(from?: number) {
+    if (api && sound.current) take(api, sound.current);
+    player.current?.play(from);
+  }
   const toggle = () => (player.current?.state().playing ? player.current.pause() : play());
   const speed = (by: 1 | -1) => {
     const p = player.current;
@@ -224,6 +238,7 @@ function Make({ onMade }: { onMade(t: Talk): void }) {
   const [busy, setBusy] = useState<{ i: number; n: number } | null>(null);
   const [error, setError] = useState("");
   const stop = useRef<AbortController | null>(null);
+  const room = roomFor(help.share, useService().contextChars);
   useEffect(() => () => stop.current?.abort(), []);
   const choice = choices.find((c) => c.what === what) ?? choices[0];
   const listen = <button type="button" className="rx-btn" onClick={() => { r.setSheet(null); r.run("listen"); }}><Icon name="headphones" />Listen to it read aloud</button>;
@@ -236,12 +251,13 @@ function Make({ onMade }: { onMade(t: Talk): void }) {
     );
   }
   if (!choice) return <p className="rx-note">There are no words to talk about yet.</p>;
+  const { from } = planFor(choice, minutes, room);
   async function make() {
     const control = (stop.current = new AbortController());
     setError("");
     setBusy({ i: 1, n: 1 });
     try {
-      const talk = await makeTalk(r.doc.id, choice, minutes, (text) => help.context({ text }), control.signal, (i, n) => setBusy({ i, n }));
+      const talk = await makeTalk(r.doc.id, choice, minutes, (text) => help.context({ text }), control.signal, (i, n) => setBusy({ i, n }), room);
       if (!control.signal.aborted) onMade(talk);
     } catch (e) {
       if (!control.signal.aborted) setError(e instanceof Error ? e.message : "It couldn’t be made. Try again.");
@@ -254,6 +270,7 @@ function Make({ onMade }: { onMade(t: Talk): void }) {
       <p>Two voices talk through the main ideas. Made once, then kept with this item.</p>
       {choices.length > 1 && <Seg name="What to talk about" value={choice.what} options={choices.map((c) => [c.what, c.name] as const)} onPick={setWhat} />}
       <Seg name="How long" value={minutes} options={[[3, "3 min"], [6, "6 min"], [10, "10 min"]] as const} onPick={setMinutes} />
+      {from !== choice.from && <p className="rx-note">It’s too long to send all of it, so this will be made from {from}.</p>}
       <PaidToggle />
       {error && <p className="rx-note" role="alert">{error}</p>}
       {busy ? (

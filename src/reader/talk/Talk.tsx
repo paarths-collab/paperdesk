@@ -9,6 +9,7 @@ import { useAiHelp } from "../aiHelp";
 import { InDock } from "../dock";
 import { useCommand, useReader } from "../reader";
 import { Icon } from "../shared";
+import { soundingOf, type Sound } from "../sounding";
 import { act, type Done } from "./act";
 import { earsFor, HearError, type Ears, type Listening } from "./hear";
 import "./talk.css";
@@ -58,20 +59,25 @@ function Hearing({ ears, to }: { ears: Ears; to: string }) {
   const r = useReader(), help = useAiHelp();
   const [line, setLine] = useState<Line | null>(null);
   const [lang, setLang] = useState(() => read(LANG) ?? (navigator.language?.startsWith("hi") ? "hi-IN" : navigator.language || "en-GB"));
-  const hearing = useRef<Listening | null>(null), wasPlaying = useRef(false), pending = useRef(""), watching = useRef(0);
+  const hearing = useRef<Listening | null>(null), wasPlaying = useRef<Sound | null>(null), pending = useRef(""), watching = useRef(0);
   const latest = useRef(r);
   latest.current = r;
   useEffect(() => () => { hearing.current?.cancel(); clearInterval(watching.current); }, []);
 
-  const resume = () => { const n = latest.current.api?.narrator; if (wasPlaying.current && n && !n.state().playing) latest.current.run("listen"); wasPlaying.current = false; };
+  /** What was quietened for the microphone goes on, unless something else is being heard by now. */
+  const resume = () => {
+    const was = wasPlaying.current;
+    wasPlaying.current = null;
+    if (was && latest.current.api && !soundingOf(latest.current).playing()) was.resume();
+  };
   const close = () => { hearing.current?.cancel(); hearing.current = null; pending.current = ""; setLine(null); resume(); };
 
   /** Waits for an answer to appear in a sheet, then says it. */
-  function sayWhenThere(selector: string) {
+  function sayWhenThere(answer: () => string) {
     clearInterval(watching.current);
     let tries = 0, before = "";
     watching.current = window.setInterval(() => {
-      const text = [...document.querySelectorAll<HTMLElement>(selector)].map((e) => e.textContent?.trim()).join(" ").trim();
+      const text = answer();
       // Said once it has stopped growing.
       if (text && text === before) { clearInterval(watching.current); say(text, "en"); }
       else if (++tries > 80) clearInterval(watching.current);
@@ -95,9 +101,9 @@ function Hearing({ ears, to }: { ears: Ears; to: string }) {
       return;
     }
     pending.current = "";
-    const listening = wasPlaying.current, done = act(now, order, listening);
+    const listening = !!wasPlaying.current, done = act(now, order, listening);
     setLine({ at: "said", heard, done });
-    if (done.hold) wasPlaying.current = false;
+    if (done.hold) wasPlaying.current = null;
     if (listening && done.aloud) say(done.aloud, "en");
     else if (listening && done.answer) sayWhenThere(done.answer);
     else if (!done.hold) setTimeout(resume, 0);
@@ -105,8 +111,11 @@ function Hearing({ ears, to }: { ears: Ears; to: string }) {
 
   async function listen() {
     const now = latest.current;
-    wasPlaying.current ||= !!now.api?.narrator.state().playing;
-    now.api?.narrator.pause();
+    if (now.api) {
+      const sound = soundingOf(now);
+      if (sound.playing()) wasPlaying.current = sound;
+      sound.pause();
+    }
     window.speechSynthesis?.cancel();
     clearInterval(watching.current);
     setLine({ at: "listening" });
