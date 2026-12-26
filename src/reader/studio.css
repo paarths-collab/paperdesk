@@ -1,11 +1,11 @@
 /* Studio: serif headlines, reading goals and a docked research
    panel. Ported from prototypes/c-studio.html. Colours come from ../palette.css; page-level variables apply only while
    <html data-look="studio">; everything else is scoped under .rd-studio. */
-:root[data-look="studio"]{--mono:"IBM Plex Mono",ui-monospace,monospace;--display:"Fraunces",Georgia,serif;--read-font:"Literata",Georgia,serif;--fs:19px;--lh:1.72;--measure:728px;--panel:400px;--rail:60px;--kit-radius:10px}
+:root[data-look="studio"]{--mono:"IBM Plex Mono",ui-monospace,monospace;--display:"Fraunces Variable",Georgia,serif;--read-font:"Literata Variable",Georgia,serif;--fs:19px;--lh:1.72;--measure:728px;--panel:400px;--rail:60px;--kit-radius:10px}
 :root[data-look="studio"][data-font="spectral"]{--read-font:"Spectral",Georgia,serif}
-:root[data-look="studio"][data-font="literata"]{--read-font:"Literata",Georgia,serif}
-:root[data-look="studio"][data-font="fraunces"]{--read-font:"Fraunces",Georgia,serif}
-:root[data-look="studio"][data-font="sans"]{--read-font:"Inter",system-ui,sans-serif}
+:root[data-look="studio"][data-font="literata"]{--read-font:"Literata Variable",Georgia,serif}
+:root[data-look="studio"][data-font="fraunces"]{--read-font:"Fraunces Variable",Georgia,serif}
+:root[data-look="studio"][data-font="sans"]{--read-font:"Inter Variable",system-ui,sans-serif}
 :root[data-look="studio"][data-leading="tight"]{--lh:1.55}
 :root[data-look="studio"][data-leading="normal"]{--lh:1.6}
 :root[data-look="studio"][data-leading="loose"]{--lh:1.92}
@@ -31,7 +31,7 @@
 .rd-studio .rail .grow{flex:1}
 
 /* Layout */
-.rd-studio .wrap{margin-left:calc(var(--rail) + var(--toc,0px) + var(--pl,0px));margin-right:var(--pr,0px);transition:margin .28s}
+.rd-studio .wrap{margin-left:calc(var(--rail) + var(--toc,0px) + var(--pl,0px));margin-right:var(--pr,0px)}
 [data-panel="below"] .rd-studio main{padding-bottom:calc(var(--pb,0px) + 120px)}
 /* Bars that hide while scrolling down (Layout → "Hide the bars while scrolling down") */
 .rd-studio .strip{transition:transform .3s}
@@ -46,13 +46,7 @@
 .rd-studio .chip:hover{border-color:var(--muted)}
 .rd-studio .chip .i{width:15px;height:15px}
 .rd-studio .chip.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-line)}
-.rd-studio .chip.mono,.rd-studio .listen .mono{font:500 13px/20px var(--ui-font);text-transform:none;letter-spacing:normal}
-.rd-studio .listen{display:flex;align-items:center;gap:2px;border:1px solid var(--rule);border-radius:99px;padding:2px}
-.rd-studio .listen button{all:unset;cursor:pointer;height:28px;min-width:28px;padding:0 6px;display:grid;place-items:center;border-radius:99px;color:var(--ink)}
-.rd-studio .listen button:hover{background:color-mix(in srgb,var(--ink) 9%,transparent)}
-.rd-studio .listen .i{width:15px;height:15px}
-.rd-studio .listen .lbl{padding:0 10px 0 4px;color:var(--muted);white-space:nowrap}
-.rd-studio .listen[data-active="false"] .ctl{display:none}
+.rd-studio .chip.mono{font:500 13px/20px var(--ui-font);text-transform:none;letter-spacing:normal}
 .rd-studio .pct{color:var(--muted);white-space:nowrap}
 @media (max-width:760px){.rd-studio .crumbs,.rd-studio .pct{display:none}}
 
@@ -87,37 +81,39 @@
 .rd-studio .article-body blockquote{margin:1.8em 0;padding:1.1em 1.3em;border:1px solid var(--rule);border-radius:12px;background:var(--card)}
 .rd-studio .article-body blockquote p{margin:0 0 .5em;font:italic 400 1.15em/1.5 var(--display)}
 .rd-studio .article-body cite{font:normal 11px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-.rd-studio .article-body ul{padding-left:1.1em;margin:0 0 1.2em}
-.rd-studio .article-body li{margin-bottom:.5em;padding-left:.3em}
+.rd-studio .article-body ul{padding-inline-start:1.1em;margin:0 0 1.2em}
+.rd-studio .article-body li{margin-bottom:.5em;padding-inline-start:.3em}
 .rd-studio .article-body ul > li::marker{content:"◆  ";font-size:.6em;color:var(--accent)}
-.rd-studio .pullquote{margin:2em 0;text-align:left}
+.rd-studio .pullquote{margin:2em 0;text-align:start}
 .rd-studio .pullquote p{margin:0!important;font:italic 500 1.75em/1.25 var(--display);color:var(--accent);text-wrap:balance}
 .rd-studio .table-figure{margin:1.8em 0;border:1px solid var(--rule);border-radius:12px;padding:16px 18px;background:var(--card);overflow-x:auto}
 .rd-studio .table-figure figcaption{display:flex;justify-content:space-between;gap:10px;font:500 11px/1.4 var(--mono);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:10px}
 .rd-studio .chart-btn{all:unset;cursor:pointer;color:var(--accent);white-space:nowrap}
 .rd-studio .table-figure table{width:100%;border-collapse:collapse;font:400 14px/1.4 var(--mono);font-variant-numeric:tabular-nums}
-.rd-studio .table-figure th{text-align:right;font-weight:500;font-size:11px;color:var(--muted);padding:6px 0;border-bottom:1px solid var(--rule);text-transform:uppercase;letter-spacing:.08em}
-.rd-studio .table-figure td{text-align:right;padding:9px 0;border-bottom:1px solid var(--rule)}
+.rd-studio .table-figure th{text-align:end;font-weight:500;font-size:11px;color:var(--muted);padding:6px 0;border-bottom:1px solid var(--rule);text-transform:uppercase;letter-spacing:.08em}
+.rd-studio .table-figure td{text-align:end;padding:9px 0;border-bottom:1px solid var(--rule)}
 .rd-studio .table-figure tr:last-child td{border-bottom:0}
-.rd-studio .table-figure th:first-child,.rd-studio .table-figure td:first-child{text-align:left}
+.rd-studio .table-figure th:first-child,.rd-studio .table-figure td:first-child{text-align:start}
 .rd-studio .article-body table{max-width:100%;border-collapse:collapse;font:400 14px/1.4 var(--mono);font-variant-numeric:tabular-nums;display:block;overflow-x:auto}
-.rd-studio .article-body td,.rd-studio .article-body th{padding:8px 6px;border-bottom:1px solid var(--rule);text-align:left}
+.rd-studio .article-body td,.rd-studio .article-body th{padding:8px 6px;border-bottom:1px solid var(--rule);text-align:start}
 .rd-studio .article-body img{display:block;max-width:100%;height:auto;margin:1.4em auto;border-radius:10px}
 .rd-studio .article-body figure:not(.table-figure){margin:1.8em 0}
 .rd-studio .article-body figure:not(.table-figure) figcaption{font:500 11px/1.5 var(--mono);letter-spacing:.06em;color:var(--muted);text-align:center;margin-top:10px}
 .rd-studio .article-body a{color:var(--accent)}
 .rd-studio .article-body h3{margin:1.8em 0 .5em;font:italic 600 1.2em/1.25 var(--display)}
-.rd-studio .article-body ol{padding-left:1.4em;margin:0 0 1.2em}
+.rd-studio .article-body ol{padding-inline-start:1.4em;margin:0 0 1.2em}
 .rd-studio .article-body pre{white-space:pre-wrap;font:14px/1.5 var(--mono);background:var(--card);border:1px solid var(--rule);padding:12px;border-radius:10px}
 [data-mode="dark"] .rd-studio .article-body img{filter:brightness(.88)}
 [data-mode="eyesafe"] .rd-studio .article-body img{filter:sepia(.3) brightness(.92)}
 .rd-studio [contenteditable][data-placeholder]:empty::before{content:attr(data-placeholder);color:var(--muted)}
-/* Narration: the paragraph being read stays bright, the rest steps back */
+/* Narration: the paragraph being read stays bright, the rest steps back. Its colour changes, not its opacity: that
+   leaves highlights as they are (and Chromium without a graphics card shows them in a wrong colour while they fade). */
 .rd-studio .kit-reading{position:relative}
-.rd-studio .kit-reading::before{content:"";position:absolute;left:-22px;top:.35em;bottom:.35em;width:2px;border-radius:2px;background:var(--accent)}
+.rd-studio .kit-reading::before{content:"";position:absolute;inset-inline-start:-22px;top:.35em;bottom:.35em;width:2px;border-radius:2px;background:var(--accent)}
 .rd-studio .article-body h2.kit-reading::before{content:"";display:block}
-[data-narrating="on"] .rd-studio .article-body :is(p,h2,li,figure,aside):not(.kit-reading):not(.kit-reading *):not(:has(.kit-reading)){opacity:.42;transition:opacity .4s}
-.rd-studio .article-body :is(p,h2,li,figure,aside){transition:opacity .4s}
+[data-narrating="on"] .rd-studio .article-body{color:color-mix(in srgb,var(--ink) 62%,var(--bg))}
+[data-narrating="on"] .rd-studio .article-body .kit-reading{color:var(--ink)}
+@media (prefers-reduced-motion:no-preference){.rd-studio .article-body :is(p,h2,h3,h4,li):not(li *){transition:color .3s}}
 
 /* Minimap of highlights */
 .rd-studio .minimap{position:fixed;top:84px;bottom:calc(var(--pb,0px) + 40px);width:14px;z-index:20;right:calc(var(--pr,0px) + 16px);transition:right .28s}
@@ -129,22 +125,18 @@
 .rd-studio .minimap .dot{all:unset;cursor:pointer;position:absolute;left:2px;width:10px;height:10px;border-radius:50%;background:var(--hl);transform:translateY(-50%);box-shadow:0 0 0 2px var(--bg)}
 @media (max-width:900px){.rd-studio .minimap{display:none}}
 
-/* Contents drawer */
-.rd-studio .toc{position:fixed;left:var(--rail);top:0;bottom:0;z-index:34;width:300px;max-width:100vw;padding:22px 20px;background:var(--surface);border-right:1px solid var(--rule);transform:translateX(-110%);transition:transform .25s;overflow:auto}
+/* Contents drawer (what is in it: nav/nav.css) */
+.rd-studio .toc{position:fixed;left:var(--rail);top:0;bottom:0;z-index:34;display:flex;flex-direction:column;width:320px;max-width:86vw;background:var(--surface);border-right:1px solid var(--rule);transform:translateX(calc(-100% - var(--rail) - 12px));transition:transform .25s}
 .rd-studio .toc.is-open{transform:none}
 [data-toc="docked"] .rd-studio .toc{width:260px;z-index:30;transition:none}
 [data-focus="on"][data-toc="docked"] .rd-studio .toc{display:none}
+@media (prefers-reduced-motion:reduce){.rd-studio .toc{transition:none}}
 [data-focus="on"]{--toc:0px!important}
-.rd-studio .toc h3{margin:0 0 18px;color:var(--muted)}
-.rd-studio .toc button{all:unset;cursor:pointer;display:flex;gap:12px;align-items:baseline;padding:10px 0;width:100%;border-bottom:1px solid var(--rule);font:400 15px/1.35 var(--display)}
-.rd-studio .toc button .n{font:500 11px/1 var(--mono);color:var(--muted);flex:none;width:22px}
-.rd-studio .toc button.read .n{color:var(--accent)}
-.rd-studio .toc button .c{margin-left:auto;font:500 11px/1 var(--mono);color:var(--muted)}
-
 
 /* Settings */
-.rd-studio .sheet{position:fixed;left:calc(var(--rail) + 12px);bottom:16px;z-index:50;width:300px;max-height:calc(100vh - 32px);overflow:auto;padding:18px;border-radius:14px;background:var(--surface);border:1px solid var(--rule);box-shadow:var(--lift-2);font-size:13px;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .18s,transform .18s}
+.rd-studio .sheet{position:fixed;left:calc(var(--rail) + 12px);bottom:16px;z-index:85;width:300px;max-height:calc(100dvh - 32px);overflow:auto;padding:18px;outline:0;border-radius:14px;background:var(--surface);border:1px solid var(--rule);box-shadow:var(--lift-2);font-size:13px;opacity:0;transform:translateY(8px);pointer-events:none;transition:opacity .18s,transform .18s}
 .rd-studio .sheet.is-open{opacity:1;transform:none;pointer-events:auto}
+.rd-studio .sheet :is(button,input,summary):focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .rd-studio .sheet h3{margin:0 0 8px;color:var(--muted);font-weight:500}
 .rd-studio .sheet .grp{margin-bottom:16px}
 .rd-studio .seg{display:flex;flex-wrap:wrap;border:1px solid var(--rule);border-radius:9px;padding:3px;gap:3px}
@@ -154,12 +146,31 @@
 .rd-studio .stepper{display:flex;align-items:center;justify-content:space-between;border:1px solid var(--rule);border-radius:9px;padding:3px}
 .rd-studio .stepper button{all:unset;cursor:pointer;width:44px;height:28px;display:grid;place-items:center;border-radius:6px;font-size:17px}
 .rd-studio .switchrow{display:flex;justify-content:space-between;align-items:center}
+.rd-studio .sheet summary{display:flex;align-items:center;gap:6px;width:max-content;max-width:100%;min-height:36px;margin-top:4px;border-radius:8px;color:var(--muted);cursor:pointer;list-style:none}
+.rd-studio .sheet summary::-webkit-details-marker{display:none}
+.rd-studio .sheet summary::before{content:"";width:6px;height:6px;margin:0 3px 0 2px;border:solid currentColor;border-width:1.6px 1.6px 0 0;transform:rotate(45deg);transition:transform .15s}
+.rd-studio .sheet details[open] > summary::before{transform:rotate(135deg)}
+@media (prefers-reduced-motion:reduce){.rd-studio .sheet,.rd-studio .sheet summary::before{transition:none}}
+.rd-studio .sheet summary:hover{color:var(--ink)}
+.rd-studio .sheet summary small{color:var(--accent);font-size:12px}
+.rd-studio .sheet .wy-spacing{padding-top:6px}
+.rd-studio .wy-spacing > .hint{margin:0 0 12px}
+.rd-studio .slide{display:grid;grid-template-columns:1fr auto;gap:0 10px;margin-bottom:8px}
+.rd-studio .slide > span:last-of-type{color:var(--muted)}
+.rd-studio .slide input{grid-column:1/-1}
 .rd-studio .hint{margin:8px 0 0;color:var(--muted);font-size:12px;line-height:1.4}
 .rd-studio .seg .i{width:14px;height:14px;display:inline-block;vertical-align:-2px;margin-right:4px}
 .rd-studio .switch{all:unset;cursor:pointer;width:36px;height:20px;border-radius:99px;background:var(--line);position:relative}
 .rd-studio .switch::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--surface);transition:.2s}
 .rd-studio .switch[aria-pressed="true"]{background:var(--accent)}
 .rd-studio .switch[aria-pressed="true"]::after{left:19px;background:var(--on-accent)}
+/* Fingers need more room than a mouse. */
+@media (pointer:coarse){
+  .rd-studio .sheet .seg button{box-sizing:border-box;min-height:44px;padding:12px 4px}
+  .rd-studio .sheet .stepper button{width:52px;height:44px}
+  .rd-studio .sheet :is(summary,.switchrow,.chip){min-height:44px}
+  .rd-studio .sheet .switch::before{content:"";position:absolute;inset:-12px -10px}
+}
 
 .rd-studio .end{margin-top:56px;padding:22px;border:1px dashed var(--rule);border-radius:14px;text-align:center}
 .rd-studio .end p{margin:0 0 14px;font:italic 400 18px/1.4 var(--display)}
@@ -167,6 +178,7 @@
 
 [data-focus="on"] .rd-studio .rail,[data-focus="on"] .rd-studio .strip,[data-focus="on"] .rd-studio .minimap,[data-focus="on"] .rd-studio .goalcard{display:none}
 [data-focus="on"] .rd-studio .wrap{margin-left:0}
+[data-focus="on"] .rd-studio .article-body{margin-top:26px}
 /* Focus mode always shows a way out (Esc and F work too); it moves left of the research panel */
 .rd-studio .focus-exit{all:unset;cursor:pointer;position:fixed;top:12px;right:16px;z-index:35;display:none;align-items:center;gap:8px;height:44px;padding:0 16px;border:1px solid var(--rule);border-radius:99px;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);color:var(--ink);box-shadow:0 8px 24px rgba(0,0,0,.25);font:500 11px/1 var(--mono);letter-spacing:.1em;text-transform:uppercase}
 .rd-studio .focus-exit:hover{border-color:var(--muted)}
@@ -184,14 +196,16 @@
 /* Phones: the rail becomes a small bar at the bottom (Library, Contents, Focus) that slides away while you scroll down */
 @media (max-width:700px){
   :root[data-look="studio"]{--rail:0px}
-  .rd-studio .rail{top:auto;right:0;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:max-content;margin:0 auto;flex-direction:row;gap:2px;padding:4px;border:1px solid var(--rule);border-radius:16px;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 10px 30px rgba(0,0,0,.3);transition:transform .3s,opacity .3s}
+  .rd-studio .rail{top:auto;right:0;bottom:calc(12px + env(safe-area-inset-bottom,0px));width:max-content;max-width:calc(100vw - 12px);box-sizing:border-box;margin:0 auto;flex-direction:row;gap:2px;padding:4px;border:1px solid var(--rule);border-radius:16px;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 10px 30px rgba(0,0,0,.3);transition:transform .3s,opacity .3s}
   [data-scroll="down"] .rd-studio .rail:not(:has(:focus-visible)){transform:translateY(calc(100% + 24px));opacity:0;pointer-events:none}
   .rd-studio .rail .grow,.rd-studio .rail .r-aa{display:none}
-  .rd-studio .rail .rbtn{width:64px;height:46px;gap:4px;align-content:center}
+  .rd-studio .rail .rbtn{flex:0 1 64px;width:64px;min-width:0;height:46px;gap:4px;align-content:center}
   .rd-studio .rail .rbtn .i{width:18px;height:18px}
   .rd-studio .rl{display:block;font:500 9px/1 var(--mono);letter-spacing:.08em;text-transform:uppercase}
-  .rd-studio .toc{padding-bottom:96px}
+  .rd-studio .toc{z-index:42}
   .rd-studio .strip{padding:0 14px;gap:8px}
   .rd-studio .phone-only{display:inline-flex!important}
-  .rd-studio .listen .lbl{display:none}
 }
+@media (max-width:639px){.rd-studio .rail .r-lay{display:none}} /* in the ⋯ menu there */
+/* Narrow phones, or large letters: the buttons at the top keep their names for screen readers only. */
+@media (max-width:380px){.rd-studio .strip .wd{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}.rd-studio .strip .chip{position:relative}}

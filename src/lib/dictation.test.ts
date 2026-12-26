@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db, setCurrentUser } from "./db";
 import { MAX_RECORDING_BYTES, recoverInterruptedRecordings, saveAudioFile, startRecording, transcribeDraft } from "./dictation";
 import { ReaderError } from "./types";
+import { getSettings, setSettings } from "./repo";
 beforeEach(() => setCurrentUser(`voice-${crypto.randomUUID()}`));
 afterEach(() => vi.unstubAllGlobals());
 const file = () => new File(["artificial test audio"], "test.webm", { type: "audio/webm" });
@@ -12,9 +13,22 @@ describe("recoverable voice drafts", () => {
     vi.stubGlobal("fetch", vi.fn(async () => { expect((await db().dictations.get(draft.id))?.audio.size).toBeGreaterThan(0); throw new Error("Offline"); }));
     await expect(transcribeDraft(draft.id)).rejects.toThrow("Offline"); expect((await db().dictations.get(draft.id))?.error).toBe("Offline"); expect((await db().dictations.get(draft.id))?.noteId).toBe("original-note");
   });
+  it("says it is the connection when there is none, and that nothing is lost", async () => {
+    const draft = await saveAudioFile(file(), "note");
+    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("Failed to fetch"); }));
+    vi.stubGlobal("navigator", { onLine: false });
+    await expect(transcribeDraft(draft.id)).rejects.toThrow();
+    expect((await db().dictations.get(draft.id))?.error).toBe("You’re offline. Your recording is saved. Turn it into text when you’re connected.");
+  });
   it("stores the transcript before insertion and reuses it without another paid call", async () => {
     const draft = await saveAudioFile(file(), "note"); const f = vi.fn(async () => Response.json({ text: "Hello <script> stays literal." })); vi.stubGlobal("fetch", f);
     expect((await transcribeDraft(draft.id)).text).toBe("Hello <script> stays literal."); await transcribeDraft(draft.id); expect(f).toHaveBeenCalledTimes(1); expect((await db().dictations.get(draft.id))?.audio.size).toBeGreaterThan(0);
+  });
+  it("sends nothing while AI is off, also when a saved recording is retried, and keeps the recording", async () => {
+    const draft = await saveAudioFile(file(), "note"); const f = vi.fn(); vi.stubGlobal("fetch", f);
+    const s = await getSettings(); await setSettings({ ai: { ...s.ai, enabled: false } });
+    await expect(transcribeDraft(draft.id)).rejects.toThrow("AI is off");
+    expect(f).not.toHaveBeenCalled(); expect((await db().dictations.get(draft.id))?.audio.size).toBeGreaterThan(0);
   });
   it("refuses empty, unsupported or oversized uploads before storage", async () => {
     await expect(saveAudioFile(new File([], "empty.webm"), "n")).rejects.toThrow(/nonempty/);
@@ -48,6 +62,20 @@ describe("recoverable voice drafts", () => {
     const stop = vi.fn(); vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: async () => ({ getTracks: () => [{ stop }] }) } });
     vi.stubGlobal("MediaRecorder", class { static isTypeSupported() { return true; } constructor() { throw new Error("Unsupported codec"); } });
     await expect(startRecording("n", { onStopped: vi.fn(), onError: vi.fn() })).rejects.toThrow("Unsupported codec"); expect(stop).toHaveBeenCalledOnce();
+  });
+  it("never sends a recording of an item that is kept away from AI, or was when that item is gone", async () => {
+    const send = vi.fn(async () => Response.json({ text: "words" })); vi.stubGlobal("fetch", send);
+    await db().docs.put({ id: "locked", noAi: true } as never);
+    for (const of of [{ docId: "locked" }, { docId: "removed", held: true }]) {
+      const draft = await saveAudioFile(file(), "", of);
+      await expect(transcribeDraft(draft.id)).rejects.toThrow("You keep this item away from AI");
+      expect(await db().dictations.get(draft.id)).toMatchObject({ ...of, text: "", error: "" });
+    }
+    expect(send).not.toHaveBeenCalled();
+    // The lock lifted, it goes like any other.
+    await db().docs.update("locked", { noAi: false });
+    const open = await saveAudioFile(file(), "", { docId: "locked", held: true });
+    expect((await transcribeDraft(open.id)).text).toBe("words");
   });
   it("a double Retry makes one paid request and both callers get the result", async () => {
     const draft = await saveAudioFile(file(), "note");

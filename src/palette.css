@@ -6,8 +6,8 @@
 
    --accent is safe for text on --bg and --surface; --on-accent is the text that goes on top of it.
    --rule separates, --line outlines things you can press or type in.
-   Backgrounds and inks are repeated in reader/appearance.ts (previews, browser bar); palette.test.ts
-   checks that they match and that text stays readable. */
+   Backgrounds and inks are repeated in reader/appearance.ts (previews, browser bar) and in the head of
+   index.html (the page before this file arrives); palette.test.ts checks that they match and that text stays readable. */
 
 :root,
 :root[data-theme="paper"] {

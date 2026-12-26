@@ -1,0 +1,634 @@
+// Goes through the core of Paperdesk in a real browser the way a reader would: from the first visit to the flashcard on the next day.
+// Then it checks what only a browser can tell: that highlights stay on their words in every typeface and size, that a long book
+// doesn't hold up a slow phone, and that every screen can be used with a screen reader and with a thumb.
+//   npm run build && npm run test:browser
+// Playwright isn't a dependency of this project. Without it (npm install --global playwright) the check is skipped.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { failedAt, findPlaywright, freePort, startServer, watch, withoutPlaywright } from './browser.mjs';
+
+const PHONE = { width: 390, height: 844 }, DESK = { width: 1280, height: 860 };
+const HABIT = `# The habit of noticing
+
+Most days pass without being seen. We walk the same street for years and could not say what colour the doors are. Nothing is wrong with our eyes. They look, and the mind waves everything through.
+
+This essay is about getting some of it back. It takes no talent and very little time. It does take a question, asked again and again, until asking it becomes a habit of its own.
+
+## Why it fades
+
+The mind saves **effort** wherever it can. What it has met a hundred times it no longer shows us, because it already knows what is there. That is a kindness on the way to work, and a loss everywhere else.
+
+A small child has no such filter. Every beetle stops the walk. Grown people hurry the child along, and in time the child learns to hurry too. Noticing isn’t forgotten in one day. It is worn away.
+
+- a street you take every morning
+- a face you have known for years
+- the first page of a book you love
+
+## What helps
+
+A question helps most. Ask what is different today, and the street comes back. The answer matters less than the asking, for the asking opens the eyes before there is anything to see.
+
+Drawing helps as well, even drawing badly. A hand that has to follow the line of a roof finds out how little the eye had taken in. Five minutes with a pencil are worth an hour of looking.
+
+> Attention is the rarest and purest form of generosity, somebody once wrote, and it costs nothing but the hurry.
+
+Slowness helps, but only when it is chosen. Waiting for a late train doesn’t count. Walking to the station by the long way does.
+
+## What it changes
+
+People who practise this tell the same story. Nothing new happens to them, and yet their days grow longer. A week holds more, because more of it was there.
+
+| Practice | Time |
+| --- | --- |
+| One question on the way to work | a minute |
+| One drawing a week | five minutes |
+
+Memory changes too. What was noticed is remembered, and what was only passed by is gone by evening. A day that left no trace feels, looking back, as if it had never been.
+
+So the habit is small and the gain is large. Begin with one street, one question and one minute. Tomorrow, ask again.
+`;
+/** About 250,000 words in fifty chapters, the length of a very long novel. */
+const longBook = () => {
+  const words = 'the reader turned another page and found that every small idea led to a larger one because attention grows slowly when it is given room to rest among quiet sentences and patient words that carry meaning'.split(' ');
+  let seed = 7;
+  const pick = (n) => ((seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) >>> 8) % n;
+  const sentence = () => { const line = Array.from({ length: 8 + pick(16) }, () => words[pick(words.length)]).join(' '); return line[0].toUpperCase() + line.slice(1) + '.'; };
+  return Array.from({ length: 50 }, (_, c) => `Chapter ${c + 1}\n\n` + Array.from({ length: 63 }, () => Array.from({ length: 5 }, sentence).join(' ')).join('\n\n')).join('\n\n');
+};
+
+/** The rows of a table as the app stored them; `rows` are put into it first. (Only for looking behind the screen, and for settings that
+ *  would take a hundred presses. Everything else goes through the app.) */
+const table = (page, name, rows) => page.evaluate(async ({ name, rows }) => {
+  const db = await new Promise((done, failed) => { const r = indexedDB.open('reader-local'); r.onsuccess = () => done(r.result); r.onerror = () => failed(r.error); });
+  const store = db.transaction(name, rows ? 'readwrite' : 'readonly').objectStore(name);
+  for (const row of rows ?? []) store.put(row);
+  const all = await new Promise((done, failed) => { const r = store.getAll(); r.onsuccess = () => done(r.result); r.onerror = () => failed(r.error); });
+  db.close();
+  return all.filter((row) => !row.deleted);
+}, { name, rows });
+
+/** Selects words of the article, as a long press and the two handles do on a phone. */
+const select = (page, words) => page.evaluate((words) => {
+  const walk = document.createTreeWalker(document.querySelector('article'), NodeFilter.SHOW_TEXT);
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    const at = node.data.indexOf(words);
+    if (at < 0) continue;
+    node.parentElement.scrollIntoView({ block: 'center' });
+    getSelection().setBaseAndExtent(node, at, node, at + words.length);
+    return;
+  }
+  throw new Error(`Not in the text: ${words}`);
+}, words);
+
+/** How far from the top of the window the paragraph with these first words is. */
+const topOf = (page, start) => page.evaluate((start) => Math.round([...document.querySelectorAll('article p')].find((p) => p.textContent.startsWith(start)).getBoundingClientRect().top), start);
+const bringTo = async (page, start, top) => {
+  await page.evaluate(({ start, top }) => { const p = [...document.querySelectorAll('article p')].find((x) => x.textContent.startsWith(start)); scrollTo(0, p.getBoundingClientRect().top + scrollY - top); }, { start, top });
+  await page.waitForTimeout(1200); // the place is saved when the page has come to rest
+};
+/** What is marked on the page, by the name of the mark. */
+const marks = (page) => page.evaluate(() => Object.fromEntries([...CSS.highlights].map(([name, ranges]) => [name, [...ranges].map(String)]).filter(([, list]) => list.length)));
+
+/** Tries again for a few seconds, for what the app does a moment later. */
+async function until(run) {
+  for (let i = 0; ; i++) try { return await run(); } catch (e) { if (i > 40) throw e; await new Promise((done) => setTimeout(done, 100)); }
+}
+const expectMark = (page, name, words) => until(async () => assert.match((await marks(page))[name]?.[0] ?? '(nothing)', words, name));
+
+/** What is in the way of people who use a screen reader or a thumb, on the page as it is now: the rules of WCAG 2.2 AA (axe-core),
+ *  buttons that are too small to hit, and a page wider than its window. */
+const faults = (page) => page.evaluate(async () => {
+  // A message that is just fading out has no colours of its own yet: look once nothing moves any more.
+  const moving = document.getAnimations().filter((a) => a.effect?.getComputedTiming().endTime !== Infinity && a.playState === 'running');
+  await Promise.race([Promise.allSettled(moving.map((a) => a.finished)), new Promise((r) => setTimeout(r, 2000))]);
+  const found = [], { violations } = await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'], resultTypes: ['violations'] });
+  for (const rule of violations) for (const node of rule.nodes) found.push(`${rule.id} at ${node.target.join(' ')}: ${(node.any[0] ?? node.all[0] ?? node.none[0])?.message ?? rule.help}`);
+  if (matchMedia('(pointer: coarse)').matches) for (const e of document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=switch], [role=tab]')) {
+    const small = () => {
+      const box = e.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2, inWindow = (px, py) => px > 0 && py > 0 && px < innerWidth && py < innerHeight;
+      if (!box.width || !box.height || !inWindow(x, y) || e.closest('article, [inert]') || (e.tagName === 'A' && getComputedStyle(e).display === 'inline')) return false;
+      // A label or something around the button can make the target larger than the button: what matters is what a finger beside its middle hits.
+      const hits = (px, py) => { const at = document.elementFromPoint(px, py); return !!at && (e.contains(at) || at.closest('label')?.control === e || (at.contains(e) && !!at.closest('label, button, a'))); };
+      const reach = (dx, dy) => [-1, 1].reduce((all, way) => { let n = 0; while (n < 44 && (!inWindow(x + dx * way * (n + 1), y + dy * way * (n + 1)) || hits(x + dx * way * (n + 1), y + dy * way * (n + 1)))) n++; return all + n; }, 0);
+      return hits(x, y) && (reach(1, 0) < 42 || reach(0, 1) < 42);
+    };
+    if (!small()) continue;
+    // One that is half behind a bar at the edge of the window is measured again in the middle of it.
+    const from = scrollY;
+    e.scrollIntoView({ block: 'center', behavior: 'instant' });
+    const still = small(), box = e.getBoundingClientRect();
+    scrollTo({ top: from, behavior: 'instant' });
+    if (still) found.push(`too small for a thumb (${Math.round(box.width)} × ${Math.round(box.height)} px): ${e.getAttribute('aria-label') ?? e.textContent.trim().slice(0, 40)}`);
+  }
+  const wider = document.documentElement.scrollWidth - innerWidth;
+  if (wider > 0) found.push(`${wider} px wider than the window`);
+  return found;
+});
+
+/** "What can I do with this?" from the highlights marked as something to do. */
+async function openActSheet(page, press) {
+  await page.locator('article p').first().waitFor();
+  await page.keyboard.press('\\');
+  await page.getByRole('tab', { name: /Highlights/ }).click();
+  await press(/^Actionable/);
+  await press('What can I do with this?');
+  await page.getByRole('dialog', { name: 'What can I do with this?' }).locator('li').first().waitFor();
+}
+
+async function check() {
+  const chromium = await findPlaywright();
+  if (!chromium) return withoutPlaywright('read in');
+  const axe = await readFile(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+  const port = await freePort(), base = `http://127.0.0.1:${port}`, stop = await startServer(port), problems = [];
+  const step = async (name, run) => { try { const said = await run(); console.log(`  - ${name}${said ? ` (${said})` : ''}`); } catch (e) { throw failedAt(name, e, problems); } };
+  let browser;
+  try {
+    browser = await chromium.launch();
+    console.log(`Reading in Chromium ${browser.version()}:`);
+    const visit = async (options) => {
+      const context = await browser.newContext({ acceptDownloads: true, ...options }), page = watch(await context.newPage(), problems);
+      const go = async (hash) => { await page.goto(`${base}/${hash}`); await page.locator('main, article p').first().waitFor(); };
+      const press = (name, from = page) => from.getByRole('button', { name }).first().click();
+      return { context, page, go, press };
+    };
+    const phone = await visit({ viewport: PHONE, hasTouch: true, isMobile: true }), { page, go, press } = phone;
+    let item = '';
+
+    await step('first visit: four questions set the app up', async () => {
+      await go('');
+      await page.getByRole('link', { name: 'Get started' }).click();
+      await press('I lose focus'); await press('Next');
+      await press(/^Easier letters/);
+      // On a small phone, what can be switched off here is in sight above the button that goes on.
+      await page.setViewportSize({ width: 375, height: 553 });
+      const [lowest, goOn] = await page.evaluate(() => [Math.max(...[...document.querySelectorAll('.setup-aids button')].map((b) => b.getBoundingClientRect().bottom)), document.querySelector('.setup-foot .btn').getBoundingClientRect().top]);
+      assert.ok(lowest > 0 && lowest <= goOn, `a switch ends at ${lowest} px, the button begins at ${goOn} px`);
+      await page.setViewportSize(PHONE);
+      await press('Next');
+      await press('10 minutes a day');
+      await page.getByRole('heading', { name: 'You’re all set' }).waitFor();
+      await press('Add something to read');
+    });
+    await step('a file is brought in and opens the way the answers asked for', async () => {
+      await page.getByRole('tab', { name: 'Upload a file' }).click();
+      await page.locator('main input[type=file]').first().setInputFiles({ name: 'habit.md', mimeType: 'text/markdown', buffer: Buffer.from(HABIT) });
+      await page.locator('.result').waitFor();
+      await go('#/inbox');
+      await go('#/add'); // what isn't saved yet is still there
+      await press('Save & read');
+      await page.waitForURL(/#\/read\//);
+      item = /#\/read\/([^?]+)/.exec(page.url())[1];
+      await page.getByRole('heading', { name: 'What it changes' }).waitFor();
+      assert.match(await page.locator('article p').first().evaluate((p) => getComputedStyle(p).fontFamily), /Atkinson/, 'the easier letters');
+      assert.equal(await page.locator('article li').count(), 3);
+      assert.equal(await page.locator('article td').count(), 4);
+    });
+    await step('the sentence one is on is marked and moves along', async () => {
+      await expectMark(page, 'kit-guide', /^Most days pass/);
+      await press('Next');
+      await expectMark(page, 'kit-guide', /^We walk the same street/);
+    });
+    await step('one sentence at a time, and back to the same place', async () => {
+      await press('Ways to read');
+      await press(/^One sentence at a time/);
+      const window = page.getByRole('dialog', { name: 'One sentence at a time' });
+      await window.getByText('We walk the same street').waitFor();
+      await press('Next', window); await press('Next', window);
+      await window.getByText('They look, and the mind').waitFor();
+      await press('Close one sentence at a time', window);
+      await expectMark(page, 'kit-guide', /^They look, and the mind/);
+    });
+    await step('a highlight makes a flashcard; undo takes both away, redo brings them back', async () => {
+      const kept = async () => [(await table(page, 'highlights')).length, (await table(page, 'cards')).length];
+      await select(page, 'What it has met a hundred times it no longer shows us');
+      await press(/^Highlight New knowledge/);
+      await until(async () => assert.deepEqual(await kept(), [1, 1]));
+      await expectMark(page, 'kit-blue', /^What it has met a hundred times/);
+      // What the colour did has its say, and the way back stays beside it.
+      await page.locator('.kit-toast button', { hasText: 'Undo' }).waitFor();
+      await page.keyboard.press('Control+z');
+      await until(async () => assert.deepEqual(await kept(), [0, 0]));
+      assert.equal((await marks(page))['kit-blue'], undefined);
+      await page.keyboard.press('Control+Shift+z');
+      await until(async () => assert.deepEqual(await kept(), [1, 1]));
+    });
+    await step('Home leads to the flashcards on a phone, also while none is due', async () => {
+      await go('#/');
+      // A post’s button stands beside its heart there, not in the corner where the AI button floats.
+      await page.locator('.feed-body footer .feed-link').first().waitFor();
+      await page.getByRole('link', { name: /^Flashcards.*next one tomorrow/ }).click();
+      await page.getByRole('heading', { name: 'Nothing to do today' }).waitFor();
+      await go(`#/read/${item}`);
+    });
+    await step('the place is kept, on a phone and on a wide window', async () => {
+      for (const size of [PHONE, DESK, PHONE]) {
+        await page.setViewportSize(size);
+        await bringTo(page, 'Drawing helps as well', 120);
+        await page.reload();
+        await page.locator('article p').first().waitFor();
+        await until(async () => assert.ok(Math.abs(await topOf(page, 'Drawing helps as well') - 120) < 60, `the paragraph is at ${await topOf(page, 'Drawing helps as well')} px instead of 120 (${size.width} px wide)`));
+      }
+    });
+    await step('a phone turned on its side keeps its look and the place, and Tab takes nobody away', async () => {
+      await bringTo(page, 'Drawing helps as well', 120);
+      const saved = async () => (await table(page, 'positions'))[0].offset;
+      await page.waitForTimeout(600);
+      const was = await saved();
+      for (const size of [{ width: PHONE.height, height: PHONE.width }, PHONE]) {
+        await page.setViewportSize(size);
+        await page.waitForTimeout(1500);
+        assert.equal(await page.evaluate(() => document.documentElement.dataset.look), 'pocket');
+        await until(async () => assert.ok((await topOf(page, 'Drawing helps as well')) < size.height, 'the words are still in sight'));
+      }
+      for (let i = 0; i < 6; i++) await page.keyboard.press('Tab');
+      await page.waitForTimeout(600);
+      assert.equal(await saved(), was);
+      // One Tab, then the page moves with no key or touch (a guide, a screen reader): that is saved again.
+      await bringTo(page, 'Drawing helps as well', 120);
+      await page.keyboard.press('Tab');
+      await page.waitForTimeout(600);
+      await page.evaluate(() => scrollBy(0, 300));
+      await until(async () => assert.ok(await saved() > was, 'the place moves with the page'));
+    });
+    await step('highlights stay on their words in every typeface, size and look', async () => {
+      const between = (id, color, from, to) => page.evaluate(({ id, color, from, to, item }) => {
+        const text = document.querySelector('article').textContent, start = text.indexOf(from), end = text.indexOf(to, start) + to.length;
+        return { id, docId: item, color, note: '', start, end, text: text.slice(start, end), prefix: text.slice(start - 32, start), suffix: text.slice(end, end + 32), section: '', created: 1, updatedAt: 1, deleted: false };
+      }, { id, color, from, to, item });
+      // Across bold words, across items of a list, and from one paragraph into the next.
+      const rows = [await between('a', 'yellow', 'The mind saves', 'wherever it can'), await between('b', 'mint', 'a face you', 'first page'), await between('c', 'coral', 'had taken in', 'rarest')];
+      await table(page, 'highlights', rows);
+      const mine = (await table(page, 'highlights')).map((h) => h.text), [settings] = await table(page, 'settings');
+      const look = (change) => ({ ...settings, ...change, comfort: { ...settings.comfort, ...change.comfort }, updatedAt: Date.now() });
+      const looks = [
+        ...['pocket', 'studio'].flatMap((look) => ['spectral', 'sourceserif', 'literata', 'fraunces', 'sans', 'atkinson', 'lexend', 'dyslexic'].map((name) => [`${name}, ${look}`, { look, font: { pocket: name, studio: name } }])),
+        ['smallest', { size: 15, width: 'wide', leading: 'tight' }], ['largest', { size: 36, width: 'narrow', leading: 'loose' }],
+        ['much room between letters and words', { comfort: { letter: 0.12, word: 0.4, para: 'loose' } }], ['even edges, dark', { justify: true, mode: 'dark' }],
+        ['largest on a phone', { size: 36, font: { pocket: 'dyslexic', studio: 'dyslexic' } }, PHONE], ['a tablet', {}, { width: 820, height: 1180 }],
+      ];
+      for (const [name, change, size = DESK] of looks) {
+        await table(page, 'settings', [look(change)]);
+        await page.setViewportSize(size);
+        await page.reload();
+        await page.locator('article p').first().waitFor();
+        await until(async () => {
+          const seen = await page.evaluate(() => {
+            const box = document.querySelector('article').getBoundingClientRect(), within = (r) => [...r.getClientRects()].every((k) => k.width < 2 || (k.left >= box.left - 40 && k.right <= box.right + 40));
+            return { marks: [...CSS.highlights.values()].flatMap((list) => [...list]).filter(within).map(String), wider: document.documentElement.scrollWidth - innerWidth };
+          });
+          const bare = (words) => words.replace(/\s+/g, '');
+          for (const words of mine) assert.ok(seen.marks.some((m) => bare(m) === bare(words)), `“${words.slice(0, 40)}…” isn’t marked (${name})`);
+          assert.ok(seen.wider <= 0, `the page is ${seen.wider} px wider than the window (${name})`);
+        });
+      }
+      await table(page, 'settings', [{ ...settings, updatedAt: Date.now() }]);
+      await page.setViewportSize(PHONE);
+      return `${looks.length} looks`;
+    });
+    await step('a larger text is still there after loading again', async () => {
+      const size = () => page.locator('article p').first().evaluate((p) => parseFloat(getComputedStyle(p).fontSize));
+      await page.reload();
+      await page.locator('article p').first().waitFor();
+      const before = await size();
+      await page.keyboard.press('t');
+      await press('Larger');
+      await until(async () => assert.ok(await size() > before, 'the text is larger'));
+      await page.keyboard.press('Escape');
+      const larger = await size();
+      await page.reload();
+      await page.locator('article p').first().waitFor();
+      await until(async () => assert.equal(await size(), larger));
+    });
+    await step('listening marks the word being said', async () => {
+      // (Without a voice, as here, the words are marked one by one at a steady pace.)
+      await press('Listen');
+      await expectMark(page, 'kit-word', /\S/);
+      await press(/^Pause$/);
+    });
+    await step('a search finds words in a text, and a note is written', async () => {
+      await go('#/explore?q=beetle');
+      await page.locator('a[data-hit]').filter({ hasText: 'Every beetle stops the walk' }).first().waitFor();
+      await go('#/notes?new=1');
+      await page.getByRole('textbox', { name: 'Note' }).pressSequentially('Ask what is different.');
+      await until(async () => assert.equal((await table(page, 'notes'))[0]?.text, 'Ask what is different.'));
+    });
+    await step('everything goes into one file, and an empty browser has it all back', async () => {
+      await go('#/settings?section=backup');
+      const [file] = await Promise.all([page.waitForEvent('download'), press('Export everything (JSON)')]), backup = await readFile(await file.path(), 'utf8');
+      const other = await visit({ viewport: DESK, serviceWorkers: 'block' }); // (so that the next step can hold a file back)
+      await other.context.clock.install({ time: Date.now() + 26 * 3_600_000 }); // the next day
+      await other.go('#/settings?section=backup');
+      await other.page.locator('input[type=file]').first().setInputFiles({ name: 'paperdesk.json', mimeType: 'application/json', buffer: Buffer.from(backup) });
+      for (const name of ['docs', 'highlights', 'cards', 'positions']) {
+        const kept = await table(page, name);
+        await until(async () => assert.deepEqual((await table(other.page, name)).map((r) => r.id ?? r.docId).sort(), kept.map((r) => r.id ?? r.docId).sort(), name));
+      }
+      const words = async (page) => (await table(page, 'notes')).map((n) => n.text).sort(), size = async (page) => (await table(page, 'settings'))[0]?.size;
+      await until(async () => assert.deepEqual(await words(other.page), await words(page), 'notes'));
+      await until(async () => assert.equal(await size(other.page), await size(page), 'settings'));
+      await other.go(`#/read/${item}`);
+      await expectMark(other.page, 'kit-blue', /^What it has met a hundred times/);
+      phone.other = other;
+    });
+    await step('the notepad holds the cursor until its editor has come, and keeps every letter typed from then on', async () => {
+      const { page, press } = phone.other;
+      await page.route(/\/assets\/NotesEditor-/, async (route) => { await new Promise((done) => setTimeout(done, 3000)); await route.continue(); });
+      await page.reload(); // (the editor may have come already)
+      await press(/^Open the side panel/);
+      await page.getByPlaceholder('Opening your notepad…').click();
+      await page.keyboard.type('tof'); // keys that work the page, outside the notepad
+      await page.getByRole('textbox', { name: 'Note', exact: true }).waitFor();
+      await page.keyboard.type('Look closer', { delay: 20 });
+      await until(async () => assert.ok((await table(page, 'notes')).some((n) => n.text === 'Look closer'), 'the words are kept'));
+      await page.locator('.rp').getByRole('button', { name: /^Close/ }).click();
+    });
+    await step('something removed by mistake comes back with Undo', async () => {
+      const { page, go, press } = phone.other;
+      await go(`#/item/${item}?tab=edit`);
+      page.once('dialog', (asked) => asked.accept());
+      await press('Remove from library');
+      await press('Undo');
+      await until(async () => assert.equal((await table(page, 'docs')).find((d) => d.id === item).deleted, false));
+    });
+    await step('the flashcard is asked the next day', async () => {
+      const { page, go, press } = phone.other;
+      await go('#/practice');
+      await page.getByRole('heading', { name: '1 card today' }).waitFor();
+      await press('Start');
+      await press('Show the answer');
+      await page.waitForTimeout(600); // a double tap on “Show the answer” is not an answer yet
+      await press(/^Good/);
+      await page.getByRole('heading', { name: /^Done\./ }).waitFor();
+      const [card] = await table(page, 'cards');
+      assert.equal(card.reviews, 1);
+      assert.ok(card.due > await page.evaluate(() => Date.now()) + 12 * 3_600_000, 'a card answered “Good” waits until another day');
+      await go('#/');
+      await go('#/practice');
+      await page.locator('main h1').first().waitFor();
+      assert.equal(await page.getByRole('heading', { name: '1 card today' }).count(), 0);
+    });
+    await step('it can be explained back in one’s own words, without AI', async () => {
+      const { page, go, press } = phone.other;
+      await go(`#/read/${item}`);
+      await page.locator('article p').first().waitFor();
+      await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+      await page.waitForTimeout(600);
+      await press('Reading help');
+      await press(/I’m bored/);
+      await press(/Explain it back/);
+      await page.getByRole('textbox', { name: 'Your explanation' }).fill('It was about reading and keeping your place.');
+      await press('Close explain it back'); // closed half-way: the words are there on coming back
+      await press('Reading help');
+      await press(/I’m bored/);
+      await press(/Explain it back/);
+      assert.equal(await page.getByRole('textbox', { name: 'Your explanation' }).inputValue(), 'It was about reading and keeping your place.');
+      await press('How did I do?');
+      await page.getByRole('heading', { name: 'Was this in what you said?' }).waitFor();
+      await until(async () => assert.ok((await table(page, 'kept')).some((k) => k.kind === 'recall-note' && k.data.text.startsWith('It was about'))));
+      await press('Close explain it back');
+    });
+    await step('something marked as worth doing becomes an action, with its way back to the words', async () => {
+      await go(`#/read/${item}`);
+      await openActSheet(page, press);
+      const sheet = page.getByRole('dialog', { name: 'What can I do with this?' });
+      await press('Make this an action', sheet);
+      await sheet.getByRole('textbox', { name: 'What will you do?' }).fill('Look again at a face I know');
+      await page.keyboard.press('Escape'); // words of one's own are asked about first, and the answer here is no
+      assert.equal(await sheet.getByRole('textbox', { name: 'What will you do?' }).inputValue(), 'Look again at a face I know');
+      await press('Add', sheet);
+      await sheet.getByText('In your actions').waitFor();
+      await go('#/actions');
+      await page.getByRole('checkbox', { name: 'Look again at a face I know' }).check();
+      await until(async () => assert.equal((await table(page, 'tasks'))[0]?.done, true));
+      assert.match(await page.locator('a.act-from').first().getAttribute('href'), new RegExp(`#/read/${item}\\?h=`));
+    });
+    await step('it says what it is about before reading, and its main points after, without AI', async () => {
+      await go(`#/read/${item}?do=overview`);
+      const before = page.getByRole('dialog', { name: 'What is this about?' });
+      await before.getByRole('heading', { name: 'How it begins' }).waitFor();
+      await press(/^(Start|Continue) reading$/, before);
+      await page.keyboard.press('p');
+      const after = page.getByRole('dialog', { name: 'Main points' });
+      await press('Everything so far', after);
+      await page.getByRole('dialog', { name: 'The story so far' }).waitFor();
+      await page.keyboard.press('Escape');
+    });
+    await step('a Hindi PDF comes in with its words whole, and the file itself can be opened', async () => {
+      const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true }), words = 'नदी के किनारे हर दिन धूप में नाव और चिट्ठी।';
+      const printer = await context.newPage();
+      await printer.setContent(`<meta charset="utf-8"><p>${words}</p>`);
+      const pdf = await printer.pdf();
+      await printer.close();
+      await go('#/add?tab=pdf');
+      await page.locator('main input[type=file]').first().setInputFiles({ name: 'river.pdf', mimeType: 'application/pdf', buffer: pdf });
+      await press('Save & read');
+      await page.waitForURL(/#\/read\//);
+      assert.equal((await page.locator('article p').first().innerText()).trim(), words);
+      await press('More');
+      await page.getByRole('menuitem', { name: 'Open the original file' }).waitFor();
+      await context.close();
+    });
+    await step('a book of 250,000 words doesn’t hold up a slow phone', async () => {
+      const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true });
+      await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });
+      await go('#/add?tab=pdf');
+      const timed = async (run) => { const from = Date.now(); await run(); return Date.now() - from; };
+      /** The longest time the page didn't answer while something was done. */
+      const blocked = async (run) => {
+        await page.evaluate(() => { window.blocks = [0]; window.watcher = new PerformanceObserver((list) => list.getEntries().forEach((e) => window.blocks.push(e.duration))); window.watcher.observe({ entryTypes: ['longtask'] }); });
+        await run();
+        await page.waitForTimeout(300);
+        return page.evaluate(() => { window.watcher.disconnect(); return Math.round(Math.max(...window.blocks)); });
+      };
+      const book = longBook(), count = (text) => text.trim().split(/\s+/).length;
+      await page.locator('main input[type=file]').first().setInputFiles({ name: 'long.txt', mimeType: 'text/plain', buffer: Buffer.from(book) });
+      const brought = await timed(async () => {
+        await page.getByRole('button', { name: 'Save & read' }).click({ timeout: 60_000 });
+        await page.waitForURL(/#\/read\//);
+        await page.locator('article p').first().waitFor({ timeout: 60_000 });
+      });
+      await page.waitForTimeout(2000);
+      const scrolling = await blocked(() => page.evaluate(async () => { for (let i = 0; i < 60; i++) { scrollBy(0, 400); await new Promise(requestAnimationFrame); } }));
+      let jumped = 0;
+      const jumping = await blocked(async () => {
+        await press('More');
+        await page.getByRole('menuitem', { name: 'Contents' }).click();
+        jumped = await timed(async () => { await page.getByRole('button', { name: /^Chapter 40\b/ }).click(); await until(async () => assert.ok(await page.evaluate(() => { const h = [...document.querySelectorAll('article h2')].find((x) => x.textContent === 'Chapter 40'); return h && Math.abs(h.getBoundingClientRect().top) < 400; }), 'chapter 40 is there')); });
+      });
+      const words = await page.evaluate(() => [...document.querySelectorAll('article h2, article p')].reduce((n, el) => n + el.textContent.trim().split(/\s+/).length, 0));
+      assert.equal(words, count(book), 'every word of the file is there');
+      // Generous limits: this has to pass on a busy computer as well.
+      assert.ok(brought < 40_000, `${brought} ms until it could be read`);
+      assert.ok(scrolling < 700, `${scrolling} ms without an answer while scrolling`);
+      assert.ok(jumping < 1500 && jumped < 5000, `${jumped} ms to chapter 40, ${jumping} ms of them without an answer`);
+      await context.close();
+      return `ready after ${(brought / 1000).toFixed(1)} s, never without an answer for more than ${Math.max(scrolling, jumping)} ms`;
+    });
+    await step('what was read is under Insights, and a day takes a note', async () => {
+      const start = Date.now() - 3_600_000; // ten minutes of reading, which the steps above were too quick to add up to
+      await table(page, 'sessions', [{ id: 'e2e', kind: 'read', docId: item, start, end: start + 600_000, ms: 600_000, words: 900, from: 0, to: 0, modes: [], mood: '', goalMinutes: 0, asked: 0, right: 0, understood: 4, updatedAt: start, deleted: false }]);
+      await go('#/insights');
+      await page.reload();
+      await page.getByRole('heading', { name: 'The year' }).waitFor();
+      await page.getByRole('link', { name: 'Open this day' }).click();
+      await page.getByRole('textbox', { name: 'Anything to remember about today?' }).fill('Read by the window.');
+      await page.getByText('Saved to your notes').waitFor();
+      assert.match((await table(page, 'notes')).find((n) => n.id.startsWith('day:'))?.text ?? '', /\nRead by the window\.$/);
+    });
+    await step('what is asked of the AI is answered where one can see it', async () => {
+      const answer = 'Read a little at a time, and stop to say what you have read. '.repeat(8) + '\n\n1. One\n- a\n2. Two\n\n| a | b |\n|---|---|\n| c | d |', counts = { used: 0, limit: 80 };
+      // On a phone, and in a low window, where the panel lies below the text.
+      const place = await table(phone.other.page, 'positions');
+      for (const { page, go, press } of [phone, phone.other]) {
+        await page.route('**/api/ai/usage', (r) => r.fulfill({ json: { available: true, day: '2026-01-01', quick: counts, deeper: counts, web: counts } }));
+        await page.route('**/api/ai', (r) => r.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify({ t: answer })}\n\ndata: ${JSON.stringify({ done: true, sources: [], model: 'Test' })}\n\n` }));
+        const wide = page !== phone.page;
+        if (wide) await page.setViewportSize({ width: 900, height: 600 });
+        await go(`#/read/${item}`);
+        if (wide) { await page.reload(); await page.locator('article p').first().waitFor(); await page.keyboard.press('\\'); await page.getByRole('tab', { name: 'Ask AI' }).click(); await page.locator('.rp-host.at-below').waitFor(); }
+        else await press('Ask AI');
+        for (const [turn, words] of ['What helps most?', 'And after that?'].entries()) {
+          await page.getByRole('textbox', { name: 'Your question' }).fill(words);
+          await page.keyboard.press('Enter');
+          await page.locator('.rp-answer').nth(turn).waitFor();
+          // The question just asked and the start of its answer, with nothing lying over them.
+          await until(async () => assert.ok(await page.evaluate(() => [...document.querySelectorAll('.rp-turn:last-child :is(.rp-q, .rp-answer)')].every((e) => { const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.left + 20, b.top + 8)); })), `${words} (${page.viewportSize().height} px high)`));
+        }
+        // Dash lines stand further in than the number above them, and a table has no empty strip in its cells.
+        assert.deepEqual(await page.evaluate(() => [parseFloat(getComputedStyle(document.querySelector('.rp-answer ol + ul')).marginInlineStart) > 0, getComputedStyle(document.querySelector('.rp-answer td p')).marginBottom]), [true, '0px']);
+        // In the low window, words picked after that are brought into view with what can be asked about them.
+        if (wide) {
+          await select(page, 'a hundred times');
+          await press('Ask AI');
+          await until(async () => assert.ok(await page.getByRole('button', { name: 'Explain this passage' }).evaluate((e) => { const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); }), 'the picked words can be asked about'));
+        }
+        await page.unroute('**/api/ai'); await page.unroute('**/api/ai/usage');
+        await press('Close panel');
+        if (wide) await page.setViewportSize(DESK);
+      }
+      await table(phone.other.page, 'positions', place); // the wide window reads on from where it was
+    });
+    await step('everything marked is in one place, leads back to its words, and comes back a few at a time', async () => {
+      const [mine] = await table(page, 'highlights'), created = Date.now() - 3 * 86_400_000;
+      await table(page, 'highlights', [{ ...mine, created, updatedAt: Date.now() }]);
+      await go('#/notes?view=highlights');
+      await page.reload();
+      const link = page.locator('.hl-src a').first();
+      assert.match(await link.getAttribute('href'), new RegExp(`#/read/${item}\\?h=`));
+      await press('Export what is shown');
+      const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: /CSV/ }).click()]);
+      assert.match(await readFile(await file.path(), 'utf8'), /Highlight,Note,Item/);
+      await press(/from your reading/);
+      await press('Keep showing');
+      await until(async () => assert.equal((await table(page, 'kept')).filter((k) => k.kind === 'daily').length, 1));
+      // The dialogs for ticked highlights lie over the bar at the foot, on a phone too: each of their controls can be pressed.
+      await page.keyboard.press('Escape');
+      await page.locator('.hl-pick input').first().check();
+      for (const name of ['Add a tag', 'Change what they are']) {
+        await press('More for the selected highlights');
+        await page.getByRole('menuitem', { name }).click();
+        const covered = await page.locator('.dlg').evaluate((dlg) => [...dlg.querySelectorAll('button:not(:disabled), input')].filter((e) => { e.scrollIntoView({ block: 'nearest' }); const b = e.getBoundingClientRect(); return !e.contains(document.elementFromPoint(b.x + b.width / 2, b.y + b.height / 2)); }).map((e) => e.textContent || e.getAttribute('aria-label')));
+        assert.deepEqual(covered, [], name);
+        await page.keyboard.press('Escape');
+      }
+      await press('Clear the selection');
+    });
+    await step('highlights from a Kindle file come in, once', async () => {
+      const clippings = 'Walden (Henry David Thoreau)\r\n- Your Highlight on Location 12-13 | Added on Tuesday, March 5, 2024 9:00:00 AM\r\n\r\nI went to the woods because I wished to live deliberately.\r\n==========\r\n';
+      const bring = async () => {
+        await go('#/inbox');
+        await go('#/bring');
+        await page.locator('main input[type=file]').setInputFiles({ name: 'My Clippings.txt', mimeType: 'text/plain', buffer: Buffer.from(clippings) });
+        await page.getByRole('heading', { name: 'Here is what was found' }).waitFor();
+      };
+      await bring();
+      await press('Save 1 book');
+      await page.getByRole('heading', { name: 'Done' }).waitFor();
+      await bring();
+      await page.getByText('Already here').waitFor();
+      assert.equal((await table(page, 'highlights')).filter((h) => h.text.startsWith('I went to the woods')).length, 1);
+      // Undo takes back the import and nothing else.
+      await go('#/inbox');
+      await go('#/bring');
+      await press('Undo your last import');
+      await until(async () => assert.equal((await table(page, 'highlights')).filter((h) => !h.deleted && h.text.startsWith('I went to the woods')).length, 0));
+    });
+    await step('on a small phone, a mood’s bars leave three quarters to the text, and the first switch and the letters are in sight', async () => {
+      await page.setViewportSize({ width: 390, height: 664 });
+      await go('#/');
+      await go(`#/read/${item}?preset=busy`);
+      await page.getByRole('button', { name: /^Short session/ }).waitFor();
+      const top = await page.evaluate(() => Math.min(...[...document.querySelectorAll('.rx-bar, .wy-pill > span, .rx-offer, .tabbar')].map((e) => e.getBoundingClientRect()).filter((b) => b.height).map((b) => b.top)));
+      assert.ok(664 - top <= 166, `the bars cover ${Math.round(664 - top)} px of 664`);
+      const inSight = async (what) => { await page.waitForTimeout(500); const box = await what.boundingBox(); assert.ok(box && box.y >= 0 && box.y + box.height <= 664, `at ${Math.round(box?.y)} px of 664`); };
+      // Also with wide letters, as some computers and phones have them.
+      const wide = await page.addStyleTag({ content: "*{font-family:'DejaVu Sans',Verdana,sans-serif!important}" });
+      await press('Ways to read');
+      await inSight(page.getByRole('dialog', { name: 'Ways to read' }).getByText('Dynamic highlighting', { exact: true }));
+      await page.keyboard.press('Escape');
+      await press('Reading settings');
+      await inSight(page.getByRole('group', { name: 'Font size' }));
+      await page.keyboard.press('Escape');
+      await wide.evaluate((el) => el.remove());
+      await page.setViewportSize(PHONE);
+    });
+    await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
+      const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
+      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/bring', '#/recovery', '#/setup', `${read}?do=overview`, read];
+      const over = { w: 'Ways to read', r: 'Reading help', c: 'Contents', t: 'Reading settings', o: 'One sentence at a time', q: 'Quick check', p: 'Main points', '?': 'Keyboard shortcuts', '\\': 'Side panel', l: 'Listening' };
+      const wrong = new Map();
+      let looked = 0;
+      const look = async (page, name) => { looked++; for (const fault of await faults(page)) wrong.set(fault, [...(wrong.get(fault) ?? []), name]); };
+      await Promise.all([[phone, 'phone', 'light'], [phone.other, 'wide window', 'dark']].map(async ([{ page, go }, size, mode]) => {
+        await page.addInitScript(axe);
+        await go('#/');
+        const [mine] = await table(page, 'settings');
+        await table(page, 'settings', [{ ...mine, mode, modes: { ...mine.modes, spotlight: false }, updatedAt: Date.now() }]); // the spotlight makes the rest pale on purpose
+        await page.reload();
+        for (const hash of screens) { await go(hash); await page.waitForTimeout(500); await look(page, `${hash.replace(item, '…')} (${size})`); }
+        for (const [key, name] of Object.entries(over)) { await page.keyboard.press(key); await page.waitForTimeout(500); await look(page, `${name} (${size})`); await page.keyboard.press('Escape'); await page.waitForTimeout(350); }
+        // Explaining it back has no key: by way of reading help.
+        await page.keyboard.press('r');
+        for (const name of [/I’m bored/, /Explain it back/]) await page.getByRole('button', { name }).click();
+        await page.waitForTimeout(500);
+        await look(page, `Explain it back (${size})`);
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(350);
+        // Over the list of highlights: a passage as a picture.
+        await go('#/notes?view=highlights');
+        await page.getByRole('button', { name: /^More for/ }).first().click();
+        await page.getByRole('menuitem', { name: 'Share as a picture' }).click();
+        await page.waitForTimeout(500);
+        await look(page, `Share as a picture (${size})`);
+        await page.keyboard.press('Escape');
+        // A highlighted sentence, faded above the one being read.
+        const [marked] = await table(page, 'highlights');
+        await go(`${read}?h=${marked.id}`);
+        await page.waitForTimeout(800);
+        await page.keyboard.press('o');
+        await page.getByRole('dialog', { name: 'One sentence at a time' }).waitFor();
+        for (let i = 0; i < 6 && !(await page.locator('.fw-before mark').count()); i++) { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(300); }
+        assert.ok(await page.locator('.fw-before mark').count(), 'a highlighted sentence stands above the one being read');
+        await page.waitForTimeout(500);
+        await look(page, `a highlighted sentence, faded (${size})`);
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(350);
+        await go(read);
+        if (size === 'phone') { // the wide window starts afresh from the backup, with the same highlights
+          await openActSheet(page, (name, from = page) => from.getByRole('button', { name }).first().click());
+          await page.waitForTimeout(500);
+          await look(page, `What can I do with this? (${size})`);
+        }
+      }));
+      assert.deepEqual([...wrong].map(([fault, names]) => `${fault} · ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`), []);
+      return `${looked} looked at`;
+    });
+    assert.deepEqual(problems, [], 'no errors in the browser');
+    console.log('All of it passed.');
+  } finally {
+    await browser?.close();
+    await stop();
+  }
+}
+await check();

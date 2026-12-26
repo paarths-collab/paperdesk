@@ -3,12 +3,15 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./deps", async () => (await import("./test-utils")).makeDeps());
 import { act } from "react";
 import * as deps from "./deps";
-import { counted, Settings } from "./Settings";
+import { counted, Settings, SYNCED } from "./Settings";
+import { SHARED } from "../lib/repo";
 import { parseHash } from "./router";
 import { KEYS } from "./prefs";
 import { toggleColor } from "../lib/palette";
 import { defaultPreferences } from "../lib/aiCatalog";
-import { byText, cleanup, click, render, SETTINGS, type as enter } from "./test-utils";
+import { byText, cleanup, click, flush, makeDoc, render, SETTINGS, type as enter } from "./test-utils";
+import { Toaster } from "./toast";
+import { defaultLayouts } from "../reader/layouts";
 
 beforeEach(() => {
   localStorage.clear();
@@ -23,7 +26,7 @@ describe("Settings", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { clicks.push(this); });
     const el = await render(<Settings route={parseHash("#/settings")} />);
     await click(byText(el, "button", "Export everything (JSON)"));
-    expect(deps.exportAll).toHaveBeenCalledTimes(1);
+    expect(deps.exportFiles).toHaveBeenCalledTimes(1);
     expect(URL.createObjectURL).toHaveBeenCalled();
     expect(clicks).toHaveLength(1);
     expect(clicks[0].download).toMatch(/^paperdesk-backup-\d{4}-\d\d-\d\d\.json$/);
@@ -35,16 +38,37 @@ describe("Settings", () => {
     expect(clicks[1].download).toMatch(/^paperdesk-notes-.*\.md$/);
   });
 
-  it("imports a backup and a prototype export", async () => {
+  it("imports a backup, of this app or of the first prototype, with one button", async () => {
     const el = await render(<Settings route={parseHash("#/settings")} />);
     const inputs = el.querySelectorAll<HTMLInputElement>('input[type="file"]');
+    expect(inputs).toHaveLength(1);
     const file = new File(["{}"], "b.json", { type: "application/json" });
-    for (const input of inputs) {
-      Object.defineProperty(input, "files", { value: [file], configurable: true });
-      await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
-    }
-    expect(deps.importAll).toHaveBeenCalledWith(file);
-    expect(deps.importPrototype).toHaveBeenCalledWith(file);
+    Object.defineProperty(inputs[0], "files", { value: [file], configurable: true });
+    await act(async () => { inputs[0].dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(deps.importAll).toHaveBeenCalledWith(file); // which looks into the file for what it is (exporter.test.ts)
+  });
+
+  it("says which files aren’t in the backup, only when there are some", async () => {
+    const el = await render(<Settings route={parseHash("#/settings?section=backup")} />);
+    expect(el.textContent).not.toContain("Keep your own copies");
+    cleanup();
+    vi.mocked(deps.filesSize).mockResolvedValue({ files: 3, bytes: 12 * 1024 * 1024 });
+    const full = await render(<Settings route={parseHash("#/settings?section=backup")} />);
+    expect(full.textContent).toContain("3 original files (12 MB) aren’t in it. Keep your own copies: larger pictures come from them.");
+  });
+
+  it("offers the look from the backup when it differs from one chosen here", async () => {
+    const look = { ...SETTINGS, size: 23 };
+    vi.mocked(deps.importAll).mockResolvedValue({ docs: 1, highlights: 0, notes: 0, inTrash: 2, look });
+    const el = await render(<><Settings route={parseHash("#/settings?section=backup")} /><Toaster /></>);
+    const input = el.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", { value: [new File(["{}"], "b.json")], configurable: true });
+    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+    await flush();
+    expect(el.textContent).toContain("2 items in the file are in Trash here: bring them back in Recovery.");
+    await click(byText(el, "button", "Use the look from the backup"));
+    expect(deps.takeLook).toHaveBeenCalledWith(look);
+    expect(byText(el, "button", "Use the look from the backup")).toBeNull();
   });
 
   it("shows one group of sections at a time, and a section's link opens its group", async () => {
@@ -54,8 +78,8 @@ describe("Settings", () => {
     expect(el.querySelector('.tabs [aria-current="page"]')!.textContent).toBe("Appearance");
     cleanup();
     const voice = await render(<Settings route={parseHash("#/settings?section=voice")} />);
-    expect(shown(voice)).toEqual(["ai", "voice"]);
-    expect(voice.querySelector('.tabs [aria-current="page"]')!.textContent).toBe("AI and voice");
+    expect(shown(voice)).toEqual(["ai", "privacy", "voice"]);
+    expect(voice.querySelector('.tabs [aria-current="page"]')!.textContent).toBe("AI and privacy");
     cleanup();
     for (const a of voice.querySelectorAll(".tabs a")) {
       const one = await render(<Settings route={parseHash(a.getAttribute("href")!)} />);
@@ -63,6 +87,46 @@ describe("Settings", () => {
       expect(one.querySelector('.tabs [aria-current="page"]')!.textContent).toBe(a.textContent);
       cleanup();
     }
+  });
+
+  it("lets the person decide how much of an article the AI may see", async () => {
+    const el = await render(<Settings route={parseHash("#/settings?section=privacy")} />);
+    const choices = el.querySelector('[role="group"][aria-label="What the AI may see"]')!;
+    expect(choices.querySelector('[aria-pressed="true"]')!.textContent).toBe("The article");
+    await click(byText(choices, "button", "My selection"));
+    expect(deps.setSettings).toHaveBeenCalledWith({ ai: expect.objectContaining({ share: "passage", enabled: true }) });
+  });
+
+  it("says how much goes along with a question, also for the two smaller choices", async () => {
+    const el = await render(<Settings route={parseHash("#/settings?section=privacy")} />);
+    expect(el.querySelector("#privacy")!.textContent).not.toContain("Only words you select yourself are sent.");
+    for (const [share, says] of [["part", "Questions send about two pages around the place you’re reading. A short text is sent whole."], ["passage", "Only words you select yourself are sent, with the heading or title above them."]] as const) {
+      cleanup();
+      vi.mocked(deps.getSettings).mockResolvedValue({ ...SETTINGS, ai: { ...SETTINGS.ai, share } });
+      expect((await render(<Settings route={parseHash("#/settings?section=privacy")} />)).querySelector("#privacy")!.textContent).toContain(says);
+    }
+  });
+
+  it("says truly when something goes to the AI, and lists what is kept away from it", async () => {
+    const show = async (over: Partial<typeof SETTINGS.ai>) => {
+      cleanup();
+      vi.mocked(deps.getSettings).mockResolvedValue({ ...SETTINGS, ai: { ...SETTINGS.ai, ...over } });
+      return (await render(<Settings route={parseHash("#/settings?section=privacy")} />)).querySelector("#privacy")!;
+    };
+    let el = await show({});
+    expect(el.textContent).toContain("Nothing is sent to an AI until you ask");
+    await click(el.querySelector('.switch[aria-label="Sort new articles with AI"]'));
+    expect(deps.setSettings).toHaveBeenLastCalledWith({ ai: expect.objectContaining({ sort: true }) });
+    el = await show({ sort: true });
+    expect(el.querySelector(".lead-s")!.textContent).toContain("when you add an article, to sort it");
+    el = await show({ sort: true, share: "passage" }); // then it never sorts
+    expect(el.querySelector(".lead-s")!.textContent).toContain("Nothing is sent to an AI until you ask");
+    expect(el.querySelector(".switch")).toBeNull();
+    vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "d1", title: "Diary", noAi: true }), makeDoc({ id: "d2", title: "Open" })]);
+    el = await show({});
+    expect([...el.querySelectorAll(".set-list a")].map((a) => a.textContent)).toEqual(["Diary"]);
+    await click(byText(el, ".set-list button", "Let AI help again"));
+    expect(deps.updateDoc).toHaveBeenCalledWith("d1", { noAi: undefined });
   });
 
   it("says counts in plain English", () => {
@@ -76,11 +140,22 @@ describe("Settings", () => {
     expect(deps.setSettings).toHaveBeenCalledWith({ mode: "eyesafe" });
     await click(byText(el, '[aria-label="Reading look"] button', "Studio"));
     expect(deps.setSettings).toHaveBeenCalledWith({ look: "studio" });
-    await click(el.querySelector('.pick[aria-label="Lavender"]')); // remove one of the five
+    await click(byText(el, ".pick", "Lavender 5")); // remove one of the five
     expect(deps.setSettings).toHaveBeenCalledWith({ colors: ["yellow", "mint", "blue", "pink"] });
     vi.mocked(deps.setSettings).mockClear();
-    await click(el.querySelector('.pick[aria-label="Coral"]')); // a sixth is refused
-    expect(deps.setSettings).not.toHaveBeenCalled();
+    await click(byText(el, ".pick", "Coral")); // there is room for a sixth
+    expect(deps.setSettings).toHaveBeenCalledWith({ colors: ["yellow", "mint", "blue", "pink", "purple", "coral"] });
+  });
+
+  it("shows the look in use here, and the one chosen here counts from then on", async () => {
+    const layouts = defaultLayouts();
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1280 });
+    vi.mocked(deps.getSettings).mockResolvedValue({ ...(await deps.getSettings()), look: "auto", layouts: { ...layouts, wide: { ...layouts.wide, look: "pocket" } } });
+    const el = await render(<Settings route={parseHash("#/settings")} />);
+    const chosen = () => el.querySelector('[aria-label="Reading look"] [aria-pressed="true"]')!.textContent;
+    expect(chosen()).toBe("Pocket");
+    await click(byText(el, '[aria-label="Reading look"] button', "Studio"));
+    expect(deps.setSettings).toHaveBeenLastCalledWith({ look: "studio", layouts });
   });
 
   it("shows the bookmarklet and explains local-only access", async () => {
@@ -100,6 +175,15 @@ describe("Settings", () => {
     expect(el.querySelector('input[type="password"]')).toBeNull();
     expect(el.textContent).not.toContain("Sign out");
     expect(el.querySelector('a[href="#/recovery"]')).toBeTruthy();
+  });
+
+  it("says truly what sync takes along: every shared setting is named", async () => {
+    // A new shared setting fails here until the sentence names it.
+    const named: Record<(typeof SHARED)[number], string> = { meanings: "colour names", goal: "Your goal", recall: "practice plan", needs: "what you find hard", setupAt: "", privacy: "how much the AI may see", daily: "passages to see again" };
+    for (const key of SHARED) expect([key, SYNCED.includes(named[key] ?? "\0")]).toEqual([key, true]);
+    const el = await render(<Settings route={parseHash("#/settings")} />);
+    expect(el.textContent).toContain(SYNCED);
+    expect(el.textContent).not.toContain("Backups, settings,");
   });
 
   it("warns when the browser hasn't promised persistent storage", async () => {
@@ -165,7 +249,7 @@ describe("AI settings", () => {
     const updates = account(true);
     const el = await render(<Settings route={parseHash("#/settings?section=ai")} />);
     expect(el.textContent).toContain("$0.125");
-    const select = el.querySelector("select")!;
+    const select = el.querySelector<HTMLSelectElement>(".ai-fields select")!;
     await act(async () => { select.value = "gpt-6.2-sol"; select.dispatchEvent(new Event("change", { bubbles: true })); });
     await enter(el.querySelector(".ai-fields input"), "5.50");
     await click(byText(el, "button", "Save models and budget"));
@@ -197,12 +281,27 @@ describe("AI settings", () => {
     expect(sec.textContent).toContain("12 / 80");
     expect(sec.querySelector('[aria-label="Deeper used today"]')?.getAttribute("aria-valuenow")).toBe("1");
   });
+
+  it("keeps the plain choices in sight, folds the technical ones away, and says when AI isn't set up", async () => {
+    account(false);
+    vi.mocked(deps.useAiUsage).mockReturnValue({ quick: { used: 0, limit: 80 }, deeper: { used: 0, limit: 5 }, web: { used: 0, limit: 4 }, day: "2026-11-10" });
+    const el = await render(<Settings route={parseHash("#/settings?section=ai")} />);
+    const more = byText(el, "summary", "Models, spending and limits")!.closest("details")!;
+    expect(more.open).toBe(false);
+    expect(more.contains(el.querySelector('[aria-label="Thinking effort"]'))).toBe(true);
+    for (const plain of ['button[aria-label="Use AI"]', '[aria-label="Default model"]', '[aria-label="What the AI may see"]']) expect(el.querySelector(plain)!.closest("details")).toBeNull();
+    expect(byText(el, "[role=status]", "AI isn’t set up on this server yet")!.closest("details")).toBeNull();
+    // With a key there is nothing to say; with AI off neither.
+    cleanup();
+    vi.mocked(deps.useAiSettings).mockReturnValue({ ...SETTINGS.ai, available: true });
+    expect((await render(<Settings route={parseHash("#/settings?section=ai")} />)).textContent).not.toContain("isn’t set up");
+  });
 });
 
 describe("colour rules", () => {
-  it("keeps between 1 and 5 highlight colours", () => {
+  it("keeps between 1 and 6 highlight colours", () => {
     expect(toggleColor(["yellow"], "yellow")).toEqual({ error: "Keep at least one colour" });
-    expect(toggleColor(["yellow", "mint", "blue", "pink", "purple"], "coral")).toHaveProperty("error");
+    expect(toggleColor(["yellow", "mint", "blue", "pink", "purple", "coral"], "lime")).toHaveProperty("error");
     expect(toggleColor(["green"], "blue")).toEqual({ colors: ["mint", "blue"] });
   });
 });

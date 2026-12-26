@@ -46,7 +46,10 @@ test('sets the CSP, security headers and caching where Vercel applies them (the 
   assert.deepEqual(csp['connect-src'], ["'self'"]);
   assert.deepEqual(csp['frame-ancestors'], ["'none'"]);
   assert.deepEqual(csp['object-src'], ["'none'"]);
-  assert.ok(csp['style-src'].includes('https://fonts.googleapis.com') && csp['font-src'].includes('https://fonts.gstatic.com'));
+  // The typefaces come with the app: no other site is asked for styles or fonts, and none may be.
+  assert.deepEqual(csp['font-src'], ["'self'"]);
+  assert.deepEqual(csp['style-src'], ["'self'", "'unsafe-inline'"]);
+  assert.doesNotMatch(JSON.stringify(routes), /googleapis|gstatic/);
   assert.ok(csp['worker-src'].includes('blob:') && csp['img-src'].includes('data:'));
   assert.ok(csp['media-src']?.includes('blob:'), 'saved voice recordings must be playable');
   const sw = routes.find(r => r.src === '/sw.js');

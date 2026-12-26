@@ -1,21 +1,31 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { AiEffort, AiEngine, Settings as SettingsT } from "../lib/types";
 import {
-  exportNotesMarkdown, importAll, importPrototype, useAiUsage,
+  exportNotesMarkdown, filesSize, importAll, takeLook, useAiSettings, useAiUsage, useLive,
 } from "./deps";
 import { AiControls } from "./AiControls";
 import { Icon } from "./icons";
 import { toast } from "./toast";
 import { setAutoSync, syncNow, useSyncStatus } from "../lib/autoSync";
+import { useOnline } from "../lib/online";
 import { isLocalReader, signOut } from "../lib/workspace";
 import { messageFor } from "./errors";
+import { TooLong } from "./TooLong";
 import { ModePicker, saveSettings, useSettings } from "./common";
 import { downloadBlob, stamp } from "./download";
 import { ago, downloadBackup, useLastExport } from "./backup";
-import { HighlightPicker, ToneCards } from "./ColourChoices";
+import { ToneCards } from "./ColourChoices";
 import { VIEW_TONES, themeFor, type ResolvedMode } from "../reader/appearance";
-import { bookmarkletCode } from "./capture-logic";
+import { deviceWidth, layoutsOf, sizeFor, withoutOwn } from "../reader/layouts";
 import type { Route } from "./router";
+import { Section } from "./settings/parts";
+import { CaptureSection } from "./settings/CaptureSection";
+import { ColoursSection } from "./settings/ColoursSection";
+import { ReadingSection } from "./settings/ReadingSection";
+import { LearningSection } from "./settings/LearningSection";
+import { ShortcutsSection } from "./settings/ShortcutsSection";
+import { PrivacySection } from "./settings/PrivacySection";
+import { count, size, StorageSection } from "./settings/StorageSection";
 
 const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? "" : "s"}`;
 /** "2 items, 3 highlights and 1 note" (notes left out when there are none). */
@@ -27,7 +37,8 @@ export function counted(r: { docs: number; highlights: number; notes?: number })
 /** The tabs, and the sections each one holds. "#/settings?section=<id>" opens the tab that section is on. */
 const TABS: { label: string; sections: string[] }[] = [
   { label: "Appearance", sections: ["appearance", "colours"] },
-  { label: "AI and voice", sections: ["ai", "voice"] },
+  { label: "Reading", sections: ["reading", "learning", "shortcuts"] },
+  { label: "AI and privacy", sections: ["ai", "privacy", "voice"] },
   { label: "Backup and storage", sections: ["backup", "storage"] },
   { label: "Capture", sections: ["capture"] },
   { label: "Sync", sections: ["devices"] },
@@ -53,17 +64,23 @@ export function Settings({ route }: { route: Route }) {
       </nav>
       {group("appearance", <>
       <Appearance settings={settings} />
-      <Colours settings={settings} />
+      <ColoursSection settings={settings} active={tab.sections.includes("colours")} />
+      </>)}
+      {group("reading", <>
+      <ReadingSection settings={settings} />
+      <LearningSection settings={settings} />
+      <ShortcutsSection settings={settings} />
       </>)}
       {group("ai", <>
       <AiSection settings={settings} active={tab.sections.includes("ai")} />
+      <PrivacySection settings={settings} />
       <Section id="voice" title="Voice dictation" lead="Choose the microphone in a note or article notepad, then Dictate. Stop to transcribe and insert your words.">
-        <p className="muted">Voice uses OpenAI independently of the text AI switch. Each recording stops at two minutes or 1 MB. You can also upload audio of up to two minutes. Recordings and transcript copies stay in Recovery on this device; saved notes can sync across devices.</p>
+        <p className="muted">Voice uses OpenAI. With AI off nothing is sent: a recording is only kept on this device. Each recording stops at two minutes or 1 MB. You can also upload audio of up to two minutes. Recordings and transcript copies stay in Recovery on this device; saved notes can sync across devices.</p>
         <p><a href="#/recovery">Open saved voice recordings</a></p>
       </Section>
       </>)}
-      {group("backup", <><Backup /><Devices /></>)}
-      {group("capture", <CaptureHelp />)}
+      {group("backup", <><Backup /><StorageSection /></>)}
+      {group("capture", <CaptureSection />)}
       {group("devices", <SyncSettings />)}
     </main>
   );
@@ -83,7 +100,7 @@ function Meter({ label, c }: { label: string; c: { used: number; limit: number }
 
 function AiSection({ settings, active }: { settings: SettingsT; active: boolean }) {
   const ai = settings.ai;
-  const usage = useAiUsage();
+  const usage = useAiUsage(), { available } = useAiSettings();
   const [country, setCountry] = useState(ai.country);
   useEffect(() => setCountry(ai.country), [ai.country]);
   const set = (patch: Partial<SettingsT["ai"]>) => saveSettings({ ai: { ...ai, ...patch } });
@@ -103,8 +120,16 @@ function AiSection({ settings, active }: { settings: SettingsT; active: boolean 
               ))}
             </div>
           </div>
-          <details className="adv">
-            <summary>Advanced</summary>
+        </>
+      )}
+      {usage && !available && ai.enabled && (
+        <p className="warn-note" role="status">AI isn’t set up on this server yet: it needs an OpenAI key. {isLocalReader() ? "Put OPENAI_API_KEY in .env.local and restart Paperdesk." : "Add OPENAI_API_KEY to the server’s variables and deploy it again."} Everything else works without it.</p>
+      )}
+      {/* What few people need, and never while reading, stays folded away. */}
+      <details className="adv set-more">
+        <summary>Models, spending and limits</summary>
+        {ai.enabled && (
+          <>
             <div className="set-row">
               <div><b>Thinking effort</b><p className="muted">Auto picks a sensible level for each task. Higher levels are slower and cost more.</p></div>
               <div className="seg" role="group" aria-label="Thinking effort">
@@ -117,32 +142,22 @@ function AiSection({ settings, active }: { settings: SettingsT; active: boolean 
                 onChange={(e) => setCountry(e.target.value.toUpperCase())}
                 onBlur={() => { if (/^([A-Z]{2})?$/.test(country)) { if (country !== ai.country) set({ country }); } else setCountry(ai.country); }} />
             </div>
-          </details>
-        </>
-      )}
-      {active && <AiControls />}
-      {usage && (
-        <div className="set-row col">
-          <div><b>Today’s use</b><p className="muted">Attempts count toward daily limits, which reset at midnight UTC.</p></div>
-          <div className="meters">
-            <Meter label="Quick" c={usage.quick} />
-            <Meter label="Deeper" c={usage.deeper} />
-            <Meter label="Web searches" c={usage.web} />
-            {usage.voice && <Meter label="Voice" c={usage.voice} />}
+          </>
+        )}
+        {active && <AiControls />}
+        {usage && (
+          <div className="set-row col">
+            <div><b>Today’s use</b><p className="muted">Attempts count toward daily limits, which reset at midnight UTC.</p></div>
+            <div className="meters">
+              <Meter label="Quick" c={usage.quick} />
+              <Meter label="Deeper" c={usage.deeper} />
+              <Meter label="Web searches" c={usage.web} />
+              {usage.voice && <Meter label="Voice" c={usage.voice} />}
+            </div>
           </div>
-        </div>
-      )}
+        )}
+      </details>
     </Section>
-  );
-}
-
-function Section({ id, title, children, lead }: { id?: string; title: string; lead?: string; children: ReactNode }) {
-  return (
-    <section className="set" id={id} aria-labelledby={id ? `${id}-h` : undefined}>
-      <h2 id={id ? `${id}-h` : undefined}>{title}</h2>
-      {lead && <p className="muted lead-s">{lead}</p>}
-      {children}
-    </section>
   );
 }
 
@@ -150,6 +165,9 @@ function Appearance({ settings }: { settings: SettingsT }) {
   const app = settings.tones?.app || { light: "white", dark: "night", eyesafe: "amber" };
   const setTone = (mode: ResolvedMode, tone: string) =>
     saveSettings({ tones: { ...settings.tones, app: { ...app, [mode]: tone } } });
+  // The look in use on this screen: one chosen in the reader for this screen size counts.
+  const size = sizeFor(deviceWidth()), layouts = layoutsOf(settings), own = size === "phone" ? "auto" : layouts[size].look;
+  const look = own === "auto" ? settings.look : own;
   return (
     <Section id="appearance" title="Appearance">
       <div className="set-row">
@@ -160,7 +178,7 @@ function Appearance({ settings }: { settings: SettingsT }) {
         <div><b>Reading look</b><p className="muted">Auto uses Pocket on phones and Studio on bigger screens.</p></div>
         <div className="seg" role="group" aria-label="Reading look">
           {([["auto", "Auto"], ["pocket", "Pocket"], ["studio", "Studio"]] as const).map(([v, l]) => (
-            <button key={v} type="button" aria-pressed={settings.look === v} onClick={() => saveSettings({ look: v })}>{l}</button>
+            <button key={v} type="button" aria-pressed={look === v} onClick={() => saveSettings({ look: v, ...(Object.values(layouts).some((x) => x.look !== "auto") && { layouts: withoutOwn(layouts, "look") }) })}>{l}</button>
           ))}
         </div>
       </div>
@@ -183,19 +201,14 @@ function Appearance({ settings }: { settings: SettingsT }) {
   );
 }
 
-function Colours({ settings }: { settings: SettingsT }) {
-  return (
-    <Section id="colours" title="Highlight colours" lead="Pick up to 5 of the 10 for your highlight menu. Each one is mixed for the page colour you read on, so the words stay easy to read.">
-      <HighlightPicker colors={settings.colors} onColors={(colors) => saveSettings({ colors })} toast={toast} />
-    </Section>
-  );
-}
-
 function Backup() {
   const [busy, setBusy] = useState<string | null>(null);
   const last = useLastExport();
   const backupFile = useRef<HTMLInputElement>(null);
-  const protoFile = useRef<HTMLInputElement>(null);
+  // Said only when there are such files, before anybody relies on the backup.
+  const { files, bytes } = useLive(() => filesSize().catch(() => ({ files: 0, bytes: 0 })), [], { files: 0, bytes: 0 });
+  // The look a backup came with, when it differs from one chosen here: the offer stays until it is answered.
+  const [look, setLook] = useState<SettingsT | null>(null);
 
   async function run(what: string, fn: () => Promise<void>) {
     if (busy) return;
@@ -207,15 +220,24 @@ function Backup() {
     downloadBlob(await exportNotesMarkdown(), `paperdesk-notes-${stamp()}.md`);
     toast("Notes downloaded");
   });
-  const importFrom = (kind: "backup" | "prototype", file: File) => run(kind, async () => {
-    const r = kind === "backup" ? await importAll(file) : await importPrototype(file);
-    toast(r.warning ? `Imported ${counted(r)}. ${r.warning}` : `Imported ${counted(r)}`, !!r.warning);
+  const importBackup = (file: File) => run("backup", async () => {
+    setLook(null);
+    const r = await importAll(file);
+    const more = [
+      r.inTrash ? `${plural(r.inTrash, "item")} in the file ${r.inTrash === 1 ? "is" : "are"} in Trash here: bring ${r.inTrash === 1 ? "it" : "them"} back in Recovery.` : "",
+      r.needFile ? `${plural(r.needFile, "item")} ${r.needFile === 1 ? "has" : "have"} pictures that are only in the original file: add that file again to see them.` : "",
+      r.warning || "",
+    ].filter(Boolean);
+    toast([`Imported ${counted(r)}${more.length ? "." : ""}`, ...more].join(" "), more.length > 0);
+    setLook(r.look ?? null);
   });
+  const useThatLook = () => run("look", async () => { await takeLook(look!); setLook(null); toast("The look from the backup is on"); });
 
   return (
     <Section id="backup" title="Back up and restore" lead="Sync also shares edits and deletions. Download a separate backup regularly to protect your library.">
       <div className="set-row">
-        <div><b>Everything</b><p className="muted">Articles, highlights, notes, folders and settings in one file. Last full backup: {ago(last)}.</p></div>
+        <div><b>Everything</b><p className="muted">Articles, highlights, notes, folders and settings in one file. Last full backup: {ago(last)}.</p>
+          {files > 0 && <p className="muted">{count(files, "original file")} ({size(bytes)}) {files === 1 ? "isn’t" : "aren’t"} in it. Keep your own copies: larger pictures come from them.</p>}</div>
         <button className="btn primary" type="button" onClick={exportJson} disabled={!!busy}><Icon name="download" />{busy === "json" ? "Preparing…" : "Export everything (JSON)"}</button>
       </div>
       <div className="set-row">
@@ -223,77 +245,52 @@ function Backup() {
         <button className="btn" type="button" onClick={exportMd} disabled={!!busy}><Icon name="note" />{busy === "md" ? "Preparing…" : "Export notes (Markdown)"}</button>
       </div>
       <div className="set-row">
-        <div><b>Bring a backup in</b><p className="muted">Importing merges: nothing is deleted, and where an item exists in both, the newer copy wins.</p></div>
+        <div><b>Bring a backup in</b><p className="muted">Importing merges: nothing is deleted, and where an item exists in both, the newer copy wins. The file from the first prototype (“Export for the new app”) can be opened here too.</p></div>
         <button className="btn" type="button" onClick={() => backupFile.current?.click()} disabled={!!busy}><Icon name="upload" />{busy === "backup" ? "Importing…" : "Import a backup"}</button>
       </div>
+      {look && (
+        <div className="set-row" role="status">
+          <div><b>Your look was kept</b><p className="muted">The backup has another look. Where you had chosen your own here, yours stayed.</p></div>
+          <button className="btn" type="button" onClick={useThatLook} disabled={!!busy}>Use the look from the backup</button>
+        </div>
+      )}
       <div className="set-row">
-        <div><b>From the prototype</b><p className="muted">First press “Export for the new app” in the prototype’s library.</p></div>
-        <button className="btn" type="button" onClick={() => protoFile.current?.click()} disabled={!!busy}><Icon name="upload" />{busy === "prototype" ? "Importing…" : "Import from the prototype"}</button>
+        <div><b>Something twice?</b><p className="muted">See what is in your library more than once, and keep the one you want.</p></div>
+        <a className="btn" href="#/library?doubles=1"><Icon name="copy" />Look for doubles</a>
       </div>
       <div className="set-row">
         <div><b>Something missing?</b><p className="muted">Deleted items, earlier versions of notes, and automatic snapshots of the library.</p></div>
-        <a className="btn" href="#/recovery"><Icon name="history" />Trash, versions and recovery snapshots</a>
+        <a className="btn" href="#/recovery"><Icon name="history" />Open Recovery</a>
       </div>
       <input ref={backupFile} type="file" accept="application/json,.json" hidden aria-label="Backup file"
-        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importFrom("backup", f); }} />
-      <input ref={protoFile} type="file" accept="application/json,.json" hidden aria-label="Prototype export file"
-        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importFrom("prototype", f); }} />
+        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importBackup(f); }} />
     </Section>
   );
 }
 
-function CaptureHelp() {
-  const link = useRef<HTMLAnchorElement>(null);
-  const origin = typeof location !== "undefined" ? location.origin : "";
-  const code = bookmarkletCode(origin);
-  // React refuses javascript: links, so the bookmarklet's address is set by hand.
-  useEffect(() => { link.current?.setAttribute("href", code); }, [code]);
-  const copy = (text: string, what: string) =>
-    navigator.clipboard?.writeText(text).then(() => toast(`${what} copied`), () => toast("Copy blocked by the browser")) ?? toast("Copy blocked by the browser");
-  return (
-    <Section id="capture" title="Capture from my browser" lead="For sites that block Paperdesk’s own download, or pages you’re signed in to: your browser already has the page, so it sends it straight to Paperdesk.">
-      <h3>On a computer</h3>
-      <ol className="steps">
-        <li>Show your browser’s bookmarks bar.</li>
-        <li>Drag this button onto it: <a ref={link} className="btn bookmarklet" onClick={(e) => { e.preventDefault(); toast("Drag it to your bookmarks bar instead of clicking it here"); }} draggable>Save to Paperdesk</a></li>
-        <li>On an article, click <b>Save to Paperdesk</b> in the bookmarks bar. Paperdesk opens in a new window with the article ready to save.</li>
-      </ol>
-      <p className="muted small">Can’t drag? <button className="linkish" type="button" onClick={() => copy(code, "Bookmarklet")}>Copy the bookmarklet</button>, add any bookmark, and paste it as the bookmark’s address. If a site won’t let Paperdesk open a window, the page is copied instead; then press Paste captured page in Paperdesk’s Capture screen.</p>
-
-      <p className="muted small">{isLocalReader() ? "This local app runs on this computer. A phone cannot open this computer’s localhost address." : "Sign in on each device and enable Sync to share your library."} Use the same browser and address for your saved library, and export backups to keep a separate copy.</p>
-    </Section>
-  );
-}
-
-function Devices() {
-  const [protectedStorage, setProtectedStorage] = useState<boolean | null>(null);
-  useEffect(() => { void navigator.storage?.persisted?.().then(setProtectedStorage).catch(() => {}); }, []);
-  return <Section id="storage" title="Local storage" lead="This browser keeps an offline copy of your library. OpenAI is used only when you ask for AI assistance or transcription.">
-    <div className="set-row"><div><b>Offline storage</b><p className="muted">{protectedStorage ? "This browser has granted persistent storage. Independent backups still protect against device loss or browser data removal." : "Ask the browser to retain offline readings and notes. Keep a separate backup file as well."}</p></div>
-      {!protectedStorage && <button className="btn" onClick={async () => { const result = await navigator.storage?.persist?.(); setProtectedStorage(!!result); toast(result ? "Persistent offline storage enabled" : "The browser hasn't granted persistent storage. Your library is still saved here."); }}>Protect offline storage</button>}
-    </div>
-    {protectedStorage === false && <p className="status err" role="status">This browser hasn’t promised to keep your library. If storage runs low it may be cleared, snapshots included, so export a backup file regularly (Back up and restore, above).</p>}
-  </Section>;
-}
+/** What goes with the library and what stays. A test holds it against the settings that are shared. */
+export const SYNCED = "Your goal, practice plan, passages to see again, what you find hard, colour names and how much the AI may see sync too. The look, the AI switch, backups, original files, voice recordings and version history stay on this device.";
 
 function SyncSettings() {
   const local = isLocalReader();
   const { enabled, busy, error, warning, last } = useSyncStatus();
+  const online = useOnline();
   const [leaving, setLeaving] = useState(false);
   async function leave() {
     setLeaving(true);
     try { await signOut(); }
     catch { setLeaving(false); toast("Still signed in. Check your connection and try again.", true); }
   }
-  return <Section id="devices" title="Sync your library" lead="Use the same articles, notes, folders, highlights and reading positions on your Mac and phone.">
+  return <Section id="devices" title="Sync your library" lead="Use the same items, highlights, notes, flashcards and actions on all your devices, and read on where you stopped.">
     {local && <p className="muted">To sync from localhost, configure your deployed address with setup:hosted and restart the local server. Turn on sync here first, then sign in on your phone and turn it on there.</p>}
     <div className="set-row"><div><b>Automatic sync</b>
-      <p role="status" className="muted">{!enabled ? "Off · Saved in this browser" : busy ? "Syncing…" : error ? "Waiting to retry" : last ? "Last synced " + new Date(last).toLocaleString() : "Waiting for first sync"}</p></div>
+      <p role="status" className="muted">{!enabled ? "Off · Saved in this browser" : !online ? "Offline · Syncs when you’re connected" : busy ? "Syncing…" : error ? "Waiting to retry" : last ? "Last synced " + new Date(last).toLocaleString() : "Waiting for first sync"}</p></div>
       <button type="button" className={enabled ? "btn" : "btn primary"} onClick={() => setAutoSync(!enabled)}>{enabled ? "Turn off sync" : "Turn on sync"}</button>
     </div>
-    <p className="muted">Turning this on merges existing items, including Trash, with your shared library in Neon. Changes sync while Paperdesk is open and when you reconnect. Backups, settings, voice recordings and version history stay on this device.</p>
+    <p className="muted">Turning this on joins the items here, Trash included, with the library on your server. Changes sync while Paperdesk is open and when you reconnect. {SYNCED}</p>
     {enabled && <button type="button" className="btn" disabled={busy} onClick={() => void syncNow()}>Sync now</button>}
     {error && <p role="alert" className="status err">{error}</p>}
+    <TooLong />
     {warning && <p role="status">{warning} <a href="#/recovery">Open Recovery</a></p>}
     {!local && <div className="set-row"><div><b>Private library</b>
       <p className="muted">Sign in with the same password on your other devices. Signing out closes this browser’s session. Offline copies stay in this browser.</p></div>

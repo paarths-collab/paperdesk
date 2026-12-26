@@ -15,5 +15,6 @@
 .ui .pd-password { position: relative; }
 .ui .pd-password input { width: 100%; min-width: 0; padding-right: 66px; font-size: 16px; box-sizing: border-box; }
 .ui .pd-password button { position: absolute; top: 0; bottom: 0; right: 0; padding: 0 13px; font-size: 14px; color: var(--muted); cursor: pointer; }
-.ui .pd-remember { display: flex; align-items: center; gap: 9px; font-size: 14px; cursor: pointer; }
-.ui .pd-remember input { width: 16px; height: 16px; accent-color: var(--accent); }
+.ui .pd-remember { display: flex; align-items: flex-start; gap: 9px; font-size: 14px; cursor: pointer; }
+.ui .pd-remember input { flex: none; width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--accent); }
+.ui .pd-remember small { display: block; font-size: 13px; color: var(--muted); }

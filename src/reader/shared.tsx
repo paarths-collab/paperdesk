@@ -1,7 +1,9 @@
 // Pieces both reading views share: icons, the engine hook, the colour picker and the props a view gets.
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { Doc, Highlight, Layouts, Position, ScreenLayout, ScreenSize, Settings } from "../lib/types";
+import type { Visit } from "../lib/presets";
 import { defaultLayouts } from "./layouts";
+import type { Start } from "./reader";
 import { create, ICONS, FILLED_ICONS, type KitApi, type CreateOptions, type HighlightOp, type SavedSpot } from "./kit";
 
 export function Icon({ name, className = "" }: { name: string; className?: string }) {
@@ -21,6 +23,9 @@ export function Icon({ name, className = "" }: { name: string; className?: strin
   );
 }
 
+/** A highlight, or a passage by its offset and first words, to go to (`n` changes for each request). */
+export interface Jump { n: number; id?: string; place?: SavedSpot; done?: boolean }
+
 /** What ReaderScreen hands to PocketView and StudioView. */
 export interface ViewProps {
   doc: Doc;
@@ -34,8 +39,10 @@ export interface ViewProps {
   onPosition(p: SavedSpot & { progress: number }): void;
   onDone(done: boolean): void;
   onGoal(goal: string): void;
-  /** Where the Back/Library links go. */
+  /** Where the Library links go. */
   libraryHref?: string;
+  /** Where the arrow at the top leads: the screen the item was opened from. */
+  back?: { href: string; label: string };
   /** The engine is ready (or gone: null), e.g. for its toast. */
   onReady?(api: KitApi | null): void;
   /** The screen size (after ~1 s of stable size) and the window size it was measured at. */
@@ -47,8 +54,15 @@ export interface ViewProps {
   onLayouts?(next: Layouts, undo?: string): void;
   /** Highlight ids quoted in notes ("In notes" marker). */
   quoted?: Set<string>;
-  /** #/read/<id>?h=<highlight>: scroll to that highlight and flash it (n changes for each request). */
-  jump?: { id: string; n: number } | null;
+  /** A link to a place: scroll there and flash it. */
+  jump?: Jump | null;
+  /** A preset used for this visit only (its settings are already in `settings`). */
+  visit?: Visit | null;
+  onVisit?(v: Visit | null): void;
+  /** What the link asked for: a preset or a command, once the text is on the page. */
+  start?: Start | null;
+  /** What to say on going back to `position`, instead of "Picked up where you left off". "" says nothing. */
+  positionNote?: string;
 }
 
 /** The layout for this view's screen size, with defaults when none were passed (tests). */
@@ -59,15 +73,15 @@ export function layoutOf(props: ViewProps): { size: ScreenSize; layout: ScreenLa
 }
 
 export const kindLabel = (doc: Doc) => (doc.kind === "book" ? "Book" : doc.kind === "pdf" ? "PDF" : doc.kind === "web-summary" ? "Summary" : "Article");
+/** When it was published, as far as that is known: the day it was added would read as that too. */
 export const docDate = (doc: Doc) => {
-  const p = doc.published && new Date(doc.published);
-  const d = p && !isNaN(p.getTime()) ? p : new Date(doc.addedAt || Date.now());
-  return d.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const d = doc.published ? new Date(doc.published) : null;
+  return d && !isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { month: "long", year: "numeric" }) : "";
 };
 /** The reading goal isn't in the shared Doc type yet (see the report): read it if it's there. */
 export const docGoal = (doc: Doc) => String((doc as Doc & { goal?: unknown }).goal || "");
 
-type Handlers = Omit<CreateOptions, "root" | "highlights" | "position" | "settings" | "docId" | "article">;
+type Handlers = Omit<CreateOptions, "root" | "highlights" | "position" | "settings" | "docId" | "article" | "positionNote">;
 
 /**
  * Creates the engine on the article element once its HTML is in, and destroys it on unmount (or when
@@ -105,6 +119,8 @@ export function useEngine(rootRef: RefObject<HTMLElement | null>, props: ViewPro
       onToggleFocus: latest.current.handlers.onToggleFocus ? call("onToggleFocus") : undefined,
       onLayout: call("onLayout"),
       line: latest.current.handlers.line,
+      onCommand: call("onCommand"),
+      positionNote: p.positionNote,
     });
     setApi(a);
     return () => { a.destroy(); setApi(null); };

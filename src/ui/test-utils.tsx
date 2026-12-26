@@ -4,6 +4,9 @@ import "fake-indexeddb/auto";
 import { vi } from "vitest";
 import { act, useEffect, useState, type ReactNode } from "react";
 import { createRoot, type Root } from "react-dom/client";
+import type { Double, Group, Traces } from "../lib/duplicates";
+import type { Imported, Progress } from "../lib/import";
+import { DEFAULT_READING } from "../lib/reading";
 import type { Doc, Folder, Note, Settings } from "../lib/types";
 
 export const SETTINGS: Settings = {
@@ -14,7 +17,7 @@ export const SETTINGS: Settings = {
     app: { light: "white", dark: "night", eyesafe: "amber" },
   },
   font: { pocket: "sourceserif", studio: "literata" }, dim: 0,
-  colors: ["yellow", "mint", "blue", "pink", "purple"], ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "" }, updatedAt: 0,
+  colors: ["yellow", "mint", "blue", "pink", "purple"], ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", sort: false }, updatedAt: 0, ...DEFAULT_READING, setupAt: 1,
 };
 
 export function makeDoc(over: Partial<Doc> = {}): Doc {
@@ -54,17 +57,27 @@ export function makeDeps() {
     }, deps);
     return v;
   }
+  const listDocs = vi.fn(async () => [] as Doc[]);
+  const hearts = new Set<string>();
   return {
-    listDocs: vi.fn(async () => [] as Doc[]),
+    listHearts: vi.fn(async () => [...hearts]),
+    setHeart: vi.fn(async (key: string, on: boolean) => { if (on) hearts.add(key); else hearts.delete(key); }),
+    listDocs,
+    docTitles: vi.fn(async () => (await listDocs()).map(({ id, title, noAi }) => ({ id, title, noAi }))),
+    docLocks: vi.fn(async () => (await listDocs()).map(({ id, noAi }) => ({ id, noAi }))),
     docFolders: vi.fn(async () => [] as Pick<Doc, "id" | "folderId">[]),
+    keepNoteVersion: vi.fn(async () => {}),
+    docPlaces: vi.fn(async () => (await listDocs()).map(({ id, title, noAi, folderId, tags, deleted }) => ({ id, title, noAi, folderId, tags, deleted }))),
     getDoc: vi.fn(async () => undefined),
     findBySource: vi.fn(async (_key: string): Promise<Doc | undefined> => undefined),
+    findRemoved: vi.fn(async (_key: string): Promise<Doc | undefined> => undefined),
     saveDoc: vi.fn(async (d: Partial<Doc>) => makeDoc({ ...d, id: "new1" })),
     updateDoc: vi.fn(async (id: string, p: Partial<Doc>) => makeDoc({ id, ...p })),
     removeDoc: vi.fn(async () => {}),
     allHighlights: vi.fn(async () => []),
     getSettings: vi.fn(async () => SETTINGS),
     setSettings: vi.fn(async (p: Partial<Settings>) => ({ ...SETTINGS, ...p })),
+    takeLook: vi.fn(async () => {}),
     DEFAULT_SETTINGS: SETTINGS,
     listFolders: vi.fn(async () => [] as Folder[]),
     createFolder: vi.fn(async (name: string, parentId = "") => makeFolder({ id: "f-new", name, parentId })),
@@ -72,6 +85,11 @@ export function makeDeps() {
     moveFolder: vi.fn(async (id: string, parentId: string) => makeFolder({ id, parentId })),
     removeFolder: vi.fn(async () => ({ items: 0, folders: 0 })),
     moveDocs: vi.fn(async (ids: string[]) => ids.length),
+    longMatches: vi.fn(async () => new Map<string, unknown>()),
+    searchTexts: vi.fn(async function* () { /* nothing found */ }),
+    ...studyDeps(),
+    ...fileDeps(),
+    askData: vi.fn(async (): Promise<{ data: unknown; by: string }> => { throw new TestAiError("not-set-up", "AI isn’t set up yet."); }),
     listNotes: vi.fn(async () => [] as Note[]),
     getNote: vi.fn(async (_id: string): Promise<Note | undefined> => undefined),
     newNote: vi.fn(() => makeNote({ id: "n-new", title: "", text: "", created: 0, updatedAt: 0 })),
@@ -87,10 +105,9 @@ export function makeDeps() {
     startSync: vi.fn(),
     syncNow: vi.fn(async () => {}),
     useSyncStatus: vi.fn(() => ({ state: "local" as const, lastSyncedAt: null })),
-    exportAll: vi.fn(async () => new Blob(["{}"], { type: "application/json" })),
+    exportFiles: vi.fn(async () => [new Blob(["{}"], { type: "application/json" })]),
     exportNotesMarkdown: vi.fn(async () => new Blob(["# Notes"], { type: "text/markdown" })),
     importAll: vi.fn(async () => ({ docs: 2, highlights: 3, notes: 1 })),
-    importPrototype: vi.fn(async () => ({ docs: 1, highlights: 0, notes: 0 })),
     fetchPage: vi.fn(async (url: string) => ({ html: "<html><body><p>x</p></body></html>", url })),
     extractArticle: vi.fn(async (_html: string, url: string) => result({ url })),
     extractPasted: vi.fn(async (_html: string, link?: string) => result({ url: link || "", extractor: "paste" })),
@@ -114,6 +131,41 @@ export function makeDeps() {
     seenAgo: vi.fn((t: number | null) => (t === null ? "never" : "just now")),
   };
 }
+
+/** An empty study shelf: lists give nothing, saving gives back what was saved. */
+function studyDeps() {
+  const none = () => vi.fn(async () => [] as unknown[]), saved = (id: string) => vi.fn(async (x: object) => ({ id, ...x })), changed = () => vi.fn(async (id: string, x: object) => ({ id, ...x })), gone = () => vi.fn(async (_id: string) => {});
+  return {
+    listCards: none(), allCards: none(), cardsFor: none(), dueCards: none(), addCards: vi.fn(async (cards: object[]) => cards.map((c, i) => ({ id: `card${i}`, ...c }))), addCard: saved("card0"), updateCard: changed(), removeCard: gone(),
+    gradeCard: vi.fn(async () => undefined as unknown), undoGrade: vi.fn(async (c: object) => [c]),
+    listTasks: none(), addTask: saved("task0"), updateTask: changed(), removeTask: gone(),
+    listSessions: none(), saveSession: saved("session0"), removeSession: gone(),
+    listBookmarks: none(), listPresets: none(), savePreset: saved("preset0"), removePreset: gone(),
+    getKept: vi.fn(async () => undefined as unknown), listKept: none(), keep: vi.fn(async (docId: string, kind: string, key: string, data: unknown, by = "") => ({ id: "kept0", docId, kind, key, data, by })), removeKept: gone(),
+    putFile: vi.fn(async () => {}), getFile: vi.fn(async () => undefined as unknown), removeFile: gone(), filesSize: vi.fn(async () => ({ files: 0, bytes: 0 })),
+  };
+}
+
+/** Files and doubles: every file turns out to be a small book, and nothing looks like anything else. */
+function fileDeps() {
+  return {
+    ACCEPT: ".epub,.pdf",
+    fileKey: vi.fn(async (f: File) => `file:${f.name}`),
+    importFile: vi.fn(async (f: File, _onProgress?: (p: Progress) => void, _o?: { signal?: AbortSignal; key?: string }) => imported(f)),
+    wasStopped: (e: unknown) => (e as Error | null)?.name === "AbortError",
+    findDoubles: vi.fn(async () => [] as Double[]), findGroups: vi.fn(async (_not: Set<string>) => [] as Group[]),
+    pairKey: (a: string, b: string) => [a, b].sort().join(" "),
+    tracesOf: vi.fn(async (_id: string): Promise<Traces> => ({ highlights: 0, notes: 0, cards: 0, tasks: 0 })),
+    saidTraces: (t: Traces) => (t.highlights ? `${t.highlights} highlights` : ""),
+    saidProgress: (d: Pick<Doc, "progress">) => (d.progress ? `${Math.round(d.progress * 100)}% read` : ""),
+    restoreFromTrash: vi.fn(async () => {}),
+  };
+}
+/** What comes out of a file. */
+export const imported = (f: File, over: Partial<Imported> = {}): Imported => ({
+  result: result({ title: f.name.replace(/\.\w+$/, ""), url: "", siteName: "", html: "<p>Body text</p>", extractor: "epub" }), kind: "book", sourceKey: `file:${f.name}`, kick: `Book · ${f.name}`,
+  summary: "", tags: [], genre: "", pages: 0, left: 0, keepOriginal: true, ...over,
+});
 
 export function result(over: Record<string, unknown> = {}) {
   return {

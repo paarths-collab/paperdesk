@@ -1,43 +1,33 @@
 // Our own editor parts (Tiptap's ready-made versions are paid): quote cards, collapsible sections,
 // Move up / Move down for the current block, and spotting a "/" command being typed.
-import { Node, mergeAttributes, type Editor } from "@tiptap/core";
+import { Node, mergeAttributes, type Editor, type JSONContent } from "@tiptap/core";
 import { NodeViewWrapper, ReactNodeViewRenderer, type NodeViewProps } from "@tiptap/react";
 import { TextSelection, type EditorState } from "@tiptap/pm/state";
-import type { Node as PMNodeType } from "@tiptap/pm/model";
+import type { Node as PMNodeType, Schema } from "@tiptap/pm/model";
 import type { Highlight } from "../lib/types";
-import { quoteHref } from "../lib/notesMarkdown";
-import { HL_COLORS, canonColor } from "../lib/palette";
-import { listHighlights, useLive } from "./notesDeps";
+import { docToText, quoteHref } from "../lib/notesMarkdown";
+import { getHighlight, useLive } from "./notesDeps";
+import { cardColor } from "./quoteCard";
 
 // ── Quote card ──
-/** The card's attributes, also what insertQuote builds from a highlight. */
-export function quoteAttrs(h: Highlight, source?: { title: string; docId: string }) {
-  return { highlightId: h.id, docId: source?.docId || h.docId, color: canonColor(h.color || "yellow"), text: h.text || "", note: (h.note || "").trim(), title: source?.title || "" };
-}
-
 const dataAttr = (name: string, fallback = "") => ({
   default: fallback,
   parseHTML: (el: HTMLElement) => el.getAttribute(`data-${name}`) ?? fallback,
   renderHTML: (attrs: Record<string, unknown>) => ({ [`data-${name}`]: String(attrs[name === "highlight-id" ? "highlightId" : name === "doc-id" ? "docId" : name] ?? "") }),
 });
 
-/** The swatch of a highlight, as a CSS variable so it follows the page colour when that changes. */
-export function cardColor(color: string): string {
-  const id = canonColor(color);
-  return `var(--sw-${HL_COLORS.some((c) => c.id === id) ? id : "yellow"})`;
-}
-
 function QuoteCardView({ node, selected }: NodeViewProps) {
   const a = node.attrs as { highlightId: string; docId: string; color: string; text: string; note: string; title: string };
   // undefined while loading; then the live highlight, or null when it has been deleted.
+  // By its id alone: a highlight brought in from another reader can move from its list into the book.
   const live = useLive(
-    async () => (a.docId && a.highlightId ? ((await listHighlights(a.docId)).find((h) => h.id === a.highlightId) ?? null) : null),
-    [a.docId, a.highlightId],
+    async () => (a.highlightId ? ((await getHighlight(a.highlightId)) ?? null) : null),
+    [a.highlightId],
     undefined as Highlight | null | undefined,
   );
   const gone = live === null && !!a.highlightId;
   const color = live?.color || a.color;
-  const href = quoteHref(a.docId, a.highlightId);
+  const href = quoteHref(live?.docId || a.docId, a.highlightId);
   return (
     <NodeViewWrapper as="figure" className={`note-quote${selected ? " is-selected" : ""}${gone ? " is-gone" : ""}`} style={{ "--q": cardColor(color) } as React.CSSProperties} contentEditable={false} data-quote-card="">
       <blockquote>{a.text || "…"}</blockquote>
@@ -73,6 +63,34 @@ export const QuoteCard = Node.create({
   },
   addNodeView() { return ReactNodeViewRenderer(QuoteCardView); },
 });
+
+// ── A block this version doesn't know (written by a newer one) ──
+// The editor can only hold what it knows, and would open such a note as an empty page. So the block is set aside
+// whole, shown with its words, and put back as it was when the note is saved.
+export const UnknownBlock = Node.create({
+  name: "unknownBlock",
+  group: "block",
+  atom: true,
+  selectable: true,
+  addAttributes() { return { raw: { default: null, rendered: false } }; },
+  renderHTML({ node }) {
+    return ["div", { class: "note-unknown" }, ["p", {}, "This part can’t be shown here. Update Paperdesk to edit it."], ["p", {}, docToText({ type: "doc", content: [node.attrs.raw] })]];
+  },
+});
+
+/** The document as this editor can hold it. */
+export function shelve(doc: unknown, schema: Schema): JSONContent | undefined {
+  const d = doc as JSONContent | undefined;
+  if (!d?.content) return d;
+  const fits = (block: JSONContent) => { try { schema.nodeFromJSON(block).check(); return true; } catch { return false; } };
+  return { ...d, content: d.content.map((block) => (fits(block) ? block : { type: "unknownBlock", attrs: { raw: block } })) };
+}
+
+/** And back: what was set aside stands where it stood, unchanged. */
+export function unshelve(node: JSONContent): JSONContent {
+  if (node.type === "unknownBlock") return node.attrs!.raw as JSONContent;
+  return node.content ? { ...node, content: node.content.map(unshelve) } : node;
+}
 
 // ── Collapsible section: a title line and a body that can be folded away ──
 export const CollapsibleSummary = Node.create({

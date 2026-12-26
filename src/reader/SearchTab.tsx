@@ -1,19 +1,17 @@
 // Search (side panel): within the article (jump to each match) and across the library (articles,
 // highlights and notes) through repo.searchAll.
+import { passageWords } from "../lib/highlightWords";
 import { forwardRef, useEffect, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { Doc, Highlight, Note } from "../lib/types";
 import { getDoc, searchAll } from "../lib/repo";
+import { fold } from "../lib/search";
 import { short, type KitApi } from "./kit";
 import { Icon } from "./shared";
 
-export interface SearchApi { focus(): void }
+export interface SearchApi { focus(): void; /** Searches for these words. */ look(words: string): void }
 const MAX_MATCHES = 300;
 
-/** Lower case, one character at a time and never changing the length, so offsets still point into the original text
- *  (a plain toLowerCase turns "İ" into two characters and shifts every match after it). */
-const fold = (s: string) => Array.from(s, (c) => { const l = c.toLowerCase(); return l.length === c.length ? l : c; }).join("");
-
-/** Every case-insensitive match of q in text, as [start, end] offsets into text. */
+/** Every match of q in text (whatever the case or accents), as [start, end] offsets into text. */
 export function findAll(text: string, q: string, max = MAX_MATCHES): [number, number][] {
   const needle = fold(q.trim());
   if (!needle) return [];
@@ -32,7 +30,7 @@ export const SearchTab = forwardRef<SearchApi, { api: KitApi | null; doc: Doc; a
   const [lib, setLib] = useState<{ docs: Doc[]; highlights: Highlight[]; notes: Note[] } | null>(null);
   const [titles, setTitles] = useState<Record<string, string>>({});
   const input = useRef<HTMLInputElement>(null);
-  useImperativeHandle(ref, () => ({ focus: () => { input.current?.focus(); input.current?.select(); } }));
+  useImperativeHandle(ref, () => ({ focus: () => { input.current?.focus(); input.current?.select(); }, look: (words) => { setQ(words); input.current?.focus(); } }));
 
   // Wait for a pause in typing.
   useEffect(() => { const t = setTimeout(() => setQuery(q.trim()), 220); return () => clearTimeout(t); }, [q]);
@@ -135,7 +133,7 @@ export const SearchTab = forwardRef<SearchApi, { api: KitApi | null; doc: Doc; a
                   <li key={h.id}>
                     <a className="rp-hit" href={readHref(h.docId, h.id)} style={{ "--hl": `var(--sw-${h.color})` } as React.CSSProperties} onClick={() => { if (h.docId === doc.id) onJump(); }}>
                       <span className="sec">{h.docId === doc.id ? "This article" : titles[h.docId] || ""}</span>
-                      <span className="q">“{short(h.text, 160)}”</span>
+                      <span className="q">“{short(passageWords(h), 160)}”</span>
                       {h.note && <span className="rp-meta">{short(h.note, 120)}</span>}
                     </a>
                   </li>

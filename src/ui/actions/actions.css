@@ -1,0 +1,68 @@
+/* The Actions screen: one quiet column. */
+.ui .actions { max-width: 720px; }
+.ui .act-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 8px; }
+.ui .act-head h1 { margin: 0; }
+.ui .actions .btn { min-height: 44px; min-width: 44px; height: auto; }
+.ui .actions :is(section, summary) > h2 { margin: 0; font: 600 16px/1.35 var(--ui-font); }
+.ui .actions section { margin-top: 26px; }
+.ui .actions section > h2 { padding-bottom: 4px; border-bottom: 1px solid var(--rule); }
+.ui .act-list { list-style: none; margin: 0; padding: 0; }
+.ui .act-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-areas: "main side" "meta side" "week week"; grid-template-rows: auto 1fr auto; column-gap: 6px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.ui .act-row:last-child { border-bottom: 0; }
+.ui .act-main { grid-area: main; display: flex; align-items: flex-start; gap: 0; margin: 0; min-height: 30px; cursor: pointer; }
+.ui .act-row.is-habit .act-main { cursor: default; }
+/* The box is small to look at and large to press. */
+.ui .act-main input { flex: none; appearance: auto; width: 22px; height: 22px; margin: 4px 17px 0 5px; accent-color: var(--accent); cursor: pointer; }
+.ui .act-nobox { flex: none; width: 44px; display: grid; justify-content: center; padding-top: 4px; color: var(--muted); }
+.ui .act-text { min-width: 0; padding-top: 4px; font-size: 16px; line-height: 1.4; overflow-wrap: anywhere; }
+.ui .act-row.is-done .act-text { color: var(--muted); text-decoration: line-through; }
+.ui .act-row.is-paused .act-text { color: var(--muted); }
+.ui .act-meta { grid-area: meta; display: flex; flex-wrap: wrap; align-items: center; column-gap: 12px; margin: 0 0 0 44px; font-size: 13.5px; color: var(--muted); }
+.ui .act-row.is-habit :is(.act-meta, .act-week) { margin-left: 0; }
+.ui .act-from { display: inline-block; max-width: 100%; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; line-height: 22px; }
+.ui a.act-from { color: var(--muted); text-decoration: underline; text-underline-offset: 3px; text-decoration-color: var(--line); }
+.ui a.act-from:hover { color: var(--ink); }
+.ui a.act-from:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+@media (pointer: coarse) { .ui a.act-from { line-height: 44px; margin-block: -6px; } .ui .act-main { min-height: 44px; } .ui .act-main input { margin-top: 5px; } }
+.ui .act-side { grid-area: side; display: flex; align-items: flex-start; gap: 2px; margin-right: -10px; }
+.ui .act-side .btn.icon { width: 44px; }
+.ui .act-week { grid-area: week; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin-top: 8px; font-size: 13.5px; color: var(--muted); }
+.ui .act-week .btn { margin-left: auto; }
+.ui .act-dots { display: flex; gap: 6px; }
+/* Done is filled, not done is a ring, a day it wasn't for is only a speck: the shapes tell them apart without colour. */
+.ui .act-dots i { box-sizing: border-box; width: 11px; height: 11px; border-radius: 50%; border: 1.5px solid var(--muted); }
+.ui .act-dots i.is-done { border-color: var(--accent); background: var(--accent); }
+.ui .act-dots i.is-off { border: 0; background: var(--line); transform: scale(.45); }
+.ui .act-clear { margin: 20px 0 0; color: var(--muted); }
+.ui .act-fold { margin-top: 26px; border-top: 1px solid var(--rule); }
+.ui .act-fold summary { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; min-height: 48px; cursor: pointer; list-style: none; color: var(--muted); font-size: 13.5px; }
+.ui .act-fold summary::-webkit-details-marker { display: none; }
+.ui .act-fold summary h2 { color: var(--ink); }
+.ui .act-fold summary h2::before { content: ""; display: inline-block; width: 7px; height: 7px; margin: 0 10px 1px 2px; border: solid var(--muted); border-width: 1.5px 1.5px 0 0; transform: rotate(45deg); }
+.ui .act-fold[open] summary h2::before { transform: rotate(135deg); }
+.ui .act-fold summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ui .act-undo:empty { display: none; }
+.ui .act-undo { position: sticky; bottom: 16px; z-index: 20; display: flex; justify-content: center; margin-top: 16px; }
+.ui .act-undo > div { display: flex; align-items: center; gap: 12px; padding: 6px 8px 6px 18px; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); box-shadow: var(--lift-2); }
+.ui .act-undo p { margin: 0; }
+@media (max-width: 639.98px) { .ui .act-undo { bottom: calc(80px + env(safe-area-inset-bottom)); } }
+
+/* Adding and changing one (TaskDialog.tsx). */
+.ui .act-form { display: flex; flex-direction: column; gap: 14px; padding-bottom: 6px; }
+.ui .act-form :is(.act-field, fieldset) { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; border: 0; min-width: 0; }
+.ui .act-form :is(.act-field > span, .act-field > label, legend) { font-size: 14px; font-weight: 600; color: var(--muted); padding: 0; }
+.ui .act-form legend { margin-bottom: 6px; }
+.ui .act-form small { font-weight: 400; }
+.ui .act-form :is(textarea, input:not([type="checkbox"])) { box-sizing: border-box; width: 100%; min-height: 44px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); font: 16px/1.4 var(--ui-font); }
+.ui .act-form textarea { field-sizing: content; min-height: 66px; resize: vertical; }
+.ui .act-form :is(textarea, input, button, a):focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ui .act-picks, .ui .act-calendar, .ui .act-time { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.ui .act-picks .chip { min-height: 44px; box-sizing: border-box; justify-content: center; padding: 6px 14px; font-size: 14px; }
+.ui .act-form .act-time input { width: auto; min-width: 140px; }
+.ui .act-form .btn { min-height: 44px; height: auto; }
+.ui .act-hint { margin: -8px 0 0; font-size: 14px; color: var(--muted); }
+.ui .act-note { margin: 0; font-size: 13.5px; line-height: 1.45; color: var(--muted); }
+.ui .act-check { display: flex; align-items: center; gap: 10px; min-height: 44px; font-size: 14px; cursor: pointer; }
+.ui .act-check input { width: 20px; height: 20px; accent-color: var(--accent); }
+.ui .dlg-foot .btn { min-height: 44px; }
+.ui .dlg-foot .act-remove { margin-right: auto; }

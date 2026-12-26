@@ -1,6 +1,8 @@
 import { maxDailyLimits, textModels } from "../src/lib/aiCatalog";
+import { AI_TASKS, type AiTask } from "../src/lib/aiTasks";
+import { READING_SPECS } from "./tasks";
 
-export type AiTask = "ask" | "goal" | "note-action" | "ask-note" | "classify" | "web" | "free-copy";
+export { AI_TASKS, type AiTask };
 export type AiModelChoice = "quick" | "deeper";
 /** What the person may pick under Advanced. Never "xhigh" or the other most expensive levels. */
 export type AiEffortChoice = "auto" | "none" | "low" | "medium" | "high";
@@ -17,8 +19,6 @@ export const MODELS: Record<AiModelChoice, ModelInfo> = {
   quick: { id: textModels[0].id, name: textModels[0].name },
   deeper: { id: textModels[1].id, name: textModels[1].name },
 };
-
-export const AI_TASKS: readonly AiTask[] = ["ask", "goal", "note-action", "ask-note", "classify", "web", "free-copy"];
 
 export interface TaskSpec {
   /** Thinking effort and answer cap (thinking included) for Quick and, when allowed, Deeper. */
@@ -40,6 +40,7 @@ export const TASKS: Record<AiTask, TaskSpec> = {
   classify: { quick: { effort: "none", maxOutputTokens: 600 }, effortOverride: false, contextChars: 12_000 },
   web: { quick: { effort: "low", maxOutputTokens: 2000 }, effortOverride: false, webSearches: 2, contextChars: 20_000 },
   "free-copy": { quick: { effort: "low", maxOutputTokens: 2500 }, effortOverride: false, webSearches: 3, contextChars: 4_000 },
+  ...READING_SPECS,
 };
 
 /** Searches per web request when an ordinary task (ask, goal…) turns web search on. */

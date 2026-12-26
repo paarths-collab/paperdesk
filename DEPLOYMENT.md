@@ -44,9 +44,9 @@ Add these variables (the template is `.env.railway.example`):
 | `OPENAI_TRANSCRIPTION_MODEL` | Optional server default for voice, normally `gpt-transcribe` |
 | `UNPAYWALL_EMAIL` | Optional contact email for Unpaywall DOI lookups; leave unset to skip Unpaywall. Use an address you are happy to share with a third party. |
 
-Open **Settings → AI and voice** on a connected device to choose models, set a monthly tracking budget and enter your current [OpenAI credit balance](https://platform.openai.com/settings/organization/billing/overview). All devices using the same Railway backend share these settings and estimates in Neon. A Mac running its own localhost backend has separate AI settings and totals even when the library syncs. Leave the voice picker on Default to use the server variable.
+Open **Settings → AI and privacy** on a connected device to choose models, set a monthly tracking budget and enter your current [OpenAI credit balance](https://platform.openai.com/settings/organization/billing/overview). All devices using the same Railway backend share these settings and estimates in Neon. A Mac running its own localhost backend has separate AI settings and totals even when the library syncs. Leave the voice picker on Default to use the server variable.
 
-Change the daily Quick, Deeper, Web search and Voice allowances in **Settings → AI and voice → Daily request limits**. Select **Save daily limits** to apply them on this server without redeploying. Set a category to 0 to block it. Existing `AI_LIMITS` and `VOICE_LIMIT` values serve as initial defaults until the first save. New deployments can omit both. Today's counts stay intact and reset at midnight UTC.
+Change the daily Quick, Deeper, Web search and Voice allowances in **Settings → AI and privacy → Daily request limits**. Select **Save daily limits** to apply them on this server without redeploying. Set a category to 0 to block it. Existing `AI_LIMITS` and `VOICE_LIMIT` values serve as initial defaults until the first save. New deployments can omit both. Today's counts stay intact and reset at midnight UTC.
 
 Paperdesk enforces daily request limits. The monthly budget only tracks spending. Check [OpenAI usage](https://platform.openai.com/usage) for actual charges. Changing to a more expensive model affects future calls, including automatic sorting. Model access depends on your OpenAI project. The OpenAI key stays on the server, and the private Paperdesk access key grants permission to change these settings and use the paid features.
 
@@ -97,9 +97,9 @@ npx --yes vercel deploy --prod
 
 The build copies only public frontend assets into `.vercel/output/static` and creates API proxy routes to Railway. It creates no Vercel backend functions. API responses are not cached, while hashed frontend assets are cached for a year (`immutable`) and `sw.js` is always revalidated.
 
-Headers are defined in `scripts/build-vercel.mjs`, which writes `.vercel/output/config.json`. Vercel uses that file as the routing configuration for the prebuilt output, so `vercel.json` deliberately holds only the build and install commands; add headers there and they will not take effect. Every response carries a Content-Security-Policy (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`), `X-Content-Type-Options`, `Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`. The build fails if `dist/index.html` contains an inline script (the first-paint script is the file `public/boot.js`). A missing `/assets/...` URL returns 404 rather than the app page.
+Headers are defined in `scripts/build-vercel.mjs`, which writes `.vercel/output/config.json`. Vercel uses that file as the routing configuration for the prebuilt output, so `vercel.json` deliberately holds only the build and install commands; add headers there and they will not take effect. Every response carries a Content-Security-Policy (`default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self'; img-src 'self' data: blob: https:; connect-src 'self'; worker-src 'self' blob:; media-src 'self' blob:; object-src 'none'; base-uri 'self'; frame-ancestors 'none'; form-action 'self'`), `X-Content-Type-Options`, `Referrer-Policy: no-referrer` and `X-Frame-Options: DENY`. The build fails if `dist/index.html` contains an inline script (the first-paint script is the file `public/boot.js`). A missing `/assets/...` URL returns 404 rather than the app page.
 
-Google Fonts are loaded from Google's servers (third party). They are not cached for offline use, so offline Paperdesk shows system fonts. Self-hosting means downloading the font files into `public/`; this is not done and would need the CSP font/style sources adjusted.
+Typefaces are part of the build: no font service is contacted, and they work offline.
 
 Vercel proxies requests under the same frontend origin. The backend accepts a verified browser session or the private bearer key used by the local sync bridge.
 
@@ -109,9 +109,10 @@ Deploy Railway first and Vercel second. Keep the existing Neon project, branch a
 
 Open your production HTTPS address and enter **only the value** of Railway’s `READER_ACCESS_KEY`. Use that password on both devices. Keep the Neon and OpenAI credentials separate. Old setup URLs no longer sign you in. Update any installed copies of the app and close old tabs before using this version.
 
-- Sign-in needs a connection to check the session on every page load. An already open library can keep working offline until its session expires.
-- The browser gets a Secure, HttpOnly, SameSite=Strict cookie. The default session lasts up to 12 hours. **Remember this device for 30 days** keeps a persistent cookie for that period. Only a keyed digest and expiry are stored in Neon.
-- **Settings → Sync → Sign out** revokes that browser session online. It leaves offline copies in browser storage, including unsynced work. Use only trusted devices. Anyone with access to your unlocked browser profile could inspect that storage.
+- Signing in needs a connection, and every page load asks the server whether the session still holds. When the server can’t be reached, its last answer counts: the library opens without a connection until the session would have ended. It never opens after a refusal or after signing out, and it asks again as soon as there is a connection. A device you remember keeps that date after the browser closes; otherwise it is gone then, like the session.
+- A session that was ended elsewhere, or by a new password, therefore stays open on a device without a connection until its date, and closes at the first contact.
+- The browser gets a Secure, HttpOnly, SameSite=Strict cookie. The default session lasts up to 12 hours. **Remember this device for 30 days** keeps a persistent cookie for that period; a remembered device is given a new 30 days when used with less than three weeks left. A sign-in that ends on its own says so on the sign-in screen. Only a keyed digest and expiry are stored in Neon.
+- **Settings → Sync → Sign out** revokes that browser session. Without a connection the library closes at once, and the server ends the session as soon as it can be reached. Signing out leaves offline copies in browser storage, including unsynced work. Use only trusted devices. Anyone with access to your unlocked browser profile could inspect that storage.
 - Public visitors can still see the sign-in screen, static assets and health check. This change does not hide GitHub deployment records.
 - The password also grants direct access to sync and paid APIs. Anyone with a previous setup link has the password. Rotate it if shared.
 
@@ -136,15 +137,15 @@ If the OpenAI key was exposed as well, revoke it in the OpenAI dashboard and set
 
 1. On the Mac, use **Settings → Backup and storage → Export everything (JSON)** before the first merge. Keep this file outside the browser. Download raw recordings separately if needed.
 2. **If you already saved readings on localhost**, keep the original browser, hostname and port. After configuring localhost sync in step 4, restart that local Paperdesk server. It forwards sync requests to the deployed HTTPS site. The local library can keep using this address. If starting fresh on the hosted site, sign in on your Mac.
-3. On the Mac, go to **Settings → Sync → Turn on sync** and wait for the last successful sync time.
-4. Sign in on your phone and select **Turn on sync**. Use the same browser profile on each device for future visits. A standalone home screen app may need its own setup.
+3. On the hosted site, signing in with **Keep this device in sync with my library** ticked turns sync on. On localhost, go to **Settings → Sync → Turn on sync**. Wait for the last successful sync time in **Settings → Sync**.
+4. Sign in on your phone the same way. Use the same browser profile on each device for future visits. A standalone home screen app may need its own setup.
 5. Open Paperdesk on both devices. Add a note on one and a highlight on the other. Check that both changes appear within about 20 seconds. **Sync now** requests an immediate check. The Mac can be off while your phone uses the hosted site.
 
 ### What gets shared
 
-Paperdesk sends articles and extracted PDF content, folders, standalone notes, article notepads, highlights, reading positions and Trash. Device settings, likes, recordings, transcript recovery copies, local version history and snapshots stay local. Edits queue while offline and resume on reconnect or next launch. Keep the app open until the last sync time updates before relying on a change elsewhere.
+Paperdesk sends articles and the text of books and documents, folders, standalone notes, article notepads, highlights, flashcards, actions and habits, reading sessions, bookmarks, presets, kept answers, reading positions, the hearts on Home and Trash. Of the settings it shares what is yours rather than the device’s: what the colours mean, the daily goal, the learning plan, the setup answers and what AI may see. The other settings, original EPUB and PDF files, copies of pictures, recordings, transcript recovery copies, local version history and snapshots stay local. (On a second device, pictures from a book come back once you add the same file there.) Edits queue while offline and resume on reconnect or next launch. Keep the app open until the last sync time updates before relying on a change elsewhere.
 
-A server revision guards each item. Concurrent edits to the same item keep the first accepted version and preserve the competing version under **Recovery** on the editing device. A conflicting note body also becomes a separate recovered note. Changes to independent items merge. Deletions and restores propagate, so keep independent exports. Each item must fit within 24 MiB of JSON and 4,000,000 base64 characters after compression. Oversized items remain local with a warning.
+A server revision guards each item. When two devices changed the same item before syncing, changes to different fields are both kept, remarks on one highlight stand one under the other, tags and answers are put together, and **Keep away from AI** stays on unless it was switched off. Where both changed the same thing otherwise, one version counts (for items, highlights, notes and folders the first one accepted, for the rest the later one) and the other is kept under **Recovery** on the editing device. A conflicting note body also becomes a separate recovered note. A field that an older version of Paperdesk doesn’t know is left as it was. Changes to independent items merge. Deletions and restores propagate, so keep independent exports. Each item must fit within 24 MiB of JSON and 4,000,000 base64 characters after compression. Oversized items remain local with a warning.
 
 Devices use HTTPS. Railway uses verified TLS for Neon. Paperdesk stores compressed content that the backend can read, without end-to-end encryption. Only connect devices you control. Paperdesk checks the library ID and cursor to detect an unexpected empty or older database. If this check fails, preserve your local copies and reconnect Railway to the correct Neon database and branch before resuming.
 
@@ -171,9 +172,9 @@ npm run test:hosted
 RAILWAY_API_ORIGIN=https://paperdesk-backend.example.com npm run build:vercel   # placeholder origin
 ```
 
-CI runs the same steps plus `npm audit --omit=dev --audit-level=high`.
+CI runs the same steps plus `npm audit --omit=dev --audit-level=high` and the two browser checks.
 
-`test:integration` checks the local server. `test:hosted` checks the built Railway entry, legacy import, concurrent edits and restarts without a real OpenAI key. Script tests check Vercel routing and that local secrets and backend files are excluded. For an optional Docker check, set `NEON_DATABASE_URL` in the shell to a disposable Neon database before running these commands.
+`test:integration` checks the local server. `test:hosted` checks the built Railway entry, legacy import, concurrent edits and restarts without a real OpenAI key. Script tests check Vercel routing and that local secrets and backend files are excluded. `npm run test:browser` reads through the built app in a real browser, and `npm run test:offline` does it without a connection; both need Playwright and are skipped without it. For an optional Docker check, set `NEON_DATABASE_URL` in the shell to a disposable Neon database before running these commands.
 
 ```sh
 docker build -t paperdesk-backend .

@@ -1,12 +1,12 @@
 /* The side panel, its host (docked right/left, below, over the text, or a pull-up sheet), the ⋯ menu,
-   the Layout sheet and the Undo bar. Shared by Pocket and Studio: colours come from the look's own
+   and the Layout sheet. Shared by Pocket and Studio: colours come from the look's own
    variables (--bg, --surface, --ink, --muted, --rule, --accent), so Light, Dark and Eye safe follow.
    The controller (panel.tsx) sets data-panel / data-panel-side and --pl / --pr / --pb / --panel /
    --panel-h on <html>. */
 :root[data-look="studio"]{--rd-rail:var(--rail)}
 :root[data-look="studio"][data-toc="docked"]{--toc:260px}
 [data-focus="on"]{--pl:0px!important;--pr:0px!important;--pb:0px!important}
-.rp .sr-only,.rd-undo .sr-only,.lay .sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+.rp .sr-only,.lay .sr-only{position:absolute!important;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 
 /* ── Host ── */
 .rp-host{position:fixed;z-index:36;display:flex;flex-direction:column;background:var(--surface);color:var(--ink);box-sizing:border-box;visibility:hidden;transition:transform .28s cubic-bezier(.2,.8,.2,1),visibility 0s linear .28s}
@@ -58,11 +58,13 @@
 .rp .rp-iconbtn .i{width:18px;height:18px}
 .rp-more{position:relative;flex:none}
 .rp-menu,.rd-menu{position:absolute;right:0;top:calc(100% + 4px);z-index:80;min-width:220px;padding:6px;border:1px solid var(--rule);border-radius:12px;background:var(--surface);color:var(--ink);box-shadow:0 18px 50px rgba(0,0,0,.22);display:flex;flex-direction:column}
-.rp-tabs .rp-menu button,.rp-menu button,.rd-menu button,.rd-menu a{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:8px;font:500 14px/1.2 var(--ui-font);color:var(--ink);text-decoration:none;text-transform:none;letter-spacing:0;border:0;margin:0}
+.rp-tabs .rp-menu button,.rp-menu button,.rd .rd-menu button,.rd .rd-menu a{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;min-height:44px;padding:0 12px;border-radius:8px;font:500 14px/1.2 var(--ui-font);color:var(--ink);text-decoration:none;text-transform:none;letter-spacing:0;border:0;margin:0}
 .rp-menu button:hover,.rp-menu button:focus-visible,.rd-menu button:hover,.rd-menu button:focus-visible,.rd-menu a:hover,.rd-menu a:focus-visible{background:color-mix(in srgb,var(--ink) 8%,transparent);outline:none}
 .rp-menu .i,.rd-menu .i{width:17px;height:17px}
+.rd-menu hr{height:0;margin:5px 6px;border:0;border-top:1px solid var(--rule)}
 .rd-studio .rp-tablist [role=tab]{font-family:var(--mono);text-transform:uppercase;letter-spacing:.06em;font-size:11px;padding:0 7px!important}
 .rp-tablist [role=tab] .rp-count:empty{display:none}
+.rp-tablist [aria-selected=true] .rp-count{background:var(--accent-soft)}
 .rd-studio .s-more{position:relative}
 .rd-pocket .p-more .rd-menu{top:44px}
 
@@ -71,12 +73,20 @@
 .rp-body[hidden]{display:none!important}
 .rp-body:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
 .rp-body-notepad{display:flex;flex-direction:column;overflow:hidden;padding:0}
+/* While the notepad is on its way, or when it couldn't be loaded. */
+.rp-notepad > .rp-empty{flex:none;margin:0;padding:14px 16px;border-bottom:1px solid var(--rule)}
+.rp-notepad > .rp-empty p{margin:0 0 12px}
+.rp-notepad > .rp-empty button + button{margin-left:8px}
+.rp-notepad > .rp-empty button{min-height:44px;box-sizing:border-box;padding:8px 16px;border:1px solid var(--rule);border-radius:10px}
 .rp-notepad{flex:1;min-height:0;display:flex;flex-direction:column}
 .rp-np-head{flex:none;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 10px 6px 16px;border-bottom:1px solid var(--rule)}
 .rp-np-status{flex:1;min-width:0;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rp-np-editor{flex:1;min-height:0;display:flex;flex-direction:column}
 .rp-np-editor .note-bars{background:var(--surface)}
 .rp-np-editor .note-prose{padding:16px 16px 40vh;font-size:16px;max-width:none}
+.rp .rp-np-editor .note-prose:focus-visible{outline:0}
+/* Until the editor is there one can write already. */
+.rp-np-editor .rp-np-early{display:block;flex:1;width:100%;min-height:0;box-sizing:border-box;margin:0;border:0;border-radius:0;background:none;resize:none}
 @media (min-width:640px){.rp-np-editor .note-tools{flex-wrap:wrap;overflow:visible}}
 .rp .kit-btn[disabled],.rp .rp-chip[disabled],.lay .kit-btn[disabled]{opacity:.45;cursor:default;pointer-events:none}
 .rp .kit-btn{min-height:36px;box-sizing:border-box}
@@ -89,29 +99,36 @@
 .rp-hint{margin:0 0 12px;font-size:13px;color:var(--muted)}
 
 /* ── Ask AI ── */
-.rp-body-ask{display:flex;flex-direction:column}
+.rp-body-ask{display:flex;flex-direction:column;container-type:size}
+/* Room below the newest question, so that it can stand at the top while its answer is still short. */
+.rp-turn:last-child{min-height:calc(100cqh - 110px)}
 .rp-ask{display:flex;flex-direction:column;flex:1}
 .rp-state{margin:0 0 14px;padding:12px 14px;border:1px solid var(--rule);border-radius:12px;background:color-mix(in srgb,var(--ink) 4%,transparent);font-size:14px;line-height:1.45}
 .rp-state b{display:block;margin-bottom:4px;color:var(--ink)}
 .rp-state a:not(.kit-btn){color:var(--ink);text-decoration:underline;text-underline-offset:2px}
 .rp-state.is-error{border-color:color-mix(in srgb,var(--accent) 50%,var(--rule))}
-.rp-state .rp-actions{margin-top:8px}
+.rp-state .rp-actions{margin:10px 0 0}
+.rp-state .rp-actions .kit-btn{border:1px solid var(--line);border-radius:999px;padding:0 14px}
+.rp-link{all:unset;cursor:pointer;color:var(--accent);text-decoration:underline;text-underline-offset:3px}
+.rp-link:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
 .rp-turns{list-style:none;margin:0;padding:0;flex:1}
 .rp-turn{margin:0 0 20px}
 .rp-q{margin:0 0 8px;font-weight:600}
 .rp-wait{margin:0;color:var(--muted);animation:rp-pulse 1.2s infinite}
 @keyframes rp-pulse{50%{opacity:.45}}
 @media (prefers-reduced-motion:reduce){.rp-wait{animation:none}}
-.rp-answer{font-family:var(--read-font);font-size:16px;line-height:1.6}
-.rp-answer p,.rp-answer ul,.rp-answer ol{margin:0 0 .7em}
-.rp-answer ul,.rp-answer ol{padding-left:1.3em}
-.rp-answer .rp-h{font-weight:700}
 .rp-sources ul{list-style:none;margin:0;padding:0}
 .rp-sources li{margin:0 0 6px}
 .rp-sources a{display:inline-flex;align-items:center;gap:5px;color:var(--ink);text-decoration:underline;text-underline-offset:2px;font-size:14px;overflow-wrap:anywhere}
 .rp-sources .i{width:13px;height:13px;flex:none;color:var(--muted)}
 .rp-engine{margin:6px 0 2px}
 .rp-composer{position:sticky;bottom:-24px;margin:8px -20px -24px;padding:10px 16px 14px;background:var(--surface);border-top:1px solid var(--rule)}
+/* A phone's sheet is low: only the field stays in sight, and the day's count and copying scroll with the answers. */
+.rp-host.at-sheet .rp-composer{display:contents}
+.rp-host.at-sheet .rp-entry{position:sticky;bottom:-24px;margin:8px -20px 0;padding:10px 16px;background:var(--surface);border-top:1px solid var(--rule)}
+.rp-host.at-sheet .rp-composer .rp-foot{margin:0 -20px -24px;padding:0 16px 14px}
+/* In a low tab (a small window, the panel below the text) a field that stays put would lie over the question and its answer. */
+@container (max-height:320px){.rp-composer{position:static}}
 .rp-input{display:block;width:100%;resize:vertical;min-height:52px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--ink);padding:10px 12px;font:16px/1.4 var(--ui-font);box-sizing:border-box}
 .rp-input{min-height:44px;resize:none;margin:0 0 10px}
 .rp-input:focus-visible,.rp-search-box input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
@@ -179,11 +196,6 @@
 .lay-reset{display:flex;gap:8px;flex-wrap:wrap;margin-left:-10px}
 @media (min-width:640px){.lay-scrim{align-items:stretch;justify-content:flex-end;padding:16px}.lay{max-height:none;height:100%;width:400px;border-radius:16px}}
 
-/* ── Undo bar (Reset … Undo, 10 seconds) ── */
-.rd-undo{position:fixed;z-index:96;left:50%;bottom:calc(96px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);display:flex;align-items:center;gap:6px;max-width:calc(100vw - 24px);padding:6px 6px 6px 16px;border-radius:14px;background:var(--ink);color:var(--bg);box-shadow:0 12px 32px rgba(0,0,0,.25);font:500 14px/1.3 var(--ui-font,system-ui)}
-.rd-undo button{all:unset;cursor:pointer;min-height:36px;min-width:36px;padding:0 12px;border-radius:9px;font-weight:700;text-align:center}
-.rd-undo button:hover,.rd-undo button:focus-visible{background:color-mix(in srgb,var(--bg) 18%,transparent)}
-.rd-undo button:focus-visible{outline:2px solid var(--bg);outline-offset:1px}
 
 /* ── Focus mode: a small ✎ opens notes ── */
 .focus-notes{all:unset;cursor:pointer;position:fixed;right:calc(16px + env(safe-area-inset-right,0px));bottom:calc(16px + env(safe-area-inset-bottom,0px));z-index:45;display:none;place-items:center;width:44px;height:44px;border-radius:50%;border:1px solid var(--rule);background:color-mix(in srgb,var(--surface) 92%,transparent);color:var(--ink);box-shadow:0 6px 24px rgba(0,0,0,.15)}

@@ -19,7 +19,7 @@ vi.mock("./NotesEditor", async () => {
   const toDoc = (text: string) => ({ type: "doc", content: text.split("\n").map((l) => ({ type: "paragraph", content: l ? [{ type: "text", text: l }] : [] })) });
   return {
     whenSaved: async () => {},
-    NotesEditor(props: { note: { id: string; text: string }; fresh?: boolean; handle?: unknown; onStatus?: (s: string) => void; onWords?: (n: number) => void }) {
+    NotesEditor(props: { note: { id: string; text: string }; fresh?: boolean; handle?: unknown; onStatus?: (s: string) => void; onWords?: (n: number) => void; onMoved?: (to: unknown) => void }) {
       const text = useRef(props.note.text);
       useImperativeHandle(props.handle as never, () => ({
         flush: async () => {},
@@ -32,6 +32,8 @@ vi.mock("./NotesEditor", async () => {
           defaultValue={props.note.text}
           onChange={async (e) => {
             text.current = e.target.value;
+            // Words ending "(clash)" stand for a note that had changed elsewhere: they go into a note of their own.
+            if (text.current.endsWith("(clash)")) return props.onMoved?.(await saveNote({ id: "recovered", title: "Recovered: A", doc: toDoc(text.current), text: text.current }, { empty: false }));
             await saveNote({ id: props.note.id, title: text.current.split("\n")[0], doc: toDoc(text.current), text: text.current }, { empty: !text.current.trim() });
             props.onStatus?.("saved");
           }}
@@ -50,7 +52,7 @@ import { docToMarkdown } from "../lib/notesMarkdown";
 import type { Highlight } from "../lib/types";
 import { cleanHref } from "../lib/notesMarkdown";
 import { useRoute } from "./router";
-import { byText, cleanup, click, flush, makeDoc, makeNote, render, submit, type } from "./test-utils";
+import { byText, cleanup, click, flush, makeDoc, makeNote, render, SETTINGS, submit, type } from "./test-utils";
 
 function Screen() {
   return <div className="ui"><Notes route={useRoute()} /></div>;
@@ -69,7 +71,7 @@ const store = (id: string, ...lines: string[]) => saveNote({ id, title: lines[0]
 
 let n = 0;
 beforeEach(() => { setCurrentUser(`notes-ui-${Date.now()}-${n++}`); location.hash = "#/notes"; });
-afterEach(() => { cleanup(); location.hash = ""; vi.restoreAllMocks(); });
+afterEach(() => { cleanup(); location.hash = ""; vi.restoreAllMocks(); vi.mocked(deps.getSettings).mockReset(); });
 
 describe("the Notes screen", () => {
   it("creates a personal note from the Add screen link and keeps it after reopening", async () => {
@@ -174,6 +176,21 @@ describe("the Notes screen", () => {
     expect(el.querySelector("textarea")?.value).toBe("Keep me\na line");
   });
 
+  it("keeps the same editor when its words go into a recovered note", async () => {
+    await store("a", "A");
+    location.hash = "#/notes/a";
+    const el = await render(<Screen />);
+    await settle();
+    const box = el.querySelector("textarea")!;
+    await type(box, "A (clash)");
+    await settle();
+    expect(location.hash).toBe("#/notes/recovered");
+    expect(el.querySelector("textarea")).toBe(box); // a new editor would have lost the cursor
+    await go("#/notes/a");
+    expect(el.querySelector("textarea")!.value).toBe("A");
+    expect(el.querySelector("textarea")).not.toBe(box);
+  });
+
   it("says so when the note in the address isn't there", async () => {
     const el = await render(<Screen />);
     await go("#/notes/gone");
@@ -233,7 +250,7 @@ describe("tags, article notepads and the Highlights view", () => {
     expect(el.querySelector(".note-article")?.textContent).toContain("Why we sleep");
   });
 
-  it("shows every highlight, filters by colour and article, and makes a note of quote cards from a selection", async () => {
+  it("shows every highlight, filters by what its colour stands for and by article, and makes a note of quote cards from a selection", async () => {
     vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "d1", title: "First article" }), makeDoc({ id: "d2", title: "Second article" })]);
     vi.mocked(deps.allHighlights).mockResolvedValue([
       hl({ id: "x", docId: "d1", text: "Later bit", start: 40, created: 3 }),
@@ -244,14 +261,16 @@ describe("tags, article notepads and the Highlights view", () => {
     await go("#/notes?view=highlights");
     const texts = () => [...el.querySelectorAll(".hl-row blockquote")].map((x) => x.textContent);
     expect(texts()).toEqual(["Later bit", "Early bit", "Other one"]);
-    await click(byText(el, ".hl-colors .chip", "Mint"));
+    await click(byText(el, ".hl-colors .chip", "Actionable"));
+    await settle();
     expect(texts()).toEqual(["Early bit"]);
-    await click(byText(el, ".hl-colors .chip", "All colours"));
-    const pick = el.querySelector<HTMLSelectElement>(".hl-article")!;
+    await click(byText(el, ".hl-colors .chip", "Everything"));
+    await click(byText(el, "button", "More filters"));
+    const pick = el.querySelector<HTMLSelectElement>(".hl-morepanel select")!;
     await act(async () => { pick.value = "d1"; pick.dispatchEvent(new Event("change", { bubbles: true })); });
     await settle();
     expect(texts()).toEqual(["Early bit", "Later bit"]);
-    expect(el.querySelector(".hl-row a")?.getAttribute("href")).toBe("#/read/d1?h=y");
+    expect(el.querySelector(".hl-src a")?.getAttribute("href")).toBe("#/read/d1?h=y");
 
     await click(byText(el, "button", "Select all shown"));
     expect(el.querySelector(".hl-bar")?.textContent).toContain("2 selected");
@@ -262,6 +281,56 @@ describe("tags, article notepads and the Highlights view", () => {
     expect(made.title).toBe("Notes on First article");
     expect(made.quotes).toEqual(["y", "x"]);
     expect(docToMarkdown(made.doc)).toContain('> Early bit\n>\n> *Note:* good\n>\n> — First article [↗](#/read/d1?h=y "mint")');
+  });
+
+  it("calls a highlight what the person calls its colour; two colours with one name are one, and a plain colour keeps its own name", async () => {
+    vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "d1", title: "First article" })]);
+    vi.mocked(deps.getSettings).mockResolvedValue({ ...SETTINGS, meanings: { ...SETTINGS.meanings, mint: { label: "For the essay", does: "none" }, lime: { label: "For the essay", does: "none" }, blue: { label: "", does: "none" } } });
+    vi.mocked(deps.allHighlights).mockResolvedValue(["mint", "blue", "lime", "coral"].map((color, i) => hl({ id: color, docId: "d1", text: `Bit in ${color}`, color, created: 9 - i })) as never);
+    const el = await render(<Screen />);
+    await go("#/notes?view=highlights");
+    expect([...el.querySelectorAll(".hl-colors .chip")].map((x) => x.textContent)).toEqual(["Everything", "Confusing", "Blue", "For the essay", "More filters"]);
+    expect([...el.querySelectorAll(".hl-what")].map((x) => x.textContent)).toEqual(["For the essay", "Blue", "For the essay", "Confusing"]);
+    await click(byText(el, ".hl-colors .chip", "For the essay"));
+    await settle();
+    expect([...el.querySelectorAll(".hl-row blockquote")].map((x) => x.textContent)).toEqual(["Bit in mint", "Bit in lime"]);
+  });
+
+  it("says how to mark when nothing is marked, and offers the text under way or something to add", async () => {
+    vi.mocked(deps.allHighlights).mockResolvedValue([]);
+    vi.mocked(deps.listDocs).mockResolvedValue([]);
+    const el = await render(<Screen />);
+    await go("#/notes?view=highlights");
+    expect(el.querySelector(".hl-view .empty")!.textContent).toContain("Select a few words while you read");
+    expect(byText(el, ".hl-view a.btn", "Add something to read")!.getAttribute("href")).toBe("#/add");
+    cleanup();
+    vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "new", addedAt: 9 }), makeDoc({ id: "going", addedAt: 1, openedAt: 5, progress: 0.3 })]);
+    const again = await render(<Screen />);
+    await settle();
+    expect(byText(again, ".hl-view a.btn", "Try it now")!.getAttribute("href")).toBe("#/read/going");
+  });
+
+  it("leaves out the highlights of an item in Trash until it comes back", async () => {
+    vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "d1", title: "Kept" }), makeDoc({ id: "d2", title: "Binned", deleted: true })]);
+    vi.mocked(deps.allHighlights).mockResolvedValue([hl({ id: "x", docId: "d1", text: "Stays" }), hl({ id: "y", docId: "d2", text: "Gone with it" })] as never);
+    const el = await render(<Screen />);
+    await go("#/notes?view=highlights");
+    expect([...el.querySelectorAll(".hl-row blockquote")].map((x) => x.textContent)).toEqual(["Stays"]);
+  });
+
+  it("draws a long list of highlights in steps, and selects all of them, drawn or not", async () => {
+    vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "d1", title: "First article" })]);
+    vi.mocked(deps.allHighlights).mockResolvedValue(Array.from({ length: 230 }, (_, i) => hl({ id: `h${i}`, docId: "d1", text: `Bit ${i}`, start: i * 10, created: 230 - i, color: i % 2 ? "mint" : "yellow" })) as never);
+    const el = await render(<Screen />), n = () => el.querySelectorAll(".hl-row").length;
+    await go("#/notes?view=highlights");
+    expect(n()).toBe(100);
+    await click(byText(el, "button", "Show more (130)"));
+    expect(n()).toBe(200);
+    await click(byText(el, ".hl-colors .chip", "Actionable"));
+    await settle();
+    expect(n()).toBe(100); // another list starts from the top
+    await click(byText(el, "button", "Select all shown"));
+    expect(el.querySelector(".hl-bar")?.textContent).toContain("115 selected");
   });
 
   it("Ask this note sends the note to the AI and shows the answer", async () => {
@@ -285,7 +354,7 @@ describe("tags, article notepads and the Highlights view", () => {
   });
 
   it("hides AI when it is switched off", async () => {
-    vi.mocked(deps.useAiSettings).mockReturnValue({ enabled: false, engine: "openai", model: "quick", effort: "auto", country: "", available: true });
+    vi.mocked(deps.useAiSettings).mockReturnValue({ enabled: false, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", sort: false, available: true });
     await store("q2", "Plain", "note");
     const el = await render(<Screen />);
     await go("#/notes/q2");
@@ -302,8 +371,8 @@ describe("notes helpers", () => {
     expect(filterNotes([n1], "", { tag: "work" })).toHaveLength(1);
     expect(filterNotes([n1], "sleep", { articleTitle: () => "Sleep book" })).toHaveLength(1);
     const rows = [{ h: hl({ id: "a", color: "green", start: 9, created: 1 }), title: "T", docGone: false }, { h: hl({ id: "b", start: 1, created: 2 }), title: "T", docGone: false }];
-    expect(filterHighlights(rows, { color: "mint", docId: "", q: "" }).map((r) => r.h.id)).toEqual(["a"]);
-    expect(filterHighlights(rows, { color: "", docId: "d1", q: "" }).map((r) => r.h.id)).toEqual(["b", "a"]);
+    expect(filterHighlights(rows, { kind: "action" }).map((r) => r.h.id)).toEqual(["a"]);
+    expect(filterHighlights(rows, { doc: "d1" }).map((r) => r.h.id)).toEqual(["b", "a"]);
     expect(noteFromHighlights([...rows, { h: hl({ id: "c", docId: "d2" }), title: "U", docGone: false }]).title).toBe("Highlights from 2 articles");
   });
 

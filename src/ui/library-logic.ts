@@ -1,8 +1,13 @@
-import type { Doc, Highlight, Note } from "../lib/types";
+import { inMinutes } from "../lib/reading";
+import { around, fold, findPlaces, itemWords, searchWords, type Place } from "../lib/search";
+import type { Doc, Highlight } from "../lib/types";
 
 export type Status = "unread" | "reading" | "finished";
-export const statusOf = (d: Pick<Doc, "done" | "progress">): Status =>
-  d.done || d.progress > 0.97 ? "finished" : d.progress > 0.02 ? "reading" : "unread";
+/** This many words read is a start, even when it is hardly a hundredth of a long book. */
+const STARTED = 200;
+/** The one answer to "is this under way?", for Home, the Library, Explore, an item's page and the app's icon. */
+export const statusOf = (d: Pick<Doc, "done" | "progress"> & Partial<Pick<Doc, "words">>): Status =>
+  d.done || d.progress > 0.97 ? "finished" : d.progress > 0.02 || d.progress * (d.words ?? 0) >= STARTED ? "reading" : "unread";
 
 export const kindLabel = (k: Doc["kind"]) =>
   k === "book" ? "Book" : k === "pdf" ? "PDF" : k === "web-summary" ? "Web summary (AI)" : "Article";
@@ -11,28 +16,26 @@ export const minutes = (words: number) => Math.max(1, Math.round((words || 0) / 
 
 export function lengthLabel(d: Pick<Doc, "kind" | "words">) {
   const m = minutes(d.words);
-  if (d.kind === "article" || d.kind === "web-summary") return `${m} min`;
+  if (d.kind === "article" || d.kind === "web-summary") return inMinutes(m);
   return m >= 60 ? `${Math.round(m / 60)} h` : `${m} min`;
 }
 
 /** A piece of snippet text, marked or not. Rendered as React text, so nothing is ever parsed as HTML. */
 export type Piece = { text: string; mark: boolean };
 
-const escapeRe = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-/** Split plain text into marked and unmarked pieces. Each piece is escaped on its own when rendered,
- *  so a mark can never land inside an entity such as &amp; (the prototype's audited bug). */
-export function markPieces(text: string, terms: string[]): Piece[] {
-  const ts = terms.filter(Boolean).sort((a, b) => b.length - a.length);
-  if (!ts.length) return text ? [{ text, mark: false }] : [];
-  const re = new RegExp(ts.map(escapeRe).join("|"), "gi");
+/** Split plain text into marked and unmarked pieces, whatever the case or accents of the words (which come from
+ *  searchWords). Each piece is escaped on its own when rendered, so a mark can never land inside an entity such
+ *  as &amp; (the prototype's audited bug). */
+export function markPieces(text: string, words: string[]): Piece[] {
+  const folded = fold(text), spots: [number, number][] = [];
+  for (const w of words.filter(Boolean)) for (let i = folded.indexOf(w); i !== -1; i = folded.indexOf(w, i + w.length)) spots.push([i, i + w.length]);
   const out: Piece[] = [];
   let last = 0;
-  for (const m of text.matchAll(re)) {
-    const at = m.index ?? 0;
-    if (at > last) out.push({ text: text.slice(last, at), mark: false });
-    out.push({ text: m[0], mark: true });
-    last = at + m[0].length;
+  for (const [a, b] of spots.sort((x, y) => x[0] - y[0] || y[1] - x[1])) {
+    if (a < last) continue; // inside the one before
+    if (a > last) out.push({ text: text.slice(last, a), mark: false });
+    out.push({ text: text.slice(a, b), mark: true });
+    last = b;
   }
   if (last < text.length) out.push({ text: text.slice(last), mark: false });
   return out;
@@ -49,32 +52,36 @@ export interface Filters {
 export interface Match {
   /** Pieces to show under the title: the summary, or where the search words appear in the text. */
   snippet: Piece[];
+  /** The pieces are from the summary, which may be one the AI wrote. */
+  summary?: boolean;
 }
 
-/** Does this item pass the filters? Returns what to show for it, or null. */
-export function matchDoc(d: Doc, f: Filters): Match | null {
+/**
+ * Does this item pass the filters? Returns what to show for it, or null. The text of a long item isn't in the
+ * list: `inside` is the passage found in it (longMatches in lib/librarySearch.ts), undefined when there is none.
+ */
+export function matchDoc(d: Doc, f: Filters, inside?: string): Match | null {
   if (f.type !== "all" && d.kind !== f.type) return null;
   if (f.status !== "any" && statusOf(d) !== f.status) return null;
   if (f.genre !== "all" && d.genre !== f.genre) return null;
-  const q = f.q.trim().toLowerCase();
-  const summary = d.summary ? [{ text: d.summary, mark: false }] : [];
-  if (!q) return { snippet: summary };
-  const fields = [d.title, d.author, d.genre, d.siteName, ...(d.tags || []), d.summary].join(" ").toLowerCase();
-  const terms = q.split(/\s+/).filter(Boolean);
-  const body = (d.text || "").replace(/\s+/g, " ");
-  const lower = body.toLowerCase();
-  if (!terms.every((t) => fields.includes(t) || lower.includes(t))) return null;
+  const words = searchWords(f.q);
+  if (!words.length) return { snippet: d.summary ? [{ text: d.summary, mark: false }] : [], summary: !!d.summary };
+  const about = itemWords(d);
+  const body = (d.text || "").replace(/\s+/g, " "), folded = fold(body);
+  if (!words.every((w) => about.includes(w) || folded.includes(w))) return inside === undefined ? null : { snippet: markPieces(inside, words) };
   // Show where the words appear in the text.
-  const at = lower.indexOf(terms[0]);
-  if (at >= 0 && !fields.includes(terms[0])) {
-    const s = Math.max(0, at - 70);
-    const end = at + 140;
-    const pieces = markPieces(body.slice(s, end), terms);
-    if (s) pieces.unshift({ text: "…", mark: false });
-    if (end < body.length) pieces.push({ text: "…", mark: false });
-    return { snippet: pieces };
-  }
-  return { snippet: summary.length ? markPieces(d.summary, terms) : [] };
+  const here = words.filter((w) => folded.includes(w) && !about.includes(w));
+  const [at] = here.length ? findPlaces(folded, here, 1) : [];
+  if (at) return { snippet: fromFind(body, at, words) };
+  const summary = fold(d.summary || "");
+  const [told] = findPlaces(summary, words.filter((w) => summary.includes(w)), 1);
+  return { snippet: told ? fromFind(d.summary, told, words) : markPieces(d.summary || "", words), summary: !!d.summary };
+}
+
+/** The passage from a few words before the find: a phone shows two short lines, and the find has to be in them. */
+function fromFind(text: string, at: Place, words: string[]): Piece[] {
+  const x = around(text, at, 24, 150);
+  return markPieces(x.before + x.match + x.after, words);
 }
 
 export function sortDocs(rows: Doc[], sort: Filters["sort"]): Doc[] {
@@ -86,28 +93,6 @@ export function sortDocs(rows: Doc[], sort: Filters["sort"]): Doc[] {
     length: (a, b) => b.words - a.words,
   };
   return [...rows].sort(by[sort]);
-}
-
-/** A short window of `text` around the first matching term (for note and highlight results). */
-export function aroundMatch(text: string, terms: string[], width = 160): string {
-  const flat = text.replace(/\s+/g, " ").trim();
-  const lower = flat.toLowerCase();
-  const at = Math.min(...terms.map((t) => lower.indexOf(t)).filter((i) => i >= 0), Infinity);
-  if (!Number.isFinite(at) || flat.length <= width) return flat.slice(0, width) + (flat.length > width ? "…" : "");
-  const from = Math.max(0, at - Math.floor(width / 3));
-  return (from > 0 ? "…" : "") + flat.slice(from, from + width) + (from + width < flat.length ? "…" : "");
-}
-
-/** Notes and highlights matching every search word (case-insensitive), newest first, at most `max` each. */
-export function matchExtras(q: string, notes: Note[], highlights: Highlight[], max = 5) {
-  const terms = q.toLowerCase().split(/\s+/).filter(Boolean);
-  if (!terms.length) return { terms, notes: [] as Note[], highlights: [] as Highlight[] };
-  const has = (s: string) => { const l = s.toLowerCase(); return terms.every((t) => l.includes(t)); };
-  return {
-    terms,
-    notes: notes.filter((n) => has(`${n.title}\n${n.text}\n${n.tags.join(" ")}`)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, max),
-    highlights: highlights.filter((h) => !h.deleted && has(`${h.text}\n${h.note}`)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, max),
-  };
 }
 
 export interface HlCount { highlights: number; notes: number }
@@ -136,14 +121,9 @@ export function articleLink(s: string): boolean {
   }
 }
 
-/** Removing keeps highlights and notes: adding the same link or PDF again brings them back. */
-export function removeQuestion(d: Doc, highlights: number): string {
-  const q = `Remove “${d.title}” from your library?`;
-  if (!highlights) return q;
-  if (d.sourceKey.startsWith("url:")) return `${q} Your highlights and notes are kept: add the same link again and they come back.`;
-  if (d.sourceKey.startsWith("pdf:")) return `${q} Your highlights and notes are kept: upload the same PDF again and they come back.`;
-  return `${q} Its highlights and notes won’t come back if you add it again later.`;
-}
+/** Removing moves the item to Trash with everything made from it, and the question says so. */
+export const removeQuestion = (d: Doc): string =>
+  `Remove “${d.title}” from your library? It goes to Trash with its highlights, flashcards and actions. You can bring it back in Recovery.`;
 
 export function countLine(docs: Doc[]): string {
   const n = docs.length;

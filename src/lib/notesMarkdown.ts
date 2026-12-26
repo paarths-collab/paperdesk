@@ -185,6 +185,12 @@ function quoteCardMd(node: PMNode): string {
   return lines.map((l) => (l ? `> ${l}` : ">")).join("\n");
 }
 
+/** The note's document with blocks added at its end. An empty line there makes room for them. */
+export function addBlocks(doc: unknown, nodes: PMNode[]): PMNode {
+  const d = asNode(doc), content = kids(d), last = content.at(-1);
+  return { ...d, type: "doc", content: [...(last?.type === "paragraph" && !last.content?.length ? content.slice(0, -1) : content), ...nodes] };
+}
+
 /** The highlight ids of the quote cards in a document, in order, without repeats. */
 export function quotesInDoc(doc: unknown): string[] {
   const out: string[] = [];

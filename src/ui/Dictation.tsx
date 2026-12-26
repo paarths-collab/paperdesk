@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { db } from "../lib/db";
 import { useLive } from "../lib/useLive";
 import { VoiceCard, useVoiceInput } from "./VoiceInput";
-import { transcribeDraft, voiceProblem } from "../lib/dictation";
+import { HELD, recordingHold, transcribeDraft, voiceProblem } from "../lib/dictation";
 import { saveNote } from "../lib/repo";
 import { downloadBlob } from "./download";
 import { toast } from "./toast";
+import { hrefFor } from "./router";
 
 export function Dictation({ noteId, onInsert, onBusy }: { onBusy?: (busy: boolean) => void; noteId: string; onInsert(text: string): Promise<void> }) {
   const voice = useVoiceInput(noteId, async text => {
@@ -17,10 +18,10 @@ export function Dictation({ noteId, onInsert, onBusy }: { onBusy?: (busy: boolea
   return <div className="dictation-bar">
     <VoiceCard voice={voice} />
     <div className="row">
-      <button className="btn ghost sm" type="button" disabled={busy} onClick={voice.upload}>Upload audio</button>
+      {!voice.off && <button className="btn ghost sm" type="button" disabled={busy} onClick={voice.upload}>Upload audio</button>}
       <a className="small" href="#/recovery">Saved recordings</a>
     </div>
-    <p className="muted small">OpenAI transcribes when you stop or upload audio. Up to 2 minutes or 1 MB.</p>
+    <p className="muted small">{voice.off ? "AI is off, so nothing is sent. A recording is only kept on this device." : "OpenAI transcribes when you stop or upload audio. Up to 2 minutes or 1 MB."}</p>
     {voice.extras}
   </div>;
 }
@@ -33,6 +34,8 @@ function AudioPreview({ audio }: { audio: Blob }) {
 
 export function DictationRecovery() {
   const drafts = useLive(() => db().dictations.orderBy("createdAt").reverse().toArray(), [], []);
+  // For a recording made while reading: which item it is about, and whether its words must stay here.
+  const items = useLive(async () => new Map(await Promise.all(drafts.filter((d) => d.docId).map(async (d) => [d.id, { title: (await db().docs.get(d.docId!))?.title, hold: await recordingHold(d) }] as const))), [drafts], null);
   const [busy, setBusy] = useState(""); const [error, setError] = useState("");
   async function run(id: string, work: () => Promise<void>) {
     setBusy(id); setError(""); try { await work(); } catch (e) { setError(voiceProblem(e)); } finally { setBusy(""); }
@@ -43,11 +46,13 @@ export function DictationRecovery() {
     {!drafts.length ? <p>No saved voice recordings.</p> : <ul className="recovery-list">{drafts.map((draft) => <li key={draft.id}><div>
       <b>{new Date(draft.createdAt).toLocaleString()}</b>
       {draft.noteId && <p><a href={`#/notes/${encodeURIComponent(draft.noteId)}`}>Open source note</a></p>}
+      {items?.get(draft.id)?.title && <p><a href={hrefFor.read(draft.docId!)}>{items.get(draft.id)!.title}</a></p>}
       <AudioPreview audio={draft.audio} />
       {draft.error && <p className="status err">{draft.error}</p>}
       {draft.text && <p className="voice-transcript">{draft.text}</p>}
+      {!draft.text && items?.get(draft.id)?.hold && <p className="muted">{HELD[items.get(draft.id)!.hold as "away" | "checking"]}</p>}
       <div className="row wrap">
-        {!draft.text && <button className="btn sm" disabled={!!busy} onClick={() => void run(draft.id, async () => { await transcribeDraft(draft.id); })}>{busy === draft.id ? "Transcribing…" : "Retry transcription"}</button>}
+        {!draft.text && (!draft.docId || items?.get(draft.id)?.hold === "") && <button className="btn sm" disabled={!!busy} onClick={() => void run(draft.id, async () => { await transcribeDraft(draft.id); })}>{busy === draft.id ? "Transcribing…" : "Retry transcription"}</button>}
         {draft.text && <button className="btn sm" disabled={!!busy} onClick={() => void run(draft.id, async () => {
           // Literal paragraphs: dictated markup must never become HTML or commands.
           const text = draft.text; const doc = { type: "doc", content: text.split(/\n+/).map((line) => ({ type: "paragraph", content: line ? [{ type: "text", text: line }] : [] })) };

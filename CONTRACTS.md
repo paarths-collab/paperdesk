@@ -8,7 +8,16 @@ The local API checks loopback request hostname, Origin, Referer and Fetch Metada
 
 ## Local data and notes
 
-The canonical IndexedDB remains `reader-local`; existing on-device data is not cleared. Six collections hold readings, folders, notes, highlights, positions and settings. Opting into sync enables the outbox and sends library changes to the private backend. Previous local account stores can still be migrated without deleting the source.
+The canonical IndexedDB remains `reader-local`; existing on-device data is not cleared. Collections (`src/lib/db.ts`, version 7): `docs`, `folders`, `notes`, `highlights`, `positions` and `settings`; for learning and habits `cards`, `tasks` (actions and habits), `sessions` (sittings), `bookmarks`, `feeds`, `presets` and `kept` (small results worth keeping, such as a recap, by item, kind and key). `contents` holds the text of items over 200,000 characters, so that the library opens without reading whole books; `files` holds original EPUB and PDF files. Opting into sync enables the outbox and sends library changes to the private backend. Previous local account stores can still be migrated without deleting the source.
+
+Rules for anyone who changes the code:
+
+- Every change goes through `src/lib/repo.ts` or `src/lib/study.ts`, in one transaction with the outbox. They stamp `updatedAt`, soft-delete (`deleted: true`) and keep versions. Nothing drops, rewrites or migrates rows that exist, except an added index or field with a default.
+- The HTML of an item never changes for the sake of a highlight. A highlight is a pair of offsets into the item’s text with the 32 characters before and after, and it is painted with the CSS Custom Highlight API. That is what keeps it on its words when the typeface, the size or the layout changes.
+- `settings` belongs to a device and isn’t synced. The choices that belong to the person (what colours mean, the daily goal, the learning plan, the setup answers, what AI may see) also travel as `kept` rows named `library:settings:<key>`.
+- An item with `noAi` is kept away from AI: nothing of it, not even its title, may be in a request. `src/reader/aiHelp.ts`, `src/lib/aiContext.ts` and `src/lib/once.ts` see to it.
+- A day starts at 4 in the morning (`src/lib/recall.ts`).
+- What keeps the app quick on an old phone: a `::highlight()` rule never has a page colour in front of it (`src/reader/markRules.ts` holds the ones of the colour in use, because the browser tries every such rule on every element); long lists grow as someone scrolls (`ShowMore` in `src/ui/common.tsx`); a list that shows only titles asks for `docTitles()`, never for whole articles; and what isn’t needed for the first page (the notes editor, the PDF reader, the page cleaner) is loaded when it is first used.
 
 Standalone notes have an empty `docId`; article notepads reference an article. The rich editor autosaves locally and keeps recovery versions. A stale editor save creates a recovered note instead of overwriting newer content. `#/notes?new=1` creates an unsaved personal draft; typing persists it. Empty drafts are not added to the library.
 
@@ -21,6 +30,7 @@ Trash preserves content. Backup import validates input and creates a safety snap
 - `/api/sync` exchanges changes with Neon Postgres through the private backend. The server checks the library ID and the revision of each write. Localhost forwards authenticated changes only to the configured HTTPS site.
 - `/api/library`: 410 with `available:false` and `localOnly:true` for legacy clients.
 - `/api/fetch`: bounded article extraction with redirect/DNS SSRF checks.
+- `/api/picture`: one picture of a saved article, which the app keeps for reading offline. The same checks, signed in and with the app's own `x-paperdesk: 1` header (403 without). Only JPEG, PNG, GIF, WebP and AVIF up to 4 MB, by their content; 120 a minute at most (429 with `retry-after`).
 - `/api/ai`: bounded text AI requests, server-selected model/limits, streamed answers.
 - `/api/ai/usage` returns daily usage and AI availability.
 - `/api/ai/settings` requires the same access as the library. GET returns the server key status, supported presets in use, optional budget and credit estimate, and this UTC month's per-model totals. POST accepts the complete preferences object or a separate `{creditCents: number | null}` update. Unknown keys, unsupported models and invalid amounts are rejected. Neither endpoint returns the OpenAI key.
@@ -41,4 +51,4 @@ Paperdesk does not encrypt browser data or sync it by default. Keep independent 
 
 ## Frontend delivery
 
-The page loads no inline script: the first-paint appearance script is `public/boot.js`, a blocking classic script that must stay in step with `src/reader/appearance.ts`. This is what lets the hosted frontend send `script-src 'self'`. Fonts come from Google Fonts (third party, not cached by the service worker). On Vercel, security headers, the CSP, `Cache-Control` for `/assets/*` and `sw.js`, and the single-page fallback are defined in `scripts/build-vercel.mjs` (the Build Output `config.json`), not `vercel.json`. A missing `/assets/*` file is a 404, never `index.html`. The service worker (`public/sw.js`) does not cache HTML answers for assets, and an older worker does not overwrite the cached `index.html` while a newer worker is waiting.
+The page loads no inline script: the first-paint appearance script is `public/boot.js`, a blocking classic script that must stay in step with `src/reader/appearance.ts`. This is what lets the hosted frontend send `script-src 'self'`. Typefaces come with the app (`src/fonts.css`): the service worker installs those both looks start with, and keeps the others when they are first used. Copies of pictures are in a cache of their own (`paperdesk-pictures`) that updates leave alone. On Vercel, security headers, the CSP, `Cache-Control` for `/assets/*` and `sw.js`, and the single-page fallback are defined in `scripts/build-vercel.mjs` (the Build Output `config.json`), not `vercel.json`. A missing `/assets/*` file is a 404, never `index.html`. The service worker (`public/sw.js`) does not cache HTML answers for assets, and an older worker does not overwrite the cached `index.html` while a newer worker is waiting.

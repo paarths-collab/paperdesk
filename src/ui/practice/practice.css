@@ -1,0 +1,173 @@
+/* The Practice screen. The card itself is in card.css. */
+.ui .practice.page { max-width: 648px; box-sizing: border-box; }
+.ui .practice :is(h1, h2)[tabindex]:focus { outline: none; }
+.ui .practice .pr-icon { all: unset; box-sizing: border-box; cursor: pointer; flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; height: 44px; border-radius: 10px; color: var(--muted); font: 500 15px/1 var(--ui-font); }
+.ui .practice button.pr-icon:hover { background: var(--chip); color: var(--ink); }
+.ui .practice .pr-icon[aria-pressed="true"] { color: var(--ink); background: var(--chip); }
+.ui .practice .pr-icon:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ui .practice .pr-icon .i { width: 20px; height: 20px; }
+.ui .practice span.pr-icon { cursor: default; }
+.ui .practice .pr-go { width: 100%; height: auto; min-height: 56px; padding: 10px 20px; border-radius: 12px; font-size: 19px; font-weight: 700; white-space: normal; text-align: center; overflow-wrap: anywhere; }
+.ui .practice .btns { gap: 8px; }
+.ui .practice :is(.btns, .empty) .btn { height: auto; min-height: 44px; padding: 8px 16px; white-space: normal; }
+
+/* ── Before: how much there is, and one button ── */
+.ui .pr-now { display: grid; gap: 10px; margin: 28px 0 36px; font-size: 17px; line-height: 1.5; }
+.ui .pr-now h2 { margin: 0; font: 700 32px/1.2 var(--headline); letter-spacing: -.01em; }
+.ui .pr-now p { margin: 0; text-wrap: pretty; }
+.ui .pr-now p.muted { font-size: 15px; }
+.ui .pr-now .pr-go { margin-top: 14px; }
+.ui .pr-now .btns { margin-top: 6px; }
+
+/* The quiet rows below: a line each, and what a fold-out holds. */
+.ui .pr-rows { border-top: 1px solid var(--rule); }
+.ui .pr-row { display: flex; align-items: center; gap: 12px; min-height: 52px; padding: 0 4px; box-sizing: border-box; cursor: pointer; color: var(--ink); font-size: 16px; text-decoration: none; list-style: none; border-radius: 6px; }
+.ui .pr-row::-webkit-details-marker { display: none; }
+.ui .pr-row > span { flex: 1; min-width: 0; }
+.ui .pr-row .i { width: 18px; height: 18px; color: var(--muted); }
+.ui .pr-row:hover span { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
+.ui .pr-rows > * { border-bottom: 1px solid var(--rule); }
+.ui a.pr-row { border-radius: 0; }
+.ui .pr-fold > .pr-row .i { transform: rotate(90deg); }
+.ui .pr-fold[open] > .pr-row .i { transform: rotate(-90deg); }
+.ui .pr-fold > :not(summary) { margin: 0 4px 16px; font-size: 15px; line-height: 1.5; }
+.ui .pr-fold > p a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+.ui .pr-which { font-size: 14px; }
+.ui .pr-which select, .ui .pr-filters select { width: 100%; min-width: 0; height: 44px; padding-block: 0; box-sizing: border-box; font-size: 16px; text-overflow: ellipsis; }
+.ui .pr-fold > .pr-set { display: flex; align-items: center; justify-content: space-between; gap: 16px; min-height: 44px; margin-bottom: 8px; }
+.ui .pr-set .switch::before { content: ""; position: absolute; inset: -11px -3px; } /* as much as a thumb needs */
+
+/* Week by week. */
+.ui .pr-weeks { --mark: color-mix(in oklab, var(--accent) 86%, var(--ink)); }
+.ui .pr-fold > .pr-weeks { margin-top: 18px; }
+.ui .pr-weeks figcaption { color: var(--muted); font-size: 14px; }
+.ui .pr-weeks ul { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); margin: 12px 0 0; padding: 0; list-style: none; }
+.ui .pr-weeks li { display: grid; grid-template-rows: 1fr auto auto; justify-items: center; gap: 6px; text-align: center; font-size: 13px; line-height: 1.25; color: var(--muted); }
+.ui .pr-weeks b { align-self: end; font-weight: 600; color: var(--ink); font-variant-numeric: tabular-nums; }
+@media (max-width: 639.98px) { .ui .pr-weeks b span:not(.sr) { display: block; font-weight: 400; } }
+.ui .pr-weeks li > i { display: flex; align-items: end; justify-content: center; width: 100%; height: 92px; border-bottom: 1px solid var(--line); }
+.ui .pr-weeks li > i::before { content: ""; grid-area: 1 / 1; width: 22px; height: 100%; margin-right: -22px; border-radius: 4px 4px 0 0; background: var(--chip); }
+.ui .pr-weeks li > i.is-none::before { content: none; }
+.ui .pr-weeks li > i > i { width: 22px; border-radius: 4px 4px 0 0; background: var(--mark); }
+
+/* ── During: one card, with the answers in reach of the thumb ── */
+.ui .pr-sit { display: flex; flex-direction: column; }
+.ui .pr-top { position: relative; display: flex; align-items: center; gap: 4px; margin: 0 -8px; padding-bottom: 10px; }
+.ui .pr-at { flex: 1; margin: 0; text-align: center; color: var(--muted); font-size: 15px; font-variant-numeric: tabular-nums; }
+.ui .practice .pr-stop { min-width: 92px; justify-content: flex-start; padding: 0 12px 0 8px; } /* as wide as the two on the right, so the number stands in the middle */
+.ui .pr-bar { position: absolute; left: 8px; right: 8px; bottom: 0; height: 3px; border-radius: 3px; background: var(--chip); overflow: hidden; }
+.ui .pr-bar i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width .25s; }
+.ui .pr-top .menu { top: 46px; width: 250px; }
+.ui .pr-top .menu button { min-height: 44px; font-size: 15px; }
+.ui .pr-top kbd { margin-left: auto; font: 500 12px/1 var(--ui-font); color: var(--muted); }
+.ui .pr-note { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 0; padding: 2px 6px 2px 14px; border-radius: 10px; background: var(--chip); font-size: 15px; }
+.ui .pr-note button { all: unset; cursor: pointer; padding: 0 12px; border-radius: 8px; font-weight: 600; text-decoration: underline; text-underline-offset: 3px; line-height: 44px; }
+.ui .pr-note button:focus-visible { outline: 2px solid var(--accent); }
+.ui .pr-card { flex: 1; padding: 8px 0 24px; }
+.ui .pr-from { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 44px; margin-bottom: 10px; }
+.ui .pr-from a { display: inline-flex; align-items: center; gap: 8px; min-width: 0; min-height: 44px; color: var(--muted); font-size: 15px; text-decoration: none; }
+.ui .pr-from a span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ui .pr-from a:hover span { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.ui .pr-from a .i { flex: none; width: 17px; height: 17px; }
+.ui .pr-from .pr-icon { margin: 0 -8px 0 auto; }
+.ui .pr-foot { position: sticky; bottom: 0; padding: 12px 0 calc(14px + env(safe-area-inset-bottom)); background: linear-gradient(to top, var(--bg) calc(100% - 14px), transparent); }
+.ui .pr-foot > p { margin: 0 0 8px; text-align: center; font-size: 14px; }
+.ui .pr-foot .pr-go { position: relative; }
+.ui .pr-foot .pr-go kbd { display: none; }
+.ui .pr-sit [data-answer] { scroll-margin: 20px 0 150px; }
+@media (hover: hover) and (pointer: fine) and (min-width: 640px) { .ui .pr-foot .pr-go kbd { display: block; position: absolute; right: 14px; padding: 5px 8px; border-radius: 6px; background: var(--bg); color: var(--ink); font: 500 12px/1 var(--ui-font); } }
+@media (hover: none) { .ui .pr-top kbd { display: none; } }
+@media (prefers-reduced-motion: no-preference) {
+  .ui .pr-card { animation: pr-in .2s ease-out; }
+  .ui .pr-card .pc-answer { animation: pr-in .2s ease-out; }
+  @keyframes pr-in { from { opacity: 0; translate: 0 6px; } }
+}
+@media (prefers-reduced-motion: reduce) { .ui .pr-bar i { transition: none; } }
+/* On phones the card has the whole screen: no tab bar. "Stop" leads out. */
+@media (max-width: 639.98px) {
+  body:has(.pr-sit) .ui .shell > .nav { display: none; }
+  body:has(.pr-sit) .ui .shell > .content { padding-bottom: 0; }
+  .ui .pr-sit.page { min-height: 100dvh; padding-top: calc(6px + env(safe-area-inset-top)); padding-bottom: 0; }
+}
+/* With more room the buttons stand right under the card, at the same height for most cards. */
+@media (min-width: 640px) {
+  .ui .pr-sit.page { padding-top: 20px; }
+  .ui .pr-card { flex: none; min-height: min(44vh, 360px); }
+  .ui .pr-now .pr-go { width: 320px; max-width: 100%; }
+}
+/* As high as the line above the answers, so they appear where this button was. */
+@media (min-width: 640px) and (min-height: 560px) { .ui .pr-foot .pr-go { margin-top: 29px; } }
+
+/* ── After ── */
+.ui .pr-done { justify-items: start; margin-top: 40px; }
+.ui .shell .pr-done h1 { margin: 0; font: 700 30px/1.25 var(--headline); }
+.ui .shell .pr-done h1 span { font-weight: 500; }
+.ui .pr-done .pr-idea { margin-top: 14px; }
+.ui .pr-done .pr-go { margin-top: 2px; }
+.ui .pr-tickmark { display: grid; place-items: center; width: 52px; height: 52px; margin-bottom: 6px; border-radius: 50%; background: var(--accent-soft); color: var(--ink); }
+.ui .pr-tickmark .i { width: 26px; height: 26px; }
+
+/* ── Every card ── */
+.ui .pr-back { margin: 0 0 6px -14px; }
+.ui .pr-back .btn { height: 44px; color: var(--muted); }
+.ui .pr-list .hero { align-items: center; margin-bottom: 10px; }
+.ui .pr-list .hero .btn { height: 44px; margin-left: auto; }
+.ui .shell .pr-tabs { width: fit-content; max-width: 100%; margin-bottom: 14px; box-sizing: border-box; }
+.ui .shell .pr-tabs a { height: 44px; min-width: 104px; justify-content: center; font-size: 14px; }
+.ui .pr-find { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+.ui .pr-find .search { width: 100%; }
+.ui .pr-find .search input { width: 100%; height: 44px; box-sizing: border-box; font-size: 16px; }
+.ui .pr-filters { grid-column: 1 / -1; display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 8px; }
+.ui .pr-find .pr-filter { height: 44px; }
+@media (min-width: 640px) { .ui .pr-find .search { grid-column: 1 / -1; } .ui .pr-find .pr-filter { display: none; } }
+/* On phones three lists side by side would show three beginnings of words: they wait behind a button, one under the other. */
+@media (max-width: 639.98px) {
+  .ui .pr-filters { grid-auto-flow: row; }
+  .ui .pr-filters:not(.is-open) { display: none; }
+  .ui .shell .pr-tabs { width: 100%; }
+  .ui .shell .pr-tabs a { flex: 1; }
+}
+.ui .pr-filters select { border: 1px solid var(--line); border-radius: 9px; background-color: var(--surface); color: var(--ink); padding-left: 12px; font-size: 15px; }
+.ui .pr-count { min-height: 20px; margin: 16px 0 6px; font-size: 14px; }
+.ui .pr-items { margin: 0; padding: 0; list-style: none; border-top: 1px solid var(--rule); }
+.ui .pr-items li { display: grid; grid-template-columns: minmax(0, 1fr) 44px 44px; align-items: start; padding: 14px 0 12px; border-bottom: 1px solid var(--rule); content-visibility: auto; contain-intrinsic-size: auto 104px; }
+.ui .pr-items p { margin: 0; overflow-wrap: anywhere; }
+.ui .pr-items :is(.pr-q, .pr-a, .pr-c) { font-family: var(--read-font); display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+.ui .pr-q { font-size: 17px; line-height: 1.4; font-weight: 600; }
+.ui .pr-a { margin-top: 3px !important; font-size: 16px; line-height: 1.45; }
+.ui .pr-c { margin-top: 4px !important; font-size: 15px; line-height: 1.45; color: var(--muted); }
+.ui .pr-c b { font-weight: 600; color: var(--ink); }
+.ui .pr-items mark { background: var(--note-mark); color: inherit; border-radius: 3px; padding: 0 .1em; }
+.ui .pr-meta { display: flex; flex-wrap: wrap; margin-top: 6px !important; gap: 0 14px; font-size: 14px; line-height: 1.6; color: var(--muted); }
+.ui .pr-meta a { min-width: 0; max-width: 100%; margin: -11px 0; padding: 11px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.ui .pr-meta a:hover { color: var(--ink); }
+.ui .practice .note-undo { position: fixed; z-index: 70; left: 50%; transform: translateX(-50%); bottom: calc(88px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); padding: 6px 6px 6px 16px; box-sizing: border-box; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); color: var(--ink); box-shadow: var(--lift-2); font: 500 15px/1.3 var(--ui-font); }
+.ui .practice .note-undo span { white-space: nowrap; }
+.ui .pr-list .empty { padding-block: 32px; }
+.ui .pr-list:has(.note-undo) { padding-bottom: 150px; } /* so what is under the bar can be scrolled out from under it */
+.ui .practice .note-undo .btn { flex: none; min-width: 44px; height: 44px; font-size: 15px; }
+@media (min-width: 640px) { .ui .practice .note-undo { bottom: 24px; } }
+
+/* ── Writing a card ── */
+.ui .pr-dlg form { display: contents; }
+.ui .pr-dlg .dlg-body { display: grid; gap: 14px; align-content: start; }
+.ui .pr-dlg .field { font-size: 14px; }
+.ui .pr-dlg .field textarea { min-height: 66px; max-height: 40vh; field-sizing: content; box-sizing: border-box; padding: 11px 12px; border: 1px solid var(--rule); border-radius: 10px; background: var(--bg); font: 16px/1.45 var(--ui-font); resize: vertical; }
+.ui .pr-dlg .field :is(input, select) { height: 44px; box-sizing: border-box; font-size: 16px; }
+.ui .pr-dlg .field select { border-radius: 10px; border-color: var(--rule); background-color: var(--bg); padding-block: 0; width: 100%; }
+.ui .pr-dlg .field [aria-invalid] { border-color: var(--danger); }
+.ui .pr-dlg .field small { font-size: 13px; }
+.ui .pr-dlg .dlg-err { margin: 0; font-size: 14px; }
+.ui .pr-dlg .dlg-foot .btn { height: 44px; padding: 0 18px; font-size: 15px; }
+.ui .pr-forms { display: flex; flex-wrap: nowrap; }
+.ui .pr-forms button { flex: 1; height: 44px; justify-content: center; padding: 0 6px; font-size: 14px; }
+.ui .pr-tick { display: flex; align-items: center; gap: 12px; min-height: 44px; cursor: pointer; font-size: 15px; }
+.ui .pr-tick input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); }
+/* The sentence to tap in: words as large as a thumb, close enough to still read as a sentence. */
+.ui .pr-words { display: flex; flex-wrap: wrap; margin: 0; }
+.ui .pr-words button { all: unset; box-sizing: border-box; cursor: pointer; min-width: 26px; min-height: 44px; padding: 8px 5px; text-align: center; border-radius: 8px; color: var(--ink); font: 17px/28px var(--read-font); overflow-wrap: anywhere; }
+@media (pointer: coarse) { .ui .pr-words button { min-width: 44px; } }
+.ui .pr-words button:hover { background: var(--chip); }
+.ui .pr-words button:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.ui .pr-words button[aria-pressed="true"] { background: var(--accent-soft); box-shadow: inset 0 -2px var(--accent); border-radius: 8px 8px 0 0; font-weight: 600; }
+@media (forced-colors: active) { .ui .pr-words button[aria-pressed="true"] { border: 2px solid Highlight; } .ui .pr-weeks li > i > i { background: Highlight; forced-color-adjust: none; } }

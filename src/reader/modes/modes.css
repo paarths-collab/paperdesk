@@ -1,0 +1,79 @@
+/* The reading aids on the page: dynamic highlighting, spotlight, bold beginnings, ruler, finger tracking.
+   What is drawn on the text has its colours for each page colour in ../markRules.ts, not here: a rule that asks for the
+   page colour in front of ::highlight() makes every change of the page slow. modes.test.ts checks the colours.
+   They are for the screen only: on paper everything is printed as it was written. */
+@media screen{
+/* ── What is being read ── */
+/* Without soft tints (high contrast, few colours) a line under the words does it. */
+@media (prefers-contrast:more),(forced-colors:active){::highlight(kit-guide){text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.3em}}
+/* The sentence is marked while listening, so its paragraph needn't be. */
+:is([data-modes~="guide"],[data-modes~="spotlight"]) .rd-pocket .kit-reading{background:none;box-shadow:none}
+
+/* ── Spotlight ── */
+/* The signs in front of a heading or a list item belong to their words. */
+[data-dimmed] .rd .article-body li:not(.kit-lit)::marker,[data-dimmed] .rd .article-body h2:not(.kit-lit)::before{color:color-mix(in srgb,var(--accent) 35%,var(--bg))}
+/* Pictures, tables and the title fade as a whole, and come back when they are pointed at or tapped. What is grey to
+   begin with fades less, so that it can still be read. */
+@media (prefers-reduced-motion:no-preference){[data-modes~="spotlight"] :is(.article-body :is(img,svg,video,canvas,iframe,table),.rd-pocket .page > :is(.kicker,h1,.meta,.pocket-goal),.rd-studio .head :is(h1,.kick,.dek,.tags,.preview-note),.rd-studio main > .goalcard){transition:opacity .3s}}
+[data-dimmed] .article-body :is(img,svg,video,canvas,iframe):not(:hover):not(:focus-visible){opacity:.45}
+[data-dimmed] .article-body table:not(:hover):not(:focus-within){opacity:.5}
+.rd .article-body table ::highlight(kit-dim){color:currentColor}
+[data-dimmed] :is(.rd-pocket .page > h1,.rd-studio .head h1):not(:hover){opacity:.5}
+[data-dimmed] :is(.rd-pocket .page > :is(.kicker,.meta,.pocket-goal),.rd-studio .head :is(.kick,.dek,.tags,.preview-note),.rd-studio main > .goalcard):not(:hover):not(:focus-within){opacity:.68}
+/* Browsers that can't draw on text: whole paragraphs. What lies in a quote or a list that has faded doesn't fade again. */
+@supports not selector(::highlight(kit-dim)){
+  .article-body .kit-guide{background:color-mix(in srgb,var(--ink) 9%,transparent)}
+  [data-modes~="spotlight"] .article-body:has(.kit-lit) :is(p,h2,h3,h4,li,blockquote,pre,table,figcaption):not(.kit-lit,.kit-lit *,:has(.kit-lit),:is(li,blockquote,table,figcaption):not(:has(.kit-lit)) *){opacity:.5!important}
+}
+
+/* ── Bold beginnings ── */
+/* The text gets a step lighter and only the beginnings are drawn: half as much work for the browser as drawing both
+   parts of every word. Headings, code and tables keep their colour, and so do links. (A browser that doesn't know
+   the variable here still makes the beginnings bolder, only not darker.) Text without beginnings says data-nobold. */
+[data-modes~="bionic"]{--rm-whole:var(--ink);--rm-rest:color-mix(in srgb,var(--ink) 74%,var(--bg))}
+[data-modes~="bionic"][data-contrast="soft"]{--rm-whole:color-mix(in srgb,var(--ink) 80%,var(--bg));--rm-rest:color-mix(in srgb,var(--ink) 62%,var(--bg))}
+[data-modes~="bionic"][data-contrast="strong"]{--rm-whole:#000;--rm-rest:color-mix(in srgb,#000 78%,var(--bg))}
+[data-modes~="bionic"][data-contrast="strong"]:is([data-theme="gray"],[data-theme="black"],[data-theme="night"],[data-theme="dusk"]){--rm-whole:#fff;--rm-rest:color-mix(in srgb,#fff 78%,var(--bg))}
+[data-modes~="bionic"][data-contrast="strong"][data-theme="ember"]{--rm-whole:#ffe3b8;--rm-rest:color-mix(in srgb,#ffe3b8 78%,var(--bg))}
+[data-modes~="bionic"][data-theme]:not([data-nobold]) .rd .article-body{color:var(--rm-rest)}
+[data-modes~="bionic"]:not([data-nobold]) .rd .article-body :is(h1,h2,h3,h4,h5,h6,pre,code,kbd,samp,table){color:var(--rm-whole)}
+::highlight(kit-head){color:var(--rm-whole);text-shadow:.032em 0 currentColor}
+.article-body :is(a,cite)::highlight(kit-head),.article-body :is(a,cite) ::highlight(kit-head){color:currentColor}
+}
+
+/* ── Finger tracking ── */
+/* Sideways is for the finger; up and down still scrolls, and two fingers still zoom. */
+[data-modes~="finger"] .article-body{touch-action:pan-y pinch-zoom}
+
+/* ── Reading ruler ── */
+/* As wide as the text and a little more, under every bar, and never in the way of a tap. */
+.rm-ruler{position:fixed;z-index:18;top:0;bottom:0;left:calc(var(--left) - 24px);width:calc(var(--wide) + 48px);overflow:hidden;pointer-events:none}
+.rm-ruler > *{transition:transform .16s ease-out,height .16s ease-out,opacity .2s}
+.rm-ruler > span{position:absolute;left:0;right:0}
+.rm-ruler.is-away > span{opacity:0}
+.rm-ruler > :is(.is-above,.is-below){height:100%;background:color-mix(in srgb,var(--bg) 42%,transparent)}
+.rm-ruler > .is-above{bottom:100%;transform:translateY(var(--from))}
+.rm-ruler > .is-below{top:0;transform:translateY(var(--to))}
+.rm-ruler > .is-band{top:0;left:6px;right:6px;height:calc(var(--to) - var(--from));border-radius:10px;background:color-mix(in srgb,var(--ink) 4%,transparent);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 16%,transparent);transform:translateY(var(--from))}
+.rm-ruler[data-held] > *{transition:none}
+/* The dimmed text of the spotlight, and of Studio while listening, isn't shaded a second time. */
+[data-dimmed] .rm-ruler > :is(.is-above,.is-below),[data-narrating="on"] .rd-studio .rm-ruler > :is(.is-above,.is-below){background:none}
+/* The handle: for a thumb, at the edge where there is hardly any text. With the keyboard it shows when it is reached. */
+.rm-grip{position:absolute;top:-22px;right:0;box-sizing:border-box;width:44px;height:44px;display:grid;place-items:center end;padding-right:5px;pointer-events:auto;touch-action:none;cursor:ns-resize;transform:translateY(calc((var(--from) + var(--to)) / 2))}
+.rm-grip::before{content:"";width:6px;height:32px;border-radius:9px;background:var(--accent)}
+.rm-grip:focus-visible{outline:2px solid var(--accent);outline-offset:-4px;border-radius:12px}
+.is-led > .rm-grip{display:none}
+@media not all and (any-pointer:coarse){.rm-grip:not(:focus-visible){opacity:0;pointer-events:none}}
+
+/* ── The guide's bar ── */
+/* Seven buttons' worth of width in 336 px, so it fits the narrowest phones. */
+.rx-bar.rm-bar{gap:0;padding:1px 3px}
+.rm-flip{transform:scaleX(-1)}
+.rm-bar .rm-play{color:var(--accent)}
+.rm-bar .rm-speed{display:flex;align-items:center;color:var(--muted)}
+.rm-bar .rm-speed::before,.rm-bar .rm-speed::after{content:"";width:1px;height:20px;background:var(--rule)}
+.rm-bar .rx-say{min-width:58px;padding:0;text-align:center;font-size:13.5px}
+@media (max-width:359px){.rx-bar.rm-bar button{min-width:40px;padding:0 4px}.rm-bar .rx-say{min-width:52px;font-size:13px}}
+.rm-sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+@media (prefers-reduced-motion:reduce){.rm-ruler > *{transition:none}}
+@media print{.rm-ruler{display:none}}

@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./deps", async () => (await import("./test-utils")).makeDeps());
 import * as deps from "./deps";
-import { parseHash, hrefFor } from "./router";
+import { parseHash, hrefFor, useRoute, wayBack } from "./router";
 import { App } from "../App";
 import { cleanup, flush, render, type } from "./test-utils";
 import { act } from "react";
@@ -33,6 +33,15 @@ describe("parseHash", () => {
     expect(parseHash("#/add?tab=paste").params.get("tab")).toBe("paste");
     expect(parseHash("#/settings/").name).toBe("settings");
     expect(parseHash("#/read/%E0%A4%A").id).toBe("%E0%A4%A"); // a broken escape stays as it is
+  });
+  it("leads older links to the search of everything", () => {
+    for (const hash of ["#/?search=1&q=deep+work&folder=p", "#/library?search=1&q=deep+work&folder=p", "#/inbox?search=&q=deep+work&folder=p"]) {
+      const r = parseHash(hash);
+      expect([r.name, r.params.toString()]).toEqual(["explore", "q=deep+work&folder=p"]);
+    }
+    expect(parseHash("#/library?doubles=1")).toMatchObject({ name: "library" });
+    expect(parseHash("#/library?doubles=1").params.get("doubles")).toBe("1");
+    expect(parseHash("#/notes?search=1").name).toBe("notes");
   });
   it("builds links that parse back", () => {
     expect(parseHash(hrefFor.read("a/b?c")).id).toBe("a/b?c");
@@ -83,7 +92,7 @@ describe("App routing", () => {
     vi.mocked(deps.listDocs).mockResolvedValue([]);
     const el = await render(<App />);
     await go("#/?search=1");
-    const field = el.querySelector('input[type="search"]');
+    const field = await vi.waitFor(() => { const x = el.querySelector('.xp input[type="search"]'); expect(x).not.toBeNull(); return x; }, { timeout: 15_000 }); // Explore is loaded on demand
     expect(document.activeElement).toBe(field);
     await type(field, "afternoon");
     await go("#/inbox");
@@ -103,5 +112,20 @@ describe("App routing", () => {
     expect(el.querySelector("h1")?.textContent).toBe("Library");
     expect(el.querySelector('input[type="password"]')).toBeNull();
     expect(location.hash).toBe("#/inbox");
+  });
+});
+
+describe("the way back from the reader", () => {
+  function Watch() { useRoute(); return null; }
+  const go = (hash: string) => act(async () => { history.replaceState(null, "", hash); window.dispatchEvent(new Event("hashchange")); });
+
+  it("leads to the screen the item was opened from, and Library to the list left last", async () => {
+    history.replaceState(null, "", "#/inbox?folder=f1");
+    await render(<Watch />);
+    await go("#/read/d1");
+    expect(wayBack()).toEqual({ library: "#/inbox?folder=f1", href: "#/inbox?folder=f1", label: "Back to library" });
+    await go("#/practice");
+    await go("#/read/d1");
+    expect(wayBack()).toEqual({ library: "#/inbox?folder=f1", href: "#/practice", label: "Back to Practice" });
   });
 });

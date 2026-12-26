@@ -1,0 +1,188 @@
+/* One sentence at a time, and speed reading: two windows with nothing on them but the words, and a few quiet
+   controls within reach of a thumb. Colours come from ../../palette.css, the typeface, line height and spacing of
+   the words from the person's own settings (appearance.ts). */
+
+/* ── What both share ── */
+.fw{touch-action:pinch-zoom;-webkit-tap-highlight-color:transparent;overscroll-behavior:contain}
+.fw .rx-full-title{display:none}
+.fw-where{flex:1;min-width:0;margin:0;display:flex;flex-direction:column}
+.fw-where > *{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.fw-where b{font-weight:600}
+.fw-where span{color:var(--muted);font-size:13px}
+.fw-line{flex:none;height:2px;background:var(--rule)}
+.fw-line i{display:block;height:100%;background:var(--accent);transform-origin:0 50%;transition:transform .2s}
+.is-rtl .fw-line i{transform-origin:100% 50%}
+.fw-stage{flex:1;min-height:0;display:grid;grid-template-rows:minmax(0,3fr) minmax(0,7fr);grid-template-columns:minmax(0,680px);justify-content:center;padding:0 24px;cursor:default}
+.fw-room{overflow:hidden auto;overscroll-behavior:contain;padding:14px 0 18px}
+/* The keyboard is on the words from the start and all of the window hears it: a frame around them would say nothing. */
+.rx-full.fw :is(.fw-room,.fw-end):focus-visible{outline:0}
+[data-fit="scroll"] .fw-room{touch-action:pan-y pinch-zoom}
+
+/* The words, as they look on the page */
+.fw-piece{display:flex;gap:.55em;font-family:var(--read-font);font-size:var(--fw-size,var(--fs));line-height:calc(var(--lh) * .92);letter-spacing:var(--letter,normal);word-spacing:var(--word,normal);font-optical-sizing:auto;text-wrap:pretty}
+.fw-copy{flex:1;min-width:0}
+[data-wide] .fw-copy{overflow-wrap:anywhere;hyphens:auto}
+[data-contrast="soft"] .fw-piece{color:color-mix(in srgb,var(--ink) 80%,var(--bg))}
+[data-contrast="strong"] .fw-piece{color:#000}
+[data-contrast="strong"]:is([data-theme="gray"],[data-theme="black"],[data-theme="night"],[data-theme="dusk"]) .fw-piece{color:#fff}
+[data-contrast="strong"][data-theme="ember"] .fw-piece{color:#ffe3b8}
+.fw-bullet{flex:none;min-width:.9em;color:var(--muted)}
+.fw-piece.is-heading{font-weight:700;line-height:1.3;text-wrap:balance}
+.fw-piece.is-quote{font-style:italic;padding-inline-start:.8em;border-inline-start:3px solid var(--line)}
+.fw-piece.is-cite{font:normal max(16px,calc(var(--fw-size,var(--fs)) * .6))/1.5 var(--ui-font);color:var(--muted)}
+.fw-hl{color:inherit;background:var(--hl);border-radius:.12em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+.fw-hl.has-note{text-decoration:underline dotted;text-underline-offset:5px}
+::highlight(full-now){background-color:rgba(110,150,210,.4);background-color:color-mix(in srgb,var(--accent) 34%,transparent)}
+.fw-copy img{display:inline-block;max-width:100%;height:auto;max-height:1.6em;vertical-align:middle;border-radius:4px}
+
+/* Pictures, tables and code, whole */
+.fw-piece:is(.is-picture,.is-table,.is-code){font:15px/1.45 var(--ui-font);letter-spacing:normal;word-spacing:normal}
+.fw-copy figure{margin:0}
+.is-picture .fw-copy img{display:block;margin:0 auto;max-height:58vh;max-height:58dvh;border-radius:8px}
+[data-mode="dark"] .fw-copy img{filter:brightness(.9)}
+[data-mode="eyesafe"] .fw-copy img{filter:sepia(.3) brightness(.94)}
+.fw-copy figcaption{margin-top:12px;font-size:16px;line-height:1.5;text-align:center}
+.is-table .fw-copy p{margin:0 0 14px;font-size:16px;font-weight:600;line-height:1.4;text-align:center}
+.fw-copy cite{font-style:normal}
+/* A shadow at the side where a wide table goes on. */
+.fw-wide{overflow-x:auto;overscroll-behavior:contain;touch-action:pan-x pan-y pinch-zoom;background:linear-gradient(90deg,var(--bg) 40%,transparent) 0 0/48px 100% no-repeat local,linear-gradient(270deg,var(--bg) 40%,transparent) 100% 0/48px 100% no-repeat local,linear-gradient(90deg,color-mix(in srgb,var(--ink) 14%,transparent),transparent) 0 0/12px 100% no-repeat,linear-gradient(270deg,color-mix(in srgb,var(--ink) 14%,transparent),transparent) 100% 0/12px 100% no-repeat}
+.fw-wide:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.fw-copy table{margin:0 auto;border-collapse:collapse;font-variant-numeric:tabular-nums}
+.fw-copy :is(td,th){padding:9px 10px;border-bottom:1px solid var(--rule);text-align:start;vertical-align:top}
+.fw-copy th{font-weight:600}
+.fw-copy pre{margin:0;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.55 ui-monospace,monospace;background:var(--chrome);border-radius:10px}
+
+/* ── One sentence at a time ── */
+.fw-before{overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:10px;-webkit-mask-image:linear-gradient(transparent,#000 90px);mask-image:linear-gradient(transparent,#000 90px)}
+.fw-before .fw-piece{font-size:var(--fs);color:var(--muted)}
+/* Muted or faded words on a highlight's colour are too faint to read: marked ones have the full colour, and their step isn't faded. */
+.fw-before .fw-piece:not(:has(.fw-hl)){opacity:.9}
+.fw-before .fw-hl{color:var(--ink)}
+.fw-before .fw-piece.is-heading{font-weight:600}
+/* Highlighted words stay easy to read: faded letters on a highlight are not. */
+.fw-before .fw-copy mark{color:var(--ink)}
+.fw-in{animation:fw-in .16s ease-out}
+@keyframes fw-in{from{opacity:.15}}
+.fw-stage:is([data-fit="tight"],[data-fit="scroll"],.is-whole,.is-end){grid-template-rows:0 minmax(0,1fr)}
+[data-fit="scroll"] .fw-room{padding-bottom:48px;-webkit-mask-image:linear-gradient(#000 calc(100% - 60px),transparent);mask-image:linear-gradient(#000 calc(100% - 60px),transparent)}
+:is(.is-whole,.is-end) .fw-room{display:flex;flex-direction:column}
+:is(.is-whole,.is-end) .fw-room > *{margin:auto 0}
+
+.fw-foot{flex:none;position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 12px 10px}
+.fw-hint{margin:0;min-height:21px;color:var(--muted);font-size:14px;line-height:1.5;text-align:center;text-wrap:balance}
+.fw-acts{position:relative;display:flex;justify-content:center;gap:2px;min-height:48px;width:100%;max-width:560px}
+.fw-acts .rx-btn{flex:none;color:var(--ink);padding:0 14px}
+.fw-acts .rx-btn .i{color:var(--muted)}
+.fw-name{min-width:0;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.fw-swatch{flex:none;width:18px;height:18px;border-radius:50%;background:var(--sw);box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--ink) 22%,transparent)}
+/* A long name of the person's own gives way to the buttons beside it. */
+.fw-mark{display:flex;min-width:0}
+.fw-acts .fw-mark .rx-btn{flex:0 1 auto;min-width:0}
+.fw-colours{position:absolute;z-index:2;bottom:calc(100% + 6px);left:50%;translate:-50% 0;width:min(360px,100%);max-height:58vh;max-height:58dvh;overflow:auto;padding:6px;display:grid;grid-template-columns:1fr 1fr;border:1px solid var(--rule);border-radius:16px;background:var(--surface);box-shadow:var(--lift-2)}
+.fw-colours button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:8px;min-width:0;min-height:46px;padding:4px 8px;border-radius:11px;font-weight:500}
+.fw-colours .fw-name{flex:1;white-space:normal;overflow-wrap:anywhere;line-height:1.25}
+.fw-colours .fw-swatch{width:22px;height:22px;display:grid;place-items:center}
+.fw-colours .fw-swatch .i{width:15px;height:15px;visibility:hidden}
+.fw-colours [aria-pressed="true"]{background:var(--chip);font-weight:600}
+.fw-colours [aria-pressed="true"] .i{visibility:visible}
+.fw-colours .fw-off{grid-column:1/-1;color:var(--muted);border-top:1px solid var(--rule);border-radius:0 0 11px 11px;margin-top:4px}
+.fw-colours .fw-off .i{width:18px;height:18px;margin:0 2px}
+
+.fw-bar{display:flex;gap:4px;width:100%;max-width:600px}
+.fw-bar button{all:unset;box-sizing:border-box;cursor:pointer;flex:1 1 auto;min-width:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:64px;padding:0 2px;border-radius:16px;font:500 13px/1.2 var(--ui-font);white-space:nowrap;touch-action:manipulation}
+/* Nothing before it. (Not really disabled: a button that is loses the keyboard's place.) */
+.fw-bar [aria-disabled="true"]{opacity:.35;cursor:default}
+/* The one to press most: always in the same corner, always as large. */
+.fw-bar .is-go{flex:0 0 23%;background:var(--chip);font-weight:600}
+.fw .fw-bar .i{width:24px;height:24px}
+.fw-bar .is-next,.is-rtl .fw-bar .is-back{transform:scaleX(-1)}
+.is-rtl .fw-bar .is-next{transform:none}
+.is-rtl .fw-bar{flex-direction:row-reverse}
+
+.fw-tempo{display:inline-flex;align-items:center;gap:4px}
+.fw-tempo button{all:unset;box-sizing:border-box;cursor:pointer;width:48px;height:48px;display:grid;place-items:center;border-radius:50%;font:400 26px/1 var(--ui-font)}
+.fw-tempo span{min-width:11em;text-align:center;color:var(--muted)}
+.fw-tempo b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
+
+/* The end */
+.fw-end{display:flex;flex-direction:column;align-items:center;gap:12px;padding:24px;outline:0;text-align:center}
+.fw-room > .fw-end{padding:0}
+:not(.fw-room) > .fw-end{flex:1;justify-content:center}
+.fw-end h2{margin:0 0 16px;font:600 26px/1.25 var(--read-font)}
+.fw-end .rx-btn{min-width:min(280px,100%);min-height:50px}
+.fw-done{margin:0;display:flex;align-items:center;gap:8px;min-height:50px;color:var(--muted)}
+.fw-done .i{color:var(--ok)}
+
+/* ── Speed reading ── */
+/* What is under the words is always as tall: nothing there may move the spot the eyes rest on. */
+.fw-rapid{--spot-size:clamp(30px,min(11vw,9vh),56px);--foot:217px}
+.fw-rapid .fw-foot{box-sizing:border-box;min-height:var(--foot)}
+.fw-rapid .fw-stage{grid-template-rows:minmax(0,5fr) minmax(0,6fr)}
+.fw-rapid .fw-stage.is-whole{grid-template-rows:minmax(0,1fr) 0}
+.fw-rapid .fw-stage.is-end{grid-template-rows:minmax(0,1fr)}
+.fw-spot{align-self:end;position:relative;display:flex;align-items:center;height:2.9em;font:500 var(--spot-size)/1.2 var(--read-font);letter-spacing:var(--letter,normal)}
+.fw-spot::before,.fw-spot::after{content:"";position:absolute;left:var(--spot);width:2px;height:.36em;margin-left:-1px;background:var(--muted);opacity:.55}
+.fw-spot::before{top:0}
+.fw-spot::after{bottom:0}
+.fw-word{flex:none;white-space:pre}
+.fw-word span{color:var(--accent)}
+/* The sentence someone is in: a long one fades out where it goes on. */
+.fw-rapid .fw-room{padding:26px 0 30px;touch-action:pan-y pinch-zoom;-webkit-mask-image:linear-gradient(#000 calc(100% - 34px),transparent);mask-image:linear-gradient(#000 calc(100% - 34px),transparent)}
+.fw-rapid .is-end .fw-room{padding:14px 0;-webkit-mask-image:none;mask-image:none}
+.fw-rapid .fw-room .fw-piece{font-size:max(var(--fs),19px)}
+.fw-rapid .fw-room .fw-copy{overflow-wrap:anywhere}
+.fw-rapid .rx-seg button{min-height:44px}
+/* A heading stands where the words come, a picture or a table has all the room. */
+.fw-show{align-self:end;max-height:100%;min-height:calc(var(--spot-size)*2.9);overflow:hidden auto;touch-action:pan-y pinch-zoom;display:flex;flex-direction:column}
+.fw-show > *{margin:auto 0}
+.fw-show .fw-piece.is-heading{font-size:max(var(--fs),calc(var(--spot-size)*.7));text-align:center;overflow-wrap:anywhere}
+.is-whole .fw-show{align-self:center;padding:14px 0}
+.is-whole .fw-show img{max-height:42vh;max-height:42dvh}
+.fw-rapid .fw-heard{position:absolute;width:1px;height:1px;margin:-1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.fw-rapid .fw-bar .is-main,.fw-rapid .fw-bar .is-main:hover{background:var(--accent);color:var(--on-accent)}
+/* While the words move, only they are there, and the way to stop them. */
+.fw-rapid :is(.fw-where,.rx-seg,.fw-bar button:not(.is-main)){transition:opacity .25s,visibility .25s}
+.is-playing :is(.fw-where,.rx-seg,.fw-bar button:not(.is-main)){opacity:0;visibility:hidden}
+
+/* A short session can end while a window is open, and then its offer to stop (../session) is shown in the window: at
+   the top, where a text that fills the window makes room for it. In speed reading it stands under the words, which
+   keep their place, and the sentence there gets shorter. */
+.fw{--offer:120px;--under-offer:calc(var(--offer) - 8px)}
+.fw-sentence:has(> .rx-offer) .fw-stage:is(.is-whole,[data-fit="tight"],[data-fit="scroll"]),.fw:has(> .rx-offer) .fw-stage.is-end{padding-top:var(--under-offer)}
+.rx-full.fw-rapid:has(.fw-foot) > .rx-offer{top:auto;bottom:calc(var(--foot) + 6px + env(safe-area-inset-bottom,0px))}
+.fw-rapid:has(> .rx-offer):has(.fw-foot) .fw-room{margin-bottom:calc(var(--offer) + 6px)}
+.fw-rapid:has(> .rx-offer) .fw-stage.is-whole{padding-bottom:calc(var(--offer) + 6px)}
+
+/* Only a mouse can hover: on a touch screen the look would stay behind on the button pressed last. */
+@media (hover:hover){
+  :is(.fw-bar,.fw-tempo,.fw-colours) button:not([aria-disabled="true"]):hover{background:var(--chip)}
+  .fw-bar .is-go:hover{background:color-mix(in srgb,var(--ink) 11%,var(--bg))}
+}
+@media (hover:none){.fw .rx-btn.is-quiet:hover{background:none}}
+/* The note about very fast reading stays on one line, or has its two from the start. */
+@media (max-width:379px){.fw-rapid .fw-hint{font-size:13px}}
+@media (max-width:350px){.fw-bar button{white-space:normal;text-align:center}.fw-rapid{--foot:235px}.fw-rapid .fw-hint{min-height:39px}}
+@media (min-width:640px){
+  .fw{--offer:72px}
+  .fw-rapid{--foot:223px}
+  .rx-full.fw .rx-full-top{padding:8px 16px 8px 28px}
+  .fw-foot{padding-bottom:22px;gap:8px}
+  .fw-bar button{flex-direction:row;gap:9px;min-height:52px;font-size:15px}
+  .fw-bar .is-go{flex-basis:27%}
+  .fw .fw-bar .i{width:20px;height:20px}
+}
+/* A phone on its side: everything in one row at the bottom. */
+@media (max-height:480px){
+  .fw{--under-offer:calc(var(--offer) + 6px)}
+  .fw-rapid{--foot:60px}
+  .fw-end{gap:8px}
+  .fw-end h2{margin-bottom:6px}
+  .fw-hint{display:none}
+  .fw-foot{flex-direction:row;justify-content:center;gap:12px;padding-bottom:4px}
+  .fw-acts{width:auto}
+  .fw-bar{width:auto;flex:0 1 430px}
+  .fw-bar button{min-height:48px;gap:2px}
+  .rx-full.fw .rx-full-top{min-height:46px;padding-block:0}
+}
+@media (prefers-reduced-motion:reduce){.fw-in{animation:none}.fw-line i,.fw-rapid *{transition:none!important}}
+@media print{.fw{display:none!important}}

@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { db, onLocalWrite } from "./db";
+import { isOnline } from "./online";
 import { synchronize, type Transport } from "./syncEngine";
 import { apiFetch, canOpenWorkspace, subscribeApi } from "./workspace";
 
@@ -29,6 +30,8 @@ function schedule(delay = 0) {
   timer = setTimeout(() => void syncNow(), delay);
 }
 
+/** What was chosen on this device: on, off, or nothing yet (null). */
+export const syncChoice = (): boolean | null => { const s = stored(ENABLED); return s === null ? null : s === "1"; };
 export function setAutoSync(enabled: boolean) {
   try { localStorage.setItem(ENABLED, enabled ? "1" : "0"); }
   catch { update({ error: "Allow browser storage to remember this setting." }); return; }
@@ -80,7 +83,8 @@ export async function syncNow() {
   } catch (e) {
     if (!controller.signal.aborted) {
       failures++;
-      update({ error: e instanceof Error && !(e instanceof TypeError) ? e.message : "Offline or server unavailable. Paperdesk will retry." });
+      // Without a connection nothing is wrong. It goes on by itself when there is one.
+      if (isOnline()) update({ error: e instanceof Error && !(e instanceof TypeError) ? e.message : "Offline or server unavailable. Paperdesk will retry." });
     }
   } finally {
     active = undefined;

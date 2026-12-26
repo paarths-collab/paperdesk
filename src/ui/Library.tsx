@@ -1,73 +1,42 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { Doc } from "../lib/types";
-import { canonColor, genreColor } from "../lib/palette";
+import { genreColor } from "../lib/palette";
 import { folderOfDoc, NO_FOLDER, pathLabel, subtree } from "../lib/folders";
-import { allHighlights, classify, GENRES, listDocs, listNotes, removeDoc, updateDoc, useLive } from "./deps";
+import { allHighlights, classify, GENRES, getDoc, listDocs, listNotes, longMatches, updateDoc, useLive } from "./deps";
 import { imageFor } from "./editions";
 import { Icon } from "./icons";
 import { toast } from "./toast";
 import { messageFor } from "./errors";
 import { Welcome, LibraryActions, PickUp } from "./Dashboard";
-import { Empty } from "./common";
+import { Empty, ShowMore, otherLang } from "./common";
 import { hrefFor, navigate, type Route } from "./router";
 import { BackupReminder, ago } from "./backup";
 import { prefs, KEYS } from "./prefs";
 import { countItems, Crumbs, DRAG_TYPE, FolderMenu, FolderTiles, MOVED, UNFILED, useFolderActions, useFolders } from "./Folders";
 import { Cover, StatusPill } from "./Cover";
 import {
-  aroundMatch, countHighlights, kindLabel, lengthLabel, matchDoc, matchExtras, markPieces, removeQuestion, sortDocs, statusOf,
+  countHighlights, kindLabel, lengthLabel, matchDoc, removeQuestion, sortDocs, statusOf,
   type Filters, type HlCount, type Piece,
 } from "./library-logic";
+import { removeItem } from "./removing";
+import { SummaryBy } from "./SummaryBy";
 
 const SORTS: Filters["sort"][] = ["recent", "opened", "title", "progress", "length"];
 
-/** Search results from notes and highlights, above the matching items (whole library only). */
-function Extras({ m, docs }: { m: ReturnType<typeof matchExtras>; docs: Doc[] }) {
-  const titleOf = (id: string) => docs.find((d) => d.id === id)?.title || "";
-  return (
-    <section className="extras" aria-label="Matches in notes and highlights">
-      {m.notes.length > 0 && (
-        <div>
-          <h2 className="extras-h">In your notes</h2>
-          <ul>
-            {m.notes.map((n) => (
-              <li key={n.id}>
-                <a href={hrefFor.notes(n.id)}><Icon name="note" /><b>{n.title || "Untitled note"}</b>{n.docId && titleOf(n.docId) && <span className="muted"> · notepad for {titleOf(n.docId)}</span>}</a>
-                <Snippet pieces={markPieces(aroundMatch(n.text, m.terms), m.terms)} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-      {m.highlights.length > 0 && (
-        <div>
-          <h2 className="extras-h">In your highlights</h2>
-          <ul>
-            {m.highlights.map((h) => (
-              <li key={h.id} style={{ "--c": `var(--sw-${canonColor(h.color)})` } as CSSProperties}>
-                <a href={`${hrefFor.read(h.docId)}?h=${encodeURIComponent(h.id)}`}><span className="hl-dot" /><b>{titleOf(h.docId) || "An item"}</b></a>
-                <Snippet pieces={markPieces(aroundMatch(`${h.text}${h.note ? ` — ${h.note}` : ""}`, m.terms), m.terms)} />
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
-    </section>
-  );
-}
-
-export function Snippet({ pieces }: { pieces: Piece[] }) {
+export function Snippet({ pieces, lang }: { pieces: Piece[]; lang?: string }) {
   if (!pieces.length) return null;
   return (
-    <p className="snippet">
+    <p className="snippet" lang={lang}>
       {pieces.map((p, i) => (p.mark ? <mark key={i}>{p.text}</mark> : <span key={i}>{p.text}</span>))}
     </p>
   );
 }
 
 const NOT_READY = Symbol("loading");
-/** How far down each folder's list was, so coming back from an item lands in the same place. */
-const places = new Map<string, number>();
+/** This many rows at a time: the list grows as someone scrolls. */
+const PAGE = 60;
+/** How far down each folder's list was and how many rows it had, so coming back from an item lands in the same place. */
+const places = new Map<string, { y: number; many: number }>();
 /** Dragging items onto folders is for mouse and trackpad; on touch it would fight with scrolling. */
 const CAN_DRAG = typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches;
 
@@ -106,13 +75,14 @@ export function Library({ route }: { route: Route }) {
   const [resorting, setResorting] = useState(false);
   const [fresh, setFresh] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
-
-  const explore = route.params.has("search");
-  useEffect(() => { if (explore) searchRef.current?.focus(); }, [explore]);
+  // Another folder has its own number of rows; other filters or another search start again.
+  const [grown, setGrown] = useState({ scope, filters, many: places.get(scope)?.many ?? PAGE });
+  const many = grown.scope !== scope ? places.get(scope)?.many ?? PAGE : grown.filters !== filters ? PAGE : grown.many;
+  const manyNow = useRef(many);
 
   // Typing settles for a moment before the list filters.
   useEffect(() => {
-    const t = setTimeout(() => setFilters((f) => ({ ...f, q: query })), 120);
+    const t = setTimeout(() => setFilters((f) => (f.q === query ? f : { ...f, q: query })), 120);
     return () => clearTimeout(t);
   }, [query]);
 
@@ -133,8 +103,8 @@ export function Library({ route }: { route: Route }) {
   const shown = Array.isArray(loaded) && foldersReady;
   useLayoutEffect(() => {
     if (!shown) return;
-    document.documentElement.scrollTop = places.get(scope) || 0;
-    const keep = () => places.set(scope, window.scrollY);
+    document.documentElement.scrollTop = places.get(scope)?.y ?? 0;
+    const keep = () => places.set(scope, { y: window.scrollY, many: manyNow.current });
     window.addEventListener("scroll", keep, { passive: true });
     return () => window.removeEventListener("scroll", keep);
   }, [shown, scope]);
@@ -172,8 +142,6 @@ export function Library({ route }: { route: Route }) {
   // The items in view: everything, items in no folder, or one folder (with or without its subfolders;
   // a search always looks inside subfolders too).
   const searching = filters.q.trim() !== "";
-  const extras = useMemo(() => matchExtras(scope ? "" : filters.q, notes, highlights), [scope, filters.q, notes, highlights]);
-  const hasExtras = extras.notes.length > 0 || extras.highlights.length > 0;
   const scoped = useMemo(() => {
     if (!scope) return docs;
     if (scope === UNFILED) return docs.filter((d) => folderOfDoc(tree, d) === NO_FOLDER);
@@ -188,11 +156,35 @@ export function Library({ route }: { route: Route }) {
     return Object.entries(c).sort((a, b) => b[1] - a[1]);
   }, [scoped]);
 
+  // The words of a long book aren't in the list: they are looked up while the other results already show.
+  const [inside, setInside] = useState<{ q: string; found: Map<string, string> }>({ q: "", found: new Map() });
+  const looking = searching && inside.q !== filters.q && docs.some((d) => d.apart);
+  useEffect(() => {
+    if (!searching || !docs.some((d) => d.apart)) return;
+    const stop = new AbortController(), q = filters.q;
+    longMatches(q, docs, stop.signal).catch(() => new Map<string, string>())
+      .then((found) => { if (!stop.signal.aborted) setInside({ q, found }); });
+    return () => stop.abort();
+  }, [searching, filters.q, docs]);
+
   const rows = useMemo(() => {
-    const matched = scoped.map((d) => ({ d, m: matchDoc(d, filters) })).filter((r) => r.m);
+    const matched = scoped.map((d) => ({ d, m: matchDoc(d, filters, inside.q === filters.q ? inside.found.get(d.id) : undefined) })).filter((r) => r.m);
     const order = new Map(sortDocs(matched.map((r) => r.d), filters.sort).map((d, i) => [d.id, i]));
     return matched.sort((a, b) => order.get(a.d.id)! - order.get(b.d.id)!);
-  }, [scoped, filters]);
+  }, [scoped, filters, inside]);
+
+  // What was just added is always drawn, wherever it stands in the list.
+  const upTo = Math.max(many, fresh ? rows.findIndex((r) => r.d.id === fresh) + 1 : 0);
+  manyNow.current = upTo; // the way back needs as many rows as were drawn, or the place isn't there
+
+  // What a search or a filter leaves is also said, a moment after the typing. Opening the screen says nothing.
+  const [atFirst] = useState(filters), [said, setSaid] = useState("");
+  useEffect(() => {
+    setSaid("");
+    if (filters === atFirst || looking) return;
+    const t = setTimeout(() => setSaid(rows.length ? `${rows.length} ${rows.length === 1 ? "item" : "items"}` : "Nothing matches"), 700);
+    return () => clearTimeout(t);
+  }, [filters, rows.length, looking, atFirst]);
 
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
   const activeFilters = (filters.type !== "all" ? 1 : 0) + (filters.status !== "any" ? 1 : 0) + (filters.genre !== "all" ? 1 : 0);
@@ -211,10 +203,9 @@ export function Library({ route }: { route: Route }) {
   }
 
   async function remove(d: Doc) {
-    const n = counts.get(d.id)?.highlights || 0;
-    if (!confirm(removeQuestion(d, n))) return;
+    if (!confirm(removeQuestion(d))) return;
     setMenuFor(null);
-    try { await removeDoc(d.id); toast("Removed"); } catch (err) { toast(`Couldn’t remove it. ${messageFor(err)}`, true); }
+    await removeItem(d.id);
   }
 
   // AI manager: sort everything again, keeping the genre and tags the person chose (doc.userSet).
@@ -223,7 +214,8 @@ export function Library({ route }: { route: Route }) {
     let kept = 0, changed = 0;
     try {
       for (const d of docs) {
-        const ai = classify({ title: d.title, text: d.text });
+        // A long text isn't in the list: it is read here.
+        const ai = classify({ title: d.title, text: (d.apart ? (await getDoc(d.id))?.text : d.text) || "" });
         const mine = d.userSet || {};
         const patch: Partial<Doc> = {};
         if (!mine.genre && ai.genre !== d.genre) patch.genre = ai.genre;
@@ -244,8 +236,8 @@ export function Library({ route }: { route: Route }) {
     list = <Empty title="Couldn’t open your library">This browser’s storage is blocked or unavailable, so your saved items can’t be shown. Allow site data for this page, then reload.</Empty>;
   } else if (!rows.length) {
     const addHref = hrefFor.add(undefined, folder?.id);
-    if (hasExtras) list = null;
-    else if (scoped.length || searching) list = <Empty title="Nothing matches">Try other words or clear the filters.</Empty>;
+    if (looking) list = <p className="muted loading" role="status">Looking inside your books…</p>;
+    else if (scoped.length || searching) list = <Empty title="Nothing matches">{activeFilters ? "Try other words or clear the filters." : "Try other words."}</Empty>;
     else if (folder) {
       const sub = (tree.children.get(folder.id) || []).length;
       list = (
@@ -258,10 +250,10 @@ export function Library({ route }: { route: Route }) {
     } else if (scope === UNFILED) list = <Empty title="Everything is in a folder">Nice and tidy.</Empty>;
     else list = null;
   } else {
-    list = rows.map(({ d, m }) => {
+    list = rows.slice(0, upTo).map(({ d, m }) => {
       const where = folderOfDoc(tree, d);
       return (
-        <Item key={d.id} d={d} details={hrefFor.item(d.id, scope ? { folder: scope } : undefined)} snippet={m!.snippet} hl={counts.get(d.id)} fresh={fresh === d.id}
+        <Item key={d.id} d={d} details={hrefFor.item(d.id, scope ? { folder: scope } : undefined)} snippet={m!.snippet} told={m!.summary} hl={counts.get(d.id)} fresh={fresh === d.id}
           folderLabel={where && where !== scope ? pathLabel(tree, where) : ""}
           selecting={selecting} picked={selected.has(d.id)} onPick={() => toggleSelect(d.id)}
           dragIds={() => (selected.has(d.id) ? [...selected] : [d.id])}
@@ -284,13 +276,14 @@ export function Library({ route }: { route: Route }) {
   const items = (!blank || searching) && (!home || docs.length > 0) && (
     <div id="library-list">
       <div className="filters">
-        {home && !panelOpen ? (
+        {home && !panelOpen ? <>
+          <h2 className="sr">Saved readings</h2>
           <div className="inbox-tabs" role="group" aria-label="Reading status">
             {([["any", "All"], ["unread", "Unread"], ["reading", "Reading"], ["finished", "Finished"]] as const).map(([status, label]) =>
               <button key={status} type="button" aria-pressed={filters.status === status} onClick={() => set({ status })}>{label}</button>
             )}
           </div>
-        ) : <h2>{searching ? "Search results" : "Saved readings"}</h2>}
+        </> : <h2>{searching ? "Search results" : "Saved readings"}</h2>}
         <span className="sp" />
         <button type="button" className="chip fbtn" aria-expanded={panelOpen} onClick={() => setShowFilters(!panelOpen)}>
           <Icon name="filter" />Filters{activeFilters > 0 && <span className="n">{activeFilters}</span>}<Icon name="chevron" />
@@ -363,12 +356,13 @@ export function Library({ route }: { route: Route }) {
         </div>
       )}
 
-      {hasExtras && <Extras m={extras} docs={docs} />}
+      {searching && <p className="everywhere"><a href={hrefFor.explore({ q: filters.q.trim() })}><Icon name="search" /><span>Search everywhere for “{filters.q.trim()}”</span></a></p>}
 
       <div className={`list${rows.length ? " is-table" : ""}`}>
         {rows.length > 0 && <div className="lhead" aria-hidden="true"><span>Title</span><span>Genre</span><span>Length</span><span>Status</span></div>}
         {list}
       </div>
+      {rows.length > upTo && <ShowMore left={rows.length - upTo} onMore={(all) => setGrown({ scope, filters, many: all ? rows.length : upTo * 2 })} />}
     </div>
   );
 
@@ -377,7 +371,7 @@ export function Library({ route }: { route: Route }) {
       <Crumbs tree={tree} current={scope} />
       <div className="hero">
         <div>
-          <h1>{explore ? "Explore" : title}</h1>
+          <h1>{title}</h1>
           {scoped.length > 0 && <p className="count">{scoped.length} {scoped.length === 1 ? "item" : "items"}</p>}
         </div>
         <div className="hero-actions">
@@ -412,6 +406,7 @@ export function Library({ route }: { route: Route }) {
         {!docs.length && <p className="no-readings">Articles, books and PDFs you add will appear here.</p>}
       </>}
       {items}
+      <p className="sr" role="status">{said}</p>
 
       {selecting && (
         <div className="bulk" role="region" aria-label="Selected items">
@@ -431,7 +426,7 @@ export function Library({ route }: { route: Route }) {
 }
 
 function Item(props: {
-  d: Doc; details: string; snippet: Piece[]; hl?: HlCount; fresh: boolean; menuOpen: boolean; folderLabel: string;
+  d: Doc; details: string; snippet: Piece[]; told?: boolean; hl?: HlCount; fresh: boolean; menuOpen: boolean; folderLabel: string;
   selecting: boolean; picked: boolean; onPick: () => void; dragIds: () => string[];
   onMenu: () => void; onMove: () => void; onGenre: (g: string) => void; onRemove: () => void;
 }) {
@@ -454,14 +449,15 @@ function Item(props: {
       <div className="inbox-source">
         <span>{d.siteName || d.genre || kindLabel(d.kind)}</span>
         <time dateTime={new Date(d.addedAt).toISOString()}>{ago(d.addedAt)}</time>
-        {statusOf(d) === "unread" && <i aria-label="Unread" />}
+        {statusOf(d) === "unread" && <i role="img" aria-label="Unread" />}
       </div>
       <Cover d={{ ...d, leadImage: imageFor(d) }} />
       <div className="body">
         <h3><a className="open" href={hrefFor.read(d.id)} draggable={false}
-          onClick={props.selecting ? (e) => { e.preventDefault(); props.onPick(); } : undefined}>{d.title}</a></h3>
-        {props.snippet.length ? <Snippet pieces={props.snippet} /> :
-          <p className="snippet">{d.text.slice(0, 220)}</p>}
+          lang={otherLang(d.lang)} onClick={props.selecting ? (e) => { e.preventDefault(); props.onPick(); } : undefined}>{d.title}</a></h3>
+        {props.snippet.length ? <Snippet pieces={props.snippet} lang={otherLang(d.lang)} /> :
+          <p className="snippet" lang={otherLang(d.lang)}>{d.text.slice(0, 220)}</p>}
+        {props.told && <SummaryBy doc={d} />}
         <div className="meta">
           {d.author && <span>{d.author}</span>}
           <span>{kindLabel(d.kind)}</span>
@@ -483,13 +479,14 @@ function Item(props: {
         )}
         <a className="btn ghost icon hide-sm" hidden={props.selecting} href={props.details} draggable={false} aria-label={`Details of “${d.title}”`} title="Details"><Icon name="info" /></a>
         <span className="more" hidden={props.selecting}>
-          <button className="btn ghost icon" type="button" aria-label="More actions" aria-expanded={props.menuOpen} onClick={props.onMenu}>
+          <button className="btn ghost icon" type="button" aria-label={`More actions for “${d.title}”`} aria-expanded={props.menuOpen} onClick={props.onMenu}>
             <Icon name="more" />
           </button>
           {props.menuOpen && (
             <div ref={menu} className={`menu${up ? " up" : ""}`}>
               <a href={hrefFor.read(d.id)}><Icon name="book" />Read</a>
               <a href={props.details}><Icon name="info" />Details</a>
+              <a href={hrefFor.read(d.id, { do: "overview" })}><Icon name="bulb" />What is this about?</a>
               <button type="button" onClick={props.onMove}><Icon name="folder-move" />Move to folder…</button>
               <label htmlFor={`g-${d.id}`}>Genre</label>
               <select id={`g-${d.id}`} value={d.genre} onChange={(e) => props.onGenre(e.target.value)}>

@@ -1,11 +1,11 @@
 /* Pocket: quiet, phone-first. Ported from prototypes/b-pocket.html.
    Colours come from ../palette.css. The page-level variables here (type, spacing) apply only while <html data-look="pocket"> (set by applyAppearance);
    everything else is scoped under .rd-pocket, so nothing leaks into the library screens. */
-:root[data-look="pocket"]{--read-font:"Source Serif 4",Georgia,serif;--fs:19px;--lh:1.6;--measure:728px;--dim:0;--kit-radius:12px}
-:root[data-look="pocket"][data-font="sourceserif"]{--read-font:"Source Serif 4",Georgia,serif}
+:root[data-look="pocket"]{--read-font:"Source Serif 4 Variable",Georgia,serif;--fs:19px;--lh:1.6;--measure:728px;--dim:0;--kit-radius:12px}
+:root[data-look="pocket"][data-font="sourceserif"]{--read-font:"Source Serif 4 Variable",Georgia,serif}
 :root[data-look="pocket"][data-font="spectral"]{--read-font:"Spectral",Georgia,serif}
-:root[data-look="pocket"][data-font="literata"]{--read-font:"Literata",Georgia,serif}
-:root[data-look="pocket"][data-font="sans"]{--read-font:"Inter",system-ui,sans-serif}
+:root[data-look="pocket"][data-font="literata"]{--read-font:"Literata Variable",Georgia,serif}
+:root[data-look="pocket"][data-font="sans"]{--read-font:"Inter Variable",system-ui,sans-serif}
 :root[data-look="pocket"][data-leading="tight"]{--lh:1.45}
 :root[data-look="pocket"][data-leading="normal"]{--lh:1.6}
 :root[data-look="pocket"][data-leading="loose"]{--lh:1.85}
@@ -16,7 +16,7 @@
 :root[data-look="pocket"] body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--ui-font);-webkit-font-smoothing:antialiased}
 :root[data-look="pocket"] body::after{content:"";position:fixed;inset:0;background:#000;opacity:var(--dim);pointer-events:none;z-index:200}
 
-.rd-pocket{background:var(--bg);color:var(--ink);font-family:var(--ui-font);min-height:100vh;min-height:100dvh;padding-left:var(--pl,0px);padding-right:var(--pr,0px);transition:padding .28s}
+.rd-pocket{background:var(--bg);color:var(--ink);font-family:var(--ui-font);min-height:100vh;min-height:100dvh;padding-left:var(--pl,0px);padding-right:var(--pr,0px)}
 [data-panel="below"] .rd-pocket .page{padding-bottom:calc(var(--pb,0px) + 160px)}
 [data-panel="sheet"] .rd-pocket .page{padding-bottom:62vh}
 .rd-pocket .goal-ask{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:36px;margin:8px 0 0;padding:0 12px;border:1px solid var(--rule);border-radius:99px;font-size:14px;color:var(--ink)}
@@ -29,6 +29,8 @@
 
 .rd-pocket .top{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 12px;padding-top:env(safe-area-inset-top,0px);height:calc(56px + env(safe-area-inset-top,0px));background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);transition:transform .3s}
 [data-autohide="on"][data-scroll="down"] .rd-pocket .top:not(:focus-within){transform:translateY(-100%)}
+/* A button that gets the keyboard is there at once: while it slid in, the browser scrolled the text to reach it. */
+.rd-pocket .top:focus-within{transition:none}
 .rd-pocket .ibtn{all:unset;cursor:pointer;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;color:var(--ink)}
 .rd-pocket .ibtn:hover{background:var(--chrome)}
 .rd-pocket .ibtn .i{width:22px;height:22px}
@@ -53,70 +55,81 @@
 [data-justify="on"] .rd-pocket .article-body p,[data-justify="on"] .rd-pocket .article-body li{text-align:justify;hyphens:auto}
 .rd-pocket .article-body p{margin:0 0 1em}
 .rd-pocket .article-body h2{margin:1.8em 0 .5em;font:700 1.05em/1.3 var(--read-font)}
-.rd-pocket .article-body blockquote{margin:1.4em 0;padding:.2em 0 .2em 1em;border-left:3px solid var(--rule)}
+.rd-pocket .article-body blockquote{margin:1.4em 0;padding-block:.2em;padding-inline:1em 0;border-inline-start:3px solid var(--rule)}
 .rd-pocket .article-body blockquote p{margin:0 0 .3em;font-style:italic}
 .rd-pocket .article-body cite{font:normal 13px/1.4 var(--ui-font);color:var(--muted)}
-.rd-pocket .article-body ul{padding-left:1.2em;margin:0 0 1em}
+.rd-pocket .article-body ul{padding-inline-start:1.2em;margin:0 0 1em}
 .rd-pocket .article-body li{margin-bottom:.45em}
 .rd-pocket .article-body li::marker{color:var(--muted)}
-.rd-pocket .pullquote{margin:1.6em 0;padding:0 0 0 1em;border-left:3px solid var(--accent)}
+.rd-pocket .pullquote{margin:1.6em 0;padding-block:0;padding-inline:1em 0;border-inline-start:3px solid var(--accent)}
 .rd-pocket .pullquote p{margin:0!important;font-size:1.15em;font-weight:600;line-height:1.4}
 .rd-pocket .table-figure{margin:1.6em 0;font-family:var(--ui-font);overflow-x:auto}
 .rd-pocket .table-figure figcaption{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:13px;color:var(--muted);margin-bottom:8px}
 .rd-pocket .chart-btn{all:unset;cursor:pointer;color:var(--accent);font-weight:500;white-space:nowrap}
 .rd-pocket .table-figure table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
-.rd-pocket .table-figure th{font-size:12px;font-weight:600;color:var(--muted);text-align:right;padding:8px 6px;border-bottom:1px solid var(--rule)}
-.rd-pocket .table-figure td{text-align:right;padding:9px 6px;border-bottom:1px solid var(--rule)}
-.rd-pocket .table-figure th:first-child,.rd-pocket .table-figure td:first-child{text-align:left;padding-left:0}
+.rd-pocket .table-figure th{font-size:12px;font-weight:600;color:var(--muted);text-align:end;padding:8px 6px;border-bottom:1px solid var(--rule)}
+.rd-pocket .table-figure td{text-align:end;padding:9px 6px;border-bottom:1px solid var(--rule)}
+.rd-pocket .table-figure th:first-child,.rd-pocket .table-figure td:first-child{text-align:start;padding-inline-start:0}
 .rd-pocket .article-body table{max-width:100%;border-collapse:collapse;font:15px/1.4 var(--ui-font);font-variant-numeric:tabular-nums;display:block;overflow-x:auto}
-.rd-pocket .article-body td,.rd-pocket .article-body th{padding:8px 6px;border-bottom:1px solid var(--rule);text-align:left}
+.rd-pocket .article-body td,.rd-pocket .article-body th{padding:8px 6px;border-bottom:1px solid var(--rule);text-align:start}
 .rd-pocket .article-body img{display:block;max-width:100%;height:auto;margin:1.2em auto;border-radius:8px}
 .rd-pocket .article-body figure:not(.table-figure){margin:1.5em 0}
 .rd-pocket .article-body figure:not(.table-figure) figcaption{font:13px/1.45 var(--ui-font);color:var(--muted);text-align:center;margin-top:8px}
 .rd-pocket .article-body a{color:var(--accent)}
 .rd-pocket .article-body h3{margin:1.5em 0 .4em;font:700 1em/1.3 var(--read-font)}
-.rd-pocket .article-body ol{padding-left:1.4em;margin:0 0 1em}
+.rd-pocket .article-body ol{padding-inline-start:1.4em;margin:0 0 1em}
 .rd-pocket .article-body pre{white-space:pre-wrap;font:14px/1.5 ui-monospace,monospace;background:var(--chrome);padding:12px;border-radius:8px}
 [data-mode="dark"] .rd-pocket .article-body img{filter:brightness(.9)}
 [data-mode="eyesafe"] .rd-pocket .article-body img{filter:sepia(.3) brightness(.94)}
 .rd-pocket [contenteditable][data-placeholder]:empty::before{content:attr(data-placeholder);color:var(--muted)}
-.rd-pocket .kit-reading{background:color-mix(in srgb,var(--accent) 11%,transparent);box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 11%,transparent);border-radius:4px}
+/* The paragraph being read has a line beside it, as in Studio: the sentence inside it is what gets a colour. */
+.rd-pocket .kit-reading{position:relative}
+.rd-pocket .kit-reading::before{content:"";position:absolute;inset-inline-start:-13px;top:.35em;bottom:.35em;width:2px;border-radius:2px;background:var(--accent)}
 
 .rd-pocket .end{margin-top:40px;padding-top:24px;border-top:1px solid var(--rule);text-align:center;color:var(--muted);font-size:14px}
 .rd-pocket .end .done{all:unset;cursor:pointer;display:inline-flex;gap:8px;align-items:center;margin-top:14px;padding:12px 18px;border-radius:12px;background:var(--accent);color:var(--on-accent);font-weight:600}
-.rd-pocket .end .lib{display:block;margin-top:16px;color:var(--muted)}
+.rd-pocket .end .finished{display:flex;justify-content:center;align-items:center;gap:6px;margin:14px 0 0;color:var(--ink);font-weight:600;font-size:16px}
+.rd-pocket .end .undone{all:unset;cursor:pointer;display:block;width:max-content;margin:0 auto;padding:12px 10px;text-decoration:underline;text-underline-offset:3px}
+.rd-pocket .end .lib{display:block;width:max-content;margin:4px auto 0;padding:12px 16px;color:var(--muted)}
 
-/* Dock: mini player + tab bar */
+/* Dock: the player (listen/listen.css) + tab bar */
 .rd-pocket .dock{position:fixed;left:var(--pl,0px);right:var(--pr,0px);bottom:var(--pb,0px);z-index:40;padding:0 12px calc(8px + env(safe-area-inset-bottom));pointer-events:none}
 .rd-pocket .dock > *{pointer-events:auto;max-width:600px;margin:0 auto}
-.rd-pocket .mini{display:none;position:relative;overflow:hidden;align-items:center;gap:12px;padding:10px 12px;margin-bottom:8px;border-radius:14px;background:var(--player-bg);color:var(--player-fg);box-shadow:var(--lift-2)}
-.rd-pocket .mini.is-on{display:flex}
-.rd-pocket .mini .x{all:unset;cursor:pointer;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--player-fg) 18%,transparent);color:var(--player-fg);flex:none}
-.rd-pocket .mini .x .i{width:14px;height:14px}
-.rd-pocket .mini .thumb{width:46px;height:46px;border-radius:8px;overflow:hidden;flex:none;background:var(--chrome)}
-.rd-pocket .mini .thumb svg{width:100%;height:100%;display:block}
-.rd-pocket .mini .txt{flex:1;min-width:0}
-.rd-pocket .mini .t{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rd-pocket .mini .s{font-size:13px;color:var(--player-dim);margin-top:2px}
-.rd-pocket .mini .ctl{all:unset;cursor:pointer;width:40px;height:40px;display:grid;place-items:center;border-radius:50%}
-.rd-pocket .mini .ctl .i{width:22px;height:22px}
-.rd-pocket .mini .rate{font-size:13px;font-weight:600;width:auto;padding:0 8px;color:var(--player-dim)}
-.rd-pocket .mini .track{position:absolute;left:0;bottom:0;height:2px;background:var(--accent)}
 .rd-pocket .tabbar{display:flex;justify-content:space-around;align-items:center;height:56px;border-radius:16px;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--rule);box-shadow:var(--lift-2)}
+.rd-pocket .bars{display:flex;align-items:center;gap:10px}
+.rd-pocket .bars .tabbar{flex:1;min-width:0}
+.rd-pocket .p-help{flex:none;width:56px;height:56px;border-radius:50%;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--rule);box-shadow:var(--lift-2)}
 .rd-pocket .tabbar .ibtn{position:relative}
-.rd-pocket .tabbar .badge:not(:empty){position:absolute;top:2px;right:0;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--accent);color:var(--on-accent);font:600 10px/16px var(--ui-font);text-align:center}
+.rd-pocket .tabbar .badge:empty{display:none}
+.rd-pocket .tabbar .badge{position:absolute;top:2px;right:0;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--accent);color:var(--on-accent);font:600 10px/16px var(--ui-font);text-align:center}
 
 /* Bottom sheets */
-.rd-pocket .scrim{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.28);opacity:0;pointer-events:none;transition:opacity .25s}
-.rd-pocket .scrim.is-on{opacity:1;pointer-events:auto}
-.rd-pocket .sheet{position:fixed;left:0;right:0;bottom:0;z-index:70;max-width:560px;margin:0 auto;background:var(--surface);color:var(--ink);border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.15);transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.8,.2,1);padding-bottom:env(safe-area-inset-bottom)}
+/* A press beside the settings closes them. Nothing is dimmed, so a new colour or more contrast shows as it is. */
+.rd-pocket .scrim{position:fixed;inset:0;z-index:84;pointer-events:none}
+.rd-pocket .scrim.is-on{pointer-events:auto}
+.rd-pocket .sheet{position:fixed;left:0;right:0;bottom:0;z-index:85;max-width:560px;outline:0;margin:0 auto;background:var(--surface);color:var(--ink);border-radius:22px 22px 0 0;box-shadow:0 -10px 40px rgba(0,0,0,.15);transform:translateY(105%);transition:transform .32s cubic-bezier(.2,.8,.2,1);padding-bottom:env(safe-area-inset-bottom);max-height:calc(100vh - 12px);max-height:calc(100dvh - 12px);overflow:hidden auto;overscroll-behavior:contain}
 .rd-pocket .sheet.is-open{transform:none}
-.rd-pocket .handle{display:block;width:40px;height:5px;border-radius:9px;background:var(--rule);margin:8px auto 4px;border:0;padding:0;cursor:pointer}
-.rd-pocket .pages{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+@media (prefers-reduced-motion:reduce){.rd-pocket .sheet{transition:none}}
+.rd-pocket .sheet :is(button,input):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* The handle and the names of the parts stay while a low window scrolls the rest. */
+.rd-pocket .sheet-top{position:sticky;top:0;z-index:1;background:var(--surface);border-radius:22px 22px 0 0}
+.rd-pocket .sheet .handle{display:block;width:120px;height:44px;margin:0 auto;border:0;padding:0;background:none;cursor:pointer}
+.rd-pocket .sheet .handle::after{content:"";display:block;width:40px;height:5px;border-radius:9px;background:var(--rule);margin:0 auto}
+.rd-pocket .parts{display:flex;gap:6px;margin:0 22px;border-bottom:1px solid var(--rule)}
+.rd-pocket .parts button{all:unset;box-sizing:border-box;cursor:pointer;flex:1;min-height:44px;text-align:center;border-bottom:2px solid transparent;font-size:15px;font-weight:500;color:var(--muted)}
+.rd-pocket .parts button[aria-current]{border-bottom-color:var(--accent);color:var(--accent);font-weight:600}
+.rd-pocket .pages{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;scroll-behavior:smooth;padding-bottom:12px}
+@media (prefers-reduced-motion:reduce){.rd-pocket .pages{scroll-behavior:auto}}
 .rd-pocket .pages::-webkit-scrollbar{display:none}
 .rd-pocket .spage{flex:0 0 100%;scroll-snap-align:start;padding:14px 22px 6px}
 .rd-pocket .srow{display:flex;align-items:center;justify-content:space-between;min-height:54px;font-size:16px}
 .rd-pocket .srow:has(.tone-cards){padding:12px 4px 12px 0}
+.rd-pocket .sheet .srow small{display:block;font-size:13px;color:var(--muted)}
+.rd-pocket .sheet .wy-spacing > .hint{margin:0 0 8px}
+.rd-pocket .sheet .pill{height:44px}
+.rd-pocket .spage > .back{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:6px;min-height:44px;margin:0 0 6px -8px;padding:0 14px 0 6px;border-radius:12px;font-size:16px;font-weight:600}
+.rd-pocket .spage > .back .i{width:20px;height:20px;color:var(--muted)}
+.rd-pocket .pill[data-opens]::after{content:"";flex:none;width:7px;height:7px;margin:0 -2px 0 2px;border:solid var(--muted);border-width:1.6px 1.6px 0 0;transform:rotate(45deg)}
 .rd-pocket .pill{all:unset;cursor:pointer;min-width:112px;height:40px;padding:0 14px;border:1px solid var(--line);border-radius:12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:15px;box-sizing:border-box}
 .rd-pocket .pill[aria-pressed="true"]{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent);font-weight:600}
 .rd-pocket .pair{display:flex;gap:10px}
@@ -130,13 +143,12 @@
 .rd-pocket .modes .i{width:20px;height:20px}
 .rd-pocket .hint{margin:6px 0 2px;font-size:13px;color:var(--muted);min-height:1.3em}
 .rd-pocket input[type=range]{width:160px;accent-color:var(--accent)}
-.rd-pocket .dots{display:flex;justify-content:center;gap:6px;padding:10px 0 18px}
-.rd-pocket .dots span{width:6px;height:6px;border-radius:50%;background:var(--rule)}
-.rd-pocket .dots span.on{background:var(--muted)}
 
-[data-focus="on"] .rd-pocket .dock .tabbar,[data-focus="on"] .rd-pocket .top{display:none}
+[data-focus="on"] .rd-pocket .dock .bars,[data-focus="on"] .rd-pocket .top{display:none}
 /* Focus mode (F key) always shows a way out; Esc works too */
 .rd-pocket .focus-exit{all:unset;cursor:pointer;position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));z-index:45;display:none;align-items:center;gap:6px;height:44px;padding:0 16px;border:1px solid var(--rule);border-radius:99px;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 6px 24px rgba(0,0,0,.12);color:var(--ink);font:600 14px/1 var(--ui-font)}
 .rd-pocket .focus-exit .i{width:16px;height:16px}
 .rd-pocket .focus-exit:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 [data-focus="on"] .rd-pocket .focus-exit{display:inline-flex}
+/* The message that focus mode is on comes below the way out, not over it. */
+:root[data-look="pocket"][data-focus="on"] .kit-toast{top:calc(66px + env(safe-area-inset-top,0px))}

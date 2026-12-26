@@ -1,0 +1,73 @@
+/* The setup questions: one column, large answers, the main button always in reach. */
+
+.ui .shell .setup { box-sizing: border-box; max-width: 640px; margin: 0 auto; padding: 12px 16px 16px; }
+.ui .setup header { display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; min-height: 44px; }
+.ui .shell .setup header .btn { height: 44px; min-width: 44px; padding: 0 12px; font-size: 15px; color: var(--muted); }
+.ui .setup header .icon { justify-self: start; margin-left: -12px; }
+.ui .setup header .icon .i { width: 20px; height: 20px; }
+.ui .setup header .btn:last-child { grid-column: 3; justify-self: end; margin-right: -12px; }
+.ui .setup-dots { grid-column: 2; display: flex; gap: 8px; }
+.ui .setup-dots i { width: 8px; height: 8px; border-radius: 50%; background: var(--line); }
+.ui .setup-dots .is-on { background: var(--accent); }
+.ui .shell .setup h1 { margin: 14px 0 0; outline: none; font-size: 26px; line-height: 32px; }
+.ui .setup-lead { margin: 6px 0 0; font-size: 16px; line-height: 23px; color: var(--muted); text-wrap: pretty; }
+
+/* Answers to pick from: needs and minutes */
+.ui .setup-picks { display: grid; gap: 8px; margin-top: 18px; }
+.ui .setup-pick { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 52px; padding: 8px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); font-size: 16px; line-height: 21px; text-align: left; text-wrap: balance; cursor: pointer; }
+.ui .setup-pick:hover, .ui .setup-looks button:hover { border-color: var(--muted); }
+.ui :is(.setup-pick, .setup-looks) .i { flex: none; width: 20px; height: 20px; color: var(--accent); visibility: hidden; }
+.ui :is(.setup-pick, .setup-looks button)[aria-pressed="true"] { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.ui .setup-pick[aria-pressed="true"] { background: var(--accent-soft); }
+.ui :is(.setup-pick, .setup-looks button)[aria-pressed="true"] .i { visibility: visible; }
+
+/* A piece of a page as it would look: paper, print, typeface and spacing from the settings (sample.ts) */
+.ui .setup-sample { position: relative; overflow: hidden; padding: 16px 18px; border: 1px solid var(--line); border-radius: 14px; background: var(--paper); color: var(--print); font-weight: 400; overflow-wrap: break-word; }
+.ui .setup-looks { display: grid; gap: 10px; margin-top: 18px; }
+.ui .setup-looks button { display: grid; align-content: start; padding: 10px 16px 14px; text-align: left; cursor: pointer; }
+.ui .setup-looks b { display: flex; align-items: center; justify-content: space-between; min-height: 24px; margin-bottom: 4px; font: 600 13px/18px var(--ui-font); letter-spacing: normal; word-spacing: normal; color: color-mix(in srgb, var(--print) 72%, var(--paper)); }
+
+/* Try it: sentences that read themselves */
+.ui .setup-preview { margin-top: 18px; }
+.ui .setup-sample p { margin: 0; }
+.ui .setup-sample p + p { margin-top: var(--gap); }
+.ui .setup-sample :is(p, span) { transition: color .25s; }
+.ui .setup-sample.is-dim p { color: color-mix(in srgb, var(--print) 34%, var(--paper)); }
+.ui .setup-sample.is-dim .is-here { color: var(--print); }
+.ui .is-marking .is-here { border-radius: 4px; background: color-mix(in srgb, var(--accent) 24%, transparent); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.ui .setup-ruler { position: absolute; left: 0; right: 0; top: calc(var(--middle, 1lh) - .5lh); height: 2lh; border-block: 1px solid color-mix(in srgb, var(--print) 26%, transparent); box-shadow: 0 0 0 100vmax color-mix(in srgb, var(--print) 7%, transparent); pointer-events: none; }
+.ui .setup-question { display: flex; align-items: center; gap: 10px; margin-top: 8px; padding: 12px 16px; border-radius: 12px; background: var(--chip); font-size: 15px; line-height: 20px; }
+.ui .shell .setup-preview .btn { height: 44px; margin: 0 -12px; padding: 0 12px; }
+.ui .setup-aids button { display: flex; align-items: center; justify-content: space-between; gap: 16px; width: 100%; min-height: 52px; padding: 6px 2px; border-top: 1px solid var(--rule); font-size: 16px; line-height: 21px; text-align: left; cursor: pointer; }
+.ui .setup-aids .switch { flex: none; }
+.ui .setup-aids [aria-pressed="true"] .switch { background: var(--accent); }
+.ui .setup-aids [aria-pressed="true"] .switch::after { left: 19px; background: var(--on-accent); }
+
+/* The end */
+.ui .setup-reasons { display: grid; gap: 14px; margin-top: 18px; }
+.ui .setup-reasons li, .ui .setup-later { display: flex; gap: 12px; font-size: 17px; line-height: 25px; }
+.ui .setup-reasons .i, .ui .setup-later .i { flex: none; width: 20px; height: 20px; margin-top: 2px; color: var(--accent); }
+.ui .setup-later { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid var(--rule); font-size: 15px; line-height: 23px; color: var(--muted); }
+.ui .setup-later .i { color: var(--muted); }
+.ui .setup-changes { margin: 18px 0 0; }
+.ui .setup-changes div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 12px 0; border-bottom: 1px solid var(--rule); font-size: 16px; line-height: 22px; }
+.ui .setup-changes dd { margin: 0; color: var(--muted); }
+.ui .setup-changes b { font-weight: 600; color: var(--ink); }
+.ui .setup-still { margin-top: 18px; font-size: 16px; line-height: 23px; }
+.ui .setup-still ul { margin: 8px 0 12px; padding-left: 20px; list-style: disc; }
+.ui .shell .setup-still .btn { min-height: 44px; }
+
+/* The buttons stay in view while the answers scroll by */
+.ui .setup-foot { position: sticky; bottom: 0; display: grid; gap: 8px; margin: 8px -16px 0; padding: 12px 16px; background: linear-gradient(transparent, var(--bg) 10px); }
+.ui .shell .setup-foot .btn { justify-self: center; width: 100%; max-width: 360px; height: auto; min-height: 50px; padding: 8px 16px; border-radius: 12px; font-size: 16px; white-space: normal; text-align: center; }
+.ui .setup-foot p { margin: 0 0 4px; font-size: 14px; line-height: 20px; color: var(--muted); text-align: center; overflow-wrap: anywhere; }
+
+@media (max-width: 639.98px) {
+  .ui .setup-foot { bottom: calc(56px + env(safe-area-inset-bottom)); }
+  .ui .shell .setup-foot .btn { max-width: none; }
+}
+@media (min-width: 640px) {
+  .ui .shell .setup { padding-top: 32px; }
+  .ui .setup-picks, .ui .setup-looks { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (prefers-reduced-motion: no-preference) { .ui .setup-ruler { transition: top .25s; } }

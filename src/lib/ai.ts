@@ -7,11 +7,14 @@ import { apiFetch, isLocalReader } from "./workspace";
 import { classify, GENRES } from "./extract/classify";
 import { DEFAULT_SETTINGS, getSettings } from "./repo";
 import { useLive } from "./useLive";
+import { articleContext } from "./aiContext";
+import { isOnline, useOnline } from "./online";
 import type { AiPreferences } from "./aiCatalog";
+import { DATA_TASKS, type AiTask, type DataOf, type DataTask } from "./aiTasks";
+import { readShape } from "./shape";
 import type { AiEngine, AiModel, AiSettings, AiEffort, Doc } from "./types";
 
-export type AiTask = "ask" | "goal" | "note-action" | "ask-note" | "classify" | "web" | "free-copy";
-export type { AiEngine, AiModel };
+export type { AiEngine, AiModel, AiTask };
 
 /** Quoted, untrusted material (article, selection, note). */
 export interface AiContext {
@@ -46,7 +49,9 @@ export interface AiResult {
   incomplete?: boolean;
 }
 
-export type AiErrorCode = "off" | "not-set-up" | "limit" | "waiting-mac" | "needs-account" | "unauthorized" | "network" | "too-long" | "server";
+export type AiErrorCode = "off" | "not-set-up" | "limit" | "waiting-mac" | "needs-account" | "unauthorized" | "network" | "too-long" | "server"
+  /** The person keeps the item away from the AI, so nothing was sent. */
+  | "away";
 
 export class AiError extends Error {
   code: AiErrorCode;
@@ -59,6 +64,7 @@ export class AiError extends Error {
 
 const CODES: AiErrorCode[] = ["off", "not-set-up", "limit", "waiting-mac", "needs-account", "unauthorized", "network", "too-long", "server"];
 const NO_SERVER = "Couldn't reach Paperdesk's server for AI. Check your internet connection and try again.";
+export const OFFLINE_MESSAGE = "You’re offline. AI works again when you’re connected.";
 export const OFF_MESSAGE = "AI is turned off. Turn it on in Settings → AI.";
 
 const isAbort = (e: unknown) => !!e && typeof e === "object" && (e as { name?: string }).name === "AbortError";
@@ -77,7 +83,7 @@ async function errorFrom(res: Response): Promise<AiError> {
     return new AiError(res.status === 401 ? "unauthorized" : "server", `Paperdesk's server had a problem (error ${res.status}). Try again.`);
   }
   const code = CODES.includes(body.code as AiErrorCode) ? (body.code as AiErrorCode) : res.status === 401 ? "unauthorized" : "server";
-  return new AiError(code, body.error || "The AI request failed.");
+  return new AiError(code, byOwnClock(body.error) || "The AI request failed.");
 }
 
 interface StreamDone {
@@ -93,6 +99,13 @@ function cleanSources(v: unknown): AiSource[] {
   return v
     .filter((s): s is AiSource => !!s && typeof s.url === "string" && /^https?:\/\//i.test(s.url))
     .map((s) => ({ title: typeof s.title === "string" && s.title ? s.title : s.url, url: s.url }));
+}
+
+/** The server counts days by UTC: when the day's allowance is back is said by this device's clock. */
+export function byOwnClock(message: string, now = new Date()): string {
+  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+  const day = next.toDateString() === now.toDateString() ? "" : " tomorrow";
+  return message.replace("The allowance resets at midnight UTC.", `You can ask again${day} from ${next.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`);
 }
 
 /** Reads Paperdesk's server-sent events: {"t"} pieces, then {"done"} or {"error"}. */
@@ -117,7 +130,7 @@ export async function readAiStream(res: Response, onText?: (soFar: string) => vo
       text += ev.t;
       onText?.(text);
     } else if (typeof ev.error === "string") {
-      throw new AiError(CODES.includes(ev.code as AiErrorCode) ? (ev.code as AiErrorCode) : "server", ev.error);
+      throw new AiError(CODES.includes(ev.code as AiErrorCode) ? (ev.code as AiErrorCode) : "server", byOwnClock(ev.error));
     } else if (ev.done === true) {
       const { done: _d, sources, model, incomplete, ...extra } = ev;
       done = { text, sources: cleanSources(sources), model: typeof model === "string" ? model : "", incomplete: incomplete === true, extra };
@@ -162,7 +175,7 @@ async function post(path: string, body: unknown, signal?: AbortSignal): Promise<
     });
   } catch (e) {
     if (isAbort(e)) throw e;
-    throw new AiError("network", NO_SERVER);
+    throw new AiError("network", isOnline() ? NO_SERVER : OFFLINE_MESSAGE);
   }
   if (!res.ok) throw await errorFrom(res);
   return res;
@@ -173,7 +186,8 @@ export const engineName = (e: AiEngine) => ENGINE_NAMES[e];
 
 /** Ask the AI through the private workspace server. Throws AiError or AbortError. */
 export async function askAi(req: AiRequest, onText?: (soFar: string) => void): Promise<AiResult> {
-  const settings = (await getSettings().catch(() => DEFAULT_SETTINGS)).ai;
+  // Whether AI is on is never guessed: while it can't be read, nothing is sent.
+  const settings = await getSettings().then((s) => s.ai, () => { throw new AiError("server", "Couldn’t read your settings, so nothing was sent. Try again."); });
   if (!settings.enabled) throw new AiError("off", OFF_MESSAGE);
   const model = req.model ?? settings.model;
   // Web search, sorting and free-copy searches always run on the OpenAI key.
@@ -201,10 +215,20 @@ export async function askAi(req: AiRequest, onText?: (soFar: string) => void): P
   );
   try {
     const done = await readAiStream(res, onText, req.signal);
+    if (!done.text.trim()) throw new AiError("server", "No answer came. Try again.");
     return { text: done.text, sources: done.sources, engine: "openai", modelName: done.model, ...(done.incomplete ? { incomplete: true } : {}) };
   } finally {
     refreshUsage();
   }
+}
+
+/** Ask for data (a quiz, cards, a drawing…). The answer is checked against the task's shape; one that doesn't fit is an error, never half a result. */
+export async function askData<K extends DataTask>(task: K, req: Omit<AiRequest, "task">): Promise<{ data: DataOf<K>; by: string }> {
+  const out = await askAi({ ...req, task });
+  let data: DataOf<K> | undefined;
+  try { data = readShape(DATA_TASKS[task], JSON.parse(out.text)) as DataOf<K> | undefined; } catch { /* cut short, or not JSON */ }
+  if (!data) throw new AiError("server", out.incomplete ? "The answer was too long and got cut off. Try a shorter part." : "The AI sent an answer Paperdesk couldn’t read. Try again.");
+  return { data, by: out.modelName };
 }
 
 // ── Usage and availability ────────────────────────────────────────────
@@ -221,7 +245,8 @@ export interface AiUsage {
 }
 
 let usage: AiUsage | null = null;
-let available = false;
+/** Has the server a key? null: it hasn't told (not asked yet, or it couldn't be reached). */
+let available: boolean | null = null;
 let loading: Promise<void> | null = null;
 let loadedAt = 0;
 const usageListeners = new Set<() => void>();
@@ -242,11 +267,11 @@ export function refreshUsage(force = false): Promise<void> {
       if (res.ok && typeof j.day === "string") {
         usage = { quick: count(j.quick), deeper: count(j.deeper), web: count(j.web), voice: j.voice ? count(j.voice) : undefined, day: j.day };
         available = j.available === true;
+        loadedAt = Date.now();
       }
     } catch {
       /* keep what we had */
     } finally {
-      loadedAt = Date.now();
       loading = null;
       emit();
     }
@@ -262,15 +287,21 @@ function subscribeUsage(f: () => void): () => void {
 /** For tests. */
 export function resetAiUsageCache(): void {
   usage = null;
-  available = false;
+  available = null;
   loading = null;
   loadedAt = 0;
 }
 
+/** Asks once more when the server hasn't told yet: called when help is opened. */
+export function askIfUnknown(): void {
+  if (available === null && isOnline()) void refreshUsage();
+}
+
 function useUsageStore(): void {
+  const online = useOnline();
   useEffect(() => {
-    if (!isLocalReader() || Date.now() - loadedAt > 30_000) void refreshUsage();
-  }, []);
+    if (online && (!isLocalReader() || Date.now() - loadedAt > 30_000)) void refreshUsage();
+  }, [online]);
 }
 
 /** Today's AI use for the meter in Settings; null until known (or when the server can't be reached). */
@@ -279,12 +310,12 @@ export function useAiUsage(): AiUsage | null {
   return useSyncExternalStore(subscribeUsage, () => usage, () => usage);
 }
 
-/** The person's AI settings, plus whether the server has an OpenAI key. */
-export function useAiSettings(): AiSettings & { available: boolean } {
+/** The person's AI settings, plus whether the server has an OpenAI key (`unknown`: it hasn't told). */
+export function useAiSettings(): AiSettings & { available: boolean; unknown?: true } {
   useUsageStore();
   const settings = useLive(() => getSettings(), [], DEFAULT_SETTINGS);
   const has = useSyncExternalStore(subscribeUsage, () => available, () => available);
-  return { ...settings.ai, available: has };
+  return { ...settings.ai, available: has === true, ...(has === null ? { unknown: true as const } : {}) };
 }
 
 // ── Sorting a saved article ───────────────────────────────────────────
@@ -299,7 +330,8 @@ export interface Classification {
 }
 
 /**
- * Summary, genre, tags and reading level for a saved article. Never throws: when AI is off, not set
+ * Summary, genre, tags and reading level for a saved article, from the AI. It is sent as much of the text as the person
+ * allows (Settings → Privacy); when they allow only what they select, the rules do it. Never throws: when AI is off, not set
  * up or fails, it falls back to the keyword rules (by: "rules"). Fields the person set themselves
  * (userSet) are never replaced: pass their current genre/tags and they come back unchanged (or empty
  * if not passed, meaning "keep what is there").
@@ -314,10 +346,12 @@ export async function classifyDoc(input: { title: string; text: string; userSet?
   });
   const rules = () => keep(classify({ title: input.title, text: input.text }), "rules");
   try {
+    const context = articleContext((await getSettings()).ai.share, { title: input.title, text: input.text, at: 0 });
+    if (!context.length) return rules();
     const out = await askAi({
       task: "classify",
       prompt: "Classify the quoted article.",
-      context: [{ label: "Article", title: input.title, text: input.text }],
+      context,
       model: "quick",
       engine: "openai",
     });

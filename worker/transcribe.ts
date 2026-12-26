@@ -17,7 +17,7 @@ export function resetVoiceUsage() { localUsage.clear(); }
 export function voiceUsedInMemory(now = Date.now()): number { return localUsage.get(new Date(now).toISOString().slice(0, 10)) || 0; }
 async function takeVoice(env: Env, limit: number) {
   const full = () => new AiHttpError("limit", `Today's ${limit} voice transcription requests are used. The allowance resets at midnight UTC.`);
-  if (!limit) throw new AiHttpError("limit", "Voice transcription is disabled. Increase the daily voice limit in Settings → AI and voice.");
+  if (!limit) throw new AiHttpError("limit", "Voice transcription is disabled. Increase the daily voice limit in Settings → AI and privacy.");
   if (!env.NEON_DATABASE_URL && !env.READER_USAGE_FILE && (env.REQUIRE_AUTH === "true" || env.LOCAL_ONLY === "true")) throw new AiHttpError("server", "Local voice usage storage is unavailable. Restart Paperdesk with npm start.");
   if (env.NEON_DATABASE_URL || env.READER_USAGE_FILE) {
     const used = env.NEON_DATABASE_URL
@@ -71,7 +71,7 @@ export async function handleTranscription(request: Request, env: Env): Promise<R
   // Never expose upstream messages: they may echo request headers or private content.
   if (!response.ok) {
     await response.body?.cancel();
-    if (response.status === 401) throw new AiHttpError("not-set-up", "OpenAI refused the server's key. Update OPENAI_API_KEY and try again.");
+    if (response.status === 401) throw new AiHttpError("not-set-up", "OpenAI refused Paperdesk's key. Whoever set Paperdesk up needs to give it a new one. Your recording is kept.");
     if (response.status === 429) throw new AiHttpError("server", "OpenAI is rate limited or out of credit. Check its billing and retry your saved recording later.");
     throw new AiHttpError("server", "OpenAI couldn't transcribe this recording. Check the configured voice model or retry a shorter recording.");
   }

@@ -2,6 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./deps", async () => (await import("./test-utils")).makeDeps());
 import * as deps from "./deps";
+import { normalizeCard } from "../lib/studyRows";
 import { KEYS } from "./prefs";
 import { parseHash } from "./router";
 import { Shell } from "./Shell";
@@ -66,7 +67,7 @@ describe("the sidebar", () => {
     expect(el.querySelector(".fside")).toBeNull();
     await click(el.querySelector('[aria-label="Fold the sidebar"]'));
     expect(el.querySelector(".shell")!.classList.contains("slim")).toBe(true);
-    expect([...el.querySelectorAll(".nav .tab")].map((t) => t.textContent)).toEqual(["Home", "Library", "Notes", "Highlights", "Recovery", "Explore"]);
+    expect([...el.querySelectorAll(".nav .tab")].map((t) => t.textContent)).toEqual(["Home", "Library", "Explore", "Notes", "Highlights", "Practice", "Actions", "Insights"]);
     cleanup();
     const again = await show();
     expect(again.querySelector(".shell")!.classList.contains("slim")).toBe(true);
@@ -74,6 +75,15 @@ describe("the sidebar", () => {
     expect(again.querySelector(".fside")).toBeNull();
     await click(again.querySelector('[aria-label="Show folders"]'));
     expect(again.querySelector(".fside")).not.toBeNull();
+  });
+
+  it("shows how many flashcards are due, and nothing when none are", async () => {
+    expect((await show()).querySelector(".tab-due")).toBeNull();
+    cleanup();
+    vi.mocked(deps.listCards).mockResolvedValue([1, 2].map((id) => normalizeCard({ id: String(id), front: "Q", back: "A", due: 1 })));
+    const el = await show("#/practice");
+    expect(byText(el, ".tab", "Practice")!.querySelector(".tab-due")!.getAttribute("aria-label")).toBe("2 due");
+    expect(current(el)).toEqual(["Practice2"].map((t) => t.replace(/\d+$/, "")));
   });
 
   it("says when the last backup was, and makes one", async () => {
@@ -84,7 +94,7 @@ describe("the sidebar", () => {
     const card = el.querySelector(".nav-card")!;
     expect(card.textContent).toContain("No backup yet.");
     await click(byText(card, "button", "Back up now"));
-    expect(deps.exportAll).toHaveBeenCalledTimes(1);
+    expect(deps.exportFiles).toHaveBeenCalledTimes(1);
     expect(card.textContent).toContain("Last backup just now.");
     expect(Number(localStorage.getItem(KEYS.lastExport))).toBeGreaterThan(0);
   });

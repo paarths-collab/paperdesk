@@ -11,9 +11,9 @@ import { Icon } from "./shared";
 
 const ON_OPEN: [ScreenLayout["onOpen"], string][] = [["closed", "Closed"], ["open", "Open"], ["last", "As I left it"]];
 const WIDTHS: Record<ScreenSize, [ScreenLayout["textWidth"], string][]> = {
-  phone: [["", "Aa setting"], ["wide", "Margins S"], ["normal", "M"], ["narrow", "L"]],
-  middle: [["", "Aa setting"], ["narrow", "60"], ["normal", "68"], ["wide", "76"]],
-  wide: [["", "Aa setting"], ["narrow", "60"], ["normal", "68"], ["wide", "76"]],
+  phone: [["", "As in Aa"], ["wide", "Small"], ["normal", "Medium"], ["narrow", "Large"]],
+  middle: [["", "As in Aa"], ["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]],
+  wide: [["", "As in Aa"], ["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]],
 };
 
 export function LayoutSheet({ open, size, layouts, onLayouts, onClose, toast }: {
@@ -68,7 +68,7 @@ export function LayoutSheet({ open, size, layouts, onLayouts, onClose, toast }: 
         </div>
 
         <div className="lay-body">
-          {seg("Preset", l.preset === "custom" ? ("custom" as const) : l.preset, [...PRESETS[size].map((p) => [p, PRESET_LABEL[p]] as [ScreenLayout["preset"], string]), ...(l.preset === "custom" ? [["custom", "Custom"] as [ScreenLayout["preset"], string]] : [])], (p) => {
+          {seg("Ready-made", l.preset === "custom" ? ("custom" as const) : l.preset, [...PRESETS[size].map((p) => [p, PRESET_LABEL[p]] as [ScreenLayout["preset"], string]), ...(l.preset === "custom" ? [["custom", "Custom"] as [ScreenLayout["preset"], string]] : [])], (p) => {
             if (p === "custom") return;
             onLayouts({ ...layouts, [size]: presetLayout(size, p) }, `${PRESET_LABEL[p]} layout`);
           })}
@@ -82,7 +82,7 @@ export function LayoutSheet({ open, size, layouts, onLayouts, onClose, toast }: 
             <div className="lay-grp">
               <h3 className="lay-h"><label htmlFor="lay-side">Panel width: {Math.round(l.side * 100)}% of the window</label></h3>
               <input id="lay-side" type="range" min={20} max={SIDE_MAX * 100} step={1} value={Math.round(l.side * 100)} onChange={(e) => set({ side: +e.target.value / 100 })} />
-              <p className="lay-hint">Never under 280px. If the text would get narrower than about 60 characters, the panel moves below instead.</p>
+              <p className="lay-hint">If the text would get too narrow, the panel moves below instead.</p>
             </div>
           )}
           {size === "middle" && l.panel === "below" && (
@@ -94,7 +94,7 @@ export function LayoutSheet({ open, size, layouts, onLayouts, onClose, toast }: 
 
           {size !== "phone" && seg("When an article opens, the panel is", l.onOpen, ON_OPEN, (v) => set({ onOpen: v }))}
 
-          {seg(size === "phone" ? "Text margins" : "Text width (characters)", l.textWidth, WIDTHS[size], (v) => set({ textWidth: v }))}
+          {seg(size === "phone" ? "Text margins" : "Text width", l.textWidth, WIDTHS[size], (v) => set({ textWidth: v }))}
 
           <div className="lay-grp">
             <h3 className="lay-h">Panel tabs <span className="lay-hint-inline">· the first opens first</span></h3>
@@ -139,7 +139,7 @@ export function LayoutSheet({ open, size, layouts, onLayouts, onClose, toast }: 
 
           <div className="lay-grp lay-switches">
             <Switch label="Hide the bars while scrolling down" on={l.hideBars} set={(v) => set({ hideBars: v })} />
-            {size === "wide" && <Switch label="Contents beside the text (1280px and up)" on={l.contents} set={(v) => set({ contents: v })} />}
+            {size === "wide" && <Switch label="Contents beside the text (in a large window)" on={l.contents} set={(v) => set({ contents: v })} />}
             {size === "wide" && <Switch label="Highlights map" on={l.minimap} set={(v) => set({ minimap: v })} />}
           </div>
 

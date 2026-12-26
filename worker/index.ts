@@ -6,6 +6,7 @@ import { browserSession, checkAuthConfig, requireUser } from "./auth";
 import { FetchError, type ServerErrorCode } from "./errors";
 import { fetchPage } from "./fetchPage";
 import { handleFreeCopy } from "./freeCopy";
+import { handlePicture } from "./picture";
 import { handleTranscription } from "./transcribe";
 
 export const VERSION = "0.1.0";
@@ -97,6 +98,10 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
     if (pathname === "/api/fetch") {
       if (request.method !== "GET") return methodNotAllowed("GET");
       return await handleFetch(request, env);
+    }
+    if (pathname === "/api/picture") {
+      if (request.method !== "GET") return methodNotAllowed("GET");
+      return await handlePicture(request, env);
     }
     if (pathname === "/api/ai") {
       if (request.method !== "POST") return methodNotAllowed("POST");

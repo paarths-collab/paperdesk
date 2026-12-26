@@ -1,4 +1,5 @@
 import { startTestPostgres } from './test-postgres.mjs';
+import postgres from 'postgres';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
 import { gzipSync } from 'node:zlib';
@@ -76,6 +77,9 @@ try {
   const headers = { authorization: `Bearer ${key}`, origin: 'https://reader.example.com' };
   assert.equal((await fetch(backend.url + '/api/access')).status, 401);
   assert.equal((await fetch(backend.url + '/api/ai/usage')).status, 401);
+  // Pictures: signed in, asked for by the app itself, and from a public address.
+  const picture = (headers = {}) => fetch(backend.url + '/api/picture?url=https%3A%2F%2F127.0.0.1%2Fa.png', { headers }).then(r => r.status);
+  assert.deepEqual([await picture(), await picture(headers), await picture({ ...headers, 'x-paperdesk': '1' })], [401, 403, 400]);
   const access = await fetch(backend.url + '/api/access', { headers });
   assert.equal(access.status, 200); assert.equal((await access.json()).mode, 'private');
   assert.equal(access.headers.get('cache-control'), 'no-store');
@@ -90,7 +94,7 @@ try {
   const login = await session({ ...credentials, 'x-paperdesk-remember': '1' }, 'POST');
   assert.equal(login.status, 200);
   const cookie = login.headers.get('set-cookie');
-  assert.match(cookie, /^__Host-paperdesk=[A-Za-z0-9_-]{43}; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000$/);
+  assert.match(cookie, /^__Host-paperdesk=r\.[A-Za-z0-9_-]{43}; Path=\/; Secure; HttpOnly; SameSite=Strict; Max-Age=2592000$/);
   assert.ok(!cookie.includes(key));
   const signedIn = { ...browser, cookie: cookie.split(';')[0] };
   assert.equal((await session(signedIn)).status, 200);
@@ -110,6 +114,19 @@ try {
   assert.match(logout.headers.get('set-cookie'), /Max-Age=0/);
   assert.equal((await session(signedIn)).status, 401);
   assert.equal((await session(mobile)).status, 200);
+  // A remembered device that is used with less than three weeks left is given a new end and a new cookie.
+  const sql = postgres(baseEnv.NEON_DATABASE_URL, { max: 1 }), DAY = 86_400_000;
+  const again = await session({ ...credentials, 'x-paperdesk-remember': '1' }, 'POST');
+  const kept = { ...browser, cookie: again.headers.get('set-cookie').split(';')[0] };
+  assert.equal((await session(kept)).headers.get('set-cookie'), null);
+  await sql`UPDATE reader_sessions SET expires = ${Date.now() + 2 * 3_600_000}`;
+  const renewed = await session(kept);
+  assert.match(renewed.headers.get('set-cookie'), /Max-Age=2592000$/);
+  assert.ok((await renewed.json()).expires > Date.now() + 29 * DAY);
+  const short = await session(mobile);
+  assert.equal(short.headers.get('set-cookie'), null);
+  assert.ok((await short.json()).expires < Date.now() + DAY);
+  await sql.end();
   const aiSettings = () => fetch(backend.url + '/api/ai/settings', { headers }).then(r => r.json());
   assert.equal((await fetch(backend.url + '/api/ai/settings')).status, 401);
   const models = { ...(await aiSettings()).preferences, quick: 'gpt-6.2-sol', budgetCents: 529 };

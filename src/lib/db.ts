@@ -1,12 +1,17 @@
 // Paperdesk opens one personal IndexedDB library, reader-local. Legacy named stores remain readable
 // for migration and isolated tests; they never activate an account or sign-in flow.
 import Dexie, { type Table } from "dexie";
-import type { Doc, Folder, Highlight, Note, Position, Settings } from "./types";
+import type { Bookmark, Card, Doc, Feed, Folder, Highlight, Kept, LocalFile, Note, Position, Preset, Session, Settings, Task } from "./types";
 import { ReaderError } from "./types";
+import { DEFAULT_COLORS } from "./palette";
 
+/** Learning and habits: flashcards, actions, reading sessions, bookmarks, followed sources, reading presets
+ *  and results worth keeping (digests, translations…). */
+export type StudyTable = "cards" | "tasks" | "sessions" | "bookmarks" | "feeds" | "presets" | "kept";
+export const STUDY_TABLES: StudyTable[] = ["cards", "tasks", "sessions", "bookmarks", "feeds", "presets", "kept"];
 /** Versioned local tables. Settings stay device-specific. */
-export type SyncTable = "folders" | "docs" | "highlights" | "positions" | "settings" | "notes";
-export const SYNC_TABLES: SyncTable[] = ["folders", "docs", "highlights", "positions", "settings", "notes"];
+export type SyncTable = "folders" | "docs" | "highlights" | "positions" | "settings" | "notes" | StudyTable;
+export const SYNC_TABLES: SyncTable[] = ["folders", "docs", "highlights", "positions", "settings", "notes", ...STUDY_TABLES];
 
 /** A row waiting to be pushed. `v` changes on every write, so a push only clears entries it really sent. */
 export interface OutboxEntry {
@@ -22,13 +27,21 @@ export interface MetaRow {
 export type SettingsRow = Settings & { key: "me" };
 export interface Revision {
   id: string; table: SyncTable; rowId: string; savedAt: number;
-  reason: "edit" | "sync-conflict" | "restore";
+  reason: "edit" | "sync-conflict" | "restore" | "ai";
   row: Record<string, any>;
+  /** A clash: the fields of this row that were lost to the other side. */
+  won?: string[];
+  /** A clash: the parts the person has dealt with on this device. */
+  settled?: string[];
 }
 /** `hash` (content, ignoring the export time) and `size` (bytes) are absent on snapshots made by older versions. */
 export interface RecoverySnapshot { id: string; createdAt: number; json: string; hash?: string; size?: number; }
 export interface DictationDraft {
   id: string; noteId: string; createdAt: number; audio: Blob; text: string; error: string;
+  /** The item it was said about (from the reader), so that keeping that away from AI covers the recording too. */
+  docId?: string;
+  /** It was made while nothing of that item could be sent: that still holds if the item is gone. */
+  held?: boolean;
 }
 
 export class ReaderDB extends Dexie {
@@ -43,6 +56,17 @@ export class ReaderDB extends Dexie {
   revisions!: Table<Revision, string>;
   snapshots!: Table<RecoverySnapshot, string>;
   dictations!: Table<DictationDraft, string>;
+  cards!: Table<Card, string>;
+  tasks!: Table<Task, string>;
+  sessions!: Table<Session, string>;
+  bookmarks!: Table<Bookmark, string>;
+  feeds!: Table<Feed, string>;
+  presets!: Table<Preset, string>;
+  kept!: Table<Kept, string>;
+  /** Original PDF and EPUB files, on this device only. */
+  files!: Table<LocalFile, string>;
+  /** The HTML and text of long items, apart from their rows in `docs` (see content.ts). */
+  contents!: Table<{ docId: string; html: string; text: string }, string>;
   /** Set when another tab upgraded the database past this tab's code: writes would fail with a VersionError. */
   outdated = false;
 
@@ -72,6 +96,28 @@ export class ReaderDB extends Dexie {
       .upgrade((tx) => tx.table("notes").toCollection().modify((n: any) => { n.docId ??= ""; n.tags ??= []; n.quotes ??= []; }));
     this.version(5).stores({ revisions: "id, [table+rowId], savedAt", snapshots: "id, createdAt" });
     this.version(6).stores({ dictations: "id, noteId, createdAt" });
+    // Version 7: flashcards, actions, reading sessions, bookmarks, followed sources, presets, kept results,
+    // original files, and the text of long items on its own. Items, highlights and notes stay as they are:
+    // a long item saved earlier moves its text over the next time it is changed.
+    // Highlight colours gained meanings, and one more place in the menu: someone who never changed the
+    // old five gets the six that have a meaning; a list they picked themselves stays as it is.
+    this.version(7)
+      .stores({
+        cards: "id, docId, highlightId, due, updatedAt",
+        tasks: "id, docId, highlightId, updatedAt",
+        sessions: "id, docId, start, updatedAt",
+        bookmarks: "id, docId, updatedAt",
+        feeds: "id, url, updatedAt",
+        presets: "id, updatedAt",
+        kept: "id, docId, updatedAt",
+        files: "docId",
+        contents: "docId",
+      })
+      .upgrade((tx) =>
+        tx.table("settings").toCollection().modify((x: { colors?: unknown }) => {
+          if (JSON.stringify(x.colors) === JSON.stringify(["yellow", "mint", "blue", "pink", "purple"])) x.colors = [...DEFAULT_COLORS];
+        }),
+      );
     // Another tab (running newer code) wants to upgrade this database. Dexie's own handler, which runs
     // after this one, closes the connection so the upgrade can go ahead and reopens it on the next
     // read or write, so this tab keeps working. It is still running the old code though, so reload it once.
@@ -171,7 +217,7 @@ export function onLocalWrite(f: () => void): () => void {
 }
 
 // ── Errors ────────────────────────────────────────────────────────────
-export const QUOTA_MESSAGE = "This device's storage is full. Export a backup, then remove some items.";
+export const QUOTA_MESSAGE = "This device’s storage is full. To make room, remove saved pictures in Settings, under Backup and storage, or old voice recordings in Recovery.";
 
 /** True for a full disk, however the browser or Dexie wraps it. */
 export function isQuotaError(e: unknown): boolean {
@@ -186,10 +232,59 @@ export function assertCurrentVersion(d: ReaderDB): void {
   if (d.outdated) throw new Error(OUTDATED_MESSAGE);
 }
 
+const fullListeners = new Set<() => void>();
+/** Runs when something of the library couldn't be saved because the device is full: what can be fetched again may make room. */
+export const onStorageFull = (f: () => void) => { fullListeners.add(f); return () => { fullListeners.delete(f); }; };
+
+const tellFull = () => fullListeners.forEach((f) => f());
+
+// ── Room for a full disk ──────────────────────────────────────────────
+// Even removing something writes a row. So the library keeps a little room back, and on a full disk gives that up,
+// with the oldest copy of itself, so that what the person just did still gets through.
+const RESERVE = "room-reserve";
+export const RESERVE_BYTES = 1024 * 1024;
+
+/** Puts the reserve aside, if it isn't there. Never throws: with no room for it there is simply none. */
+export async function keepReserve(d: ReaderDB = db()): Promise<void> {
+  try {
+    if (await d.meta.where("key").equals(RESERVE).count()) return;
+    const bytes = new Uint8Array(RESERVE_BYTES);
+    // Random, so that the browser can't pack it into nearly nothing.
+    for (let i = 0; i < bytes.length; i += 65_536) crypto.getRandomValues(bytes.subarray(i, i + 65_536));
+    await d.meta.add({ key: RESERVE, value: bytes });
+  } catch { /* no room, or another tab was first */ }
+}
+
+let making: Promise<boolean> | null = null;
+/** Gives up the oldest copy of the library and the reserve. False when there was nothing to give up. */
+function makeRoom(d: ReaderDB): Promise<boolean> {
+  making ??= (async () => {
+    const oldest = (await d.snapshots.orderBy("createdAt").primaryKeys())[0];
+    const reserve = await d.meta.where("key").equals(RESERVE).count();
+    if (oldest !== undefined) await d.snapshots.delete(oldest);
+    if (reserve) await d.meta.delete(RESERVE);
+    return oldest !== undefined || reserve > 0;
+  })().catch(() => false).finally(() => { making = null; });
+  return making;
+}
+
+/** Runs a write (one transaction) and, when the disk is full, makes room and tries it once more. */
+export async function withRoom<T>(d: ReaderDB, work: () => PromiseLike<T>): Promise<T> {
+  try {
+    return await work();
+  } catch (e) {
+    if (e instanceof ReaderError || !isQuotaError(e)) throw e;
+    tellFull();
+    if (!await makeRoom(d)) throw e;
+    return await work();
+  }
+}
+
 /** A full disk becomes ReaderError("quota"); anything else is returned unchanged. */
 export function mapStorageError(e: unknown): unknown {
-  if (e instanceof ReaderError) return e;
-  return isQuotaError(e) ? new ReaderError("quota", QUOTA_MESSAGE) : e;
+  if (e instanceof ReaderError || !isQuotaError(e)) return e;
+  tellFull();
+  return new ReaderError("quota", QUOTA_MESSAGE);
 }
 
 /** A fresh outbox version. */

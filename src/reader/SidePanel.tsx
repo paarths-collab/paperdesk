@@ -3,13 +3,14 @@
 // and the tab row works with the arrow keys and screen readers.
 import { useRef, useState, type ReactNode, type Ref } from "react";
 import type { Doc, Highlight, PanelTabId } from "../lib/types";
-import { barChart, short, type ArticleMeta, type KitApi, type TableData } from "./kit";
+import { barChart, type ArticleMeta, type KitApi, type TableData } from "./kit";
 import { Icon } from "./shared";
 import { focusMenu, menuKeyDown } from "../ui/focusTrap";
 import { TAB_IDS, TAB_LABEL } from "./layouts";
 import { NotepadTab, clipMarkdown, type NotepadApi } from "./NotepadTab";
 import { AskTab, type AskRequest, type Passage } from "./AskTab";
 import { SearchTab, type SearchApi } from "./SearchTab";
+import { HighlightsTab } from "./HighlightsTab";
 
 export type TabId = PanelTabId | "chart";
 
@@ -35,6 +36,7 @@ interface Props {
   passage: Passage | null;
   onClearPassage(): void;
   askRequest: AskRequest | null;
+  onAsked(): void;
   charts: ChartItem[];
   meta: ArticleMeta;
   notepadRef: Ref<NotepadApi>;
@@ -67,6 +69,8 @@ export function SidePanel(p: Props) {
     onTab(shownTabs[j]);
     tabRefs.current[shownTabs[j]]?.focus();
   };
+  /** Opens Search with these words in it (the tab may have to be drawn first). */
+  const search = (words: string) => { onTab("search"); setTimeout(() => { if (p.searchRef && "current" in p.searchRef) p.searchRef.current?.look(words); }, 60); };
   const count = (t: TabId) => (t === "highlights" ? highlights.length || "" : t === "chart" ? p.charts.length || "" : "");
 
   return (
@@ -109,15 +113,17 @@ export function SidePanel(p: Props) {
       </div>
       {[...mounted].map((t) => (
         <div key={t} className={`rp-body rp-body-${t}`} role="tabpanel" id={`rp-panel-${t}`} aria-labelledby={`rp-tab-${t}`} hidden={tab !== t} tabIndex={t === "notepad" ? undefined : 0}>
-          {t === "notepad" && <NotepadTab ref={p.notepadRef} doc={p.doc} highlights={highlights} toast={p.toast} />}
-          {t === "highlights" && <HighlightsList api={api} highlights={highlights} quoted={p.quoted} onJump={p.onJump} meta={p.meta} toast={p.toast} toNotepad={p.toNotepad} />}
+          {t === "notepad" && <NotepadTab ref={p.notepadRef} doc={p.doc} highlights={highlights} shown={p.active && tab === "notepad"} toast={p.toast} />}
+          {t === "highlights" && <HighlightsTab quoted={p.quoted} meta={p.meta} onJump={p.onJump} toNotepad={p.toNotepad} onSearch={search} />}
           {t === "ask" && (
             <AskTab
               doc={p.doc}
               articleText={() => api?.text() || p.doc.text || ""}
+              place={() => (api && !api.isDestroyed() ? api.position().offset : 0)}
               passage={p.passage}
               onClearPassage={p.onClearPassage}
               request={p.askRequest}
+              onAsked={p.onAsked}
               clip={(md) => (p.notepadRef && "current" in p.notepadRef && p.notepadRef.current ? p.notepadRef.current.clip(md) : Promise.reject(new Error("no notepad")))}
               clipText={clipMarkdown}
               toast={p.toast}
@@ -128,85 +134,6 @@ export function SidePanel(p: Props) {
         </div>
       ))}
     </div>
-  );
-}
-
-function HighlightsList({ api, highlights, quoted, onJump, meta, toast, toNotepad }: { api: KitApi | null; highlights: Highlight[]; quoted: Set<string>; onJump(): void; meta: ArticleMeta; toast(m: string): void; toNotepad(h: Highlight): void }) {
-  const [editing, setEditing] = useState<string | null>(null);
-  const [draft, setDraft] = useState("");
-  if (!highlights.length)
-    return (
-      <>
-        <p className="rp-label">Highlights</p>
-        <p className="rp-empty">Highlights and notes you make show up here, in reading order. Select text and pick a colour, or press H.</p>
-      </>
-    );
-  const copy = () => {
-    if (!api) return;
-    const p = navigator.clipboard?.writeText(api.markdown(meta));
-    if (p) p.then(() => toast("Notes copied as Markdown"), () => toast("Copy blocked by the browser"));
-    else toast("Copy blocked by the browser");
-  };
-  const save = (id: string) => {
-    if (!api) { toast("The article is still opening. Try again in a moment."); return; } // nothing was saved, so keep the editor open
-    api.update(id, { note: draft.trim() });
-    setEditing(null);
-    toast(draft.trim() ? "Note saved" : "Note removed");
-  };
-  return (
-    <>
-      <div className="rp-actions" style={{ margin: "-6px 0 14px -10px" }}>
-        <button className="kit-btn" onClick={copy}>
-          <Icon name="download" />
-          Copy as Markdown
-        </button>
-      </div>
-      {highlights.map((h) => (
-        <div key={h.id} className="rp-note" style={{ "--hl": `var(--sw-${h.color})` } as React.CSSProperties}>
-          <button
-            className="jump"
-            aria-label={`Go to highlight: ${short(h.text, 60)}`}
-            onClick={() => { onJump(); api?.scrollTo(h.id); }}
-          >
-            <span className="sec">{h.section || ""}{quoted.has(h.id) && <span className="rp-innotes"><Icon name="notepad" />In notes</span>}</span>
-            <span className="q">“{short(h.text, 220)}”</span>
-          </button>
-          {editing === h.id ? (
-            <>
-              <textarea
-                aria-label="Note"
-                value={draft}
-                autoFocus
-                placeholder="Add a note…"
-                onChange={(e) => setDraft(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save(h.id);
-                  if (e.key === "Escape") setEditing(null);
-                }}
-              />
-              <div className="rp-actions">
-                <button className="kit-btn primary" onClick={() => save(h.id)}>Save note</button>
-                <button className="kit-btn" onClick={() => setEditing(null)}>Cancel</button>
-              </div>
-            </>
-          ) : (
-            <>
-              {h.note && <span className="n">{h.note}</span>}
-              <div className="rp-actions">
-                <button className="kit-btn" onClick={() => { setEditing(h.id); setDraft(h.note || ""); }}>
-                  <Icon name="note" />
-                  {h.note ? "Edit note" : "Add note"}
-                </button>
-                <button className="kit-btn" onClick={() => toNotepad(h)}>
-                  <Icon name="notepad" />
-                  To notepad
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      ))}
-    </>
   );
 }
 

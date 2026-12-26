@@ -1,7 +1,7 @@
 import type { ReaderErrorCode } from "../src/lib/types";
 
 /** Codes the server can answer with. "unauthorized" is server-only (it isn't in ReaderErrorCode yet). */
-export type ServerErrorCode = ReaderErrorCode | "unauthorized";
+export type ServerErrorCode = ReaderErrorCode | "unauthorized" | "not-picture";
 
 const STATUS: Partial<Record<ServerErrorCode, number>> = {
   "bad-url": 400,
@@ -10,6 +10,7 @@ const STATUS: Partial<Record<ServerErrorCode, number>> = {
   robots: 403,
   "too-big": 413,
   "not-html": 422,
+  "not-picture": 422,
   "no-article": 422,
   blocked: 502,
   network: 502,

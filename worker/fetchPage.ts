@@ -49,7 +49,7 @@ export function utf8Header(value: string): string {
   }
 }
 
-function discard(res: Response): void {
+export function discard(res: Response): void {
   res.body?.cancel().catch(() => {});
 }
 
@@ -57,15 +57,16 @@ function discard(res: Response): void {
  * GET a URL, following up to MAX_REDIRECTS redirects by hand and checking every hop like the first
  * link. `beforeEach` runs before each request (robots.txt). Returns the last response and its URL.
  */
-async function followRedirects(
+export async function followRedirects(
   start: string,
   signal: AbortSignal,
   beforeEach?: (url: URL) => Promise<void>,
+  headers: Record<string, string> = HEADERS,
 ): Promise<{ response: Response; url: URL }> {
   let url = checkUrl(start, false);
   for (let hop = 0; ; hop++) {
     if (beforeEach) await beforeEach(url);
-    const response = await publicFetch(url.href, { method: "GET", headers: HEADERS, signal });
+    const response = await publicFetch(url.href, { method: "GET", headers, signal });
     const location = response.headers.get("location")?.trim();
     if (!REDIRECTS.has(response.status) || !location) return { response, url };
     discard(response);
@@ -81,7 +82,7 @@ async function followRedirects(
 }
 
 /** Read a body, stopping at `max` bytes: throw too-big, or (truncate) keep what fits. */
-async function readCapped(res: Response, max: number, signal: AbortSignal, truncate = false): Promise<Uint8Array> {
+export async function readCapped(res: Response, max: number, signal: AbortSignal, truncate = false): Promise<Uint8Array> {
   const declared = Number(res.headers.get("content-length"));
   if (!truncate && Number.isFinite(declared) && declared > max) {
     discard(res);
@@ -153,7 +154,7 @@ function statusMessage(status: number): string {
 
 function notHtml(contentType: string): FetchError {
   const type = contentType || "unknown type";
-  const hint = /pdf/i.test(contentType) ? " For PDFs, download the file and use Upload PDF." : " Try Paste instead.";
+  const hint = /pdf|epub|wordprocessingml|markdown|text\/plain/i.test(contentType) ? " Download it, then use Upload a file." : " Try Paste instead.";
   return new FetchError("not-html", `That link isn't a web page (${type}).${hint}`);
 }
 
@@ -172,7 +173,7 @@ function binaryKind(bytes: Uint8Array): "pdf" | "file" | null {
 
 const looksLikeHtml = (text: string) => /<(!doctype\s+html|html[\s>]|head[\s>]|body[\s>])/i.test(text.slice(0, 2048));
 
-function networkError(e: unknown, signal: AbortSignal): FetchError {
+export function networkError(e: unknown, signal: AbortSignal): FetchError {
   if (e instanceof FetchError) return e;
   const name = (e as { name?: string } | null)?.name;
   if (signal.aborted || name === "TimeoutError" || name === "AbortError") return new FetchError("timeout", MESSAGES.timeout);
@@ -216,8 +217,8 @@ export async function fetchPage(input: string, opts: FetchPageOptions = {}): Pro
     }
     const bytes = await readCapped(response, maxBytes, signal);
     const binary = binaryKind(bytes);
-    if (binary === "pdf") throw new FetchError("not-html", "That link is a PDF file, not a web page. Download it and use Upload PDF.");
-    if (binary) throw new FetchError("not-html", "That link is a file, not a web page. Try Paste instead.");
+    if (binary === "pdf") throw new FetchError("not-html", "That link is a PDF file, not a web page. Download it, then use Upload a file.");
+    if (binary) throw new FetchError("not-html", "That link is a file, not a web page. If it is a book or a document, download it, then use Upload a file.");
     const html = decodeHtml(bytes, contentType);
     if (!isHtml && !looksLikeHtml(html.trimStart())) throw notHtml(contentType);
     if (new TextEncoder().encode(JSON.stringify(html)).byteLength > MAX_RESULT_BYTES) {

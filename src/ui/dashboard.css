@@ -144,7 +144,7 @@
   .ui .d-card .d-stats { gap: 4px; padding: 10px 0; }
   .ui .d-card .d-stats dt { font-size: 11px; }
   .ui .d-stats dd { font-size: 14px; }
-  .ui .d-card .d-actions .btn { flex: 1; padding: 0 8px; gap: 5px; }
+  .ui .d-card .d-actions .btn { flex: 1 1 auto; padding: 0 8px; gap: 5px; }
   .ui .d-side { gap: 22px; }
 }
 
@@ -216,6 +216,8 @@
 .ui .library-actions .btn .i { width: 18px; height: 18px; color: inherit; }
 .ui .more-ways { display: flex; gap: 20px; margin-top: 16px; font-size: 14px; color: var(--accent); }
 .ui .more-ways a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.ui .more-ways { flex-wrap: wrap; row-gap: 0; }
+.ui .more-ways a { white-space: nowrap; padding-block: 11px; }
 .ui .starter-shelf { margin-top: clamp(30px, 3.2vw, 46px); }
 .ui .starter-shelf h2, .ui .library .filters h2 { font-size: 21px; font-weight: 500; letter-spacing: -.018em; }
 .ui .story-row { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: clamp(16px, 2vw, 32px); margin-top: 16px; }

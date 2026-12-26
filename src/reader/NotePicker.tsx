@@ -1,37 +1,21 @@
 // "Send to note…": pick a standalone note (or start a new one) for a highlight. The quote goes in at
 // the end of that note with a link back to the passage (#/read/<id>?h=<highlight>), and the highlight
 // id is added to the note's quotes (for the "In notes" marker).
+import { passageWords } from "../lib/highlightWords";
 import { useEffect, useRef, useState } from "react";
 import type { Doc, Highlight, Note } from "../lib/types";
-import { getNote, listNotes, newNote, saveNote } from "../lib/repo";
-import { docToText, quotesInDoc, titleFromText } from "../lib/notesMarkdown";
-import { quoteAttrs } from "../ui/notesNodes";
+import { getNote, listNotes, newNote } from "../lib/repo";
+import { quotesInDoc, titleFromText } from "../lib/notesMarkdown";
+import { addToNote } from "../lib/noteAdd";
+import { quoteCards } from "../ui/quoteCard";
 import { trapTab } from "../ui/focusTrap";
 import { short } from "./kit";
 import { Icon } from "./shared";
 
-type PMNode = { type: string; text?: string; attrs?: Record<string, unknown>; marks?: { type: string; attrs?: Record<string, unknown> }[]; content?: PMNode[] };
-
-/** A quote card (the Notes editor's own node): the words, the short note and a ↗ link back to the passage. */
-export function quoteNodes(h: Highlight, doc: { id: string; title: string }): PMNode[] {
-  return [{ type: "quoteCard", attrs: quoteAttrs(h, { title: doc.title || "Untitled", docId: doc.id }) }];
-}
-
-/** The note's document with the quote added at the end. */
-export function appendQuote(noteDoc: unknown, h: Highlight, doc: { id: string; title: string }): PMNode {
-  const d = (noteDoc && typeof noteDoc === "object" ? noteDoc : { type: "doc", content: [] }) as PMNode;
-  const content = [...(d.content ?? [])];
-  // A blank first paragraph (a brand-new note) is replaced, so the note doesn't start empty.
-  if (content.length === 1 && content[0].type === "paragraph" && !content[0].content?.length) content.pop();
-  return { ...d, type: "doc", content: [...content, ...quoteNodes(h, doc)] };
-}
-
 export async function sendToNote(noteId: string | null, h: Highlight, doc: { id: string; title: string }): Promise<Note | undefined> {
-  const base = noteId ? await getNote(noteId) : newNote();
-  if (!base) return undefined;
-  const next = appendQuote(base.doc, h, doc);
-  const text = docToText(next);
-  return saveNote({ id: base.id, title: base.title || titleFromText(text), doc: next, text, docId: base.docId, quotes: [...new Set([...base.quotes, ...quotesInDoc(next)])] });
+  const nodes = quoteCards([h], { title: doc.title || "Untitled", docId: doc.id });
+  return addToNote(noteId ?? "new", async () => (noteId ? getNote(noteId) : newNote()), nodes,
+    (n, next, text) => ({ title: n.title || titleFromText(text), quotes: [...new Set([...n.quotes, ...quotesInDoc(next)])] }));
 }
 
 export function NotePicker({ highlight, doc, onClose, toast }: { highlight: Highlight | null; doc: Doc; onClose(): void; toast(m: string): void }) {
@@ -84,7 +68,7 @@ export function NotePicker({ highlight, doc, onClose, toast }: { highlight: High
           <span className="kit-spacer" />
           <button className="kit-btn" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
         </div>
-        <p className="rp-quote" style={{ "--accent": `var(--sw-${highlight.color})` } as React.CSSProperties}>“{short(highlight.text, 200)}”</p>
+        <p className="rp-quote" style={{ "--accent": `var(--sw-${highlight.color})` } as React.CSSProperties}>“{short(passageWords(highlight), 200)}”</p>
         <input className="rp-input" type="search" placeholder="Find a note" aria-label="Find a note" value={q} onChange={(e) => setQ(e.target.value)} />
         <ul className="rp-results rp-pick">
           <li><button className="rp-hit" disabled={busy} onClick={() => void send(null)}><b><Icon name="plus" />New note</b><span className="rp-meta">Starts a note with this quote</span></button></li>

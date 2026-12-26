@@ -9,10 +9,14 @@ import { Details } from "./ui/Details";
 import { Add } from "./ui/Add";
 import { Settings } from "./ui/Settings";
 import { Capture } from "./ui/Capture";
+import { Continue } from "./ui/Continue";
 import { NotFound } from "./ui/Pages";
 import { Recovery } from "./ui/Recovery";
+import { FileDrop } from "./ui/FileDrop";
 import { Toaster } from "./ui/toast";
-import { InstallHint, UpdateToast } from "./ui/pwa";
+import { UpdateToast } from "./ui/pwa";
+import { QuickKey } from "./ui/explore/QuickKey";
+import { Reminding } from "./ui/actions/Reminding";
 import { retryableLazy, WorkspaceBoundary } from "./ui/WorkspaceBoundary";
 
 // The notes screen brings the editor with it, so it is loaded only when it is opened.
@@ -21,10 +25,47 @@ function NotesRoute({ route }: { route: Route }) {
   const Notes = notesScreen.get();
   return <Suspense fallback={NotesLoading}><Notes route={route} /></Suspense>;
 }
+const practiceScreen = retryableLazy(() => import("./ui/practice/Practice"));
+function PracticeRoute({ route }: { route: Route }) {
+  const Practice = practiceScreen.get();
+  return <Suspense fallback={<main className="wrap page" aria-busy="true"><h1>Practice</h1></main>}><Practice route={route} /></Suspense>;
+}
+const exploreScreen = retryableLazy(() => import("./ui/explore/Explore"));
+function ExploreRoute({ route }: { route: Route }) {
+  const Explore = exploreScreen.get();
+  return <Suspense fallback={<main className="wrap page" aria-busy="true"><h1>Explore</h1></main>}><Explore route={route} /></Suspense>;
+}
+const doublesScreen = retryableLazy(() => import("./ui/Duplicates"));
+function DoublesRoute() {
+  const Duplicates = doublesScreen.get();
+  return <Suspense fallback={<main className="wrap page" aria-busy="true"><h1>Doubles</h1></main>}><Duplicates /></Suspense>;
+}
+const actionsScreen = retryableLazy(() => import("./ui/actions/Actions"));
+function ActionsRoute() {
+  const Actions = actionsScreen.get();
+  return <Suspense fallback={<main className="wrap page" aria-busy="true"><h1>Actions</h1></main>}><Actions /></Suspense>;
+}
+const insightsScreen = retryableLazy(() => import("./ui/insights/Insights"));
+function InsightsRoute({ route }: { route: Route }) {
+  const Insights = insightsScreen.get();
+  return <Suspense fallback={<main className="wrap page" aria-busy="true"><h1>Insights</h1></main>}><Insights route={route} /></Suspense>;
+}
+const bringScreen = retryableLazy(() => import("./ui/bring/Bring"));
+function BringRoute() {
+  const Bring = bringScreen.get();
+  return <Suspense fallback={<main className="wrap page" aria-busy="true"><h1>From another reader</h1></main>}><Bring /></Suspense>;
+}
+const setupScreen = retryableLazy(() => import("./ui/setup/Setup"));
+function SetupRoute() {
+  const Setup = setupScreen.get();
+  return <Suspense fallback={<main className="wrap page" aria-busy="true" />}><Setup /></Suspense>;
+}
 function ReadRoute({ docId }: { docId: string }) {
   const ReaderScreen = readerScreen.get();
   return <Suspense fallback={<div className="rd rd-loading" aria-busy="true"><p>Opening your reading…</p></div>}><ReaderScreen key={docId} docId={docId} /></Suspense>;
 }
+/** Loads a screen that couldn't be loaded once more. */
+const RESET: Partial<Record<RouteName, () => void>> = { notes: notesScreen.reset, practice: practiceScreen.reset, explore: exploreScreen.reset, actions: actionsScreen.reset, insights: insightsScreen.reset, bring: bringScreen.reset, setup: setupScreen.reset, library: doublesScreen.reset };
 const NotesLoading = (
   <main className="wrap page" aria-busy="true">
     <h1>Notes</h1>
@@ -33,7 +74,7 @@ const NotesLoading = (
 );
 
 const TITLES: Partial<Record<RouteName, string>> = {
-  home: "Home", library: "Library", item: "Details", add: "Add", notes: "Notes", settings: "Settings", capture: "Capture", recovery: "Recovery", "not-found": "Not found",
+  home: "Home", library: "Library", item: "Details", add: "Add", notes: "Notes", settings: "Settings", capture: "Capture", recovery: "Recovery", practice: "Practice", explore: "Explore", actions: "Actions", insights: "Insights", bring: "From another reader", setup: "Set up", "not-found": "Not found",
 };
 
 export function App() {
@@ -53,10 +94,10 @@ export function App() {
     try { applyAppearance(settings, "app"); } catch { /* keep the colours from first paint */ }
   }, [settings, reading]);
 
-  // A new screen starts at its top. (The reader finds its own place; the library goes back to where it was left.)
+  // A new screen starts at its top. (The reader finds its own place; the library and Explore go back to where they were left.)
   const tab = route.name === "item" ? route.params.get("tab") : "";
   useLayoutEffect(() => {
-    if (route.name !== "library" && route.name !== "read") document.documentElement.scrollTop = 0;
+    if (route.name !== "library" && route.name !== "read" && route.name !== "explore") document.documentElement.scrollTop = 0;
   }, [route.name, route.id, tab]);
 
   useEffect(() => {
@@ -78,7 +119,7 @@ export function App() {
     let screen: ReactNode;
     switch (route.name) {
       case "home": screen = <Home />; break;
-      case "library": screen = <Library key={route.params.has("search") ? "explore" : "inbox"} route={route} />; break;
+      case "library": screen = route.params.has("doubles") ? <DoublesRoute /> : <Library route={route} />; break;
       case "item": screen = <Details key={route.id} route={route} />; break;
       case "add": screen = <Add key={route.params.toString()} route={route} />; break;
       case "settings": screen = <Settings route={route} />; break;
@@ -86,13 +127,19 @@ export function App() {
       case "capture": screen = <Capture route={route} />; break;
       case "login": screen = <Library route={route} />; break;
       case "recovery": screen = <Recovery />; break;
+      case "practice": screen = <PracticeRoute route={route} />; break;
+      case "explore": screen = <ExploreRoute route={route} />; break;
+      case "actions": screen = <ActionsRoute />; break;
+      case "insights": screen = <InsightsRoute route={route} />; break;
+      case "bring": screen = <BringRoute />; break;
+      case "setup": screen = <SetupRoute />; break;
+      case "continue": screen = <Continue />; break;
       default: screen = <NotFound />;
     }
     body = (
       <Shell route={route}>
-        <InstallHint />
         {/* Each screen has its own boundary, so a failing screen leaves the navigation usable. */}
-        <WorkspaceBoundary key={route.name} onReset={route.name === "notes" ? notesScreen.reset : undefined}>{screen}</WorkspaceBoundary>
+        <WorkspaceBoundary key={route.name} onReset={RESET[route.name]}>{screen}</WorkspaceBoundary>
       </Shell>
     );
   }
@@ -102,7 +149,11 @@ export function App() {
     <>
       {reading ? body : <div className="ui">{body}</div>}
       <div className="ui">
-        <UpdateToast />
+        <QuickKey reading={reading} />
+        <FileDrop />
+        <UpdateToast quiet={reading} />
+        {/* The reader makes its own offer of a reminder (reader/actions). */}
+        {!reading && <Reminding quiet={route.name === "home" || route.name === "actions"} />}
         <Toaster />
       </div>
     </>

@@ -1,10 +1,32 @@
+import { aiHold, type Hold } from "./aiHold";
 import { assertCurrentVersion, db, mapStorageError, type DictationDraft } from "./db";
+import { isOnline } from "./online";
+import { getSettings } from "./repo";
 import { apiFetch } from "./workspace";
 
 /** Matches the server's limit: two minutes at the 64 kbps the recorder uses. */
 export const MAX_RECORDING_BYTES = 1024 * 1024;
 export const MAX_RECORDING_MS = 120_000;
-export const voiceProblem = (e: unknown) => e instanceof Error ? e.message : "Voice dictation failed. Your saved recordings are in Recovery.";
+export const voiceProblem = (e: unknown) => e instanceof TypeError && !isOnline() ? "You’re offline. Your recording is saved. Turn it into text when you’re connected."
+  : e instanceof Error ? e.message : "Voice dictation failed. Your saved recordings are in Recovery.";
+
+/** The item a recording is about (see DictationDraft). */
+export type RecordingOf = Pick<DictationDraft, "docId" | "held">;
+
+/** Why this recording may not be turned into text now ("" when it may): what holds for its item, today. */
+export async function recordingHold({ docId, held }: RecordingOf): Promise<Hold> {
+  if (!docId) return "";
+  const row = await db().docs.get(docId);
+  if (!row && held) return "away";
+  return aiHold({ id: docId, noAi: row?.noAi });
+}
+export const HELD: Record<Exclude<Hold, "">, string> = {
+  away: "You keep this item away from AI, so this recording isn’t turned into text.",
+  checking: "This recording isn’t turned into text until your other devices have been checked.",
+};
+
+/** With AI switched off no recording leaves the device, whoever asks. */
+export const AI_OFF = "AI is off, so nothing is sent. Your recording is kept in Recovery, and can be turned into text once AI is on.";
 
 const inFlight = new Map<string, Promise<DictationDraft>>();
 /** One paid request per recording at a time: a second call while one is running (a double click on Retry) shares it. */
@@ -20,7 +42,10 @@ async function transcribe(id: string): Promise<DictationDraft> {
   const d = db(); const draft = await d.dictations.get(id);
   if (!draft) throw new Error("That recording is no longer on this device.");
   if (draft.text) return draft; // Inserting/recovering a finished transcript never makes another paid call.
+  const hold = await recordingHold(draft);
+  if (hold) throw new Error(`${HELD[hold]} It is kept in Recovery.`);
   try {
+    if (!(await getSettings()).ai.enabled) throw new Error(AI_OFF);
     if (draft.audio.size > MAX_RECORDING_BYTES) throw new Error("This recording is over 1 MB. Download it and split it into recordings of two minutes or less.");
     const response = await apiFetch("/api/transcribe", {
       method: "POST", headers: { "content-type": draft.audio.type || "audio/webm" }, body: draft.audio,
@@ -45,9 +70,12 @@ async function transcribe(id: string): Promise<DictationDraft> {
 // joined into the recording's row in dictations (before any paid request) and the chunk rows are removed. Chunks
 // left behind by a crashed tab are joined into a recording by recoverInterruptedRecordings.
 const CHUNK_PREFIX = "dictation-chunk:";
-interface ChunkRow { id: string; noteId: string; createdAt: number; seq: number; at: number; type: string; blob: Blob }
+interface ChunkRow extends RecordingOf { id: string; noteId: string; createdAt: number; seq: number; at: number; type: string; blob: Blob }
 const chunkKey = (id: string, seq: number) => `${CHUNK_PREFIX}${id}:${String(seq).padStart(6, "0")}`;
 const recording = new Set<string>();
+
+/** Only what says which item it is about, and nothing when it is about none. */
+const about = ({ docId, held }: RecordingOf = {}): RecordingOf => (docId ? { docId, ...(held ? { held } : {}) } : {});
 
 /** Joins chunks left by a recording that was cut off (tab closed or crashed) into a recording in Recovery. Returns how many. Skips recordings still in progress. */
 export async function recoverInterruptedRecordings(): Promise<number> {
@@ -61,7 +89,7 @@ export async function recoverInterruptedRecordings(): Promise<number> {
     if (recording.has(id) || Date.now() - Math.max(...list.map((r) => r.v.at)) < 60_000) continue; // another tab may still be recording
     const first = list[0].v;
     const existing = await d.dictations.get(id);
-    const draft: DictationDraft | null = existing ? null : { id, noteId: first.noteId, createdAt: first.createdAt, audio: new Blob(list.map((r) => r.v.blob), { type: first.type }), text: "", error: "This recording was interrupted. The audio captured before that is kept here." };
+    const draft: DictationDraft | null = existing ? null : { ...about(first), id, noteId: first.noteId, createdAt: first.createdAt, audio: new Blob(list.map((r) => r.v.blob), { type: first.type }), text: "", error: "This recording was interrupted. The audio captured before that is kept here." };
     try {
       await d.transaction("rw", d.dictations, d.meta, async () => {
         if (draft) await d.dictations.put(draft);
@@ -78,9 +106,10 @@ export async function startRecording(noteId: string, callbacks: {
   onStopped: (draft: DictationDraft) => void;
   onError: (error: unknown) => void;
   signal?: AbortSignal;
+  of?: RecordingOf;
 }): Promise<{ stop(): void; stream?: MediaStream }> {
   if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") throw new Error("Microphone recording needs HTTPS and a supported browser. You can upload an audio file instead.");
-  const signal = callbacks.signal;
+  const signal = callbacks.signal, of = about(callbacks.of);
   signal?.throwIfAborted();
   const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
   // getUserMedia has no cancel API. Release any stream granted after closing the prompt.
@@ -100,7 +129,7 @@ export async function startRecording(noteId: string, callbacks: {
   const audio = () => new Blob(chunks, { type: mime() });
   let seq = 0;
   const persist = (blob: Blob) => {
-    const row: ChunkRow = { id, noteId, createdAt, seq: seq++, at: Date.now(), type: mime(), blob };
+    const row: ChunkRow = { ...of, id, noteId, createdAt, seq: seq++, at: Date.now(), type: mime(), blob };
     chain = chain.then(() => d.meta.put({ key: chunkKey(id, row.seq), value: row })).then(() => {}).catch((e) => { callbacks.onError(mapStorageError(e)); stop(); });
   };
   const stop = () => { if (recorder.state !== "inactive") recorder.stop(); };
@@ -115,7 +144,7 @@ export async function startRecording(noteId: string, callbacks: {
     clearTimeout(timer); stream.getTracks().forEach((t) => t.stop());
     void chain.then(async () => {
       if (!chunks.length) throw new Error("The microphone returned no audio. Try again or upload a recording.");
-      const draft: DictationDraft = { id, noteId, createdAt, audio: audio(), text: "", error: "" };
+      const draft: DictationDraft = { ...of, id, noteId, createdAt, audio: audio(), text: "", error: "" };
       try {
         await d.transaction("rw", d.dictations, d.meta, async () => {
           await d.dictations.put(draft);
@@ -131,7 +160,7 @@ export async function startRecording(noteId: string, callbacks: {
   return { stop, stream };
 }
 
-export async function saveAudioFile(file: File, noteId: string): Promise<DictationDraft> {
+export async function saveAudioFile(file: File, noteId: string, of?: RecordingOf): Promise<DictationDraft> {
   if (!file.size || file.size > MAX_RECORDING_BYTES) throw new Error("Choose a nonempty audio file up to 1 MB.");
   const extension = file.name.split(".").at(-1)?.toLowerCase();
   const types: Record<string, string> = { webm: "audio/webm", mp4: "audio/mp4", m4a: "audio/m4a", mp3: "audio/mpeg", ogg: "audio/ogg", wav: "audio/wav", flac: "audio/flac" };
@@ -140,7 +169,7 @@ export async function saveAudioFile(file: File, noteId: string): Promise<Dictati
   // Transcription is billed by the minute, and a small, highly compressed file can still be long.
   const seconds = await audioSeconds(file);
   if (seconds !== null && seconds > MAX_RECORDING_MS / 1000 + 5) throw new Error(`This audio is ${Math.round(seconds / 60)} minutes long. Choose a recording of two minutes or less.`);
-  const draft: DictationDraft = { id: crypto.randomUUID(), noteId, createdAt: Date.now(), audio: new Blob([file], { type }), text: "", error: "" };
+  const draft: DictationDraft = { ...about(of), id: crypto.randomUUID(), noteId, createdAt: Date.now(), audio: new Blob([file], { type }), text: "", error: "" };
   const d = db(); assertCurrentVersion(d);
   try { await d.dictations.put(draft); } catch (e) { throw mapStorageError(e); }
   return draft;

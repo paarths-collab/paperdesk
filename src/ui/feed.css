@@ -1,17 +1,15 @@
-/* Use the same orange for reading tools. Keep brown and dark themes independent. */
+/* Use the same orange for reading tools. Keep brown and dark themes independent.
+   --accent is the deep orange that can be read as text and carries white words; --bright is for the one or
+   two things that are only a shape, such as the "+". palette.test.ts checks both. */
 :root[data-view="reader"]:is([data-theme="white"], [data-theme="paper"]) {
-  --accent:#ff6719; --accent-soft:#ffe6d9; --accent-line:#ffcfb5; --nav-bg:var(--bg);
+  --accent:#bf4306; --bright:#ff5f0f; --accent-soft:#ffeee5; --accent-line:#ffcfb5; --nav-bg:var(--bg);
 }
-/* Neutral app surfaces, with the display-P3 accent used on wide-gamut screens. */
+/* Neutral app surfaces. */
 :root[data-theme="white"] .ui .shell, :root[data-theme="paper"] .ui .shell {
   --bg: #fff; --surface: #fff; --nav-bg: #fff; --nav-rule: #e6e6e6;
-  --ink: #363737; --muted: #777; --accent: #ff6719; --on-accent: #fff;
-  --nav-on: #f6f6f6; --accent-soft: #ffe6d9; --rule: #e6e6e6;
+  --ink: #363737; --muted: #676866; --accent: #bf4306; --bright: #ff5f0f; --on-accent: #fff;
+  --nav-on: #f6f6f6; --accent-soft: #ffeee5; --rule: #e6e6e6;
   --line: #dedede; --accent-line: #ffcfb5; --chip: #eee; --desk-shadow: none;
-}
-@supports (color:color(display-p3 1 0 0)) {
-  :root[data-view="reader"]:is([data-theme="white"], [data-theme="paper"]),
-  :root:is([data-theme="white"], [data-theme="paper"]) .ui .shell { --accent: color(display-p3 1 .404 .098); }
 }
 .ui .shell { --headline: "SF Pro Display", -apple-system-headline, system-ui, sans-serif; --compact: "SF Compact", -apple-system, system-ui, sans-serif; }
 .ui .shell .btn { border-radius: 8px; box-shadow: none; font-weight: 600; }
@@ -27,9 +25,13 @@
 .ui .slim .nav .tab[aria-current] { color: var(--ink); background: transparent; }
 .ui .slim .nav :is(.tab-home,.tab-inbox,.tab-search,.tab-note)[aria-current] .i { fill: currentColor; }
 .ui .slim .nav .tab-home[aria-current] .i path+path { stroke: var(--bg); }
+.ui .nav .tab { position: relative; }
+/* How many flashcards are due today. */
+.ui .tab-due { margin-left: auto; min-width: 18px; padding: 1px 5px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font: 700 11px/16px var(--ui-font); text-align: center; box-sizing: border-box; }
+.ui .slim .tab-due { position: absolute; top: 0; right: -2px; margin: 0; min-width: 16px; padding: 0 4px; }
 .ui .slim .rail-create { position: relative; margin-top: 12px; }
 .ui .rail-create > button {
-  display: grid; place-items: center; width: 40px; height: 40px; background: var(--accent);
+  display: grid; place-items: center; width: 40px; height: 40px; background: var(--bright, var(--accent));
   color: var(--on-accent); border-radius: 8px; cursor: pointer;
 }
 .ui .rail-create > button:hover { filter: brightness(.93); }
@@ -51,7 +53,7 @@
   .ui .slim .nav .rail-profile { margin-block: auto 0; }
 }
 @media (max-width:639.98px) {
-  .ui .slim .nav .brand, .ui .slim .nav .tab-history, .ui .slim .nav .tab-marker { display: none; }
+  .ui .slim .nav .brand, .ui .slim .nav .tab-history, .ui .slim .nav :is(.tab-marker, .tab-cards, .tab-target, .tab-chart) { display: none; }
   .ui .slim .nav { padding-block: 4px calc(4px + env(safe-area-inset-bottom)); }
   .ui .slim .nav .rail-profile { margin: 0 10px; order: 5; }
   .ui .slim .nav .tab-note { order: 3; }
@@ -64,6 +66,12 @@
 .ui .feed-page { display: grid; grid-template-columns: minmax(0,1fr) 372px; gap: 24px; align-items: start; max-width: 1110px; margin: auto; padding: 24px 24px 90px 0; }
 .ui .feed-primary { width: min(100%,600px); padding-inline: 16px; margin: 0 auto; min-width: 0; }
 .ui .feed-page :is(button,select) { cursor: pointer; }
+.ui .feed-page .welcome { margin-bottom:16px; }
+.ui .setup-line { display:flex; align-items:center; margin-bottom:12px; padding-left:14px; border-radius:12px; background:var(--accent-soft); font-size:15px; line-height:20px; }
+.ui .setup-line a { flex:1; min-width:0; display:flex; align-items:center; gap:10px; min-height:44px; padding:6px 0; }
+.ui .setup-line a > span { flex:1; }
+.ui .setup-line a:hover > span { text-decoration:underline; text-underline-offset:3px; }
+.ui .shell .setup-line .btn { width:44px; height:44px; padding:0; }
 .ui .feed-page button:disabled { opacity: .5; cursor: default; }
 .ui .feed-page a { text-decoration: none; }
 .ui .compose-trigger { width: 100%; display:flex; align-items:center; gap:12px; height:70px; padding:16px; border-radius:12px; border:1px solid var(--rule); font-size:17px; line-height:24px; text-align:left; color:var(--muted); }
@@ -85,30 +93,30 @@
 .ui .feed-image { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; z-index:-2; }
 .ui .feed-card::before { content:""; position:absolute; inset:0; z-index:-1; background:linear-gradient(180deg,transparent 5%,rgba(0,0,0,.04) 27%,rgba(0,0,0,.6) 66%,rgba(0,0,0,.84)); }
 .ui .feed-open { display:flex; flex-direction:column; align-items:start; justify-content:flex-end; text-align:left; width:100%; min-height:inherit; padding:30px 16px 16px; gap:8px; overflow-wrap:anywhere; }
-.ui .feed-source { font:600 11px/20px var(--compact); letter-spacing:.2px; text-transform:uppercase; opacity:.92; }
+.ui .feed-source { font:600 11px/20px var(--compact); letter-spacing:.2px; text-transform:uppercase; }
 .ui .feed-open strong { font-size:17px; line-height:24px; font-weight:600; }
-.ui .feed-open :is(strong,.feed-intro) { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; padding-right:38px; }
+.ui .feed-open :is(strong,.feed-intro) { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 .ui .feed-intro { font-size:13px; line-height:20px; color:#eee; }
-.ui .feed-mark { position:absolute; right:16px; bottom:16px; width:32px; height:32px; display:grid; place-items:center; background:#ffffff28; border-radius:8px; }
-.ui .feed-mark:hover { background:#ffffff50; }
-.ui .feed-mark .filled { fill:currentColor; }
 .ui .feed-text { display:-webkit-box; -webkit-line-clamp:10; -webkit-box-orient:vertical; overflow:hidden; white-space:pre-wrap; font-size:16px; line-height:24px; overflow-wrap:anywhere; }
 .ui .feed-body footer { display:flex; gap:16px; margin:8px 0 0 -8px; color:var(--muted); }
-.ui .feed-body footer button { width:34px; height:32px; display:grid; place-items:center; border-radius:50%; }
-.ui .feed-body footer button:hover { background:var(--chip); color:var(--ink); }
+.ui .feed-body footer button:not(.feed-link) { width:34px; height:32px; display:grid; place-items:center; border-radius:50%; }
+.ui .feed-body footer button:not(.feed-link):hover { background:var(--chip); color:var(--ink); }
 .ui .feed-body footer button[aria-pressed=true] { color:#e34755; }
 .ui .feed-body footer button[aria-pressed=true] svg { fill:currentColor; }
+.ui .feed-body footer .feed-link { margin:0; align-self:center; }
 .ui .feed-body .i { width:18px; height:18px; stroke-width:1.6; }
 .ui .feed-aside { display:grid; gap:16px; min-width:0; position:sticky; top:24px; }
 .ui .feed-aside section { padding:16px; border:1px solid var(--rule); border-radius:12px; min-width:0; }
 .ui .feed-search input { padding-left:40px; height:40px; border:1px solid var(--rule); border-radius:12px; font-size:15px; box-shadow:none; }
 .ui .feed-search .i { color:var(--ink); width:20px; height:20px; }
 .ui .feed-aside h2 { font:600 17px/24px var(--ui-font); display:flex; align-items:center; justify-content:space-between; margin-bottom:12px; }
-.ui .feed-aside h2 button { color:var(--muted); font:500 13px/20px var(--ui-font); padding:0 6px; }
-.ui .feed-aside :is(a,h2 button):hover { text-decoration:underline; }
+.ui .feed-aside h3 { font:600 14px/20px var(--ui-font); display:flex; align-items:center; justify-content:space-between; margin:18px 0 10px; }
+.ui .feed-aside :is(h2,h3) button { color:var(--muted); font:500 13px/20px var(--ui-font); padding:0 6px; }
+.ui .feed-aside :is(a,h2 button,h3 button):hover { text-decoration:underline; }
 .ui .feed-shelf { display:flex; gap:16px; overflow-x:auto; padding:2px; margin:-2px; }
 .ui .feed-shelf button { flex:none; width:76px; text-align:center; font-size:11px; }
-.ui .feed-shelf button > span:last-child, .ui .feed-recs button > span:last-child, .ui .feed-recs small { display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.ui .feed-shelf button > span:not(.thumb), .ui .feed-recs button > span:last-child, .ui .feed-recs small { display:block; white-space:nowrap; text-overflow:ellipsis; overflow:hidden; }
+.ui .feed-shelf small { display:block; font-size:11px; color:var(--muted); }
 .ui .feed-aside .thumb { --c:#646d7c; aspect-ratio:1; }
 .ui .feed-shelf .thumb { --w:56px; border-radius:18px; margin:0 auto 9px; overflow:visible; }
 .ui .feed-shelf .thumb img { border-radius:inherit; }
@@ -149,7 +157,6 @@
   .ui .feed-open { padding:48px 12px 12px; gap:4px; }
   .ui .feed-open strong { font-size:16px; line-height:21px; }
   .ui .compose-trigger { height:58px; padding:10px 12px; }
-  .ui .feed-mark { bottom:10px; right:10px; }
 }
 
 /* Border-only cards for saved text and PDFs without a lead image. */
@@ -158,7 +165,6 @@
   &::before { content:none; }
   .feed-open { padding:16px; }
   .feed-intro, .feed-source { color:var(--muted); }
-  .feed-mark { background:var(--chip); }
 }
 
 /* Inbox */
@@ -169,13 +175,13 @@
 }
 .ui .shell .hero-actions .search input:focus, .ui .shell .notes-list .search input:focus { border-color:var(--accent); }
 .ui .library .hero-actions .btn { height:40px; font-size:13px; }
-.ui .library .welcome {
+.ui :is(.library,.feed-page) .welcome {
   background:var(--surface); border:1px solid var(--rule); border-radius:12px;
   text-align:center; padding:32px 16px; justify-content:center;
 }
-.ui .library .welcome h2 { font:700 20px/26px var(--headline); }
-.ui .library .welcome p { font-size:15px; max-width:none; margin:6px auto 18px; }
-.ui .library .welcome :is(.library-actions,.more-ways) { justify-content:center; }
+.ui :is(.library,.feed-page) .welcome h2 { font:700 20px/26px var(--headline); }
+.ui :is(.library,.feed-page) .welcome p { font-size:15px; max-width:none; margin:6px auto 18px; }
+.ui :is(.library,.feed-page) .welcome :is(.library-actions,.more-ways) { justify-content:center; }
 .ui .library .library-actions .btn { height:40px; font-size:14px; }
 .ui .library .starter-shelf h2, .ui .library .filters h2 { font:600 17px/24px var(--ui-font); }
 .ui .library .story-row { gap:18px; }

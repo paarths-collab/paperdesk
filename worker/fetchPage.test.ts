@@ -187,14 +187,14 @@ describe("content type", () => {
     expect(e.code).toBe("not-html");
     expect(e.status).toBe(422);
     expect(e.message).toContain("application/pdf");
-    expect(e.message).toContain("Upload PDF");
+    expect(e.message).toContain("Upload a file");
   });
 
   it("rejects a PDF that the server labels as a web page", async () => {
     installFetch({ "https://example.com/paper": new Response("%PDF-1.7\n%\xe2\xe3\n1 0 obj", { headers: { "content-type": "text/html; charset=utf-8" } }) });
     const e = await failure(fetchPage("https://example.com/paper"));
     expect(e.code).toBe("not-html");
-    expect(e.message).toBe("That link is a PDF file, not a web page. Download it and use Upload PDF.");
+    expect(e.message).toBe("That link is a PDF file, not a web page. Download it, then use Upload a file.");
   });
 
   it("rejects other binary files labelled as web pages", async () => {
