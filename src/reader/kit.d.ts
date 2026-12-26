@@ -66,7 +66,17 @@ export interface ArticleMeta {
   goal?: string;
 }
 
+/** A voice that isn't the browser's own: it is given a sentence at a time, and the two that come after it. */
+export interface PaidVoice {
+  prime(): void;
+  say(text: string, rate: number, ahead: string[], on: { ended(): void; interrupted(): void; failed(why: string): void }): void;
+  stop(): void;
+  rate(rate: number): void;
+}
+
 export interface Narrator {
+  /** Reads with this voice from now on (null: with the browser's). */
+  setPaid(voice: PaidVoice | null): void;
   /** What is read, in order: paragraphs, headings, list items, pictures with words to them… (state().index is one of them). */
   readonly blocks: Element[];
   /** The one that holds a node, else the first one after it. */

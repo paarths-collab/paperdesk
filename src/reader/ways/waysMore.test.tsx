@@ -4,7 +4,6 @@ import { afterEach, describe, expect, it } from "vitest";
 import { useCommand } from "../reader";
 import { showPart, type Shown } from "../test-reader";
 import { People } from "../people/People";
-import { Podcast } from "../podcast/Podcast";
 import { Talk } from "../talk/Talk";
 import { Ways } from "./Ways";
 
@@ -19,7 +18,8 @@ function Takes() {
 
 describe("more ways in", () => {
   it("lists none that nobody takes on", async () => {
-    s = await showPart(<><Ways /><People /><Podcast /><Talk /></>);
+    // (The parts that have been built since show their own tests that they are listed.)
+    s = await showPart(<><Ways /><People /><Talk /></>);
     await s.run("ways");
     expect(rows()).toEqual(["One sentence at a time", "Speed reading", "Listen", "Text, spacing and colours"]);
   });

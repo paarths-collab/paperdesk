@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import type { AiErrorCode } from "../lib/ai";
 import { isOnline } from "../lib/online";
+import { serviceName } from "../lib/service";
 import "./ai-task.css";
 
 export interface Problem { code: AiErrorCode; message: string }
@@ -72,7 +73,7 @@ export function explainProblem(p: Problem): { title: string; detail: string; ret
   if (p.code === "network" && !isOnline()) return { title: "You’re offline", detail: "AI works again when you’re connected.", retry: true };
   const code: AiErrorCode = TITLE[p.code] ? p.code : "server";
   // "network" also stands for an answer that stopped half-way and for OpenAI not answering: the server was reached then.
-  const title = code !== "network" ? TITLE[code]! : /cut off|dropped while/i.test(p.message) ? "The answer was cut off" : /OpenAI/.test(p.message) ? "OpenAI didn’t answer" : TITLE.network!;
+  const title = code !== "network" ? TITLE[code]! : /cut off|dropped while/i.test(p.message) ? "The answer was cut off" : p.message.includes(serviceName()) ? `${serviceName()} didn’t answer` : TITLE.network!;
   // A message that begins with what the title says would say it twice.
   const straight = (s: string) => s.replace(/’/g, "'"), twice = !!p.message && straight(p.message).startsWith(straight(title));
   const said = !twice ? p.message : title === TITLE[code] ? "" : p.message.slice(title.length).replace(/^[.:,\s]+/, "");

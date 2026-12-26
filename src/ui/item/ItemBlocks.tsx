@@ -39,6 +39,7 @@ export function WhereYouAre({ doc, item }: { doc: Doc; item: Item }) {
       <p className="it-ways">
         <a href={hrefFor.read(doc.id, { do: "overview" })}><Icon name="bulb" />What is this about?</a>
         <a href={hrefFor.read(doc.id, { do: "listen" })}><Icon name="headphones" />Listen</a>
+        <a href={hrefFor.read(doc.id, { do: "podcast" })}><Icon name="podcast" />Two people talk about it</a>
         <a href={hrefFor.read(doc.id, { do: "sentence" })}><Icon name="sentence" />One sentence at a time</a>
       </p>
     </>

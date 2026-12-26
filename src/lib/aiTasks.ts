@@ -39,7 +39,7 @@ export const DATA_TASKS = {
   /** The ideas in a text and how they hang together, for the knowledge map. */
   concepts: thing({ concepts: list(thing({ name: text(60), what: text(240), quote }), 14), links: list(thing({ from: text(60), to: text(60), how: text(80) }), 24) }),
   /** Two people talking about the text, to listen to. */
-  podcast: thing({ title: text(120), lines: list(thing({ who: one("A", "B"), text: text(700) }), 60) }),
+  podcast: thing({ title: text(120), lines: list(thing({ who: one("A", "B"), text: text(700), quote }), 60) }),
   /** Is this worth reading, and for whom? */
   overview: thing({ about: text(500), points: list(text(240), 6), good: text(240), minutes: whole(0, 6000) }),
 } as const;

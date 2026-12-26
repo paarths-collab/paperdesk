@@ -3,9 +3,10 @@ import { basename, dirname } from "node:path";
 import { randomUUID } from "node:crypto";
 import { AiHttpError } from "./aiErrors";
 
-type Kind = "quick" | "deeper" | "web" | "voice";
-type Counts = Record<Kind, number>;
-const kinds: Kind[] = ["quick", "deeper", "web", "voice"];
+type Kind = "quick" | "deeper" | "web" | "voice" | "speech";
+/** "speech" (the paid voice) is only there once it has been used. */
+type Counts = Record<Exclude<Kind, "speech">, number> & { speech?: number };
+const kinds: Kind[] = ["quick", "deeper", "web", "voice", "speech"];
 const empty = (): Counts => ({ quick: 0, deeper: 0, web: 0, voice: 0 });
 const unavailable = () => new AiHttpError("server", "Paperdesk couldn't read or save its AI usage file. No paid request was sent. Check the usage data folder (.reader-data) and restart Paperdesk.");
 const locked = (path: string) => new AiHttpError("server", `Paperdesk's AI usage file is locked by ${basename(path)}. No paid request was sent. If no Paperdesk server is running, delete that lock file (it is also cleared automatically after ${STALE_LOCK_MS / 1000} seconds) and try again.`);
@@ -61,9 +62,10 @@ export function takeLocalUsage(path: string, kind: Kind, limit: number, now = Da
   const day = new Date(now).toISOString().slice(0, 10);
   return updateLocalFile(path, async () => {
     const counts = await read(path, day);
-    if (counts[kind] >= limit) return { result: -1 };
-    counts[kind]++;
-    return { result: counts[kind], data: { day, counts } };
+    const used = counts[kind] ?? 0;
+    if (used >= limit) return { result: -1 };
+    counts[kind] = used + 1;
+    return { result: used + 1, data: { day, counts } };
   });
 }
 

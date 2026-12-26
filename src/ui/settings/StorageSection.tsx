@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { forgetPictures, keepWholeLibrary, MOST, setKeepsPictures, stopPictures, useKeepsPictures, usePicturePause, type Pause } from "../../lib/pictureKeeper";
 import { keptPictures, type Kept } from "../../lib/pictures";
-import { filesSize, useLive } from "../deps";
+import { filesSize, removeAllSounds, soundSize, useLive } from "../deps";
 import { messageFor } from "../errors";
 import { toast } from "../toast";
 import { Row, Section, Switch } from "./parts";
@@ -27,6 +27,7 @@ export function StorageSection() {
     <Section id="storage" title="Local storage" lead="Your library is kept in this browser, so you can read it without a connection.">
       <Pictures />
       <OriginalFiles />
+      <Sound />
       <Protection />
       {/* Written by the build (scripts/licences.mjs). Whoever shares the software asks for this. */}
       <p className="muted small set-foot">Paperdesk is built with open-source software and typefaces: <a href="/licences.txt" target="_blank">licences of the software</a>, <a href="/typefaces.txt" target="_blank">licences of the typefaces</a>.</p>
@@ -63,9 +64,23 @@ function Pictures() {
   </>;
 }
 
+const NONE = { files: 0, bytes: 0 };
+
+/** What the paid voice has said, kept for listening again. */
+function Sound() {
+  const { files, bytes } = useLive(() => soundSize().catch(() => NONE), [], NONE);
+  if (!files) return null;
+  const remove = () => {
+    if (!confirm("Remove the sound made by the paid voice from this device?\n\nListening to it again would make it again, and that costs money.")) return;
+    removeAllSounds().then(() => toast("Sound removed from this device"), (e) => toast(messageFor(e), true));
+  };
+  return <Row name="Sound for listening" about={`Made by the paid voice and kept for listening without a connection: ${size(bytes)}.`}><button type="button" className="btn" onClick={remove}>Remove it</button></Row>;
+}
+
 function OriginalFiles() {
-  const { files, bytes } = useLive(() => filesSize().catch(() => ({ files: 0, bytes: 0 })), [], { files: 0, bytes: 0 });
-  return files ? <Row name="Files you added" about={`${count(files, "original file")}, ${size(bytes)}. They stay on this device.`} /> : null;
+  const all = useLive(() => filesSize().catch(() => NONE), [], NONE), sound = useLive(() => soundSize().catch(() => NONE), [], NONE);
+  const files = all.files - sound.files, bytes = all.bytes - sound.bytes;
+  return files > 0 ? <Row name="Files you added" about={`${count(files, "original file")}, ${size(bytes)}. They stay on this device.`} /> : null;
 }
 
 /** Whether the browser may clear the library when the device runs out of room. */

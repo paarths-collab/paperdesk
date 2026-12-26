@@ -42,7 +42,7 @@ export { findDoubles, findGroups, pairKey, saidProgress, saidTraces, tracesOf } 
 export {
   listCards, allCards, cardsFor, dueCards, addCards, addCard, updateCard, removeCard, gradeCard, undoGrade,
   listTasks, allTasks, addTask, updateTask, removeTask, listSessions, saveSession, removeSession,
-  listBookmarks, listPresets, savePreset, removePreset, getKept, listKept, keep, removeKept, putFile, getFile, removeFile, filesSize,
+  listBookmarks, listPresets, savePreset, removePreset, getKept, listKept, keep, removeKept, putFile, getFile, removeFile, filesSize, soundSize, removeAllSounds,
 } from "../lib/study";
 export { listHearts, setHeart } from "../lib/hearts";
 export { useLive } from "../lib/useLive";

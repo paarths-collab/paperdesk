@@ -417,9 +417,11 @@ export function updateDoc(id: string, patch: Partial<Doc>): Promise<Doc> {
 /** Move to Trash. Keep the full article and its annotations so it can be restored. */
 export function removeDoc(id: string): Promise<void> {
   return write((d) =>
-    d.transaction("rw", d.docs, d.outbox, d.meta, async () => {
+    d.transaction("rw", d.docs, d.outbox, d.meta, d.files, async () => {
       const old = await d.docs.get(id);
       if (!old || old.deleted) return;
+      // Sound made from it (study.ts) can be made again, and takes a lot of room.
+      await d.files.where("docId").startsWith(`sound:${id}:`).delete();
       await d.docs.put({ ...old, deleted: true, updatedAt: stamp(old.updatedAt) });
       await queue(d, "docs", id);
       await bumpDocsRev(d);

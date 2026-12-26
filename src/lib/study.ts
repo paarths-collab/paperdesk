@@ -152,6 +152,14 @@ export const putSound = (docId: string, key: string, blob: Blob): Promise<void> 
 export const getSound = (docId: string, key: string): Promise<LocalFile | undefined> => getFile(soundsOf(docId) + key);
 export const removeSounds = (docId: string): Promise<void> => write(async (d) => { await d.files.where("docId").startsWith(soundsOf(docId)).delete(); });
 
+/** All sound made here, of every item. It can all be made again. */
+export const removeAllSounds = (): Promise<void> => write(async (d) => { await d.files.where("docId").startsWith("sound:").delete(); });
+export async function soundSize(): Promise<{ files: number; bytes: number }> {
+  let files = 0, bytes = 0;
+  await db().files.where("docId").startsWith("sound:").each((f) => { files++; bytes += f.size; });
+  return { files, bytes };
+}
+
 /** How much room the files kept here take: originals and sound. */
 export async function filesSize(): Promise<{ files: number; bytes: number }> {
   let files = 0, bytes = 0;

@@ -306,6 +306,11 @@ async function check() {
       await expectMark(page, 'kit-word', /\S/);
       await press(/^Pause$/);
     });
+    await step('without AI, two people talking gives way to reading it aloud', async () => {
+      await go(`#/read/${item}?do=podcast`);
+      await page.getByRole('button', { name: 'Listen to it read aloud' }).waitFor();
+      await page.keyboard.press('Escape');
+    });
     await step('a search finds words in a text, and a note is written', async () => {
       await go('#/explore?q=beetle');
       await page.locator('a[data-hit]').filter({ hasText: 'Every beetle stops the walk' }).first().waitFor();
@@ -619,7 +624,7 @@ async function check() {
     });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
-      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/explore?ask=street', `#/explore?compare=${item}`, '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/map', '#/map?c=attention', '#/bring', '#/recovery', '#/setup', `${read}?do=overview`, read];
+      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/explore?ask=street', `#/explore?compare=${item}`, '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/map', '#/map?c=attention', '#/bring', '#/recovery', '#/setup', `${read}?do=overview`, `${read}?do=podcast`, read];
       const over = { w: 'Ways to read', r: 'Reading help', c: 'Contents', t: 'Reading settings', o: 'One sentence at a time', q: 'Quick check', p: 'Main points', '?': 'Keyboard shortcuts', '\\': 'Side panel', l: 'Listening' };
       const wrong = new Map();
       let looked = 0;
