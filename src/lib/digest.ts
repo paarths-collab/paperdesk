@@ -71,21 +71,40 @@ const QUOTED = /“([^“”\n]+)”|„([^“”\n]+)[“”]|«([^«»\n]+)»|
 /** A line of talk that opens with a dash. */
 const DASHED = /^[ \t]*[—–―][ \t]*\p{L}/gmu;
 /** Ways of speaking that a report seldom uses. */
-const VIVID = /[”’"»][^\n]{0,20}?\b(?:cried|whispered|shouted|muttered|exclaimed|murmured|sighed|thought)\b/u;
+const VIVID = /[”’'"»][^\n]{0,20}?\b(?:cried|whispered|shouted|muttered|exclaimed|murmured|sighed|thought)\b/u;
+/** Who is said to have spoken, after the words or before the verb: "said his brother", "Tom said". */
+const WHO = "(he|she|they|I|(?:the|a|an|his|her|their|my|our|one)\\s+\\p{Ll}+|\\p{Lu}\\p{Ll}+(?:\\s+\\p{Lu}\\p{Ll}+)?)";
+const SPOKE = "(?:said|says|asked|replied|cried|answered|added|told|explained|warned)";
+const SPEAKERS = new RegExp(`[”’"'»],?\\s+(?:${SPOKE}\\s+${WHO}|${WHO}\\s+${SPOKE}(?![\\p{L}]))`, "gu");
+/** Words said to somebody's face. */
+const TO_SOMEONE = /(?<![\p{L}])(?:you|your|yours)(?![\p{L}])/iu;
 
-/** Is there much talk in it, told the way a story tells it? A report quotes people too, but it has its dates and figures. */
+/**
+ * Talk with figures in it reads as a report only when that is clear: many figures for the talk there is, or speakers
+ * who are named, none of them coming back and none speaking to anybody. A story has its dates and hours too.
+ */
+function reports(text: string, quotes: readonly string[]): boolean {
+  const figures = text.match(/\d+/g)?.length ?? 0;
+  if (figures < 2) return false;
+  if (figures >= quotes.length * 2) return true;
+  const who = [...text.matchAll(SPEAKERS)].map((m) => (m[1] ?? m[2]).toLowerCase());
+  return who.length > 0 && new Set(who).size === who.length && !quotes.some((q) => TO_SOMEONE.test(q));
+}
+
+/** Is there much talk in it, told the way a story tells it? A report quotes people too. */
 function talks(text: string): boolean {
-  let said = 0, lively = VIVID.test(text);
+  const quotes: string[] = [];
+  let lively = VIVID.test(text);
   for (const m of text.matchAll(QUOTED)) {
     const words = m.slice(1).find(Boolean)!.trim();
     // A word or two marked out ("so-called") inside a line is not someone speaking.
     const opens = !m.index || text[m.index - 1] === "\n";
     if (!opens && !/[,.!?…。！？،؟]$/.test(words) && text[m.index + m[0].length] !== "," && words.split(/\s+/).length < 4 && !m[5] && !m[6]) continue;
-    said++;
+    quotes.push(words);
     lively ||= /[!?！？؟]$/.test(words);
   }
   const dashed = text.match(DASHED)?.length ?? 0;
-  return said + dashed >= Math.max(3, Math.ceil(text.length / 3000)) && (lively || dashed > 2 || (text.match(/\d+/g)?.length ?? 0) < 2);
+  return quotes.length + dashed >= Math.max(3, Math.ceil(text.length / 3000)) && (lively || dashed > 2 || !reports(text, quotes));
 }
 
 /** Much of a story should not be picked out before it is read. When it can't be told, it is taken for one. */

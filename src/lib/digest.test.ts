@@ -58,9 +58,28 @@ describe("before reading", () => {
     expect(told("«Где ты был?» — спросила она.", "«Гулял».", "«Ты лжёшь!»")).toBe(true);
     expect(told("„Wo warst du?“, fragte sie.", "„Draußen.“", "„Du lügst!“")).toBe(true);
   });
+  it("isn't talked out of a story by its date and its hours", () => {
+    const story = [
+      "Tom Barrow came home to the farm on 31 March 1931, and nobody was there to meet him.",
+      "“You are late,” said his brother from the barn.",
+      "“The train stood at Carden for 2 hours,” said Tom.",
+      "“There was a letter for you,” said Edwin, and he looked away.",
+      "“I burnt the letter,” said Edwin. “I was ashamed.”",
+      "“Then tell me what it said,” said Tom.",
+      "“We will go together,” said Tom.",
+    ];
+    expect(isStory("General", story.join("\n"))).toBe(true);
+    // Also when nobody in it speaks to anybody: the same ones keep answering.
+    expect(isStory("General", story.filter((l) => !/you|me /.test(l)).join("\n"))).toBe(true);
+    // And where who speaks can't be made out, it can't be told.
+    expect(isStory("General", "Il rentra le 31 mars 1931, après 2 heures.\n« Il est tard. »\n« Le train attendait. »\n« La lettre est brûlée. »")).toBe(true);
+  });
   it("doesn't take a report for a story because it quotes people", () => {
     const news = ["The council voted on 4 May to close 2 bridges.", ...["the mayor", "a driver", "Anna Hill", "a spokesman", "the engineer", "one resident"].map((who) => `“We will have to wait and see,” said ${who}.`)].join("\n");
     expect(isStory("General", news)).toBe(false);
+    // Full of figures, the same person may well be heard twice.
+    const figures = ["Sales rose 4% to 320 million in 2025, from 307 million in 2024, over 12 months.", "“We are pleased with the year,” Hill said.", "“Costs fell by 3%,” Hill said.", "“The next year looks steady,” she said."].join("\n");
+    expect(isStory("General", figures)).toBe(false);
     expect(isStory("Science", "The so-called “spotlight” and the “filter” and the “gate” are three pictures of attention.")).toBe(false);
   });
 });
