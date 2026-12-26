@@ -143,13 +143,20 @@ describe("a note and an item kept away from AI", () => {
 
   it.each([
     ["a block of code", `\`\`\`\nsee ${TITLE}\n\`\`\``],
-    ["the language of a block of code", `\`\`\`${TITLE.replace(/ /g, "\u00a0")}\nx = 1\n\`\`\``],
     ["a fold's title", `<details>\n<summary>${TITLE}</summary>\n\nInside\n\n</details>`],
     ["a table and a check list", `| a | b |\n|---|---|\n| ${TITLE} | x |\n\n- [ ] read ${TITLE}`],
   ])("sends nothing of the name from %s", async (_what, md) => {
     await letter(TITLE, { noAi: true });
     expect(await body(`Kept line.\n\n${md}`)).toContain("Kept line.");
-    expect((await body(md)).replace(/\u00a0/g, " ")).not.toContain(TITLE);
+    expect(await body(md)).not.toContain(TITLE);
+  });
+
+  it("sends nothing of the name from the language a block of code says it is in", async () => {
+    await letter(TITLE, { noAi: true });
+    const block = { type: "codeBlock", attrs: { language: TITLE }, content: [{ type: "text", text: "x = 1" }] };
+    const about = JSON.stringify((await aboutNote("", "x", { type: "doc", content: [block] })).context);
+    expect(about).toContain("x = 1");
+    expect(about).not.toContain(TITLE);
   });
 });
 
