@@ -421,6 +421,15 @@ describe("written in from elsewhere, or by a newer Paperdesk", () => {
     expect(counted).toHaveBeenLastCalledWith(6);
   });
 
+  it("takes the cursor in the same moment, so that no key falls through to the page", async () => {
+    const { el, handle, editor } = await open();
+    act(() => {
+      handle.current!.insertBlocks([], { focus: true });
+      expect(document.activeElement).toBe(editor.view.dom); // before anything is awaited
+    });
+    expect(el.contains(document.activeElement)).toBe(true);
+  });
+
   it("goes on in the recovered note once nothing typed is waiting, under a name that says so", async () => {
     const moved = vi.fn();
     vi.mocked(deps.saveNote).mockImplementation(async (d) => makeNote({ ...(d as object), id: "other", title: "Recovered: Garden", updatedAt: 3 }));
