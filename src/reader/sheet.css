@@ -86,7 +86,7 @@ textarea.rx-field{min-height:110px;resize:vertical}
 .rx-dock-item{pointer-events:auto;max-width:100%}
 [data-focus="on"] .rx-dock{left:var(--pl,0px)}
 /* In focus mode, help and notes sit in the bottom corners. Where there is no room beside them, bars and offers stay above them, or their × can't be pressed. */
-@media (max-width:700px){[data-focus="on"] .rx-dock{bottom:max(var(--rx-dock,16px),68px + env(safe-area-inset-bottom,0px))}}
+@media (max-width:700px){[data-focus="on"] .rx-dock{bottom:max(var(--rx-dock,16px),64px + env(safe-area-inset-bottom,0px))}}
 /* A bar of small round buttons and a word or two. */
 .rx-bar{display:flex;align-items:center;gap:2px;min-height:48px;padding:2px 6px;border:1px solid var(--rule);border-radius:99px;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:var(--lift-2);color:var(--ink)}
 .rx-bar button{all:unset;box-sizing:border-box;cursor:pointer;min-width:44px;height:44px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:99px;font-weight:600;font-size:14px}
@@ -103,12 +103,33 @@ textarea.rx-field{min-height:110px;resize:vertical}
 /* Phones: the buttons go under the words, the × into the corner, so two longer names still fit next to each other. */
 @media (max-width:639px){
   .rx-offer{position:relative;flex-wrap:wrap;padding:14px 50px 8px 16px}
+  /* The words take the first line, with or without an icon beside them: the buttons go under them. */
+  .rx-offer > .rx-words{flex-basis:60%}
   .rx-offer-acts{flex:1 1 100%;flex-wrap:wrap;justify-content:flex-end;margin-right:-42px}
   .rx-offer-acts .rx-offer-x{position:absolute;top:2px;right:2px;width:44px}
   .rx-dock-item:has(.rx-offer){width:100%}
-  /* One thing at a time: the way back (to where you were, or to the voice) waits until the offer is answered. */
-  .rx-dock:has(.rx-offer) .rx-dock-item:has(:is(.nv-back,.ln-back)){display:none}
 }
+/* Phones: the bars never take more than a quarter of the screen. The small ones (the mood, the minutes) share a row,
+   the rows are as low as a thumb allows, and only one message is up at a time. Also for a phone on its side. */
+@media (max-width:639px), (pointer:coarse) and (max-height:500px){
+  .rx-dock{flex-direction:row;flex-wrap:wrap;justify-content:center;align-content:flex-end;align-items:center;gap:2px 8px}
+  .rx-dock .rx-bar:not(.sn-pill){min-height:46px;padding-block:0}
+  .rd-pocket .dock{padding-bottom:calc(4px + env(safe-area-inset-bottom,0px))}
+  .rd-pocket .dock > .ln-phone{padding-block:2px;margin-bottom:0!important}
+  .rd-pocket .dock > .ln-phone button{height:44px}
+  .rx-offer{padding-block:8px 2px}
+  /* With one button there is room for it beside the words. */
+  .rx-offer:has(.rx-offer-acts button:first-child + .rx-offer-x){flex-wrap:nowrap;gap:8px;padding:2px 2px 2px 14px}
+  .rx-offer:has(.rx-offer-acts button:first-child + .rx-offer-x) .rx-offer-acts{flex:none;flex-wrap:nowrap;margin:0}
+  .rx-offer:has(.rx-offer-acts button:first-child + .rx-offer-x) .rx-offer-x{position:static}
+  /* An offer waits for nothing else; a way back, or a mood being said in full, stands for the small ones. */
+  .rx-dock:has(.rx-offer) .rx-dock-item:not(:has(.rx-offer)){display:none}
+  .rx-dock:has(:is(.nv-back,.ln-back,.ck-bar,.af-atonce)) .rx-dock-item:has(:is(.wy-pill,.wy-visit,.sn-pill)){display:none}
+  .rx-dock:has(.wy-visit) .rx-dock-item:has(:is(.sn-pill,.rm-bar)){display:none}
+}
+/* The Layout sheet stays open after a reset, so the way to undo it lies over that sheet. */
+body:has(.lay-scrim) .rx-dock{z-index:96}
+body:has(.lay-scrim) .rx-dock-item:not(:has(.rx-offer)){display:none}
 
 /* ── Reading help, always there ── */
 .help-btn{all:unset;box-sizing:border-box;cursor:pointer;display:grid;place-items:center;color:var(--ink)}

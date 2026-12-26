@@ -12,10 +12,14 @@ const SHRINK_AFTER = 15;
 export function JustForNow() {
   const r = useReader(), { visit, attention } = r, { keep, back } = useVisitEnd();
   const box = useRef<HTMLDivElement>(null);
-  const [small, setSmall] = useState(false);
+  /** Folded or opened, once that was decided; null: not yet. */
+  const [folded, setSmall] = useState<boolean | null>(null);
   const id = visit?.preset.id;
-  // Another preset: say so in full first.
-  useEffect(() => { setSmall(false); }, [id]);
+  // On a phone with another bar there (the guide, the voice, the minutes) it starts small: one row, not two.
+  const phone = r.size === "phone", crowded = phone && (r.settings.modes.guide !== "off" || !!r.narr?.active || !!visit?.preset.minutes);
+  const small = folded ?? crowded;
+  // Another preset: say so again.
+  useEffect(() => { setSmall(null); }, [id]);
   // It is under a sheet or a window while one is open, so that time doesn't count.
   const covered = r.sheet !== null;
   useEffect(() => {
@@ -30,7 +34,7 @@ export function JustForNow() {
   return (
     <InDock place="visit">
       {small ? (
-        <button type="button" className="wy-pill" aria-label={`${name}, just for now. Keep it or go back`} onClick={() => { setSmall(false); setTimeout(() => box.current?.focus()); }}><span>{label}</span></button>
+        <button type="button" className="wy-pill" aria-label={`${name}, just for now. Keep it or go back`} onClick={() => { setSmall(false); setTimeout(() => box.current?.focus()); }}><span>{label}{phone && <> <i>just for now</i></>}</span></button>
       ) : (
         <div className="rx-bar wy-visit" ref={box} role="group" aria-label={`${name}, just for now`} tabIndex={-1}>
           <span className="wy-now" role="status">{label}<span>just for now</span></span>
