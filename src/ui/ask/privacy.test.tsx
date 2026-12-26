@@ -174,6 +174,7 @@ describe("the library in Home’s chat", () => {
     const el = await inHome("sleep");
     await until(() => expect(el.querySelector(".hc-compose small")!.textContent).toContain("sent to Otherco"));
     expect(el.querySelector(".hc-compose small")!.textContent).not.toContain("OpenAI");
+    await until(() => expect(el.querySelector(".hc-answer .rp-answer")?.textContent).toContain("x")); // or the question would go out during the next test
     forgetService();
   });
 

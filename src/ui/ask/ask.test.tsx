@@ -22,6 +22,7 @@ beforeEach(async () => {
   sent = []; answer = says("Sleep strengthens memory [p1].");
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     if (String(url).endsWith("/usage")) return Response.json({ day: "2026-01-01", available: true });
+    if (init!.signal?.aborted) throw new DOMException("Aborted", "AbortError"); // as fetch does: a stopped question doesn't go
     sent.push(JSON.parse(String(init!.body)));
     return answer();
   }));
@@ -89,6 +90,8 @@ describe("asking the library", () => {
     const el = await open("#/explore?ask=sleep");
     await click(await seen(el, ".ask-do button", "Ask"));
     await seen(el, ".ask-small", "1 item is kept away from AI and wasn’t used.");
+    await seen(el, ".ask-from", "From "); // the request has gone and been answered: only then is there something to look into
+    expect(sent).toHaveLength(1);
     expect(JSON.stringify(sent)).not.toContain("Sleep sorts the day");
   });
   it("sends nothing when the library has nothing about it", async () => {
