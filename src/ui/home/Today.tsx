@@ -1,6 +1,6 @@
 // The top of Home: reading first, then how you feel, how the day goes, and what to do. One calm block that stays
 // within a phone's first screen. Each part shows only when it has something to show.
-import { useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import { ownPace } from "../../lib/habit";
 import { genreColor } from "../../lib/palette";
 import { MOODS, type MoodId } from "../../lib/presets";
@@ -13,6 +13,7 @@ import { comingUp, countToday, minutesFor } from "../practice/sitting";
 import { nextShort } from "../practice/wording";
 import { goalText, goalToday, moodHref, newestUnread, shareLines, timeLeft, underWay, urgency, type GoalToday } from "./logic";
 import "./today.css";
+import { usePhone } from "./usePhone";
 import type { TodayData } from "./useToday";
 
 /** Small lines in the block at most (others under way, flashcards, actions): as many as a phone's first screen has room for,
@@ -20,11 +21,6 @@ import type { TodayData } from "./useToday";
 const linesFor = (width: number, height: number) => (width >= 640 || height >= 900 ? 5 : height >= 700 ? 4 : 2);
 /** Reminders at most; they are shown even when that is a line too many. */
 const REMINDERS = 3;
-
-/** On a phone the bar at the bottom has no room for Practice (feed.css), so Home leads there whenever there are cards. */
-const phoneQuery = () => window.matchMedia?.("(max-width: 639.98px)");
-const watchPhone = (on: () => void) => { const q = phoneQuery(); q?.addEventListener("change", on); return () => q?.removeEventListener("change", on); };
-const usePhone = () => useSyncExternalStore(watchPhone, () => !!phoneQuery()?.matches);
 
 /** The one thing to go on with: its cover, how far it is, how long it still takes, and one large button. */
 function Reading({ d, begun, pace }: { d: Doc; begun: boolean; pace: number }) {
@@ -82,6 +78,7 @@ export function Today({ docs, data: { now, settings, sessions, tasks, cards }, a
   const pace = useMemo(() => ownPace(sessions, now), [sessions, now]);
   const begun = useMemo(() => underWay(docs), [docs]);
   const item = begun[0] ?? newestUnread(docs);
+  // A phone's bar at the bottom has no room for Practice (feed.css), so Home leads there whenever there are cards.
   const { perDay } = settings.recall, due = countToday(cards, perDay, now), practice = usePhone() ? cards.length > 0 : due > 0;
   const next = due ? null : comingUp(cards, perDay, now);
   const goal = goalToday(sessions, settings.goal.minutes, now);

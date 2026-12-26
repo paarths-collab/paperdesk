@@ -56,13 +56,13 @@ it("keeps what was typed in the box until it is saved or cleared, also when the 
   expect(box().value).toBe("");
 });
 
-it("previews a sample without writing, then saves it on bookmark", async () => {
+it("previews a sample without writing, then saves it when asked", async () => {
   const el = await render(<Home />);
   await click(el.querySelector(".feed-open"));
   expect(el.querySelector("#preview-title")?.textContent).toBeTruthy();
   expect(deps.saveDoc).not.toHaveBeenCalled();
   await click(el.querySelector('[aria-label="Close preview"]'));
-  await click(el.querySelector(".feed-mark"));
+  await click(el.querySelector("button.feed-link"));
   expect(deps.saveDoc).toHaveBeenCalledTimes(1);
   expect(deps.saveDoc).toHaveBeenCalledWith(expect.objectContaining({sourceKey: expect.stringMatching(/^edition:/)}));
 });
@@ -172,6 +172,22 @@ it("stops a streaming reply and makes a failed question editable", async () => {
   await submit(el.querySelector(".hc-compose"));
   expect(el.querySelector(".hc-log")?.textContent).toContain("Connection lost");
   expect(vi.mocked(deps.askAi).mock.calls[1][0].history).toEqual([]);
+});
+
+it("has one control for a post besides the heart, which on a phone stands beside it", async () => {
+  vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ addedAt: 3 })]);
+  vi.mocked(deps.listNotes).mockResolvedValue([makeNote()]);
+  const controls = (el: Element, part: string) => [...el.querySelectorAll(`.feed-post ${part} :is(a, button)`)].map((b) => b.textContent || b.getAttribute("aria-label"));
+  let el = await render(<Home />);
+  expect(el.querySelectorAll(".feed-post .feed-link")).toHaveLength(2);
+  expect(el.querySelector('[aria-label="View in library"]')).toBeNull();
+  expect(controls(el, "header").sort()).toEqual(["Details", "Edit"]);
+  cleanup();
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(max-width: 639.98px)", addEventListener() {}, removeEventListener() {} }));
+  el = await render(<Home />);
+  expect(controls(el, "header")).toEqual([]);
+  expect(controls(el, "footer").slice(0, 2)).toEqual(["Like", expect.stringMatching(/Details|Edit/)]);
+  vi.unstubAllGlobals();
 });
 
 it("recommends only what isn't in the library, so nothing under way stands there a second time", async () => {

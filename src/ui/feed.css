@@ -95,17 +95,15 @@
 .ui .feed-open { display:flex; flex-direction:column; align-items:start; justify-content:flex-end; text-align:left; width:100%; min-height:inherit; padding:30px 16px 16px; gap:8px; overflow-wrap:anywhere; }
 .ui .feed-source { font:600 11px/20px var(--compact); letter-spacing:.2px; text-transform:uppercase; }
 .ui .feed-open strong { font-size:17px; line-height:24px; font-weight:600; }
-.ui .feed-open :is(strong,.feed-intro) { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; padding-right:38px; }
+.ui .feed-open :is(strong,.feed-intro) { display:-webkit-box; -webkit-line-clamp:3; -webkit-box-orient:vertical; overflow:hidden; }
 .ui .feed-intro { font-size:13px; line-height:20px; color:#eee; }
-.ui .feed-mark { position:absolute; right:16px; bottom:16px; width:32px; height:32px; display:grid; place-items:center; background:#ffffff28; border-radius:8px; }
-.ui .feed-mark:hover { background:#ffffff50; }
-.ui .feed-mark .filled { fill:currentColor; }
 .ui .feed-text { display:-webkit-box; -webkit-line-clamp:10; -webkit-box-orient:vertical; overflow:hidden; white-space:pre-wrap; font-size:16px; line-height:24px; overflow-wrap:anywhere; }
 .ui .feed-body footer { display:flex; gap:16px; margin:8px 0 0 -8px; color:var(--muted); }
-.ui .feed-body footer button { width:34px; height:32px; display:grid; place-items:center; border-radius:50%; }
-.ui .feed-body footer button:hover { background:var(--chip); color:var(--ink); }
+.ui .feed-body footer button:not(.feed-link) { width:34px; height:32px; display:grid; place-items:center; border-radius:50%; }
+.ui .feed-body footer button:not(.feed-link):hover { background:var(--chip); color:var(--ink); }
 .ui .feed-body footer button[aria-pressed=true] { color:#e34755; }
 .ui .feed-body footer button[aria-pressed=true] svg { fill:currentColor; }
+.ui .feed-body footer .feed-link { margin:0; align-self:center; }
 .ui .feed-body .i { width:18px; height:18px; stroke-width:1.6; }
 .ui .feed-aside { display:grid; gap:16px; min-width:0; position:sticky; top:24px; }
 .ui .feed-aside section { padding:16px; border:1px solid var(--rule); border-radius:12px; min-width:0; }
@@ -159,7 +157,6 @@
   .ui .feed-open { padding:48px 12px 12px; gap:4px; }
   .ui .feed-open strong { font-size:16px; line-height:21px; }
   .ui .compose-trigger { height:58px; padding:10px 12px; }
-  .ui .feed-mark { bottom:10px; right:10px; }
 }
 
 /* Border-only cards for saved text and PDFs without a lead image. */
@@ -168,7 +165,6 @@
   &::before { content:none; }
   .feed-open { padding:16px; }
   .feed-intro, .feed-source { color:var(--muted); }
-  .feed-mark { background:var(--chip); }
 }
 
 /* Inbox */

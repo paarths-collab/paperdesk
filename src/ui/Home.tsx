@@ -20,6 +20,7 @@ import { Cover } from "./Cover";
 import { HomeWelcome, SetupLine } from "./Dashboard";
 import { forTonight } from "./home/logic";
 import { Today } from "./home/Today";
+import { usePhone } from "./home/usePhone";
 import { useToday } from "./home/useToday";
 import { InstallHint } from "./pwa";
 
@@ -107,6 +108,7 @@ export function Home() {
   const docs = useLive<Doc[] | null | Error>(() => listDocs().catch(() => new Error("Couldn’t open your library.")), [], null);
   const notes = useLive<Note[] | null | Error>(() => listNotes().catch(() => new Error("Couldn’t open your notes.")), [], null);
   const today = useToday();
+  const phone = usePhone();
   const tonight = useMemo(() => (Array.isArray(docs) && today ? forTonight(docs, ownPace(today.sessions, today.now)) : []), [docs, today?.sessions, today?.now]);
   const [draft, setDraft] = useState<string>();
   const [preview, setPreview] = useState<NewDoc>();
@@ -197,14 +199,16 @@ export function Home() {
             const liked = likes.includes(p.key);
             const text = article?.text || note?.text || "";
             const left = mode === "Finish tonight" && tonight.find(x => x.d === article);
+            // One thing to do with a post besides the heart. On a phone it stands beside the heart, away from the AI button.
+            const action = note ? <a className="feed-link" href={hrefFor.notes(note.id)}>Edit</a>
+              : article!.id ? <a className="feed-link" href={hrefFor.item(article!.id)}>Details</a>
+              : <button className="feed-link" disabled={saving} onClick={() => void save(article!)}>Save</button>;
             return <article className="feed-post" key={p.key}>
               {article?.leadImage ? <img className="feed-avatar" src={article.leadImage} alt="" referrerPolicy="no-referrer" />
                 : <span className="personal-avatar">{label[0]}</span>}
               <div className="feed-body">
                 <header><strong>{label}</strong><span>{p.time ? ago(p.time) : "Sample"}</span>
-                  {article && (article.id ? <a className="feed-link" href={hrefFor.item(article.id)}>Details</a>
-                    : <button className="feed-link" disabled={saving} onClick={() => void save(article)}>Save</button>)}
-                  {note && <a className="feed-link" href={hrefFor.notes(note.id)}>Edit</a>}
+                  {!phone && action}
                 </header>
                 {article && <div className="feed-card">
                   {image && <img alt="" className="feed-image" src={image} loading="lazy" referrerPolicy="no-referrer" onError={e => { e.currentTarget.hidden = true; }} />}
@@ -213,14 +217,11 @@ export function Home() {
                     <strong>{article.title}</strong>
                     <span className="feed-intro">{article.summary || text.slice(0, 350).split("\n")[0]}</span>
                   </button>
-                  <button className="feed-mark" aria-label={article.id ? "View in library" : "Save to library"} disabled={saving}
-                    onClick={() => article.id ? navigate(hrefFor.item(article.id)) : void save(article)}>
-                    <Icon name="bookmark" className={article.id ? "filled" : ""} />
-                  </button>
                 </div>}
                 {note && <a className="feed-text" href={hrefFor.notes(note.id)}>{text || note.title || "Untitled note"}</a>}
                 <footer>
                   <button title="Like" aria-label="Like" aria-pressed={liked} onClick={() => toggleLike(p.key)}><Icon name="heart" /></button>
+                  {phone && action}
                   <button title="Write a note" aria-label="Write a note" onClick={() => setDraft((article?.title || note?.title || "") + "\n")}><Icon name="bubble" /></button>
                   <button title="Copy text" aria-label="Copy text" onClick={() => void copy(text)}><Icon name="copy" /></button>
                   {article?.url && <button title="Copy source link" aria-label="Copy source link" onClick={() => void copy(article.url)}><Icon name="share" /></button>}
