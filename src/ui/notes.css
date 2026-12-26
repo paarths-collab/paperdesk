@@ -106,6 +106,8 @@
 .ui .note-prose h2 { font-size: 1.3em; }
 .ui .note-prose h3 { font-size: 1.1em; }
 .ui .note-prose ul, .ui .note-prose ol { margin: 0 0 .8em; padding-left: 1.5em; }
+.ui .note-prose ul { list-style: disc; }
+.ui .note-prose ol { list-style: decimal; }
 .ui .note-prose li > p { margin: 0 0 .25em; }
 .ui .note-prose a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
 .ui .note-prose mark { background: var(--note-mark); color: inherit; padding: .08em .12em; border-radius: 3px; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
