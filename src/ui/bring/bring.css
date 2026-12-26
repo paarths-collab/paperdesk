@@ -43,7 +43,11 @@
 .ui .bring-title { box-sizing: border-box; flex-basis: 100%; padding: 6px 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; }
 .ui .bring-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 4px; }
 .ui .bring-change { margin-left: -10px; }
+.ui .bring-ask { display: flex; flex-direction: column; align-items: flex-start; }
+.ui .bring-ask .btn { margin-left: -10px; }
 .ui .bring-hand { margin: 8px 0; }
+.ui .bring-undo .btn { margin-left: -10px; }
+.ui .bring-undo p { margin: 0; }
 .ui .bring-hand .btn { margin-left: -10px; }
 .ui .bring select { max-width: 100%; min-height: 32px; padding: 0 8px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); font: inherit; font-size: .875rem; }
 

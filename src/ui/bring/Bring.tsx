@@ -2,8 +2,9 @@
 // of their files, and nothing is saved before it has been shown. Everything is read on this device.
 import { useEffect, useRef, useState, type DragEvent } from "react";
 import { readFiles, readPasted, type Sorted } from "../../lib/bring/detect";
-import { bookKey, joinBooks, mergeMarks } from "../../lib/bring/match";
-import { canUndo, planBooks, saveBooks, saveWords, undoImport, type Saved } from "../../lib/bring/save";
+import { joinBooks, keyOf, mergeMarks } from "../../lib/bring/match";
+import { planBooks, saveBooks, saveWords, type Saved } from "../../lib/bring/save";
+import { lastImportSaid, undoImport, type Undone } from "../../lib/bring/undo";
 import { emptyRead, type BookIn, type Read, type Source } from "../../lib/bring/types";
 import { wasStopped } from "../../lib/import/steps";
 import { getDoc } from "../../lib/repo";
@@ -18,7 +19,8 @@ import { FROMS, GUIDES, type From, type What } from "./guide";
 import { Preview, worth, type Choice } from "./Preview";
 import "./bring.css";
 
-interface Found { read: Read; files: File[]; choices: Choice[]; extra: string[][]; words: boolean }
+interface Found { read: Read; files: File[]; choices: Choice[]; words: boolean }
+type Last = NonNullable<Awaited<ReturnType<typeof lastImportSaid>>>;
 
 const path = (from?: From, what?: What, way = 0) => {
   const p = new URLSearchParams();
@@ -29,13 +31,34 @@ const path = (from?: From, what?: What, way = 0) => {
   return hrefFor.bring() + (q ? `?${q}` : "");
 };
 
+const times = (n: number, one: string, more = `${one}s`) => `${n.toLocaleString("en-GB")} ${n === 1 ? one : more}`;
+
+/** What "Undo your last import" would take away, said before it is pressed. */
+function wouldTake({ titles, highlights, words, when }: Last): string {
+  const from = titles.length === 1 ? `“${titles[0]}”` : times(titles.length, "book");
+  const what = [highlights ? `the ${times(highlights, "highlight")} from ${from}` : titles.length ? `the changes to ${from}` : "", words ? times(words, "word card") : ""].filter(Boolean).join(" and ");
+  const day = when ? `, added on ${new Date(when).toLocaleDateString("en-GB", { day: "numeric", month: "long" })}` : "";
+  return `It takes away ${what}${day}. What you have changed or added since stays.`;
+}
+
+/** After undoing: what stayed, and why. */
+function stayed({ highlights, words, notes, items }: Undone): string[] {
+  const kept = [highlights && times(highlights, "highlight"), words && times(words, "word card")].filter(Boolean).join(" and ");
+  return [
+    "The import was undone.",
+    kept && `${kept} stayed, because you have used or changed ${highlights + words === 1 ? "it" : "them"} since.`,
+    notes && `${times(notes, "note")} you have changed since stayed as you left ${notes === 1 ? "it" : "them"}.`,
+    items.length && `${items.length === 1 ? `“${items[0]}” stays` : `${times(items.length, "book")} stay`} in your library, with what you have added.`,
+  ].filter((s): s is string => !!s);
+}
+
 /** The books with their plans; titles and ticks the person set before are kept. */
 async function plan(books: BookIn[], extra: string[][], before: Choice[] = []): Promise<Choice[]> {
   const was = new Map(before.map((c) => [c.plan.book, c]));
   return (await planBooks(books, extra)).map((p) => {
     const old = was.get(p.book);
     if (old && old.plan.title !== old.plan.book.title) p.title = old.plan.title;
-    return { plan: p, include: old ? old.include : worth(p) && !p.known?.removed };
+    return { plan: p, include: old ? old.include : worth(p) && (!p.known?.removed || !!p.known.record.undone) };
   });
 }
 
@@ -51,7 +74,7 @@ export default function Bring() {
   const [found, setFound] = useState<Found | null>(null);
   const [done, setDone] = useState<{ saved: Saved & { words: number; files: number }; docs: Doc[] } | null>(null);
   const [said, setSaid] = useState<string[]>([]);
-  const [undoable, setUndoable] = useState(false);
+  const [last, setLast] = useState<Last | null>(null);
   const stop = useRef<AbortController | null>(null);
   const head = useRef<HTMLHeadingElement>(null);
   const step = done ? "done" : found ? "preview" : `${from}|${what}|${way}`;
@@ -63,7 +86,7 @@ export default function Bring() {
     first.current = "";
     head.current?.focus();
   }, [step]);
-  useEffect(() => { void canUndo().then(setUndoable, () => {}); }, [done]);
+  useEffect(() => { void lastImportSaid().then(setLast, () => {}); }, [done]);
   useEffect(() => () => stop.current?.abort(), []);
   // Why nothing came in is said below the drop area: it is brought into view, above the bar at the foot of a phone.
   const trouble = useRef<HTMLDivElement>(null);
@@ -90,8 +113,9 @@ export default function Bring() {
     const before = found?.choices ?? [];
     const books = joinBooks([...before.map((c) => c.plan.book), ...read.books]);
     const merged: Read = { books, words: [...all.words, ...read.words], skipped: [...all.skipped, ...read.skipped], notes: [...new Set([...all.notes, ...read.notes])] };
-    const extra = books.map((b) => found?.extra[before.findIndex((c) => c.plan.book === b)] ?? []);
-    setFound({ read: merged, files, extra, choices: await plan(books, extra, before), words: found?.words ?? true });
+    // Books joined by hand stay joined.
+    const extra = books.map((b) => before.find((c) => c.plan.book === b)?.plan.keys ?? []);
+    setFound({ read: merged, files, choices: await plan(books, extra, before), words: found?.words ?? true });
   };
 
   const run = async (label: string, job: (signal: AbortSignal) => Promise<void>) => {
@@ -121,22 +145,29 @@ export default function Bring() {
   });
 
   const undo = () => void run("Undoing", async () => {
-    await undoImport();
+    const [first, ...more] = stayed(await undoImport());
     setDone(null);
-    setUndoable(false);
-    toast("The import was undone.");
+    setLast(null);
+    // What stayed, and why, stays on the page to be read.
+    if (more.length) setSaid([[first, ...more].join(" ")]);
+    else toast(first);
   });
 
   const change = (choices: Choice[]) => setFound((f) => f && { ...f, choices });
   const join = (at: number, into: number) => found && void run("Joining", async () => {
     const a = found.choices[at].plan, b = found.choices[into].plan;
     const book: BookIn = { ...b.book, author: b.book.author || a.book.author, url: b.book.url || a.book.url, marks: mergeMarks(b.book.marks, a.book.marks).marks };
-    const extra = [...(found.extra[into] ?? []), bookKey(b.book.title, b.book.author), ...(found.extra[at] ?? []), bookKey(a.book.title, a.book.author)];
-    const keep = found.choices.map((_, i) => i).filter((i) => i !== at);
-    const books = keep.map((i) => (i === into ? book : found.choices[i].plan.book));
-    const extras = keep.map((i) => (i === into ? extra : found.extra[i] ?? []));
-    const before = keep.map((i) => (i === into ? { ...found.choices[i], plan: { ...b, book, title: b.title }, include: true } : found.choices[i]));
-    setFound({ ...found, extra: extras, choices: await plan(books, extras, before) });
+    const rest = found.choices.filter((_, i) => i !== at);
+    const books = rest.map((c) => (c.plan === b ? book : c.plan.book));
+    const extras = rest.map((c) => (c.plan === b ? [...b.keys, keyOf(b.book), ...a.keys, keyOf(a.book)] : c.plan.keys));
+    const before = rest.map((c) => (c.plan === b ? { plan: { ...b, book }, include: true } : c));
+    setFound({ ...found, choices: await plan(books, extras, before) });
+  });
+  /** The one the library has already. */
+  const same = (at: number) => found && void run("Joining", async () => {
+    const books = found.choices.map((c) => c.plan.book);
+    const extras = found.choices.map((c, i) => (i === at ? [...c.plan.keys, c.plan.maybe!.key] : c.plan.keys));
+    setFound({ ...found, choices: await plan(books, extras, found.choices.map((c, i) => (i === at ? { ...c, include: true } : c))) });
   });
 
   const dropOn = {
@@ -165,7 +196,7 @@ export default function Bring() {
           <Preview choices={found.choices} read={found.read} words={found.words} files={found.files.length} busy={!!busy}
             onInclude={(at, include) => change(found.choices.map((c, i) => (i === at ? { ...c, include } : c)))}
             onRename={(at, t) => change(found.choices.map((c, i) => (i === at ? { ...c, plan: { ...c.plan, title: t } } : c)))}
-            onJoin={join} onWords={(words) => setFound({ ...found, words })} onSave={save} onCancel={() => setFound(null)} />
+            onJoin={join} onSame={same} onWords={(words) => setFound({ ...found, words })} onSave={save} onCancel={() => setFound(null)} />
         </section>
       ) : (
         <section>
@@ -200,7 +231,12 @@ export default function Bring() {
           )}
           {(!guide || what) && drop}
           <p className="muted small">What you choose is read on this device. Nothing is sent anywhere.</p>
-          {undoable && !guide && <p><button type="button" className="btn sm ghost" disabled={!!busy} onClick={undo}>Undo your last import</button></p>}
+          {last && !guide && (
+            <div className="bring-undo">
+              <button type="button" className="btn sm ghost" disabled={!!busy} aria-describedby="bring-undo-says" onClick={undo}>Undo your last import</button>
+              <p id="bring-undo-says" className="muted small">{wouldTake(last)}</p>
+            </div>
+          )}
         </section>
       )}
       <div role="status" className="bring-busy">{busy && <><span>{busy}…</span>{(busy !== "Saving" && !found) && <button type="button" className="btn sm ghost" onClick={() => stop.current?.abort()}>Stop</button>}</>}</div>

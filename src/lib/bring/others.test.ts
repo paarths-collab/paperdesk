@@ -3,6 +3,7 @@
 import { describe, expect, it } from "vitest";
 import { fileOf, para, run, zipFile } from "../import/testing";
 import { readFiles, readPasted } from "./detect";
+import { joinBooks } from "./match";
 import { detectAll } from "./testing";
 
 const marks = (name: string, text: string) => detectAll(name, text).books[0]?.marks ?? [];
@@ -118,7 +119,7 @@ describe("Readwise, Hypothesis and Zotero", () => {
   it("reads a Zotero note, as HTML or Markdown", () => {
     const html = `<div class="zotero-notes"><div class="zotero-note"><h1>Annotations<br>(12/25/2026)</h1><p><span class="highlight">“First passage.”</span> <span class="citation">(<a href="zotero://select/x">Woolf, 1925, p. 14</a>)</span> (<a href="zotero://open-pdf/x">pdf</a>) My comment.</p></div></div>`;
     const out = detectAll("Note.html", html);
-    expect(out.books[0]).toMatchObject({ title: "Notes on Woolf", author: "Woolf" });
+    expect(out.books[0]).toMatchObject({ title: "Notes on Woolf, 1925", author: "Woolf" });
     expect(out.books[0].marks).toMatchObject([{ text: "First passage.", note: "My comment.", place: "Page 14" }]);
     const md = "# Annotations  \n(12/25/2026)\n\n“Second passage.” ([Woolf, 1925, p. xii](zotero://select/x)) ([pdf](zotero://open-pdf/x?page=2)) And \\*this\\*.";
     expect(marks("Note.md", md)).toMatchObject([{ text: "Second passage.", note: "And *this*.", place: "Page xii" }]);
@@ -143,5 +144,44 @@ describe("files that are something else", () => {
     expect(read.books).toHaveLength(1);
     expect(bookFiles.map((f) => f.name)).toEqual(["own.pdf", "book.epub"]);
     expect(read.notes[0]).toMatch(/photo\.bin/);
+  });
+});
+
+describe("nothing is left out without a word", () => {
+  it("brings the tags over from Readwise and Hypothesis, without Readwise’s own commands", () => {
+    const csv = 'Highlight,Book Title,Book Author,Amazon Book ID,Note,Color,Tags,Location Type,Location,Highlighted at,Document tags\nwords,Emma,Jane Austen,,,,"quotes,favourite,.yellow",order,1,,classics\n';
+    const out = detectAll("readwise-data.csv", csv);
+    expect(out.books[0].marks[0].tags).toEqual(["quotes", "favourite"]);
+    expect(out.notes.join(" ")).toMatch(/Tags on whole books/);
+    const json = JSON.stringify({ annotations: [{ id: "a", uri: "https://example.org/a", tags: ["law", "to read"], target: [{ selector: [{ type: "TextQuoteSelector", exact: "Words" }] }] }] });
+    expect(detectAll("a.json", json).books[0].marks[0].tags).toEqual(["law", "to read"]);
+  });
+
+  it("reads Readwise’s table as a spreadsheet saved it again, with its dates", () => {
+    const csv = 'Highlight;Book Title;Book Author;Amazon Book ID;Note;Color;Tags;Location Type;Location;Highlighted at\r\n"plain; words";Emma;Jane Austen;;;;;order;1;30/01/2011 04:56\r\n';
+    const [mark] = marks("readwise-data.csv", csv);
+    expect(mark.text).toBe("plain; words");
+    expect(new Date(mark.created).getFullYear()).toBe(2011);
+  });
+
+  it("reads every passage of two Apple Books shares pasted together", () => {
+    const share = (q: string) => `‘${q}’\n\nExcerpt From\nWalden\nHenry David Thoreau\nhttps://books.apple.com/gb/book/walden/id1\nThis material may be protected by copyright.\n`;
+    expect(marks("shared.txt", `${share("Simplify, simplify.")}\n${share("The mass of men.")}`).map((m) => m.text)).toEqual(["Simplify, simplify.", "The mass of men."]);
+  });
+
+  it("keeps the person’s own paragraphs in a Zotero note, and each work apart", () => {
+    const p = (words: string, cite: string, item: string) => `<p><span class="highlight">“${words}”</span> <span class="citation">(<a href="zotero://select/library/items/${item}">${cite}</a>)</span></p>`;
+    const html = `<div class="zotero-notes"><div class="zotero-note"><h1>Annotations<br>(12/25/2026)</h1>${p("A room.", "Woolf, 1925, p. 1", "AAAA")}<p>My own thought.</p></div><div class="zotero-note">${p("Endless forms.", "Darwin, 1859, p. 2", "BBBB")}</div></div>`;
+    const { books } = detectAll("Note.html", html);
+    expect(books.map((b) => [b.title, b.marks.map((m) => m.text || m.note)])).toEqual([["Notes on Woolf, 1925", ["A room.", "My own thought."]], ["Notes on Darwin, 1859", ["Endless forms."]]]);
+    const md = "“A room.” ([Woolf, 1925, p. 1](zotero://select/library/items/AAAA))\n\nMy own thought.\n\n---\n\n“Another.” ([Woolf, 1927, p. 3](zotero://select/library/items/CCCC))";
+    expect(detectAll("Note.md", md).books.map((b) => b.title)).toEqual(["Notes on Woolf, 1925", "Notes on Woolf, 1927"]);
+  });
+
+  it("tells two web pages apart by their address, whatever they are called", () => {
+    const json = (uri: string) => JSON.stringify({ annotations: [{ uri, document: { title: ["Introduction"] }, target: [{ selector: [{ type: "TextQuoteSelector", exact: uri }] }] }] });
+    const one = detectAll("a.json", json("https://one.example/intro")).books[0], two = detectAll("b.json", json("https://two.example/intro")).books[0];
+    expect(joinBooks([one, two])).toHaveLength(2);
+    expect(joinBooks([one, detectAll("c.json", json("https://one.example/intro#part")).books[0]])).toHaveLength(1);
   });
 });

@@ -3,11 +3,14 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { db, setCurrentUser } from "../db";
 import { sanitizeArticle } from "../extract/sanitize";
-import { getDoc, listDocs, listHighlights, putHighlight, removeDoc, removeHighlight, saveDoc, setPosition, updateDoc } from "../repo";
-import { listCards } from "../study";
+import { allHighlights, getDoc, listDocs, listHighlights, putHighlight, removeDoc, removeHighlight, saveDoc, setPosition, updateDoc } from "../repo";
+import { addCard, keep, listCards } from "../study";
+import { listTrash, restoreFromTrash } from "../trash";
 import { cardsFromHighlights } from "./cards";
-import { booksFor, putIntoBook, takeOutOfBook } from "./inbook";
-import { planBooks, saveBooks, saveWords, undoImport, changes } from "./save";
+import { booksFor, inBook, putIntoBook, takeOutOfBook } from "./inbook";
+import { keyOf, mergeMarks } from "./match";
+import { broughtOf, planBooks, saveBooks, saveWords, changes } from "./save";
+import { lastImportSaid, undoImport } from "./undo";
 import { detectAll } from "./testing";
 
 beforeEach(() => setCurrentUser(`bring-${crypto.randomUUID()}`));
@@ -116,6 +119,156 @@ describe("saving a book’s highlights", () => {
   });
 });
 
+describe("undo takes back only what the import made", () => {
+  it("keeps what was written since, on a highlight the import touched and on one it didn’t", async () => {
+    const { docIds: [id] } = await bring(entry(10, FIRST) + entry(50, THIRD));
+    await bring(entry(10, FIRST) + entry(11, "From the reader", "Note") + entry(30, SECOND) + entry(50, THIRD));
+    const [first, , third] = await listHighlights(id);
+    expect(first.note).toBe("From the reader");
+    await putHighlight({ ...first, note: "My long thought" });
+    await putHighlight({ ...third, note: "second thought" });
+    const out = await undoImport();
+    expect((await listHighlights(id)).map((h) => [h.text, h.note])).toEqual([[FIRST, "My long thought"], [THIRD, "second thought"]]);
+    expect(out.notes).toBe(1);
+    expect((await getDoc(id))!.summary).toBe("2 highlights from Kindle.");
+    await anchored(id);
+  });
+
+  it("keeps a new highlight that was written on or made into a card, and its book", async () => {
+    const { docIds: [id] } = await bring(entry(10, FIRST) + entry(30, SECOND) + entry(50, THIRD));
+    const [first, second] = await listHighlights(id);
+    await putHighlight({ ...first, note: "Mine" });
+    await addCard({ kind: "basic", front: "Q", back: "A", context: "", docId: id, highlightId: second.id, source: "me" });
+    const out = await undoImport();
+    expect((await listHighlights(id)).map((h) => h.text)).toEqual([FIRST, SECOND]);
+    expect(out).toMatchObject({ highlights: 2, items: ["Emma"] });
+    expect((await getDoc(id))!.html).not.toContain("indistinct");
+    await anchored(id);
+    // The one that was taken back is new again.
+    expect(changes((await planBooks(books(entry(10, FIRST) + entry(30, SECOND) + entry(50, THIRD))))[0])).toBe(1);
+  });
+
+  it("puts an untouched new book in Trash, whole: it can be brought back, and comes in only once", async () => {
+    const file = entry(10, FIRST) + entry(30, SECOND);
+    const { docIds: [id] } = await bring(file);
+    await cardsFromHighlights([id]);
+    await undoImport();
+    expect(await listDocs()).toEqual([]);
+    expect(await allHighlights()).toEqual([]);
+    expect(await listCards()).toEqual([]);
+    expect((await listTrash()).map((x) => x.table).filter((t) => t !== "cards")).toEqual(["docs"]);
+    await restoreFromTrash("docs", id);
+    expect(await listHighlights(id)).toHaveLength(2);
+    await anchored(id);
+
+    await removeDoc(id);
+    await bring(file);
+    expect((await listDocs()).map((d) => d.id)).toEqual([id]);
+  });
+
+  it("finds the book again when the same file comes after an undo", async () => {
+    const file = entry(10, FIRST) + entry(30, SECOND);
+    const { docIds: [id] } = await bring(file);
+    await undoImport();
+    const [plan] = await planBooks(books(file));
+    expect(plan.known).toMatchObject({ removed: true, record: { undone: true } });
+    expect((await saveBooks([plan])).docIds).toEqual([id]);
+    expect(await listHighlights(id)).toHaveLength(2);
+    expect((await listDocs()).length).toBe(1);
+    await anchored(id);
+  });
+
+  it("says what it would take away", async () => {
+    await bring(entry(10, FIRST) + entry(30, SECOND));
+    expect(await lastImportSaid()).toMatchObject({ titles: ["Emma"], highlights: 2, words: 0 });
+  });
+});
+
+describe("the same thing is one thing", () => {
+  const clip = (title: string, at: number, text: string, type = "Highlight") => `${title}\n- Your ${type} on Location ${at}-${at + 1} | Added on Monday, March 5, 2024 2:12:00 PM\n\n${text}\n==========\n`;
+
+  it("gives the same ids on two devices that haven’t synced", async () => {
+    const ids = async () => {
+      await setCurrentUser(`bring-${crypto.randomUUID()}`);
+      const { docIds } = await bring(entry(10, FIRST));
+      await bring(entry(10, FIRST) + entry(30, SECOND));
+      return [docIds[0], ...(await listHighlights(docIds[0])).map((h) => h.id)];
+    };
+    expect(await ids()).toEqual(await ids());
+  });
+
+  it("doesn’t bring back under the same id what the person removed", async () => {
+    const { docIds: [id] } = await bring(entry(10, FIRST));
+    await bring(entry(10, FIRST) + entry(30, SECOND));
+    const second = (await listHighlights(id))[1];
+    await undoImport();
+    await bring(entry(30, SECOND));
+    expect((await listHighlights(id))[1].id).not.toBe(second.id);
+    expect((await db().highlights.get(second.id))!.deleted).toBe(true);
+  });
+
+  it("makes one plan of two names joined by hand, however much each has grown", async () => {
+    const one = "The Fellowship (Tolkien)", other = "Fellowship of the Ring, The (JRR Tolkien)";
+    const first = books(clip(one, 10, FIRST) + clip(other, 30, SECOND));
+    const keys = first.map((b) => keyOf(b));
+    const { docIds: [id] } = await saveBooks(await planBooks([{ ...first[0], marks: mergeMarks(first[0].marks, first[1].marks).marks }], [keys]));
+    const grown = books(clip(one, 10, FIRST) + clip(one, 50, THIRD) + clip(other, 30, SECOND) + clip(other, 70, "new words from the other name"));
+    const plans = await planBooks(grown);
+    expect(plans).toHaveLength(1);
+    await saveBooks(plans);
+    expect((await listHighlights(id)).map((h) => h.text)).toEqual([FIRST, SECOND, THIRD, "new words from the other name"]);
+    await anchored(id);
+    expect((await planBooks(grown)).map(changes)).toEqual([0]);
+  });
+
+  it("asks when one title says more than the other, and keeps two books until told", async () => {
+    await bring(clip("Dune (A Writer)", 10, FIRST));
+    const [plan] = await planBooks(books(clip("Dune: House Atreides (A Writer)", 30, SECOND)));
+    expect([plan.known, plan.maybe?.title]).toEqual([undefined, "Dune"]);
+    const [joined] = await planBooks([plan.book], [[...plan.keys, plan.maybe!.key]]);
+    expect(joined.known?.doc.title).toBe("Dune");
+  });
+
+  it("still knows a book saved with the older kind of key", async () => {
+    const { docIds: [id] } = await bring(entry(10, FIRST));
+    await keep(id, "bring", "", { ...(await broughtOf(id))!, keys: ["emma|austen"] });
+    expect((await planBooks(books(entry(10, FIRST))))[0].known?.doc.id).toBe(id);
+  });
+});
+
+describe("a note changed in the shop’s app", () => {
+  const file = (note: string) => entry(10, FIRST) + (note ? entry(11, note, "Note") : "");
+  const note = async (id: string) => (await listHighlights(id))[0].note;
+
+  it("replaces ours while ours is as it was imported, and an older file doesn’t bring the old one back", async () => {
+    const { docIds: [id] } = await bring(file("first thought"));
+    await bring(file("A whole new conclusion"));
+    expect(await note(id)).toBe("A whole new conclusion");
+    expect((await getDoc(id))!.html).toContain("A whole new conclusion");
+    expect((await planBooks(books(file("first thought")))).map(changes)).toEqual([0]);
+  });
+
+  it("stands under ours when both changed, and leaves ours alone when only ours did", async () => {
+    const { docIds: [id] } = await bring(file("first thought"));
+    await putHighlight({ ...(await listHighlights(id))[0], note: "my words" });
+    await bring(file("first thought") + entry(30, SECOND));
+    expect(await note(id)).toBe("my words");
+    await bring(file("their words"));
+    expect(await note(id)).toBe("my words\ntheir words");
+  });
+});
+
+describe("colour, date and tags", () => {
+  it("gives a colour that means nothing, keeps an unknown date unknown, and writes the tags", async () => {
+    const csv = 'Highlight,Book Title,Book Author,Amazon Book ID,Note,Color,Tags,Location Type,Location,Highlighted at\nwords here,Emma,Jane Austen,,,,"a,b",order,1,\n';
+    const { docIds: [id] } = await saveBooks(await planBooks(detectAll("r.csv", csv).books));
+    const [h] = await listHighlights(id);
+    expect(h).toMatchObject({ color: "slate", created: 0, tags: ["a", "b"] });
+    await putHighlight({ ...h, note: "edited" });
+    expect((await listHighlights(id))[0].created).toBe(0);
+  });
+});
+
 describe("putting highlights into the book itself", () => {
   const own = () => saveDoc({
     kind: "book", title: "Emma: A Novel", author: "Jane Austen", siteName: "", url: "", sourceKey: "file:emma", words: 100, leadImage: "", published: "", summary: "", genre: "Fiction", tags: [], userSet: {}, previewOnly: false, extractor: "epub",
@@ -129,10 +282,85 @@ describe("putting highlights into the book itself", () => {
     const out = await putIntoBook(id, book.id);
     expect([out.found, out.of]).toEqual([2, 3]);
     await anchored(book.id);
-    expect(await listHighlights(id)).toHaveLength(3);
+    // Each is there once: in the book, or still in the list.
+    expect((await listHighlights(id)).map((h) => h.text)).toEqual(["Words that are not in that edition at all."]);
     expect((await putIntoBook(id, book.id)).found).toBe(0);
-    await takeOutOfBook(id, out.ids);
+    await takeOutOfBook(id);
+    expect(await listHighlights(id)).toHaveLength(3);
+    await anchored(id);
     expect(await listHighlights(book.id)).toEqual([]);
     expect((await putIntoBook(id, book.id)).found).toBe(2);
+  });
+});
+
+describe("only where the words are found without doubt", () => {
+  const book = (html: string) => saveDoc({
+    kind: "book", title: "Emma", author: "Jane Austen", siteName: "", url: "", sourceKey: `file:${crypto.randomUUID()}`, words: 100, leadImage: "", published: "", summary: "", genre: "Fiction", tags: [], userSet: {}, previewOnly: false, extractor: "epub", html, text: "x",
+  });
+  const long = "The evening was quiet and the lamp was low when the letter from Highbury arrived at last";
+  const where = async (bookId: string) => (await listHighlights(bookId)).map((h) => [h.text, h.start]);
+  const html = `<p>She felt freedom. Freedom was hers. ${"filler. ".repeat(3)}</p><p>${FIRST}</p><p>Freedom again. ${long}.</p><p>${THIRD}</p><p>The lamp was low.</p>`;
+  const plain = () => new DOMParser().parseFromString(html, "text/html").body.textContent!;
+
+  it("goes in reading order, looks for the whole quote first, and leaves what could be anywhere", async () => {
+    // The file has them in the order they were made: a late one first.
+    const { docIds: [id] } = await bring(entry(120, "the lamp was low") + entry(10, FIRST) + entry(40, long) + entry(5, "freedom") + entry(60, THIRD));
+    const target = await book(html);
+    const out = await putIntoBook(id, target.id);
+    // "freedom" stands twice before the first one, and nothing says which; "the lamp was low" fits after the third once.
+    expect([out.found, out.of]).toEqual([4, 5]);
+    // The words are marked, without the full stop after them.
+    const expected = [FIRST.slice(0, -1), long, THIRD.slice(0, -1)].map((q) => [q, plain().indexOf(q)]);
+    expect(await where(target.id)).toEqual([...expected, ["The lamp was low", plain().lastIndexOf("The lamp was low")]]);
+    expect((await listHighlights(id)).map((h) => h.text)).toEqual(["freedom"]);
+  });
+
+  it("leaves a lone repeated word alone on a second run, and keeps the first run’s signposts", async () => {
+    const { docIds: [id] } = await bring(entry(50, long));
+    const target = await book(html);
+    await putIntoBook(id, target.id);
+    await bring(entry(40, "freedom") + entry(50, long) + entry(90, "lamp was low"));
+    expect(await putIntoBook(id, target.id)).toMatchObject({ found: 1, of: 2 });
+    expect((await where(target.id)).map(([t]) => t)).toEqual([long, "lamp was low"]);
+  });
+
+  it("offers to take them out whenever they are there, with their cards, and undo takes them too", async () => {
+    const { docIds: [id] } = await bring(entry(10, FIRST) + entry(60, THIRD));
+    await cardsFromHighlights([id]);
+    const target = await book(html);
+    await putIntoBook(id, target.id);
+    expect(await inBook(id)).toMatchObject({ n: 2, rest: 0, book: { id: target.id } });
+    expect((await listCards()).every((c) => c.docId === target.id)).toBe(true);
+    await takeOutOfBook(id);
+    expect(await inBook(id)).toBeNull();
+    expect(await listHighlights(target.id)).toEqual([]);
+    expect((await listCards()).every((c) => c.docId === id)).toBe(true);
+    await anchored(id);
+    await putIntoBook(id, target.id);
+    await undoImport();
+    expect(await listHighlights(target.id)).toEqual([]);
+    expect(await allHighlights()).toEqual([]);
+    await restoreFromTrash("docs", id);
+    await anchored(id);
+    expect(await listHighlights(id)).toHaveLength(2);
+  });
+
+  it("finds words that follow a heading with no space between, and no parts of words", async () => {
+    const { docIds: [id] } = await bring(entry(10, FIRST) + entry(20, "rest"));
+    const target = await book(`<h2>Chapter 1</h2><p>${FIRST}</p><p>A forest.</p>`);
+    expect(await putIntoBook(id, target.id)).toMatchObject({ found: 1, of: 2 });
+    expect((await listHighlights(target.id))[0].start).toBe("Chapter 1".length);
+  });
+
+  it("takes out the copies an older version made", async () => {
+    const { docIds: [id] } = await bring(entry(10, FIRST));
+    const target = await book(html);
+    const [h] = await listHighlights(id);
+    await putHighlight({ ...h, id: "copy", docId: target.id });
+    await keep(id, "bring", "", { ...(await broughtOf(id))!, into: { docId: target.id, marks: [h.id] } });
+    expect(await inBook(id)).toMatchObject({ n: 1 });
+    await takeOutOfBook(id);
+    expect(await listHighlights(target.id)).toEqual([]);
+    expect(await listHighlights(id)).toHaveLength(1);
   });
 });
