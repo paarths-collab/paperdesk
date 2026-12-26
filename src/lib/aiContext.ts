@@ -68,8 +68,9 @@ export function articleContext(share: Share, r: Reading): AiContext[] {
   if (!goes) return out;
   if (!text.trim()) return [...out, { label: "Nothing has been read yet", title, text: "(The reader hasn’t read any of this yet, so none of it is quoted.)" }];
   const p = pieceAround(text, at, share === "part" ? PART_MAX : WHOLE_MAX), whole = p.start === 0 && p.end === text.length;
-  const where = Math.round((p.start / Math.max(1, r.text.length)) * 100), read = r.upTo !== undefined && text.length < r.text.length;
-  const label = read ? `${whole ? "What" : "Part of what"} has been read so far (reader is ${Math.round((text.length / r.text.length) * 100)}% in)`
+  const where = Math.round((p.start / Math.max(1, r.text.length)) * 100), read = r.upTo !== undefined;
+  const far = text.length < r.text.length ? ` (reader is ${Math.round((text.length / r.text.length) * 100)}% in)` : "";
+  const label = read ? `${whole ? "What" : "Part of what"} has been read so far${far}`
     : whole ? "Article" : "Part of the article";
   out.push({ label, title: whole || !p.start ? title : `${title} (from about ${where}% of the way in)`, text: p.text });
   return out;

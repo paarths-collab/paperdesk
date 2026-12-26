@@ -76,6 +76,10 @@ describe("a story isn't spoiled", () => {
     expect(only.text).toContain("hasn’t read any");
     expect(rest).toEqual([]);
   });
+  it("still says it is only what was read when that is all of the words it was given", () => {
+    const [part] = articleContext("all", { title: "T", text: "A piece of a story.", upTo: 19 });
+    expect(part.label).toBe("What has been read so far");
+  });
   it("leaves an article whole", () => expect(articleContext("all", savedReading({ ...item, kind: "article" }))[0].text).toContain("chapter 6"));
   it("puts the goal before the text, where a long history can't push it out", () => {
     expect(articleContext("all", { title: "T", text: "Words.", goal: "An essay" }).map((c) => c.label)).toEqual(["My reading goal", "Article"]);
