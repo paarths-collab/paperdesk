@@ -95,11 +95,11 @@ export function sumUp(all: Iterable<ItemPictures>): Kept {
 }
 export const keptPictures = async (): Promise<Kept> => sumUp((await itemPictures()).values());
 
-/** How many of an item's pictures are here, how many can't be, and whether more are coming. */
-export async function itemOffline(id: string, all: string[]): Promise<{ here: number; not: number; todo?: "auto" | "asked" }> {
+/** How many of an item's pictures are here, how many can't be, and whether more are coming: `later` when not before a while. */
+export async function itemOffline(id: string, all: string[]): Promise<{ here: number; not: number; todo?: "auto" | "asked"; later?: boolean }> {
   const r = (await db().meta.get(KEY + id))?.value as ItemPictures | undefined;
   const here = new Set(r?.here.map(([url]) => url)), not = new Set(r?.not);
-  return { here: all.filter((url) => here.has(url)).length, not: all.filter((url) => not.has(url)).length, todo: r?.todo };
+  return { here: all.filter((url) => here.has(url)).length, not: all.filter((url) => not.has(url)).length, todo: r?.todo, ...((r?.wait ?? 0) > Date.now() && { later: true }) };
 }
 
 // ── Telling the service worker and other tabs ──

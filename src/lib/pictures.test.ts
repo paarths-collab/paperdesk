@@ -200,6 +200,15 @@ describe("when it doesn't", () => {
     expect(store.addresses()).toEqual([]);
   });
 
+  it("says when the next try is only some while away", async () => {
+    server.one = 502;
+    await open("a");
+    expect(await offline("a")).toEqual({ here: 0, not: 0, todo: "auto", later: true });
+    delete server.one;
+    await later(HOUR);
+    expect(await offline("a")).toEqual({ here: 1, not: 0 });
+  });
+
   it("waits longer and longer for a server that is down, and never keeps an error page", async () => {
     server.one = () => new Response("<h1>Bad gateway</h1>", { status: 502, headers: { "content-type": "text/html" } });
     await open("a");

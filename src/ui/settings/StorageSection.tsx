@@ -19,7 +19,7 @@ const WHY: Record<Exclude<Pause, "off">, string> = {
   "no-server": "Keeping pictures needs Paperdesk’s own server, and there is none here. You see them while you’re connected.",
   "signed-out": "Pictures come when you’re signed in.",
   offline: "More pictures come when you’re connected again.",
-  saving: "More pictures come when this device stops saving data.",
+  saving: "More pictures wait: the connection is very slow, or this device is saving data.",
 };
 
 export function StorageSection() {
@@ -47,7 +47,7 @@ function Pictures() {
     run(async () => { await forgetPictures(); toast("Pictures removed from this device"); });
   }
   return <>
-    <Row name="Keep pictures for offline reading" about="Pictures in what you save or open are copied to this device. You see them without a connection, and their websites don’t see when you read.">
+    <Row name="Keep pictures for offline reading" about="Pictures in what you save or open are copied to this device. A copy shows without a connection, and its website doesn’t see when you read. A picture with no copy here loads from its own site.">
       <Switch name="Keep pictures for offline reading" on={keeps} onChange={setKeepsPictures} />
     </Row>
     {/* A screen reader says why they don't come, but doesn't count along. The second click of a double-click doesn't stop what the first began. */}
