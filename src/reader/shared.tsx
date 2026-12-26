@@ -73,10 +73,10 @@ export function layoutOf(props: ViewProps): { size: ScreenSize; layout: ScreenLa
 }
 
 export const kindLabel = (doc: Doc) => (doc.kind === "book" ? "Book" : doc.kind === "pdf" ? "PDF" : doc.kind === "web-summary" ? "Summary" : "Article");
+/** When it was published, as far as that is known: the day it was added would read as that too. */
 export const docDate = (doc: Doc) => {
-  const p = doc.published && new Date(doc.published);
-  const d = p && !isNaN(p.getTime()) ? p : new Date(doc.addedAt || Date.now());
-  return d.toLocaleDateString(undefined, { month: "long", year: "numeric" });
+  const d = doc.published ? new Date(doc.published) : null;
+  return d && !isNaN(d.getTime()) ? d.toLocaleDateString(undefined, { month: "long", year: "numeric" }) : "";
 };
 /** The reading goal isn't in the shared Doc type yet (see the report): read it if it's there. */
 export const docGoal = (doc: Doc) => String((doc as Doc & { goal?: unknown }).goal || "");

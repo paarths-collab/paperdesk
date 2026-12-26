@@ -19,7 +19,7 @@ import { useFocusInside } from "./sheet";
 import { usualComfort } from "./ways/aids";
 import { FontChoice, Spacing, type Draw } from "./ways/Comfort";
 import { useGoTo } from "./ways/goTo";
-import { MODE_HINTS, VIEW_FONTS, VIEW_TONES, SIZE_MAX, SIZE_MIN, clampSize, fontFor, resolveMode, themeFor } from "./appearance";
+import { MODE_HINTS, VIEW_FONTS, VIEW_TONES, SIZE_MAX, SIZE_MIN, clampSize, fontFor, resolveMode, themeFor, bothFonts, bothTones } from "./appearance";
 import { PhonePlayer } from "./listen/Player";
 import "./pocket.css";
 
@@ -28,6 +28,10 @@ const MODES: [Settings["mode"], string, string][] = [["light", "sun", "Light"], 
 const LEADING: [Settings["leading"], string][] = [["tight", "Tight"], ["normal", "Normal"], ["loose", "Loose"]];
 const WIDTH: [Settings["width"], string][] = [["narrow", "Narrow"], ["normal", "Normal"], ["wide", "Wide"]];
 const LOOKS: [Settings["look"], string][] = [["auto", "Auto"], ["pocket", "Pocket"], ["studio", "Studio"]];
+/** The parts of the reading settings, side by side. The letters come first: they are what most people look for. */
+const PARTS = ["Text", "Colours", "More"];
+/** Narrower than this, the narrowest width is as wide as the window: a choice of width would do nothing. */
+const WIDTH_FROM = 500;
 /** The spacing controls in this look: rows with the control on the right. */
 const DRAW: Draw = {
   slide: (name, words, input) => <div key={name} className="srow"><span>{name}<small>{words}</small></span>{input}</div>,
@@ -61,12 +65,17 @@ export function PocketView(props: ViewProps) {
   const panelApi = useRef<ReturnType<typeof usePanel> | null>(null);
   const htmlEl = document.documentElement;
 
-  const openSheet = (name: Sheet) => setSheet(name);
+  const pages = useRef<HTMLDivElement>(null);
+  const turnTo = (i: number, behavior?: ScrollBehavior) => {
+    pages.current?.scrollTo?.({ left: i * pages.current.clientWidth, behavior });
+    setPage(i);
+  };
+  const openSheet = (name: Sheet) => { turnTo(0, "instant"); setSheet(name); };
   const closeSheets = () => { setSheet(null); setPart(null); };
   const toast: Reader["toast"] = (m, warn, action) => apiRef.current?.toast(m, warn, action);
   const core = useReaderCore();
   // Focus mode (F key) hides the bars; the Exit button and Esc bring them back
-  const setFocus = (on: boolean) => { htmlEl.dataset.focus = on ? "on" : "off"; toast(on ? "Focus mode on (F to exit)" : "Focus mode off"); };
+  const setFocus = (on: boolean) => { htmlEl.dataset.focus = on ? "on" : "off"; toast(on ? "Focus mode on" : "Focus mode off"); };
 
   const api = useEngine(rootRef, props, {
     onChange: setList,
@@ -118,6 +127,8 @@ export function PocketView(props: ViewProps) {
   const font = fontFor(settings, "pocket"), fontName = (fonts.find((f) => f[0] === font) || fonts[0])[1];
   const spacing = usualComfort(settings.comfort) ? "Usual" : "Changed";
   const size = clampSize(settings.size);
+  /** A tenth darker or lighter, between as bright as the screen is and 45%. */
+  const dimBy = (step: 1 | -1) => Math.max(0, Math.min(0.55, +((settings.dim || 0) + step * 0.1).toFixed(2)));
   useCommands(core.handle, {
     text: () => { if (sheetRef.current.sheet) closeSheets(); else openSheet("settings"); },
     panel: () => panel.toggle(),
@@ -208,9 +219,11 @@ export function PocketView(props: ViewProps) {
         <article className="article-body" lang={lang} dir="auto" ref={rootRef} dangerouslySetInnerHTML={{ __html: html }} />
         <div className="end">
           <div>You reached the end of “{doc.title}”.</div>
-          <button className="done" onClick={toggleDone}>
-            <Icon name="check" />
-            {doc.done ? "Finished" : "Mark as finished"}
+          {doc.done && <p className="finished"><Icon name="check" />Finished</p>}
+          {/* One button, so that the keyboard stays on it. Once finished it is quiet: the library is what comes next. */}
+          <button className={doc.done ? "undone" : "done"} onClick={toggleDone}>
+            {!doc.done && <Icon name="check" />}
+            {doc.done ? "Mark as not finished" : "Mark as finished"}
           </button>
           {goal && <button className="goal-ask" onClick={() => panel.ask(`Did this article answer my goal: ${goal}? What did it say, and what is still open?`, "goal")}><Icon name="sparkles" />Check my goal</button>}
           <a className="lib" href={libraryHref}>Back to library</a>
@@ -222,7 +235,8 @@ export function PocketView(props: ViewProps) {
         <div className="bars">
         <nav className="tabbar" aria-label="Paperdesk actions">
           {bar.map((b) => {
-            if (b === "listen") return <button key={b} className="ibtn" data-listen aria-label={narr?.playing ? "Pause listening" : "Listen"} onClick={() => reader.run("listen")}><Icon name={narr?.playing ? "pause" : "headphones"} /></button>;
+            // While the player is there it has the one button for the voice. For a keyboard, the focus moves over to it.
+            if (b === "listen") return narr?.active ? null : <button key={b} className="ibtn" data-listen aria-label="Listen" onClick={(e) => { const keys = !e.detail; reader.run("listen"); if (keys) requestAnimationFrame(() => document.querySelector<HTMLElement>(".ln-phone .ln-play")?.focus({ preventScroll: true })); }}><Icon name="headphones" /></button>;
             if (b === "ways") return <button key={b} className="ibtn" aria-label="Ways to read" aria-expanded={core.sheet === "ways"} onClick={() => reader.run("ways")}><Icon name="ways" /></button>;
             if (b === "ask") return <button key={b} className="ibtn" aria-label="Ask AI" onClick={() => panel.openPanel("ask")}><Icon name="sparkles" /></button>;
             if (b === "search") return <button key={b} className="ibtn" aria-label="Search" onClick={() => panel.openPanel("search")}><Icon name="search" /></button>;
@@ -250,35 +264,16 @@ export function PocketView(props: ViewProps) {
         // Esc goes back one step: from a list to the rows, then out.
         onKeyDown={(e) => { if (e.key === "Escape") { e.stopPropagation(); if (part) show(null); else closeSheets(); } else trapTab(card.current, e); }}
       >
-        <button className="handle" aria-label="Close" onClick={closeSheets} />
-        <div className="pages" onScroll={(e) => { const t = e.currentTarget; setPage(Math.round(t.scrollLeft / Math.max(1, t.clientWidth))); }}>
-          <div className="spage">
-            <div className="modes" role="group" aria-label="Appearance">
-              {MODES.map(([m, ic, label]) => (
-                <button key={m} aria-pressed={settings.mode === m} onClick={() => onSettings({ mode: m })}><Icon name={ic} />{label}</button>
-              ))}
-            </div>
-            <p className="hint">{MODE_HINTS.pocket[settings.mode] || ""}</p>
-            <div className="srow">
-              <span>Page colour</span>
-              <ToneCards tones={VIEW_TONES.pocket[mode]} value={tone} label="Page colour" onPick={(id) => onSettings({ tones: { ...settings.tones, pocket: { ...settings.tones.pocket, [mode]: id } } })} />
-            </div>
-            <div className="srow">
-              <span>Brightness</span>
-              <input
-                className="wy-range"
-                type="range"
-                min={45}
-                max={100}
-                value={Math.round(100 - (settings.dim || 0) * 100)}
-                aria-label="Brightness"
-                onChange={(e) => onSettings({ dim: +((100 - +e.target.value) / 100).toFixed(2) })}
-              />
-            </div>
-          </div>
+        <div className="sheet-top">
+          <button className="handle" aria-label="Close" onClick={closeSheets} />
+          <nav className="parts" aria-label="Parts of the reading settings">
+            {PARTS.map((name, i) => <button key={name} aria-current={i === page || undefined} onClick={() => turnTo(i)}>{name}</button>)}
+          </nav>
+        </div>
+        <div className="pages" ref={pages} onScroll={(e) => { const t = e.currentTarget; setPage(Math.round(t.scrollLeft / Math.max(1, t.clientWidth))); }}>
           <div className="spage" ref={rows}>
             {part && <button className="back" onClick={() => show(null)}><Icon name="back" />{part === "font" ? "Typeface" : "Spacing and contrast"}</button>}
-            {part === "font" && <FontChoice fonts={fonts} value={font} onPick={(id) => onSettings({ font: { ...settings.font, pocket: id } })} />}
+            {part === "font" && <FontChoice fonts={fonts} value={font} onPick={(id) => onSettings({ font: bothFonts(settings.font, id) })} />}
             {part === "spacing" && <Spacing comfort={settings.comfort} forNow={!!props.visit?.patch.comfort} onChange={(comfort) => onSettings({ comfort })} draw={DRAW} />}
             {!part && <>
             <div className="srow">
@@ -307,13 +302,33 @@ export function PocketView(props: ViewProps) {
               <span>Spacing and contrast</span>
               <button className="pill" data-opens="spacing" aria-label={`Spacing and contrast: ${spacing.toLowerCase()}`} onClick={() => show("spacing")}>{spacing}</button>
             </div>
-            <div className="srow">
+            {(props.viewport?.width ?? window.innerWidth) > WIDTH_FROM && <div className="srow">
               <span>Width</span>
               <div className="pair tri" role="group" aria-label="Column width">
                 {WIDTH.map(([v, label]) => <button key={v} className="pill" aria-pressed={settings.width === v} onClick={() => (props.onLayouts ? setLayout({ textWidth: v }) : onSettings({ width: v }))}>{label}</button>)}
               </div>
-            </div>
+            </div>}
             </>}
+          </div>
+          <div className="spage">
+            <div className="modes" role="group" aria-label="Appearance">
+              {MODES.map(([m, ic, label]) => (
+                <button key={m} aria-pressed={settings.mode === m} onClick={() => onSettings({ mode: m })}><Icon name={ic} />{label}</button>
+              ))}
+            </div>
+            <p className="hint">{MODE_HINTS.pocket[settings.mode] || ""}</p>
+            <div className="srow">
+              <span>Page colour</span>
+              <ToneCards tones={VIEW_TONES.pocket[mode]} value={tone} label="Page colour" onPick={(id) => onSettings({ tones: bothTones(settings.tones, mode, id) })} />
+            </div>
+            <div className="srow">
+              <span>Brightness</span>
+              <div className="pair tri" role="group" aria-label="Brightness">
+                <button className="pill" aria-label="Dimmer" onClick={() => onSettings({ dim: dimBy(1) })}>—</button>
+                <span className="val">{Math.round(100 - (settings.dim || 0) * 100)}%</span>
+                <button className="pill" aria-label="Brighter" onClick={() => onSettings({ dim: dimBy(-1) })}>+</button>
+              </div>
+            </div>
           </div>
           <div className="spage">
             <div className="srow">
@@ -330,7 +345,6 @@ export function PocketView(props: ViewProps) {
             <div className="srow"><span>Layout</span><button className="pill" onClick={() => { closeSheets(); setLayoutOpen(true); }}><Icon name="layout" />Layout…</button></div>
           </div>
         </div>
-        <div className="dots">{[0, 1, 2].map((i) => <span key={i} className={i === page ? "on" : ""} />)}</div>
       </section>
 
       {panel.element}

@@ -958,3 +958,86 @@ describe("the reading place", () => {
     removeHighlightAPI();
   });
 });
+
+describe("on a phone", () => {
+  beforeEach(() => setWidth(390));
+  const meta = () => q(".rd-pocket .meta")!.textContent;
+  const settingsSheet = () => q('[role=dialog][aria-label="Reading settings"]')!;
+  const parts = () => [...settingsSheet().querySelectorAll(".parts button")].map((b) => [b.textContent, b.getAttribute("aria-current")]);
+
+  it("says no date under the title when the text has none", async () => {
+    repo.getDoc.mockResolvedValue({ ...DOC, published: "", addedAt: Date.UTC(2026, 11, 5) });
+    await render(<ReaderScreen docId="d1" />);
+    expect(meta()).not.toContain("2026");
+    await unmount();
+    repo.getDoc.mockResolvedValue({ ...DOC, published: "1919-05-10" });
+    await render(<ReaderScreen docId="d1" />);
+    expect(meta()).toContain("1919");
+  });
+
+  it("names no key when focus mode goes on", async () => {
+    await render(<ReaderScreen docId="d1" />);
+    await click(q('[aria-label="More"]'));
+    await click(byText('[role="menuitem"]', "Focus mode"));
+    expect(toastText()).toBe("Focus mode on");
+  });
+
+  it("opens the reading settings on the letters, with the other parts by name", async () => {
+    await render(<ReaderScreen docId="d1" />);
+    await click(q('.tabbar [aria-label="Reading settings"]'));
+    const first = settingsSheet().querySelector(".spage")!;
+    expect(first.querySelector('[aria-label="Font size"]')).not.toBeNull();
+    expect(parts()).toEqual([["Text", "true"], ["Colours", null], ["More", null]]);
+    await click(byText(".parts button", "Colours", settingsSheet()));
+    expect(parts().map((p) => p[1])).toEqual([null, "true", null]);
+    // It opens on the letters again.
+    await click(q(".sheet .handle"));
+    await click(q('.tabbar [aria-label="Reading settings"]'));
+    expect(parts()[0]).toEqual(["Text", "true"]);
+  });
+
+  it("offers no choice of width that would change nothing", async () => {
+    await render(<ReaderScreen docId="d1" />);
+    expect(settingsSheet().querySelector('[aria-label="Column width"]')).toBeNull();
+    await unmount();
+    setWidth(600);
+    await render(<ReaderScreen docId="d1" />);
+    expect(settingsSheet().querySelector('[aria-label="Column width"]')).not.toBeNull();
+  });
+
+  it("dims with two buttons, so that a swipe can’t do it", async () => {
+    await render(<ReaderScreen docId="d1" />);
+    expect(settingsSheet().querySelector("input[type=range]")).toBeNull();
+    await click(q('[aria-label="Dimmer"]'));
+    expect(repo.setSettings).toHaveBeenLastCalledWith({ dim: 0.1 });
+    await click(q('[aria-label="Brighter"]'));
+    expect(repo.setSettings).toHaveBeenLastCalledWith({ dim: 0 });
+  });
+
+  it("keeps a page colour chosen upright after the phone is turned", async () => {
+    await render(<ReaderScreen docId="d1" />);
+    await click(q('.tone-cards [aria-label="Cream"], .tone-cards button:nth-child(2)'));
+    const { tones } = repo.setSettings.mock.calls.at(-1)![0];
+    expect([tones.pocket.light, tones.studio.light]).toEqual(["cream", "cream"]);
+  });
+
+  it("keeps Finished a quiet line once it is, with the way back beside it", async () => {
+    repo.getDoc.mockResolvedValue({ ...DOC, done: true });
+    await render(<ReaderScreen docId="d1" />);
+    expect(q(".end .done")).toBeNull();
+    expect(q(".end .finished")!.textContent).toBe("Finished");
+    await click(byText(".end button", "Mark as not finished"));
+    expect(repo.updateDoc).toHaveBeenLastCalledWith("d1", { done: false });
+  });
+});
+
+describe("the end of a text on a desktop", () => {
+  it("asks about a question only when one was written", async () => {
+    await render(<ReaderScreen docId="d1" />);
+    expect(q(".end p")!.textContent).toBe("You reached the end.");
+    await unmount();
+    repo.getDoc.mockResolvedValue({ ...DOC, goal: "Learn about pencils" });
+    await render(<ReaderScreen docId="d1" />);
+    expect(q(".end p")!.textContent).toBe("You reached the end. Did it answer your question?");
+  });
+});

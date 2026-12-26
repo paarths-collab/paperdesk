@@ -20,7 +20,7 @@ import { editLayout } from "./layouts";
 import { useFocusInside } from "./sheet";
 import { usualComfort } from "./ways/aids";
 import { FontChoice, Spacing, type Draw } from "./ways/Comfort";
-import { MODE_HINTS, VIEW_FONTS, VIEW_TONES, SIZE_MAX, SIZE_MIN, clampSize, fontFor, resolveMode, themeFor } from "./appearance";
+import { MODE_HINTS, VIEW_FONTS, VIEW_TONES, SIZE_MAX, SIZE_MIN, clampSize, fontFor, resolveMode, themeFor, bothFonts, bothTones } from "./appearance";
 import { StripPlayer } from "./listen/Player";
 import "./studio.css";
 
@@ -285,7 +285,7 @@ export function StudioView(props: ViewProps) {
           <article className="article-body" lang={lang} dir="auto" ref={rootRef} dangerouslySetInnerHTML={{ __html: html }} />
 
           <section className="end">
-            <p>You reached the end. Did it answer your question?</p>
+            <p>You reached the end.{goal ? " Did it answer your question?" : ""}</p>
             <div className="acts">
               <button className="chip mono" onClick={toggleDone}><Icon name="check" />{doc.done ? "Finished" : "Mark as finished"}</button>
               {goal && <button className="chip mono" onClick={() => panel.ask(`Did this article answer my goal: ${goal}? What did it say, and what is still open?`, "goal")}><Icon name="sparkles" />Check my goal</button>}
@@ -321,13 +321,13 @@ export function StudioView(props: ViewProps) {
         {tones.length > 1 && (
           <div className="grp">
             <h3 className="mono">Page colour</h3>
-            <ToneCards tones={tones} value={tone} label="Page colour" onPick={(id) => onSettings({ tones: { ...settings.tones, studio: { ...settings.tones.studio, [mode]: id } } })} />
+            <ToneCards tones={tones} value={tone} label="Page colour" onPick={(id) => onSettings({ tones: bothTones(settings.tones, mode, id) })} />
           </div>
         )}
         <div className="grp">
           <h3 className="mono">Typeface</h3>
           {/* Each name needs its own font file, so they wait until someone looks. */}
-          {looked.current && <FontChoice fonts={VIEW_FONTS.studio} value={font} onPick={(id) => onSettings({ font: { ...settings.font, studio: id } })} />}
+          {looked.current && <FontChoice fonts={VIEW_FONTS.studio} value={font} onPick={(id) => onSettings({ font: bothFonts(settings.font, id) })} />}
         </div>
         <div className="grp">
           <h3 className="mono">Size</h3>
