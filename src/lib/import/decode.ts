@@ -6,11 +6,16 @@ const decode = (b: Uint8Array, label: string, strict = false): string | null => 
 };
 
 /** UTF-16 without its opening mark: every other byte says which alphabet, and is 0 for spaces and western letters, 4 for
- *  Russian, 9 for Hindi and so on. Which half it is says the order. */
+ *  Russian, 9 for Hindi and so on. Which half it is says the order. Western text has many zeros on one side and hardly
+ *  any on the other, whatever its accents (ł, ư, ệ have other numbers there). */
 function utf16(b: Uint8Array): "utf-16le" | "utf-16be" | "" {
   const n = Math.min(b.length, 1024) & ~1, high = [0, 0], zero = [0, 0];
   if (n < 4) return "";
   for (let i = 0; i < n; i++) { const c = b[i]; if (c === 0 || (c >= 3 && c <= 6) || c === 9) high[i & 1]++; if (!c) zero[i & 1]++; }
+  if (Math.max(...zero) >= n / 5) {
+    if (zero[1] > zero[0] * 4) return "utf-16le";
+    if (zero[0] > zero[1] * 4) return "utf-16be";
+  }
   const at = high[1] >= high[0] ? 1 : 0;
   return zero[at] && high[at] >= n * 0.45 && high[1 - at] < n * 0.25 ? (at ? "utf-16le" : "utf-16be") : "";
 }

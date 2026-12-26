@@ -76,6 +76,16 @@ describe("decodeText", () => {
     // A table of figures with tabs is no two-byte text.
     expect(decodeText(utf8("1\t2\t3\t4\t5\t6\n"))).toBe("1\t2\t3\t4\t5\t6\n");
   });
+  it.each([
+    "Trăm năm trong cõi người ta, chữ tài chữ mệnh khéo là ghét nhau. Trải qua một cuộc bể dâu.",
+    "Příliš žluťoučký kůň úpěl ďábelské ódy. Šťastný čtenář četl večer při svíčce.",
+    "Wszyscy ludzie rodzą się wolni i równi. Zażółć gęślą jaźń. ".repeat(3),
+  ])("reads western two-byte text without a mark, however many accents it has: %s", (text) => {
+    for (const big of [false, true]) {
+      expect(isText(utf16(text, big, false))).toBe(true);
+      expect(decodeText(utf16(text, big, false))).toBe(text);
+    }
+  });
   it("finds the name of the encoding", () => {
     expect(namedEncoding(utf8('<?xml version="1.0" encoding="ISO-8859-1"?><html>'))).toBe("ISO-8859-1");
     expect(namedEncoding(utf8('<html><head><meta charset="windows-1251">'))).toBe("windows-1251");
