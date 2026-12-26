@@ -143,8 +143,10 @@ export function makeNarrator(host: NarratorHost): Narrator {
   let voiceName = "", byHand = false;
   /** It has spoken here; it never did (then a press gives it one more chance); its voices were waited for. */
   let heard = false, mute = false, chance = true, listed = false;
-  /** Voices that turned out not to work. */
+  /** Voices that turned out not to work (until the connection comes back, or one is picked by hand again). */
   const useless = new Set<string>();
+  /** The voices that have been heard here. */
+  const worked = new Set<string>();
   /** The voices for each language, sorted once: the state is asked for many times a second. */
   const sorted = new Map<string, SpeechSynthesisVoice[]>();
   let count = 0;
@@ -167,7 +169,8 @@ export function makeNarrator(host: NarratorHost): Narrator {
    *  An online voice sends the words to the company that makes it, so it never speaks without having been picked. */
   function voiceFor(want: string): SpeechSynthesisVoice | null {
     const all = fitting(want);
-    return all.find((v) => v.name === voiceName) ?? (byHand && want === lang() ? installed().find((v) => v.name === voiceName) : null) ?? all.find((v) => v.localService) ?? null;
+    const picked = byHand && want === lang() && !useless.has(voiceName) ? installed().find((v) => v.name === voiceName) : null;
+    return all.find((v) => v.name === voiceName) ?? picked ?? all.find((v) => v.localService) ?? null;
   }
   /** Why the words are only marked, or "" when they are spoken. (A browser that lists no voices at all may still have one.) */
   const silence = (want: string): NarrationState["silent"] =>
@@ -214,6 +217,8 @@ export function makeNarrator(host: NarratorHost): Narrator {
 
   // ── Reading ──
   let timer: unknown = null, alarm: unknown = null, fresh: unknown = null, deadline = 0, failures = 0, empty = 0;
+  /** The voice that is saying it. */
+  let speaker: SpeechSynthesisVoice | null = null;
   let live: SpeechSynthesisUtterance | null = null; // held on to: some browsers drop an utterance nothing refers to, and its end with it
   /** What waits for someone to look at the page again, or for the voices. */
   let held: (() => void) | null = null;
@@ -244,6 +249,8 @@ export function makeNarrator(host: NarratorHost): Narrator {
     if (win.navigator.userActivation?.hasBeenActive === false) { refused(); return; }
     const u = new win.SpeechSynthesisUtterance(p.say.slice(from)), v = voiceFor(want), asked = Date.now();
     let started = false, signs = 0;
+    speaker = v;
+    const begun = () => { started = heard = true; if (v) worked.add(v.name); };
     /** From now on it may be silent for so long. */
     const expect = () => {
       // Once it says which word it is at, the next word is all there is to wait for.
@@ -256,10 +263,10 @@ export function makeNarrator(host: NarratorHost): Narrator {
     if (v) u.voice = v;
     u.lang = v?.lang?.replace("_", "-") || want;
     u.rate = rate;
-    u.onstart = () => { if (my !== token) return; started = heard = true; expect(); };
+    u.onstart = () => { if (my !== token) return; begun(); expect(); };
     u.onboundary = (e) => {
       if (my !== token || (e.name && e.name !== "word")) return;
-      started = heard = true; signs++; failures = 0;
+      begun(); signs++; failures = 0;
       reached = from + e.charIndex;
       tell(wordAt(p, reached, e.charLength, want));
       if (my === token) expect();
@@ -268,7 +275,7 @@ export function makeNarrator(host: NarratorHost): Narrator {
       if (my !== token) return;
       // One that says it is done before it can have begun, again and again, isn't speaking at all.
       empty = started || Date.now() - asked > 50 ? 0 : empty + 1;
-      if (empty > 5) { mute = true; begin(); return; }
+      if (empty > 5) { empty = 0; if (online(v)) passOver(v!); else { mute = true; begin(); } return; }
       failures = 0;
       next();
     };
@@ -327,13 +334,20 @@ export function makeNarrator(host: NarratorHost): Narrator {
 
   // ── Trouble ──
   const refused = () => { narrator.pause(); toast("Press Listen to start reading aloud"); };
+  /** A voice that comes over the internet: whatever goes wrong with it says nothing about this browser. */
+  const online = (v: SpeechSynthesisVoice | null) => v?.localService === false;
+  /** Sets a voice aside and says the same with the best one that is left. */
+  function passOver(v: SpeechSynthesisVoice) {
+    useless.add(v.name); sorted.clear(); failures = 0;
+    begin(0, reached);
+  }
   function failed(why: string, v: SpeechSynthesisVoice | null) {
     // Browsers only let a page speak after a tap or a key press on it.
     if (why === "not-allowed") refused();
-    // It isn't there after all, or can't be reached: the next best one.
-    else if (v && ["voice-unavailable", "language-unavailable", "network"].includes(why)) { useless.add(v.name); sorted.clear(); begin(0, reached); }
     // Something else on the page wants to be heard.
-    else if (["interrupted", "canceled"].includes(why) && synth!.speaking) narrator.pause();
+    else if (["interrupted", "canceled"].includes(why)) { if (synth!.speaking) narrator.pause(); else stuck(); }
+    // It isn't there after all, or can't be reached: the next best one.
+    else if (v && (online(v) || ["voice-unavailable", "language-unavailable", "network"].includes(why))) passOver(v);
     else stuck();
   }
   /** Voices fall silent without a word: after a pause, in a tab in the background, when a phone was locked. */
@@ -343,6 +357,8 @@ export function makeNarrator(host: NarratorHost): Narrator {
     if (late > LATE_MS) narrator.pause(); else stuck();
   }
   function stuck() {
+    // One over the internet that never spoke, that there is no connection for, or that has had its tries.
+    if (online(speaker) && (!worked.has(speaker!.name) || win.navigator.onLine === false || failures >= TRIES)) { passOver(speaker!); return; }
     // No voice ever started (common in browsers inside other apps).
     if (!heard) { mute = true; begin(); return; }
     if (++failures > TRIES) { failures = 0; narrator.pause(); toast("The voice stopped. Press Listen to go on from here."); return; }
@@ -356,6 +372,9 @@ export function makeNarrator(host: NarratorHost): Narrator {
     sorted.clear();
     if (held) goOn(); else emit();
   };
+  /** The connection is back: what couldn't be reached is worth another try. */
+  const back = () => { useless.clear(); sorted.clear(); emit(); };
+  win.addEventListener("online", back);
   doc.addEventListener("visibilitychange", seen);
   // (Not every browser tells when its voices are ready.)
   synth?.addEventListener?.("voiceschanged", changed);
@@ -447,6 +466,8 @@ export function makeNarrator(host: NarratorHost): Narrator {
     setVoice(name, hand = false) {
       if (name === voiceName && !hand) return;
       voiceName = name; byHand = hand && !!name;
+      // Picked by hand: it gets a try, whatever was found out before.
+      if (hand) { mute = false; chance = true; }
       if (useless.delete(name)) sorted.clear();
       emit(); afresh();
     },
@@ -475,6 +496,7 @@ export function makeNarrator(host: NarratorHost): Narrator {
       if (live) synth?.cancel();
       playing = active = false; live = null;
       doc.removeEventListener("visibilitychange", seen);
+      win.removeEventListener("online", back);
       synth?.removeEventListener?.("voiceschanged", changed);
       marked?.classList.remove("kit-reading");
       if (host.hasHighlights) { CSS.highlights.delete("kit-said"); CSS.highlights.delete("kit-word"); }
