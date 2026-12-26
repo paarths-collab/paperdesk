@@ -103,7 +103,7 @@ describe("the Edit tab", () => {
     const again = await show("#/item/a?tab=edit", { ...doc, noAi: true });
     await click(again.querySelector("#e-away"));
     await submit(again.querySelector("form"));
-    expect(deps.updateDoc).toHaveBeenLastCalledWith("a", { noAi: undefined, userSet: {} });
+    expect(deps.updateDoc).toHaveBeenLastCalledWith("a", { noAi: false, userSet: {} });
   });
 
   it("writes nothing when nothing changed", async () => {

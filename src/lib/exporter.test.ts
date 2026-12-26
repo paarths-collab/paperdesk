@@ -343,3 +343,34 @@ describe("safety snapshot before an import", () => {
     expect(proto).toMatchObject({ docs: 3, warning: expect.stringMatching(/32 MB/) });
   }, 60_000);
 });
+
+describe("fields of other versions", () => {
+  it("keeps a field this version doesn't know through export and import", async () => {
+    const a = await saveDoc(newDoc());
+    await db().docs.update(a.id, { later: "field" } as never);
+    await putHighlight({ id: "h1", docId: a.id, color: "pink", note: "", start: 0, end: 5, text: "Small", prefix: "", suffix: "", created: 11, updatedAt: 0, deleted: false, later: 2 } as never);
+    const backup = await exportAll();
+    setCurrentUser(`exp-later-${Date.now()}`);
+    await importAll(new File([await backup.text()], "backup.json"));
+    expect(await db().docs.get(a.id)).toMatchObject({ later: "field" });
+    expect(await db().highlights.get("h1")).toMatchObject({ later: 2 });
+  });
+
+  it("leaves the lock and the tags when a newer row from an older version's backup says nothing of them", async () => {
+    const a = await saveDoc(newDoc());
+    await updateDoc(a.id, { noAi: true });
+    await putHighlight({ id: "h1", docId: a.id, color: "pink", note: "", tags: ["exam"], start: 0, end: 5, text: "Small", prefix: "", suffix: "", created: 11, updatedAt: 0, deleted: false });
+    const data = JSON.parse(await (await exportAll()).text());
+    delete data.integrity;
+    delete data.docs[0].noAi;
+    delete data.highlights[0].tags;
+    data.docs[0].updatedAt = Date.now();
+    data.highlights[0].updatedAt = Date.now();
+    await new Promise((r) => setTimeout(r, 2));
+    await db().docs.update(a.id, { updatedAt: 1 });
+    await db().highlights.update("h1", { updatedAt: 1 });
+    await importAll(fileOf(data));
+    expect((await db().docs.get(a.id))!.noAi).toBe(true);
+    expect((await db().highlights.get("h1"))!.tags).toEqual(["exam"]);
+  });
+});

@@ -226,7 +226,7 @@ function Edit({ doc: d, done, back }: { doc: Doc; done: string; back: string }) 
     if (published.trim() !== d.published) patch.published = published.trim();
     if (summary.trim() !== d.summary) patch.summary = summary.trim();
     if (cover !== d.leadImage) patch.leadImage = cover;
-    if (away !== !!d.noAi) patch.noAi = away || undefined;
+    if (away !== !!d.noAi) patch.noAi = away;
     setBusy(true); setError("");
     try {
       if (Object.keys(patch).length > 1) await updateDoc(d.id, patch);
