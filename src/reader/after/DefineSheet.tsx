@@ -9,6 +9,8 @@ import { lookingAt } from "../passage";
 import { useReader } from "../reader";
 import { Icon } from "../shared";
 import { Sheet } from "../sheet";
+import { mayLose, useAsksToLeave } from "../../ui/leave";
+import { parseHash } from "../../ui/router";
 import { findWord, lookedUp, lookUp, meaningText, ownLanguage, type Definition } from "./define";
 import { wordCard } from "./made";
 import { sentenceOf, wordCardFor, wordCount, wordOf, type Passage } from "./make";
@@ -55,6 +57,9 @@ function Meaning({ about, p, onEdit }: { about: Subject; p: Passage; onEdit(card
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const found = task.state === "done" ? task.data : null, meaning = found ? meaningText(found) : own.trim();
+  // A meaning in one's own words isn't dropped without asking.
+  const typed = () => own.trim() !== "";
+  useAsksToLeave(typed, (hash) => { const to = parseHash(hash); return to.name === "read" && to.id === doc.id; });
   // A word that was waiting for its meaning gets it as soon as it is known.
   const waiting = found && card && !card.back ? card.id : null;
   useEffect(() => { if (waiting) updateCard(waiting, { back: meaning, source: "ai" }).then(setCard, () => {}); }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -73,7 +78,7 @@ function Meaning({ about, p, onEdit }: { about: Subject; p: Passage; onEdit(card
   const asking = task.state === "asking", idle = checked && !found && !asking;
   return (
     <Sheet
-      id="define" title="Look up"
+      id="define" title="Look up" mayClose={() => mayLose(typed())}
       footer={card?.back
         ? <>
           <span className="af-in"><Icon name="check" />In your words</span>

@@ -322,6 +322,16 @@ describe("typed words in a sheet", () => {
     location.hash = "";
   });
 
+  it("asks before a meaning in one’s own words is dropped", async () => {
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await show();
+    await use("define", "effect");
+    await s!.act(() => typeInto(document.querySelector(".rx-sheet textarea"), "what stays with you"));
+    await outside();
+    expect([asked.mock.calls.length, fields()[0].value]).toEqual([1, "what stays with you"]);
+    asked.mockRestore();
+  });
+
   it("closes without a word when nothing was changed", async () => {
     const asked = vi.spyOn(window, "confirm");
     await show();
