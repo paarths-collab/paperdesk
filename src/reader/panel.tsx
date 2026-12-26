@@ -28,6 +28,8 @@ export interface Panel {
   toggle(): void;
   /** Opens the search tab with the cursor in it. */
   search(): void;
+  /** Opens Ask AI with the cursor in the question. */
+  question(): void;
   /** Ask a question from elsewhere (goal card): opens Ask AI and sends it. */
   ask(prompt: string, task?: AiTask, passage?: Passage | null): void;
   /** Adds words (Markdown) to this item's notepad, without opening it. */
@@ -101,8 +103,15 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
 
   const clip = useCallback((md: string) => notepadRef.current?.clip(md) ?? Promise.reject(new Error("The notepad isn’t ready yet.")), []);
 
+  // The cursor goes where someone would type next. (Left on the page, what they type would act on the text.)
+  const question = useCallback(() => {
+    openPanel("ask");
+    // (Not once they are in the panel already.)
+    setTimeout(() => { const h = hostRef.current; if (h && !h.contains(document.activeElement)) h.querySelector<HTMLElement>("#rp-ask-input")?.focus({ preventScroll: true }); }, 60);
+  }, [openPanel]);
+
   const handlers: Panel["handlers"] = {
-    onAsk: (s) => { setPassage({ text: s.text, section: s.section, start: s.start }); openPanel("ask"); },
+    onAsk: (s) => { setPassage({ text: s.text, section: s.section, start: s.start }); question(); },
     onToNotepad: (h) => {
       openPanel("notepad");
       const go = () => notepadRef.current ? notepadRef.current.quote(h).then(() => toast("Added to your notepad"), () => toast("Couldn’t add it to the notepad")) : setTimeout(go, 50);
@@ -250,7 +259,7 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
     </>
   );
 
-  return { open, tab, placement, openPanel, close, toggle, search, ask, clip, escape, handlers, element };
+  return { open, tab, placement, openPanel, close, toggle, search, question, ask, clip, escape, handlers, element };
 }
 
 /** Drag the top of the sheet up for full height, down for half height or to close. */

@@ -942,6 +942,8 @@ export function create(opts) {
     doc.body.append(pop);
     place(pop, r.getBoundingClientRect(), true);
     const ta = pop.querySelector("textarea");
+    // With a mouse the cursor is in the note, where someone would type. (Not on a touch screen: its keyboard would cover the text.)
+    if (!touchy) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
     // An edited note is saved however the popover closes (Done, Ask AI, tapping outside, Esc), except Remove.
     keepDraft = () => {
       const cur = api.get(id), note = ta.value.trim();

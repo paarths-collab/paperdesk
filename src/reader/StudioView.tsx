@@ -165,7 +165,7 @@ export function StudioView(props: ViewProps) {
     text: () => { setTocOpen(false); setSetOpen((o) => !o); },
     panel: () => panel.toggle(),
     search: () => panel.search(),
-    ask: () => panel.openPanel("ask"),
+    ask: () => panel.question(),
     note: () => panel.openPanel("notepad"),
     done: toggleDone,
   });
@@ -206,8 +206,8 @@ export function StudioView(props: ViewProps) {
           <span className="sp" />
           {(bar("listen") || narr?.active) && <StripPlayer />}
           {bar("progress") && <span className="pct mono">{Math.round(p * 100)}%</span>}
-          {bar("ask") && <button className="chip mono" onClick={() => panel.openPanel("ask")}><Icon name="sparkles" /><span className="wd">Ask</span></button>}
-          {bar("search") && <button className="chip mono" aria-label="Search" onClick={() => panel.openPanel("search")}><Icon name="search" /></button>}
+          {bar("ask") && <button className="chip mono" onClick={() => panel.question()}><Icon name="sparkles" /><span className="wd">Ask</span></button>}
+          {bar("search") && <button className="chip mono" aria-label="Search" onClick={() => panel.search()}><Icon name="search" /></button>}
           <button className={`chip mono${panel.open ? " on" : ""}`} aria-expanded={panel.open} title={"Side panel (\\)"} onClick={panel.toggle}>
             <Icon name="panel" /><span className="wd">{panel.open ? "Hide" : "Research"}</span>
           </button>
@@ -223,10 +223,10 @@ export function StudioView(props: ViewProps) {
                 // Contents, ways to read, focus and layout are in the rail; it has no room for the layout on phones.
                 groups={[
                   [
-                    !bar("search") && { label: "Search", icon: "search", run: () => panel.openPanel("search") },
+                    !bar("search") && { label: "Search", icon: "search", run: () => panel.search() },
                     !bar("listen") && !narr?.active && { label: "Listen", icon: "headphones", run: () => reader.run("listen") },
                     { label: "Notes and highlights", icon: "notepad", run: () => panel.openPanel("notepad") },
-                    !bar("ask") && { label: "Ask AI", icon: "sparkles", run: () => panel.openPanel("ask") },
+                    !bar("ask") && { label: "Ask AI", icon: "sparkles", run: () => panel.question() },
                   ],
                   [
                     reader.can("session") && { label: "Short session", icon: "clock", run: () => reader.run("session") },

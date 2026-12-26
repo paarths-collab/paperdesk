@@ -122,7 +122,7 @@ export function PocketView(props: ViewProps) {
     text: () => { if (sheetRef.current.sheet) closeSheets(); else openSheet("settings"); },
     panel: () => panel.toggle(),
     search: () => panel.search(),
-    ask: () => panel.openPanel("ask"),
+    ask: () => panel.question(),
     note: () => panel.openPanel("notepad"),
     done: toggleDone,
   });
@@ -153,11 +153,11 @@ export function PocketView(props: ViewProps) {
               groups={[
                 [
                   { label: "Contents", icon: "list", run: () => reader.run("contents") },
-                  !bar.includes("search") && { label: "Search", icon: "search", run: () => panel.openPanel("search") },
+                  !bar.includes("search") && { label: "Search", icon: "search", run: () => panel.search() },
                   !bar.includes("listen") && { label: "Listen", icon: "headphones", run: () => reader.run("listen") },
                   !bar.includes("ways") && { label: "Ways to read", icon: "ways", run: () => reader.run("ways") },
                   !bar.includes("notes") && { label: "Notes and highlights", icon: "notepad", run: () => panel.openPanel("notepad") },
-                  !bar.includes("ask") && { label: "Ask AI", icon: "sparkles", run: () => panel.openPanel("ask") },
+                  !bar.includes("ask") && { label: "Ask AI", icon: "sparkles", run: () => panel.question() },
                 ],
                 [
                   reader.can("session") && { label: "Short session", icon: "clock", run: () => reader.run("session") },
@@ -224,8 +224,8 @@ export function PocketView(props: ViewProps) {
           {bar.map((b) => {
             if (b === "listen") return <button key={b} className="ibtn" data-listen aria-label={narr?.playing ? "Pause listening" : "Listen"} onClick={() => reader.run("listen")}><Icon name={narr?.playing ? "pause" : "headphones"} /></button>;
             if (b === "ways") return <button key={b} className="ibtn" aria-label="Ways to read" aria-expanded={core.sheet === "ways"} onClick={() => reader.run("ways")}><Icon name="ways" /></button>;
-            if (b === "ask") return <button key={b} className="ibtn" aria-label="Ask AI" onClick={() => panel.openPanel("ask")}><Icon name="sparkles" /></button>;
-            if (b === "search") return <button key={b} className="ibtn" aria-label="Search" onClick={() => panel.openPanel("search")}><Icon name="search" /></button>;
+            if (b === "ask") return <button key={b} className="ibtn" aria-label="Ask AI" onClick={() => panel.question()}><Icon name="sparkles" /></button>;
+            if (b === "search") return <button key={b} className="ibtn" aria-label="Search" onClick={() => panel.search()}><Icon name="search" /></button>;
             if (b === "notes") return (
               <button key={b} className="ibtn" aria-label={`Notes and highlights${list.length ? `, ${list.length}` : ""}`} aria-expanded={panel.open} onClick={() => (panel.open ? panel.close() : panel.openPanel())}>
                 <Icon name="notepad" />
