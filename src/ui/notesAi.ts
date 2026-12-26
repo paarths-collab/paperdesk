@@ -2,6 +2,7 @@
 // Everything the AI reads (selection, note, article, highlights) goes in `context` as quoted material;
 // the prompt itself only says what to do with it. Results are previews: nothing goes into a note until
 // the person accepts it.
+import { docToText, titleFromText } from "../lib/notesMarkdown";
 import { articleContext, savedReading, type Share } from "../lib/aiContext";
 import type { Highlight } from "../lib/types";
 
@@ -97,6 +98,12 @@ export function withoutQuotesFrom<T>(doc: T, away: Pick<ReadonlySet<string>, "ha
   type Node = { type?: string; attrs?: { docId?: string }; content?: Node[] };
   const clean = (n: Node): Node => (Array.isArray(n?.content) ? { ...n, content: n.content.filter((c) => !(c.type === "quoteCard" && away.has(c.attrs?.docId ?? ""))).map(clean) } : n);
   return away.size ? (clean(doc as Node) as T) : doc;
+}
+
+/** A note as it may be sent: without those quotes, and without a title taken from one of them. */
+export function sendableNote<T>(doc: T, title: string, away: Parameters<typeof withoutQuotesFrom>[1]): { doc: T; title: string } {
+  const clean = withoutQuotesFrom(doc, away), left = docToText(clean);
+  return { doc: clean, title: left === docToText(doc) ? title : titleFromText(left) || "Untitled" };
 }
 
 /** Trim long material to a safe size, saying so. */

@@ -4,7 +4,7 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { CHECKING, type Share } from "../lib/aiContext";
 import { stillChecking } from "../lib/aiHold";
 import { docToMarkdown, markdownToDoc, type PMNode } from "../lib/notesMarkdown";
-import { aiProblem, articleFor, AWAY_NOTE, isAbort, withoutQuotesFrom, type AiContextPart, type AiProblem } from "./notesAi";
+import { aiProblem, articleFor, AWAY_NOTE, isAbort, sendableNote, type AiContextPart, type AiProblem } from "./notesAi";
 import * as nd from "./notesDeps";
 import { ChatInput, useChatOptions, type ChatOptions } from "./ChatInput";
 import { Icon } from "./icons";
@@ -27,7 +27,7 @@ export const useAiOn = () => useAiSettingsHook()?.enabled !== false;
 /** The items whose words stay here, each with what to say about its notepad (see aiHold.ts for the waiting ones). */
 export async function keptAway(): Promise<ReadonlyMap<string, string>> {
   const checking = await stillChecking(); // first: once everything is read, the list after it is up to date
-  return new Map((await nd.docTitles()).filter((d) => d.noAi || (checking && d.noAi === undefined)).map((d) => [d.id, d.noAi ? AWAY_NOTE : CHECKING]));
+  return new Map((await nd.docLocks()).filter((d) => d.noAi || (checking && d.noAi === undefined)).map((d) => [d.id, d.noAi ? AWAY_NOTE : CHECKING]));
 }
 
 /** What goes along with a question about a note: the note, and as much of its article as the person allows. */
@@ -35,8 +35,9 @@ export async function aboutNote(docId: string, title: string, doc: unknown): Pro
   const away = await keptAway();
   if (docId && away.has(docId)) throw Object.assign(new Error(away.get(docId)), { code: "away" });
   const [d, { ai }] = await Promise.all([docId ? nd.getDoc(docId).catch(() => undefined) : undefined, nd.getSettings()]), article = articleFor(ai.share, d);
+  const note = sendableNote(doc, title, away);
   return [
-    { label: "Note", title, text: docToMarkdown(withoutQuotesFrom(doc, away)).slice(0, 40_000) || "(The note is empty.)" },
+    { label: "Note", title: note.title, text: docToMarkdown(note.doc).slice(0, 40_000) || "(The note is empty.)" },
     ...(article ? [{ ...article, label: article.label === "Article" ? "The article this note belongs to" : `This note’s article. ${article.label}` }] : []),
   ];
 }

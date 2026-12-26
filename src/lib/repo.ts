@@ -278,6 +278,8 @@ export async function docPlaces(): Promise<Place[]> {
 }
 /** The items that aren't in Trash, for lists that show no more of them than their title. */
 export const docTitles = async (): Promise<Pick<Doc, "id" | "title" | "noAi">[]> => (await docPlaces()).filter((x) => !x.deleted).map(({ id, title, noAi }) => ({ id, title, noAi }));
+/** What is kept away from AI, those in Trash too: a lock holds there as well, and for quotes and notepads elsewhere. */
+export const docLocks = async (): Promise<Pick<Doc, "id" | "noAi">[]> => (await docPlaces()).map(({ id, noAi }) => ({ id, noAi }));
 /** Which folder each item is in, for the counts in the sidebar. */
 export const docFolders = async (): Promise<Pick<Doc, "id" | "folderId">[]> => (await docPlaces()).filter((x) => !x.deleted).map(({ id, folderId }) => ({ id, folderId }));
 

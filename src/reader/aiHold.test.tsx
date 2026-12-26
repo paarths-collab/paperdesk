@@ -6,7 +6,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { aiHold } from "../lib/aiHold";
 import { db, setCurrentUser } from "../lib/db";
 import { writeOnce } from "../lib/once";
-import { keptAway } from "../ui/NotesAiUi";
+import { aboutNote, keptAway } from "../ui/NotesAiUi";
 import { AskTab } from "./AskTab";
 import { useAiHelp } from "./aiHelp";
 import { DOC, showPart, type Shown } from "./test-reader";
@@ -38,6 +38,14 @@ it("holds such an item back until the other devices have been heard, and nothing
   await db().docs.put({ ...DOC });
   expect(await aiHold(DOC)).toBe("");
   expect((await keptAway()).size).toBe(0);
+});
+
+it("keeps an item's lock while it is in Trash, and takes no title for a note from its words", async () => {
+  await db().docs.put({ ...DOC, noAi: true, deleted: true });
+  expect((await keptAway()).has(DOC.id)).toBe(true);
+  const card = { type: "quoteCard", attrs: { docId: DOC.id, highlightId: "h", text: "PRIVATE", note: "", title: "Letter" } };
+  const note = { type: "doc", content: [card, { type: "paragraph", content: [{ type: "text", text: "Mine" }] }] };
+  expect(await aboutNote("", "“PRIVATE”", note)).toEqual([{ label: "Note", title: "Mine", text: "Mine\n" }]);
 });
 
 it("says so in the reader and sends nothing of the item, then lets go once all has been read", async () => {

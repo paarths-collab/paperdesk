@@ -3,6 +3,7 @@
 export {
   listDocs,
   docTitles,
+  docLocks,
   docFolders,
   getDoc,
   findBySource,
