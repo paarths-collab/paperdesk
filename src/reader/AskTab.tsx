@@ -100,6 +100,10 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
     if (turn && body) body.scrollTop += turn.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
     shown.current = turns.length;
   }, [turns.length]);
+  // A newly picked passage is brought into view with what can be done with it: in a low window that lies below the answers.
+  // (After the effect above, so that it wins when the tab has just been opened for it.)
+  const entryRef = useRef<HTMLDivElement>(null);
+  useLayoutEffect(() => { if (passage) entryRef.current?.scrollIntoView?.({ block: "nearest" }); }, [passage]);
 
   const patch = (id: number, p: Partial<Turn>) => change(talk, (ts) => ts.map((t) => (t.id === id ? { ...t, ...p } : t)));
   /** Is there anything of the item to send along with a question? */
@@ -257,7 +261,7 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
 
       {!hold && !ai.enabled && <div className="rp-foot">{copyButton}</div>}
       {!hold && ai.enabled && <form className="rp-composer" onSubmit={(e) => { e.preventDefault(); void ask(draft); }}>
-        <div className="rp-entry">
+        <div className="rp-entry" ref={entryRef}>
           {passage && (
             <div className="rp-passage">
               <span>About: “{short(help.words(passage).text, 140)}”</span>

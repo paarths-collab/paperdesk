@@ -495,6 +495,12 @@ async function check() {
         }
         // Dash lines stand further in than the number above them, and a table has no empty strip in its cells.
         assert.deepEqual(await page.evaluate(() => [parseFloat(getComputedStyle(document.querySelector('.rp-answer ol + ul')).marginInlineStart) > 0, getComputedStyle(document.querySelector('.rp-answer td p')).marginBottom]), [true, '0px']);
+        // In the low window, words picked after that are brought into view with what can be asked about them.
+        if (wide) {
+          await select(page, 'a hundred times');
+          await press('Ask AI');
+          await until(async () => assert.ok(await page.getByRole('button', { name: 'Explain this passage' }).evaluate((e) => { const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); }), 'the picked words can be asked about'));
+        }
         await page.unroute('**/api/ai'); await page.unroute('**/api/ai/usage');
         await press('Close panel');
         if (wide) await page.setViewportSize(DESK);
