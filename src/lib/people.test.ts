@@ -54,6 +54,13 @@ describe("names found in a text", () => {
     const text = "राम घर गया। रामायण पढ़ी। राम ने कहा।";
     expect(mentionsOf(text, ["राम"], text.length)).toHaveLength(2);
   });
+  it("does not take an ordinary word for a name picked with a capital", () => {
+    const text = "“Come here,” said Will. He knew it will rain. It will not stop. WILL was on the door.";
+    expect(mentionsOf(text, ["Will"], text.length).map((m) => text.slice(m.start, m.end))).toEqual(["Will", "WILL"]);
+    expect(mentionsOf("Then MARK ran. Mark it.", ["MARK"], 30)).toHaveLength(2);
+    // Picked in small letters, it is found either way.
+    expect(mentionsOf(text, ["will"], text.length)).toHaveLength(4);
+  });
   it("picks the sentences that say the most, and who appears alongside", async () => {
     const d = make(PRIDE), people = await findPeople(d.text, d.blocks, d.text.length);
     const elizabeth = people.find((p) => p.name === "Elizabeth")!;

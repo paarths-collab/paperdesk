@@ -14,4 +14,7 @@
 
 .rx-bar.lg-bar{flex-wrap:wrap}
 .rx-bar.lg-bar button > span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;max-width:11em}
+.rx-bar.lg-bar[data-reading]{flex-wrap:nowrap}
+.rx-bar.lg-bar[data-reading] button:first-child{flex:0 1 auto;min-width:44px}
+.rx-bar.lg-bar[data-reading] button:not(:first-child){flex:none}
 .rx-bar.lg-bar .lg-note{flex:1 1 8em;min-width:0;font:400 13px/1.35 var(--ui-font);color:var(--muted)}

@@ -15,6 +15,12 @@ describe("looking a word up", () => {
     expect(await lookUpWord("d1", "run", "en", "word")).toMatchObject({ word: "run" });
     expect(fetched).toHaveBeenCalledTimes(1);
   });
+  it("keeps a town and a word of the same letters apart", async () => {
+    fetched.mockResolvedValueOnce(Response.json({ ...FOUND, word: "Reading" }));
+    await lookUpWord("d1", "Reading", "en", "word");
+    expect(await lookUpWord("d1", "reading", "en", "word")).toMatchObject({ word: "run" });
+    expect(fetched).toHaveBeenCalledTimes(2);
+  });
   it("says why when it can’t ask, and knows when there is no entry", async () => {
     fetched.mockResolvedValueOnce(Response.json({ found: false }));
     expect(await lookUpWord("d1", "zz", "en", "word")).toBeNull();

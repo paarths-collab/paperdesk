@@ -16,7 +16,8 @@ export const sourceName = (f: Found) => SOURCES[f.source];
 /** Why nothing could be asked, in words for the person. */
 export class NoLookup extends Error {}
 
-const keyOf = (word: string, lang: string, what: What) => `${what}:${lang}:${word.toLocaleLowerCase()}`;
+// With its capitals: what is found for "Reading" (the town) says nothing about "reading".
+const keyOf = (word: string, lang: string, what: What) => `${what}:${lang}:${word}`;
 const isFound = (v: unknown): v is Found => {
   const f = v as Partial<{ found: boolean; source: string; url: string; word: string; senses: unknown; text: unknown }> | null;
   return !!f && f.found === true && typeof f.url === "string" && f.url.startsWith("https://") && typeof f.word === "string"
@@ -40,7 +41,9 @@ export async function lookUpWord(docId: string, word: string, lang: string, what
   if (!res.ok) throw new NoLookup(typeof body?.error === "string" ? body.error : "The dictionary couldn’t be reached.");
   if (body?.found === false) return null;
   if (!isFound(body)) throw new NoLookup("The dictionary couldn’t be reached.");
-  await keep(docId, "lookup", keyOf(word, lang, what), body).catch(() => {});
+  // Under the entry's own spelling too, when only the capitals differ: "Run" found "run".
+  const same = body.word.toLocaleLowerCase() === word.toLocaleLowerCase();
+  for (const w of new Set([word, same ? body.word : word])) await keep(docId, "lookup", keyOf(w, lang, what), body).catch(() => {});
   return body;
 }
 

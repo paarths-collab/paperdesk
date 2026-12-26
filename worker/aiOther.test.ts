@@ -136,7 +136,7 @@ describe("settings for another service", () => {
   it("describes nothing when all is OpenAI, and the service when not", () => {
     expect(serviceInfo({ OPENAI_API_KEY: "k" })).toBeUndefined();
     expect(usesOther({})).toBe(false);
-    expect(serviceInfo(env())).toEqual({ name: "My own model", openAi: false, webSearch: false, priced: false, voice: "" });
+    expect(serviceInfo(env())).toEqual({ name: "My own model", openAi: false, webSearch: false, priced: false, voice: "", contextChars: 12_000 });
   });
   it("gives the voice server the AI key only when it is the same place", () => {
     expect(ownVoice(env({ AI_API_KEY: "k", AI_VOICE_URL: "http://localhost:9/v1" }))).toMatchObject({ key: "", url: "http://localhost:9/v1/audio/transcriptions" });

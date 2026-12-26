@@ -6,6 +6,7 @@ import { askData } from "../../lib/ai";
 import { keyTerms } from "../../lib/gist";
 import { appearsWith, byHand, findPeople, join, mentionsOf, tellingPassages, type ByHand, type Person, type Span } from "../../lib/people";
 import { fold } from "../../lib/search";
+import { useService } from "../../lib/service";
 import { getKept, keep } from "../../lib/study";
 import { wordsOf } from "../../lib/words";
 import { AiBy, AiProblem, AiWait, useAiTask } from "../../ui/AiTask";
@@ -17,7 +18,7 @@ import { useCommand, usePassageAction, useReader } from "../reader";
 import { Sheet, Toggle } from "../sheet";
 import { Icon } from "../shared";
 import { unitsOf } from "../units";
-import { absorb, asOf, knownSoFar, loadCharacters, NOBODY, PROMPT, saveCharacters, STEP, stepEnd, STEPS, type Characters } from "./known";
+import { absorb, asOf, knownSoFar, loadCharacters, NOBODY, PROMPT, saveCharacters, sizes, stepEnd, STEPS, toAsk, type Characters } from "./known";
 import "./people.css";
 
 interface Setup extends ByHand { all: boolean; reach: number }
@@ -112,15 +113,18 @@ function All({ cast, blocks, upTo, setup, ai: data, setAi, saidOf, onOpen, chang
   const q = fold(query.trim());
   const found = (cast ?? []).filter((p) => !q || [p.name, ...p.also].some((n) => fold(n).includes(q)));
 
-  const size = help.share === "part" ? STEP.part : STEP.all, left = Math.max(0, upTo - data.reach);
-  const steps = Math.min(STEPS, Math.ceil(left / size)), can = help.ready && help.share !== "passage";
+  const part = help.share === "part", { text: size, known: room } = sizes(part, useService().contextChars);
+  const asks = toAsk(data, api.text(), upTo, size, part), can = help.ready && help.share !== "passage";
+  const steps = Math.min(STEPS, asks.reduce((n, [a, b]) => n + Math.ceil((b - a) / size), 0));
   const tell = () => void task.run(async (signal) => {
     let now = data, by = data.by;
-    for (let i = 0; i < STEPS && now.reach < upTo; i++) {
-      const from = help.share === "part" ? Math.max(now.reach, upTo - size) : now.reach, to = stepEnd(blocks, from, upTo, size);
-      const out = await askData("characters", { prompt: PROMPT, context: [...knownSoFar(now, to), ...help.context({ text: wordsOf(api.root, from, to), at: 0 })], signal });
+    for (let i = 0; i < (part ? 1 : STEPS); i++) {
+      const [gap] = toAsk(now, api.text(), upTo, size, part);
+      if (!gap) break;
+      const [from, end] = gap, to = stepEnd(blocks, from, end, size);
+      const out = await askData("characters", { prompt: PROMPT, context: [...knownSoFar(now, to, room), ...help.context({ text: wordsOf(api.root, from, to), at: 0 })], signal });
       by = out.by;
-      now = absorb(now, out.data, api.text(), to, by);
+      now = absorb(now, out.data, api.text(), to, by, { from, blocks });
       setAi(now);
       await saveCharacters(doc.id, now).catch(() => {});
     }
@@ -156,7 +160,7 @@ function All({ cast, blocks, upTo, setup, ai: data, setAi, saidOf, onOpen, chang
           {task.state === "asking" && <AiWait onStop={task.stop}>Reading what you’ve read…</AiWait>}
           {task.state === "failed" && <AiProblem error={task.error} onRetry={tell} />}
           {task.state !== "asking" && upTo > 0 && (can
-            ? left > 0 && <div className="pp-ask"><button type="button" className="rx-btn is-main" onClick={tell}><Icon name="sparkles" />Tell me who they are</button><p className="rx-note">{`About ${steps} ${steps === 1 ? "AI answer" : "AI answers"}. What you’ve read is sent.`}</p></div>
+            ? steps > 0 && <div className="pp-ask"><button type="button" className="rx-btn is-main" onClick={tell}><Icon name="sparkles" />Tell me who they are</button><p className="rx-note">{`About ${steps} ${steps === 1 ? "AI answer" : "AI answers"}. ${part && upTo > size ? "About the last two pages you read are sent." : "What you’ve read is sent."}`}</p></div>
             : <p className="rx-note">{help.ready ? "Your settings send only words you select, so the AI can’t list the people." : `${help.why} The names above come from the text itself.`}</p>)}
           {drawn && <Diagram drawing={drawn} credit={`${doc.title} · written by AI`} lang={unitsOf(api).lang} />}
           {terms.length > 0 && (
