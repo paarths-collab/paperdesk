@@ -124,6 +124,8 @@ export function SidePanel(p: Props) {
               onClearPassage={p.onClearPassage}
               request={p.askRequest}
               onAsked={p.onAsked}
+              onJump={p.onJump}
+              shown={p.active && tab === "ask"}
               clip={(md) => (p.notepadRef && "current" in p.notepadRef && p.notepadRef.current ? p.notepadRef.current.clip(md) : Promise.reject(new Error("no notepad")))}
               clipText={clipMarkdown}
               toast={p.toast}

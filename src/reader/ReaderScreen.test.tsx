@@ -700,13 +700,13 @@ describe("Ask AI", () => {
     expect(ai.askAi).toHaveBeenCalledTimes(1);
   });
 
-  it("after an answer a newly picked passage can be explained with one press, and the tab says how long this stays", async () => {
+  it("after an answer a newly picked passage can be explained with one press, and the tab says the chat is kept", async () => {
     ai.askAi.mockResolvedValue(ANSWER);
     await render(<ReaderScreen docId="d1" />);
     await openAsk();
-    expect(q(".rp-ask")!.textContent).not.toContain("stays here");
+    expect(q(".rp-ask")!.textContent).not.toContain("Kept with this item");
     await send("One?");
-    expect(q(".rp-turn")!.textContent).toContain("This stays here until you leave this item. Clip what you want to keep.");
+    expect(q(".rp-turn")!.textContent).toContain("Kept with this item. Clip what you want in your notes.");
     expect(chips()).toEqual([]);
     await askAbout("pencil");
     expect(chips()).toEqual(["Explain this passage"]);

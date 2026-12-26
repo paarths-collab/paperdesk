@@ -178,7 +178,7 @@ const SAFETY =
   "You can't change the person's library or notes; you only write a reply.";
 
 export const INSTRUCTIONS: Record<AiTask, string> = {
-  ask: `You help someone understand what they are reading. Answer their question using the quoted material first, and your general knowledge only where it helps (say when you do). ${NO_SPOILERS} ${MARKS} ${STYLE}`,
+  ask: `You help someone understand what they are reading. Answer their question using the quoted material first, and your general knowledge only where it helps (say when you do). If the material doesn't hold the answer, say so first, and make clear that anything you add isn't from the text. If the material is only parts of a longer text, say you saw only parts of it when that matters. ${NO_SPOILERS} ${MARKS} ${STYLE}`,
   goal: `You help someone read with a goal in mind (for example "reading for an essay on X"). Help them plan, find the parts that matter for their goal, or check what they took away, as they ask. ${NO_SPOILERS} ${STYLE}`,
   "note-action":
     "You edit the person's notes as they ask (summarise, tidy up, turn into a list, improve the writing, and so on). " +

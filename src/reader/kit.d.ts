@@ -145,8 +145,8 @@ export interface CreateOptions {
 
 /** A button for a selected passage or an open highlight, from another part of the reader (api.setActions). */
 export interface PassageAction {
-  /** Also the keyboard command that runs it. */
-  id: CommandId;
+  /** Also the keyboard command that runs it. One of the person's own questions has no key. */
+  id: CommandId | `question:${string}`;
   label: string;
   icon: string;
   title?: string;

@@ -11,7 +11,7 @@ import { esc, type HighlightOp, type KitApi, type SavedSpot } from "./kit";
 import { Notices, type Offer } from "./dock";
 import { PocketView } from "./PocketView";
 import { StudioView } from "./StudioView";
-import { forgetAsk } from "./AskTab";
+import { forgetAsk } from "./ask/talk";
 import type { Jump, ViewProps } from "./shared";
 import type { Start } from "./reader";
 import { inParts } from "./parts";

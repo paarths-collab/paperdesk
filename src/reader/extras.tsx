@@ -24,6 +24,7 @@ import { Language } from "./language/Language";
 import { People } from "./people/People";
 import { Podcast } from "./podcast/Podcast";
 import { Talk } from "./talk/Talk";
+import { SavedActions } from "./ask/SavedActions";
 
 export function Extras() {
   return (
@@ -44,6 +45,7 @@ export function Extras() {
       <People />
       <Podcast />
       <Talk />
+      <SavedActions />
       <OnOpen />
       {/* Focus mode hides the bars, but help stays in reach. */}
       <HelpButton className="focus-help" />

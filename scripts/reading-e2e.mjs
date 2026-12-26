@@ -477,7 +477,7 @@ async function check() {
       assert.match((await table(page, 'notes')).find((n) => n.id.startsWith('day:'))?.text ?? '', /\nRead by the window\.$/);
     });
     await step('what is asked of the AI is answered where one can see it', async () => {
-      const answer = 'Read a little at a time, and stop to say what you have read. '.repeat(8) + '\n\n1. One\n- a\n2. Two\n\n| a | b |\n|---|---|\n| c | d |', counts = { used: 0, limit: 80 };
+      const answer = 'Read a little at a time, and stop to say what you have read. '.repeat(8) + 'That is the way [p1].\n\n1. One\n- a\n2. Two\n\n| a | b |\n|---|---|\n| c | d |', counts = { used: 0, limit: 80 };
       // On a phone, and in a low window, where the panel lies below the text.
       const place = await table(phone.other.page, 'positions');
       for (const { page, go, press } of [phone, phone.other]) {
@@ -495,6 +495,9 @@ async function check() {
           // The question just asked and the start of its answer, with nothing lying over them.
           await until(async () => assert.ok(await page.evaluate(() => [...document.querySelectorAll('.rp-turn:last-child :is(.rp-q, .rp-answer)')].every((e) => { const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.left + 20, b.top + 8)); })), `${words} (${page.viewportSize().height} px high)`));
         }
+        // The mark opens the passage it rests on, clear of the composer.
+        await page.locator('.rp-turn:last-child .cite').click();
+        await until(async () => assert.ok(await page.locator('.rp-turn:last-child .cite-from .cite-go').first().evaluate((e) => { const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); }), 'the passage behind a mark can be seen'));
         // Dash lines stand further in than the number above them, and a table has no empty strip in its cells.
         assert.deepEqual(await page.evaluate(() => [parseFloat(getComputedStyle(document.querySelector('.rp-answer ol + ul')).marginInlineStart) > 0, getComputedStyle(document.querySelector('.rp-answer td p')).marginBottom]), [true, '0px']);
         // In the low window, words picked after that are brought into view with what can be asked about them.

@@ -23,6 +23,7 @@ import { CaptureSection } from "./settings/CaptureSection";
 import { ColoursSection } from "./settings/ColoursSection";
 import { ReadingSection } from "./settings/ReadingSection";
 import { LearningSection } from "./settings/LearningSection";
+import { QuestionsSection } from "./settings/QuestionsSection";
 import { ShortcutsSection } from "./settings/ShortcutsSection";
 import { PrivacySection } from "./settings/PrivacySection";
 import { count, size, StorageSection } from "./settings/StorageSection";
@@ -122,6 +123,7 @@ function AiSection({ settings, active }: { settings: SettingsT; active: boolean 
           </div>
         </>
       )}
+      <QuestionsSection settings={settings} />
       {usage && !available && ai.enabled && (
         <p className="warn-note" role="status">AI isn’t set up on this server yet: it needs an OpenAI key. {isLocalReader() ? "Put OPENAI_API_KEY in .env.local and restart Paperdesk." : "Add OPENAI_API_KEY to the server’s variables and deploy it again."} Everything else works without it.</p>
       )}
