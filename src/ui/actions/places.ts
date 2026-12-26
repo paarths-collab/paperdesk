@@ -1,4 +1,4 @@
-// Where in its item an action came from, when there is no highlight to say so (one the reader offered from the text).
+// Where in its item an action came from (one the reader offered from the text): a highlight can hold several of them.
 // Kept with the item as its own small row, so it syncs like the rest.
 import { getKept, keep } from "../../lib/study";
 import type { Task } from "../../lib/types";
@@ -15,6 +15,6 @@ export function readPlace(v: unknown): At | undefined {
 
 /** The places of those actions that have one, by action id. */
 export async function placesOf(tasks: readonly Task[]): Promise<Map<string, At>> {
-  const rows = await Promise.all(tasks.filter((t) => t.docId && !t.highlightId).map(async (t) => [t.id, readPlace((await getKept(t.docId, PLACE, t.id))?.data)] as const));
+  const rows = await Promise.all(tasks.filter((t) => t.docId).map(async (t) => [t.id, readPlace((await getKept(t.docId, PLACE, t.id))?.data)] as const));
   return new Map(rows.filter((r): r is readonly [string, At] => !!r[1]));
 }
