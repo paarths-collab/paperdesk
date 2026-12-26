@@ -79,6 +79,14 @@ describe("extractArticle", () => {
     expect(lead).toEqual(["Food on the island", "The boats"]);
   });
 
+  it.each(["li", "p"])("leads to the headings when the entries of the list (%s) have the same words", async (tag) => {
+    const list = `<${tag}><a href="#tea">Tea</a></${tag}><${tag}><a href="#price">The price</a></${tag}>`;
+    const extra = `${tag === "li" ? `<ul>${list}</ul>` : list}<h2 id="tea">Tea</h2><p>${"The kettle is on from early in the morning until dark. ".repeat(8)}</p><h2 id="price">The price</h2><p>${"A cup costs little and the second one costs nothing at all. ".repeat(8)}</p>`;
+    const r = await extractArticle(page({ extra }), "https://www.example.com/world/island"), out = new DOMParser().parseFromString(r.html, "text/html");
+    const lead = [...out.querySelectorAll('a[href^="#"]')].map((a) => out.getElementById(a.getAttribute("href")!.slice(1)));
+    expect(lead.map((e) => [e?.tagName, e?.textContent?.trim()])).toEqual([["H2", "Tea"], ["H2", "The price"]]);
+  });
+
   it("trims a newsletter box at the end", async () => {
     const r = await extractArticle(page({ tail: `<div class="promo"><p>Sign up for our daily newsletter.</p><p>Enter your email</p></div>` }), "https://example.com/a");
     expect(r.text).not.toMatch(/newsletter|Enter your email/);

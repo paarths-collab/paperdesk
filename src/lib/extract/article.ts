@@ -89,7 +89,7 @@ const lettersOf = (el: Element) => (el.textContent ?? "").replace(/[^\p{L}\p{N}]
  * The extractors drop the ids that a page's own links lead to (its list of contents, footnote targets such as
  * <a name="f1n">1</a>). For each "#rd-…" link without a target, look up the original one in the page. When it is just
  * a number N, give the id to the first later paragraph that starts with "[N]", "N." or "N)"; otherwise to the block
- * with the same words. A link whose place can't be found is left as words: pressing it would do nothing.
+ * with the same words (see placeOf). A link whose place can't be found is left as words: pressing it would do nothing.
  */
 export function restoreTargets(html: string, source: Document): string {
   if (!html.includes('href="#rd-')) return html;
@@ -108,13 +108,27 @@ export function restoreTargets(html: string, source: Document): string {
       const starts = new RegExp(`^\\s*(\\[${n}\\]|${n}[.)])\\s`);
       target = blocks.find((p) => !p.id && (a.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING) && starts.test(p.textContent || ""));
     } else if (from) {
-      const words = lettersOf(from.matches(`h1, ${PLACES}`) ? from : from.querySelector(`h1, ${PLACES}`) ?? from);
-      if (words) target = blocks.find((b) => lettersOf(b) === words);
+      target = placeOf(a, from.matches(`h1, ${PLACES}`) ? from : from.querySelector(`h1, ${PLACES}`) ?? from, blocks);
     }
     if (!target) return a.replaceWith(...a.childNodes);
     if (target.id) a.setAttribute("href", `#${target.id}`); else target.id = id;
   });
   return changed ? out.body.innerHTML.trim() : html;
+}
+
+/** Is this block only a way to somewhere else, like an entry in a list of contents? A heading may link to itself. */
+const onlyLinks = (b: Element) => !/^H\d$/.test(b.tagName) && [...b.querySelectorAll('a[href^="#"]')].map(lettersOf).join("") === lettersOf(b);
+
+/**
+ * The block with the words of `original` that the link `a` means. The entry that holds the link, and other entries like
+ * it, often have the very same words, so they don't count. A heading is sought for a heading, and what comes after the
+ * link before what comes before it.
+ */
+function placeOf(a: Element, original: Element, blocks: Element[]): Element | undefined {
+  const words = lettersOf(original), kind = (e: Element) => (/^H\d$/.test(e.tagName) ? "H" : e.tagName);
+  if (!words) return;
+  const rank = (b: Element) => (kind(b) === kind(original) ? 2 : 0) + (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? 1 : 0);
+  return blocks.filter((b) => lettersOf(b) === words && !b.contains(a) && !onlyLinks(b)).sort((x, y) => rank(y) - rank(x))[0];
 }
 
 /** Old-style footnote targets (<a name="f1n">) become ids, so "#f1n" links still have somewhere to land. */
