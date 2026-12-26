@@ -83,7 +83,10 @@ export const NotepadTab = forwardRef<NotepadApi, Props>(function NotepadTab({ do
   useEffect(() => {
     if (part) return;
     const load = (missing: () => void) => void getEditor().then(() => setPart("here"), missing);
-    if (shown) return load(() => setPart("missing"));
+    if (shown) return load(() => {
+      if (here.current) { here.current = false; wanted.current = true; } // the cursor goes on to "Try again"
+      setPart("missing");
+    });
     return whenIdle(() => load(() => { /* asked for again when the notepad is looked at */ }));
   }, [shown, part]);
 
@@ -102,7 +105,8 @@ export const NotepadTab = forwardRef<NotepadApi, Props>(function NotepadTab({ do
     here.current = false;
     h.insertBlocks([], { focus: true });
   }, []);
-  const waiting = useCallback((el: HTMLTextAreaElement | null) => {
+  /** Takes the cursor that is to go to the waiting place, or to the button that asks again. */
+  const take = useCallback((el: HTMLElement | null) => {
     if (el && wanted.current) { wanted.current = false; el.focus(); }
   }, []);
 
@@ -136,7 +140,7 @@ export const NotepadTab = forwardRef<NotepadApi, Props>(function NotepadTab({ do
       {part === "missing" ? (
         <div className="rp-empty" role="alert">
           <p>Your notepad couldn’t be opened. What’s in it is safe. Check your connection, then try again{tried ? ", or reload the page" : ""}.</p>
-          <button type="button" className="kit-btn" onClick={() => { wanted.current = true; setPart(""); void getEditor().catch(() => setTried(true)); }}>Try again</button>
+          <button ref={take} type="button" className="kit-btn" onClick={() => { wanted.current = true; setPart(""); void getEditor().catch(() => setTried(true)); }}>Try again</button>
           {tried ? <button type="button" className="kit-btn" onClick={() => location.reload()}>Reload</button> : null}
         </div>
       ) : null}
@@ -152,7 +156,7 @@ export const NotepadTab = forwardRef<NotepadApi, Props>(function NotepadTab({ do
         ) : part === "missing" ? null : (
           // Holds the cursor while the editor is on its way, so that keys pressed now don't work the page's one-letter commands.
           <textarea
-            ref={waiting}
+            ref={take}
             className="note-prose rp-np-early"
             aria-label="Notepad"
             aria-busy="true"

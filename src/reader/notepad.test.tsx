@@ -149,9 +149,12 @@ it("says so when the editor can't be loaded, goes on taking quotes, and offers a
   expect([waiting(), said()!.includes("reload")]).toEqual([null, false]);
   await act(async () => { await pad.current!.clip("Clipped"); });
   expect(written()).toBe("Before\n\nClipped");
+  const asks = () => [...box.querySelectorAll("button")].find((b) => b.textContent === "Try again")!;
+  asks().focus();
   await press("Try again");
   await settle();
   expect(said()).toContain("or reload the page");
+  expect(document.activeElement).toBe(asks()); // not the page, where letters are commands
   gone = false;
   await press("Try again");
   await settle();
