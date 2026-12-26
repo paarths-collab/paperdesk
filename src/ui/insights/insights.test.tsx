@@ -9,6 +9,7 @@ import { getNote, removeNote, saveNote, newNote } from "../../lib/repo";
 import { listSessions, saveSession } from "../../lib/study";
 import type { Note } from "../../lib/types";
 import { cleanup, click, render, type } from "../test-utils";
+import { useData, type Data } from "./useData";
 import { parseHash } from "../router";
 import Insights from "./Insights";
 
@@ -235,6 +236,17 @@ describe("Insights", () => {
     const el = await show(`#/insights?day=${today()}`);
     await until(() => expect(el.textContent).toContain("Edit in Notes"));
     expect(el.querySelector("textarea")).toBeNull();
+  });
+});
+
+describe("what is kept between visits", () => {
+  it("holds no item’s words", async () => {
+    await db().docs.put({ id: "d", title: "Long", html: "<p>Many words</p>", text: "Many words", leadImage: "data:x", addedAt: 1, updatedAt: 1, deleted: false } as never);
+    let data: Data | Error | null = null;
+    function Look() { data = useData(); return null; }
+    await render(<Look />);
+    await until(() => expect(data).not.toBeNull());
+    expect((data as unknown as Data).docs).toMatchObject([{ title: "Long", html: "", text: "", leadImage: "" }]);
   });
 });
 

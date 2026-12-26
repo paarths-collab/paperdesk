@@ -13,7 +13,9 @@ async function load(): Promise<Data> {
   ]);
   // What is in Trash takes its highlights out of the counts and lists. What was done and answered stays done.
   const gone = new Set(places.filter((d) => d.deleted).map((d) => d.id)), highlights = marked.filter((h) => !gone.has(h.docId));
-  return { sessions: sessions as Session[], cards, past, tasks, highlights, notes, docs, settings, now: Date.now() };
+  // No screen here shows an item's words, and what is kept between visits mustn't hold a whole library's.
+  const bare = docs.map((d): Doc => ({ ...d, html: "", text: "", leadImage: "" }));
+  return { sessions: sessions as Session[], cards, past, tasks, highlights, notes, docs: bare, settings, now: Date.now() };
 }
 /** What was read the last time, to be shown at once while it is read again: a large library takes a second. */
 let last: { of: unknown; data: Data } | null = null;
