@@ -1,6 +1,7 @@
 // One book: what it is, its rights, and the one button that brings it in.
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
-import { AskError, said } from "../../lib/feeds/server";
+import { AskError } from "../../lib/feeds/server";
+import { toReader } from "./search";
 import { loadCatalogue } from "../../lib/opds/client";
 import { US_ONLY, type Source } from "../../lib/opds/catalogues";
 import { choose, type Entry, type Get } from "../../lib/opds/parse";
@@ -28,7 +29,7 @@ export function Detail({ picked, onBack }: { picked: Picked; onBack: () => void 
   const file = useRef<HTMLInputElement>(null);
   useEffect(() => { head.current?.focus(); return () => stop.current?.abort(); }, []);
 
-  const fail = (e: unknown) => setProblem({ text: said(e), byHand: e instanceof AskError && BY_HAND.has(e.code) });
+  const fail = (e: unknown) => setProblem({ text: toReader(e), byHand: e instanceof AskError && BY_HAND.has(e.code) });
   // A list gives little: the book's own record has the files.
   useEffect(() => {
     if (!loading) return;

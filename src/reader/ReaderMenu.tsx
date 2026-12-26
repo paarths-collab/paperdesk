@@ -8,6 +8,7 @@ import { getFile } from "../lib/study";
 import { useLive } from "../lib/useLive";
 import { useAiHold } from "../lib/aiHold";
 import { Icon } from "./shared";
+import { hasPages } from "./pages/Original";
 
 export interface MenuItem { label: string; icon: string; run(): void }
 /** Items that belong together. `false` is one that isn't needed now: it has a button in a bar, or nothing handles it. */
@@ -38,8 +39,10 @@ export function ReaderMenu({ doc, groups, articleText, toast, onClose }: { doc: 
   };
   const pick = (fn: () => void) => () => { onClose(); fn(); };
   const shown = groups.map((g) => g.filter((it) => !!it)).filter((g) => g.length);
-  const original = !!doc.url && /^https?:\/\//i.test(doc.url);
-  const file = useLive(() => getFile(doc.id).catch(() => undefined), [doc.id], undefined);
+  // Where the pages can be seen, the page on the web and the file are in that view, so this list stays short.
+  const elsewhere = hasPages(doc.extractor);
+  const original = !elsewhere && !!doc.url && /^https?:\/\//i.test(doc.url);
+  const kept = useLive(() => getFile(doc.id).catch(() => undefined), [doc.id], undefined), file = elsewhere ? undefined : kept;
   return (
     <div className="rd-menu" role="menu" aria-label="More" ref={ref} onKeyDown={onKey}>
       {shown.map((items, i) => (

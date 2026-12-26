@@ -32,7 +32,8 @@ export function Finish() {
 
   const finish = useCallback(async (marked: boolean) => {
     // Marked as not finished in this visit: only marking it finished brings the card back, not reading at its end.
-    if (asked.current || (!marked && takenBack.current)) return;
+    // (A page with no words was never finished by reading it.)
+    if (asked.current || (!marked && (takenBack.current || !latest.current.api?.totalWords))) return;
     asked.current = true;
     const { doc, api } = latest.current;
     const row = await getKept<Finished>(doc.id, FINISHED);

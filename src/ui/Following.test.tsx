@@ -32,6 +32,9 @@ describe("following", () => {
     await type(field("address"), "b.org/feed");
     await submit(el.querySelector("form"));
     await see("On reading");
+    // Its own class: ".fw-acts" is another screen's row of buttons, with other rules.
+    expect(el.querySelector(".fw-acts")).toBeNull();
+    expect(el.querySelector(".fl-acts")).toBeTruthy();
     expect((await listFeeds()).map((f) => f.title)).toEqual(["A blog"]);
     expect(await listDocs()).toEqual([]);
     await press("Save for later");

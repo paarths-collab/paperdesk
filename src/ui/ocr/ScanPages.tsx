@@ -1,6 +1,7 @@
 // "Read the text of these pages": for a PDF whose pages are pictures, or photos of a paper book. The reading happens on
 // this device, page by page, and the text becomes an ordinary item while it goes on.
 import { useEffect, useRef, useState } from "react";
+import { createPortal } from "react-dom";
 import { guessSeconds, lookAtPages, startReading, stopReading, useJob } from "../../lib/ocr/job";
 import type { OcrLang } from "../../lib/ocr/engine";
 import { getMeta, type ReadMeta } from "../../lib/ocr/store";
@@ -21,10 +22,18 @@ export function ScanPages() {
   const [meta, setMeta] = useState<ReadMeta | null | undefined>(undefined);
   const refresh = () => getMeta(doc.id).then((m) => setMeta(m ?? null), () => setMeta(null));
   useEffect(() => { void refresh(); }, [doc.id, mine?.stage, mine?.done]); // eslint-disable-line react-hooks/exhaustive-deps
-  useCommand("scan", () => setSheet("scan"));
-
   const unread = meta ? meta.scans.filter((p) => !meta.read.includes(p)) : null;
   const carryOn = !!meta && meta.wanted.some((p) => !meta.read.includes(p));
+  // With no words yet the page is empty: what to do about it stands where the words will be.
+  const [empty, setEmpty] = useState<HTMLElement | null>(null);
+  useEffect(() => {
+    if (!r.api || r.api.totalWords) return;
+    const el = document.createElement("div");
+    r.api.root.after(el);
+    setEmpty(el);
+    return () => { el.remove(); setEmpty(null); };
+  }, [r.api]);
+  const waiting = !unread || unread.length > 0;
   useEffect(() => {
     if (meta === undefined || busy || offered.has(doc.id) || (unread && !unread.length)) return;
     offered.add(doc.id);
@@ -35,6 +44,12 @@ export function ScanPages() {
 
   return (
     <>
+      {waiting && <Takes />}
+      {waiting && !busy && empty && createPortal(
+        <div className="ocr-empty">
+          <p>These pages are pictures, so there is no text yet.</p>
+          <button type="button" className="rx-btn is-main" onClick={() => setSheet("scan")}>Read the pages</button>
+        </div>, empty)}
       {busy && mine!.stage === "reading" && (
         <InDock place="session">
           <div className="rx-bar ocr-bar" role="status">
@@ -48,6 +63,13 @@ export function ScanPages() {
       </Sheet>
     </>
   );
+}
+
+/** "Read the pages" is in the menu only while there is a page to read. */
+function Takes() {
+  const { setSheet } = useReader();
+  useCommand("scan", () => setSheet("scan"));
+  return null;
 }
 
 function Body({ meta, onMeta }: { meta: ReadMeta | null | undefined; onMeta(m: ReadMeta): void }) {

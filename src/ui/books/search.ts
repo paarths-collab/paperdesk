@@ -1,9 +1,16 @@
 // One search for every catalogue that can be searched. Each answers in its own time; the same book from two of
 // them is shown once.
+import { said } from "../../lib/feeds/server";
 import { loadCatalogue, searchAddress } from "../../lib/opds/client";
 import type { Source } from "../../lib/opds/catalogues";
 import type { Entry } from "../../lib/opds/parse";
 import { fold } from "../../lib/search";
+
+/** What went wrong, for a reader. (The server's word about a missing contact address is for whoever runs it.) */
+export const toReader = (e: unknown): string => {
+  const words = said(e);
+  return (e as { code?: string })?.code === "no-contact" || /contact address/.test(words) ? "This library can’t be reached from here." : words;
+};
 
 export interface Hit { entry: Entry; source: Source; also: string[] }
 

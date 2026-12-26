@@ -30,6 +30,9 @@ describe("the sidebar", () => {
     await click(el.querySelector('[aria-label="Create"]'));
     expect(el.querySelector('.rail-create a[href="#/notes?new=1"]')).toBeTruthy();
     expect(el.querySelector('.rail-create a[href="#/add"]')).toBeTruthy();
+    // The three rarer ways in stand under one entry.
+    expect([...el.querySelectorAll(".rail-create details a")].map((x) => x.getAttribute("href")).length).toBe(3);
+    expect(el.querySelectorAll(".rail-create .menu > a, .rail-create .menu > button, .rail-create .menu > details").length).toBeLessThanOrEqual(5);
   });
   it("lists the folders with how many items each holds, folders inside included", async () => {
     const el = await show();

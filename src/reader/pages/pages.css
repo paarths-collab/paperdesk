@@ -6,6 +6,10 @@
 .pg-zoom{display:flex;align-items:center;gap:4px}
 .pg-fit{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
 .pg-fit[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent-line);font-weight:600}
+.pg-more{position:relative}
+.pg-more summary{display:flex;align-items:center;list-style:none}
+.pg-more summary::-webkit-details-marker{display:none}
+.pg-more > div{position:absolute;z-index:2;inset-inline-end:0;top:calc(100% + 4px);display:flex;flex-direction:column;gap:4px;width:max-content;padding:6px;border:1px solid var(--rule);border-radius:12px;background:var(--surface);box-shadow:var(--lift-2)}
 .pg-room{flex:1;min-height:0;overflow:auto;padding:12px;background:var(--chip);overscroll-behavior:contain}
 .pg-page{position:relative;margin:0 auto 12px;background:#fff;box-shadow:var(--lift-1);--scale-round-x:1px;--scale-round-y:1px}
 .pg-room .pg-picture{display:block;width:100%;height:100%}

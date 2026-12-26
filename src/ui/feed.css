@@ -36,7 +36,7 @@
 }
 .ui .rail-create > button:hover { filter: brightness(.93); }
 .ui .rail-create .menu { right: auto; left: -16px; top: auto; bottom: 44px; width: 200px; border-radius: 8px; }
-.ui .rail-create .menu a { font-size: 13px; }
+.ui .rail-create .menu a, .ui .rail-create .menu summary { font-size: 13px; }
 .ui .slim .nav .rail-profile, .ui .personal-avatar {
   display: grid; place-items: center; border-radius: 50%; color: white; background: #1b5146; flex: none;
 }

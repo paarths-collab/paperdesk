@@ -54,7 +54,7 @@ describe("The original file", () => {
   it("says of a PDF what stays in it, and where to find it while it is kept", async () => {
     const pdf = new File([new Uint8Array(1000)], "tides.pdf");
     const el = await render(<DraftEditor draft={draftOf(imported(pdf, { result: result({ extractor: "pdf" }) }), pdf)} />);
-    expect(el.textContent).toContain("Pictures and tables stay in the PDF. You can open it from the reader’s ⋯ menu.");
+    expect(el.textContent).toContain("Pictures and tables stay in the PDF. You can open it from “Original pages” in the reader’s ⋯ menu.");
     await click(el.querySelector(keeps));
     expect(el.textContent).toContain("Pictures and tables stay in the PDF.");
     expect(el.textContent).not.toContain("You can open it");

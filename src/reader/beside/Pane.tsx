@@ -98,6 +98,22 @@ export function Pane({ doc, engine, target }: Props) {
     return () => window.removeEventListener("keydown", onKey, true);
   }, []);
 
+  // A selection stays on the side it began on: dragged across, it would take in the rest of that text.
+  useEffect(() => {
+    let other: HTMLElement | null = null;
+    const release = () => { other?.style.removeProperty("user-select"); other = null; };
+    const onDown = (e: PointerEvent) => {
+      release();
+      const pane = box.current, page = engine?.root.closest<HTMLElement>("main") ?? null;
+      other = pane?.contains(e.target as Node) ? page : pane;
+      other?.style.setProperty("user-select", "none");
+    };
+    const ends = ["pointerup", "pointercancel", "blur"] as const;
+    window.addEventListener("pointerdown", onDown, true);
+    ends.forEach((k) => window.addEventListener(k, release));
+    return () => { release(); window.removeEventListener("pointerdown", onDown, true); ends.forEach((k) => window.removeEventListener(k, release)); };
+  }, [engine]);
+
   const same = target.kind === "item" && target.id === doc.id;
   /** The two change places: what was on the side is read, what was read stands beside it. */
   const swap = () => {
@@ -311,7 +327,8 @@ function ItemSide({ item, main, engine, target, together: joined, spot }: ItemPr
     if (!picked) return;
     const now = Date.now();
     const row: Highlight = { ...picked, id: crypto.randomUUID(), docId: item.id, color, note: "", created: now, updatedAt: now, deleted: false };
-    saveHighlight(row).then(() => say("Highlighted"), () => engine?.toast("This highlight couldn’t be saved.", true));
+    // (Its own Undo: without one, the button left over from a highlight on the other side would stand beside this.)
+    saveHighlight(row).then(() => engine?.toast("Highlighted", false, { label: "Undo", stays: true, run: () => { void dropHighlight(row.id).catch(() => {}); } }), () => engine?.toast("This highlight couldn’t be saved.", true));
     window.getSelection()?.removeAllRanges();
     setPicked(null);
   };

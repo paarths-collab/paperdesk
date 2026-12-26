@@ -17,6 +17,8 @@ export function startLetterBox(say: (text: string, action: { label: string; run:
   understands("in", async () => (await import("./connect")).takeSent);
   onArrived((letters) => {
     const { text, href, label } = arrivedText(letters);
+    // The screen that shows them says it better: they are there to see.
+    if (location.hash.split("?")[0] === href) return;
     say(text, { label, run: () => { location.hash = href.slice(1); } });
   });
   startInbox();

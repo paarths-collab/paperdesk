@@ -8,7 +8,7 @@ import type { Ask } from "./Sheets";
 
 const Sheets = lazy(() => import("./Sheets"));
 /** Came from a PDF, or from photos of a book. */
-const hasPages = (extractor: string) => extractor === "photos" || extractor.startsWith("pdf");
+export const hasPages = (extractor: string) => extractor === "photos" || extractor.startsWith("pdf");
 
 export function Original() {
   const { doc } = useReader();

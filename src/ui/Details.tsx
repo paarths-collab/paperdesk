@@ -24,7 +24,7 @@ import { FinishCard } from "./item/FinishCard";
 import { Aim, Blocks, ByMeaning, leftLabel, WhereYouAre } from "./item/ItemBlocks";
 import { nextToRead, numbersOf } from "./item/numbers";
 import { useItem } from "./item/useItem";
-import { openBeside } from "../reader/beside/open";
+import { besideName, openBeside } from "../reader/beside/open";
 import { kindLabel, lengthLabel, relatedDocs, removeQuestion, statusOf } from "./library-logic";
 import { TooLong } from "./TooLong";
 import { useAsksToLeave } from "./leave";
@@ -239,7 +239,7 @@ function Overview({ doc: d, docs, marks, note, related, keep }: { doc: Doc; docs
               {related.map((r) => (
                 <li key={r.id} style={{ "--c": genreColor(r.genre) } as CSSProperties}>
                   <a href={hrefFor.item(r.id, keep)}><Cover d={r} /><b lang={otherLang(r.lang)}>{r.title}</b><span className="muted">{kindLabel(r.kind)} · {lengthLabel(r)}</span></a>
-                  <button type="button" className="d-beside" aria-label={`Open beside: ${r.title}`} onClick={() => openBeside({ kind: "item", id: r.id }, d)}>Open beside</button>
+                  <button type="button" className="d-beside" aria-label={`${besideName()}: ${r.title}`} onClick={() => openBeside({ kind: "item", id: r.id }, d)}>{besideName()}</button>
                 </li>
               ))}
             </ul>

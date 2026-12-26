@@ -1,12 +1,15 @@
 // The pages themselves (Original.tsx loads this when they are first opened: pdf.js is large).
 import { useEffect, useRef, useState } from "react";
-import { rebuild } from "../../lib/ocr/job";
-import { getPage, putPage } from "../../lib/ocr/store";
+import { rebuild, startReading } from "../../lib/ocr/job";
+import { getMeta, getPage, putPage } from "../../lib/ocr/store";
 import { wordsOfPage } from "../../lib/ocr/reflow";
 import { pdfSourceKey } from "../../lib/extract/pdf";
-import { putFile } from "../../lib/study";
+import { getFile, putFile } from "../../lib/study";
+import { openOriginal } from "../../lib/original";
+import { useLive } from "../../lib/useLive";
+import { addPhotos } from "../../ui/ocr/photos";
 import type { Reader } from "../reader";
-import { findIn, pageOf, squash } from "./match";
+import { pageOf, spanIn, squash } from "./match";
 import { openPages, type Pages } from "./source";
 import "./pages.css";
 
@@ -30,9 +33,9 @@ function paint(host: HTMLElement, r: Reader, ask: Ask) {
   for (const layer of host.querySelectorAll(".pg-text")) {
     const page = layerText(layer), flat = squash(page.text);
     if (!flat.s) continue;
-    for (const h of r.list) { const at = h.text && findIn(flat, h.text); if (at) marked.push(page.range(...at)); }
-    const at = asked && findIn(flat, asked);
-    if (at) here.push(page.range(...at));
+    for (const h of r.list) { const found = h.text && spanIn(flat, h.text); if (found) marked.push(page.range(...found.at)); }
+    const found = asked && spanIn(flat, asked);
+    if (found) here.push(page.range(...found.at));
   }
   CSS.highlights.set("pg-mark", new Highlight(...marked));
   CSS.highlights.set("pg-here", new Highlight(...here));
@@ -109,11 +112,8 @@ export default function Sheets({ r, ask, closing }: { r: Reader; ask: Ask; closi
 
   // Going back to the text: to the page that was turned to, if it is another one.
   const textAt = async (words: string, page: number) => {
-    const article = api!.text(), hay = squash(article), near = ((page - 1) / Math.max(1, pages!.count)) * article.length;
-    for (const line of words.split("\n")) {
-      for (let from = 0; from < line.length; from += 40) { const found = findIn(hay, line.slice(from, from + 60), near); if (found && line.slice(from, from + 60).length > 12) return found; }
-    }
-    return findIn(hay, words.slice(0, 60), near);
+    const article = api!.text();
+    return spanIn(squash(article), words, ((page - 1) / Math.max(1, pages!.count)) * article.length);
   };
   // Read while the pages are open: there is no time left for it while closing.
   const here = useRef({ page: 0, words: "" });
@@ -124,7 +124,7 @@ export default function Sheets({ r, ask, closing }: { r: Reader; ask: Ask; closi
   }, [pages, at]);
   closing.current = () => {
     if (!api || began.current < 1 || here.current.page < 1 || here.current.page === began.current) return;
-    void textAt(here.current.words, here.current.page).then((found) => { if (found) api.goTo(found[0]); });
+    void textAt(here.current.words.slice(0, 300), here.current.page).then((found) => { if (found) api.goTo(found.at[0]); });
   };
 
   const onSelect = () => {
@@ -134,11 +134,14 @@ export default function Sheets({ r, ask, closing }: { r: Reader; ask: Ask; closi
   };
   const highlight = async () => {
     const found = await textAt(picked!.words, picked!.page);
-    const range = found && api!.rangeAt(found[0], found[1]), anchor = range && api!.anchorFrom(range);
+    const range = found && api!.rangeAt(...found.at), anchor = range && api!.anchorFrom(range);
     window.getSelection()?.removeAllRanges();
     setPicked(null);
     if (!anchor) r.toast("Those words aren’t in the text. They may be part of a picture or a heading at the top of the page.", true);
-    else { api!.add(anchor); r.toast("Highlighted"); }
+    else {
+      const { id } = api!.add(anchor);
+      r.toast(found.whole ? "Highlighted" : "Only part of what you selected is in the text, so only that is highlighted.", false, { label: "Undo", run: () => api!.remove(id) });
+    }
   };
 
   const onWord = async (e: React.MouseEvent) => {
@@ -190,6 +193,7 @@ export default function Sheets({ r, ask, closing }: { r: Reader; ask: Ask; closi
         </span>
         <button type="button" className="pg-fit" aria-pressed={dark} onClick={() => setDark((d) => !d)}>Dark page</button>
         <button type="button" className="rx-btn" onClick={() => { closing.current(); r.setSheet(null); }}>Text</button>
+        <More r={r} onPictures={() => setAgain((n) => n + 1)} />
       </div>
       <Pinch room={room} onZoom={bigger} />
       <div className={`pg-room${dark ? " is-dark" : ""}`} ref={room} onScroll={onScroll} onPointerUp={() => setTimeout(onSelect)} onKeyUp={onSelect} onClick={(e) => void onWord(e)} tabIndex={0} data-first
@@ -212,6 +216,29 @@ export default function Sheets({ r, ask, closing }: { r: Reader; ask: Ask; closi
         </form>
       )}
     </>
+  );
+}
+
+/** The rest of what there is of the original: its file, its page on the web, and more pictures of a paper book. */
+function More({ r, onPictures }: { r: Reader; onPictures(): void }) {
+  const { doc } = r;
+  const file = useLive(() => getFile(doc.id).catch(() => undefined), [doc.id], undefined);
+  const web = /^https?:\/\//i.test(doc.url), photos = doc.extractor === "photos";
+  if (!web && !file && !photos) return null;
+  const add = async (files: File[]) => {
+    const added = await addPhotos(doc.id, files), meta = await getMeta(doc.id);
+    onPictures();
+    if (added.length && meta) await startReading(doc.id, added, meta.lang);
+  };
+  return (
+    <details className="pg-more">
+      <summary className="pg-fit">More</summary>
+      <div>
+        {file && <button type="button" className="rx-btn is-quiet" onClick={() => openOriginal(file, doc.extractor.startsWith("pdf"))}>Open the original file</button>}
+        {web && <a className="rx-btn is-quiet" href={doc.url} target="_blank" rel="noopener noreferrer">Open the page on the web</a>}
+        {photos && <label className="rx-btn is-quiet pg-add">Add more pictures<input type="file" accept="image/*" multiple onChange={(e) => { const files = [...e.target.files ?? []]; e.target.value = ""; if (files.length) void add(files).catch(() => r.toast("Those pictures couldn’t be added. Try again.", true)); }} /></label>}
+      </div>
+    </details>
   );
 }
 

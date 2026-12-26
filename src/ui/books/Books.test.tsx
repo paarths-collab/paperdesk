@@ -64,7 +64,8 @@ describe("free books", () => {
     await see("Add to library");
     expect(el.textContent).toContain("Free in the United States. Elsewhere, check your local law.");
     await press(/Add to library/);
-    await see("no contact address");
+    await see("This library can’t be reached from here.");
+    expect(document.body.textContent).not.toContain("contact address");
     expect(find("Choose the downloaded file here")).toBeTruthy();
     expect(byText(el, "a", "Open the book’s page")!.getAttribute("href")).toBe("https://www.gutenberg.org/ebooks/11");
   });

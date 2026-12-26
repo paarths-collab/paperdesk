@@ -101,9 +101,13 @@ function CreateMenu() {
       <a href={hrefFor.add()}><Icon name="book" />Article</a>
       <a href={hrefFor.add("paste")}><Icon name="clipboard" />Paste text</a>
       <a href={hrefFor.add("file")}><Icon name="upload" />Upload a file</a>
-      <a href={hrefFor.bring()}><Icon name="bookmark" />From Kindle, Kobo and others</a>
-      <a href={hrefFor.books()}><Icon name="search" />Find a free book</a>
-      <a href={hrefFor.following()}><Icon name="refresh" />Follow a blog or newsletter</a>
+      {/* Three ways that are wanted now and then, behind one. (Opening them leaves the menu open.) */}
+      <details onClick={(e) => { if ((e.target as Element).closest("summary")) e.stopPropagation(); }}>
+        <summary><Icon name="chevron" />Books, blogs and apps</summary>
+        <a href={hrefFor.books()}><Icon name="search" />Find a free book</a>
+        <a href={hrefFor.following()}><Icon name="refresh" />Follow a blog or newsletter</a>
+        <a href={hrefFor.bring()}><Icon name="bookmark" />From Kindle, Kobo and others</a>
+      </details>
     </div>}
   </div>;
 }

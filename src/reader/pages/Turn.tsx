@@ -23,6 +23,8 @@ function makePages(root: HTMLElement) {
   const list = () => (blocks.length && blocks[0].isConnected ? blocks : (blocks = [...column(root).querySelectorAll(PIECES)].filter((e) => !e.querySelector(PIECES))));
   return {
     reset() { blocks = []; },
+    /** Where the last thing on the last page ends. */
+    end() { const last = list().findLast((e) => e.getBoundingClientRect().height); return last ? last.getBoundingClientRect().bottom + window.scrollY : 0; },
     /** The lines between two heights of the document. Only what is near is measured, however long the book. */
     lines(from: number, to: number): Line[] {
       const all = list(), sy = window.scrollY;
@@ -49,7 +51,9 @@ interface Frame { top: number; bottom: number; left: number; width: number }
 /** The part of the window the words may stand in. */
 function frame(root: HTMLElement): Frame {
   const header = document.querySelector(".rd-studio .strip, .rd-pocket .top")?.getBoundingClientRect();
-  const top = Math.max(0, header?.bottom ?? 0) + 12;
+  // In focus mode the bar is gone, and "Exit focus" stands where the first line would.
+  const exit = document.querySelector(".rd .focus-exit")?.getBoundingClientRect();
+  const top = Math.max(0, header?.bottom ?? 0, exit?.height ? exit.bottom : 0) + 12;
   let bottom = window.innerHeight;
   for (const bar of document.querySelectorAll<HTMLElement>(".rd-pocket .dock, .rx-dock")) {
     const b = bar.getBoundingClientRect();
@@ -65,7 +69,8 @@ function Turn() {
   const r = useReader(), { api, root } = r;
   const [shown, setShown] = useState<Shown | null>(null);
   /** Where the page begins, and the place in the text that stays on it when the page changes shape. */
-  const at = useRef({ top: -1, offset: 0, scroll: -1 }), pages = useRef<ReturnType<typeof makePages> | null>(null), apply = useRef<(top: number, dir?: number, keep?: boolean) => void>(() => {});
+  // (offset -1: the title is on the page, so it opens at the very top. moving: a jump is on its way, and its place counts.)
+  const at = useRef({ top: -1, offset: -1, scroll: -1, moving: false }), pages = useRef<ReturnType<typeof makePages> | null>(null), apply = useRef<(top: number, dir?: number, keep?: boolean) => void>(() => {}), shape = useRef(() => {});
   const busy = !!r.sheet;
 
   useEffect(() => {
@@ -81,9 +86,14 @@ function Turn() {
       const foot = Math.min(footOf(lines, top, height), top + height);
       at.current.top = top;
       at.current.scroll = window.scrollY;
-      if (!keep) { const o = api.textAt(f.left + 8, f.top + 6 + Math.max(0, top - y)); if (o >= 0) at.current.offset = o; }
-      const box = root.getBoundingClientRect(), start = box.top + window.scrollY, number = Math.max(1, Math.ceil((top - start) / height - 0.05) + 1);
-      const next = api.sections().find((s) => s.start > at.current.offset + 1), end = next ? api.yOf(next.start) ?? box.bottom + window.scrollY : box.bottom + window.scrollY;
+      at.current.moving = false;
+      const box = root.getBoundingClientRect();
+      if (!keep) {
+        const o = box.top + window.scrollY >= y - 1 ? -1 : api.textAt(f.left + 8, f.top + 6 + Math.max(0, top - y));
+        if (o >= 0 || box.top + window.scrollY >= y - 1) at.current.offset = o;
+      }
+      const start = box.top + window.scrollY, number = Math.max(1, Math.ceil((top - start) / height - 0.05) + 1);
+      const next = api.sections().find((s) => s.start > Math.max(0, at.current.offset) + 1), end = next ? api.yOf(next.start) ?? box.bottom + window.scrollY : box.bottom + window.scrollY;
       setShown({ frame: f, foot: foot - window.scrollY, number, of: Math.max(number, Math.ceil(box.height / height)), left: Math.max(0, Math.ceil((end - top) / height) - 1) });
       if (dir && !calm()) column(root).animate?.([{ transform: `translateX(${dir * 24}px)`, opacity: 0.5 }, { transform: "none", opacity: 1 }], { duration: 150, easing: "ease-out" });
     };
@@ -100,12 +110,25 @@ function Turn() {
       if (Math.abs(window.scrollY - at.current.scroll) < 2) return;
       settle = window.setTimeout(() => apply.current(here()), 160);
     };
+    // A jump (the contents, the next section, "Go there"): until it has arrived, the old page must not be put back.
+    const offJump = api.on("jump", () => {
+      at.current.moving = true;
+      clearTimeout(settle);
+      settle = window.setTimeout(() => apply.current(here()), 400);
+    });
     const onResize = () => { document.body.style.paddingBottom = `${window.innerHeight}px`; };
     window.addEventListener("scroll", onScroll, { passive: true });
     window.addEventListener("resize", onResize);
     // The bars at the bottom come and go: the page is as high as what they leave.
-    const dock = document.querySelector(".rx-dock"), watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => apply.current(at.current.top, 0, true));
-    if (dock) watch?.observe(dock);
+    // (The player stands in the phone's own dock, the other bars in the reader's.)
+    const docks = document.querySelectorAll(".rd-pocket .dock, .rx-dock"), watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(() => {
+      // (The dock also changes because of a jump: "Back to where you were".)
+      if (!at.current.moving && Math.abs(window.scrollY - at.current.scroll) < 2) apply.current(at.current.top, 0, true);
+    });
+    docks.forEach((d) => watch?.observe(d));
+
+    const focus = new MutationObserver(() => shape.current());
+    focus.observe(document.documentElement, { attributeFilter: ["data-focus"] });
 
     paging.view = () => { const f = frame(root); return { top: f.top, bottom: f.bottom }; };
     paging.show = (offset) => {
@@ -120,6 +143,8 @@ function Turn() {
     return () => {
       clearTimeout(settle);
       watch?.disconnect();
+      offJump();
+      focus.disconnect();
       window.removeEventListener("scroll", onScroll);
       window.removeEventListener("resize", onResize);
       document.body.style.paddingBottom = "";
@@ -131,11 +156,13 @@ function Turn() {
 
   // Another size of letters, a turned phone: the words that were first on the page stay on it.
   const reshape = () => {
-    if (!api || at.current.top < 0) return;
+    if (!api || at.current.top < 0 || at.current.moving) return;
     pages.current?.reset();
-    const y = api.yOf(at.current.offset);
+    if (at.current.offset < 0) window.scrollTo(0, 0);
+    const y = at.current.offset < 0 ? frame(root!).top : api.yOf(at.current.offset);
     if (y != null) apply.current(y, 0, true);
   };
+  shape.current = reshape;
   useKitEvent("layout", reshape);
 
   useEffect(() => {
@@ -144,13 +171,22 @@ function Turn() {
       const book = pages.current!, f = frame(root), height = f.bottom - f.top, top = at.current.top;
       const lines = book.lines(top - height - 40, top + height * 2);
       const to = by > 0 ? nextTop(lines, top, height) : top <= 0 ? null : previousTop(lines, top, height);
-      if (to != null) apply.current(to, by);
+      if (to != null) { apply.current(to, by); r.emit("turned", Math.max(0, at.current.offset)); }
     };
     const covered = () => !!document.querySelector(".rd .sheet.is-open, .rx-scrim, .rx-full, .kit-pop.is-open, .rd-menu, .lay-scrim, .bs-scrim");
+    // Home and End: the first page and the last one with anything on it (not the empty room below, which would count as read).
+    const jumpEnd = (end: boolean) => {
+      const book = pages.current!, f = frame(root), height = f.bottom - f.top;
+      if (!end) window.scrollTo(0, 0);
+      const bottom = end ? book.end() : 0, lines = end ? book.lines(bottom - height - 40, bottom) : book.lines(0, height);
+      const top = end ? lines.find((l) => l.top >= bottom - height)?.top : lineAt(lines, window.scrollY + f.top);
+      if (top != null) { apply.current(top, end ? 1 : -1); r.emit("turned", Math.max(0, at.current.offset)); }
+    };
     const onKey = (e: KeyboardEvent) => {
       const t = e.target instanceof Element ? e.target : document.body;
       if (e.ctrlKey || e.metaKey || e.altKey || covered() || t.closest("input,textarea,select,[contenteditable],[role=slider],.rp,.bs")) return;
       if (e.key === " " && t.closest("button,a,summary,[role=button]")) return;
+      if (e.key === "Home" || e.key === "End") { e.preventDefault(); e.stopPropagation(); jumpEnd(e.key === "End"); return; }
       const by = ["ArrowRight", "ArrowDown", "PageDown"].includes(e.key) || (e.key === " " && !e.shiftKey) ? 1 : ["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key) || e.key === " " ? -1 : 0;
       if (!by) return;
       e.preventDefault();
@@ -185,7 +221,8 @@ function Turn() {
       if (Date.now() - swiped < 400 || selecting() || covered() || e.defaultPrevented || t.closest(OWN) || !t.closest(".rd")) return;
       const offset = api.offsetAt(e.clientX, e.clientY);
       if (offset >= 0 && api.highlights.some((h) => h._pos && offset >= h._pos[0] && offset < h._pos[1])) return;
-      const x = e.clientX / window.innerWidth;
+      // The edges of what is read: with another text beside it, that is left of the divider.
+      const x = e.clientX / (document.querySelector(".bs")?.getBoundingClientRect().left ?? window.innerWidth);
       if (x < 0.22) turn(-1); else if (x > 0.78) turn(1);
     };
     window.addEventListener("keydown", onKey, true);

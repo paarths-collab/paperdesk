@@ -10,7 +10,7 @@ import { short } from "../kit";
 import { Icon } from "../shared";
 import type { Doings } from "./doings";
 import { addTags, hasTag, type Came } from "./list";
-import { openBeside } from "../beside/open";
+import { besideName, openBeside } from "../beside/open";
 
 export const swatch = (color: string) => ({ "--hl": `var(--sw-${canonColor(color)})` }) as CSSProperties;
 
@@ -104,7 +104,7 @@ export const Item = memo(function Item({ h, label, bare, section, lost, inNotes,
           {more && (
             <>
               <button type="button" className="kit-btn" onClick={() => on.notepad(h)}><Icon name="notepad" />To notepad</button>
-              {!lost && <button type="button" className="kit-btn" onClick={() => openBeside({ kind: "item", id: h.docId, h: h.id })}><Icon name="panel" />Open beside</button>}
+              {!lost && <button type="button" className="kit-btn" onClick={() => openBeside({ kind: "item", id: h.docId, h: h.id })}><Icon name="panel" />{besideName()}</button>}
               <button type="button" className="kit-btn" data-edit="tag" onClick={() => edit("tag")}><Icon name="tag" />{h.tags?.length ? "Edit tags" : "Add a tag"}</button>
               <button type="button" className="kit-btn" onClick={() => on.remove(h)}><Icon name="trash" />Remove</button>
             </>

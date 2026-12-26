@@ -301,3 +301,10 @@
   .ui .add .seg.tabs .i { display: none; }
 }
 .ui .d-related button.d-beside { min-height: 44px; text-decoration: underline; text-underline-offset: 3px; color: var(--muted); }
+/* On a small phone "New folder" is its icon (its name stays for screen readers), so that the tools keep to one row. */
+@media (max-width: 480px) {
+  .ui .library .hero-actions .btn.only-slim { min-width: 44px; justify-content: center; }
+  .ui .library .hero-actions .search input { padding: 0 6px 0 30px; }
+  .ui .library .hero-actions .search .i { left: 9px; }
+  .ui .library .hero-actions .btn.only-slim span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}
