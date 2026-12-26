@@ -67,6 +67,50 @@ describe("the three steps, without AI", () => {
     expect(ai.data).not.toHaveBeenCalled();
   });
 
+  it("offers to undo only what it can take back, when the same points are missed again", async () => {
+    await show(<Check />);
+    await s.run("check");
+    await press("Show me the main points");
+    await all("Missed it");
+    const made = await cards();
+    expect(made).toHaveLength(3);
+
+    // All there already: they come back, and there is nothing to undo.
+    await press("Close quick check");
+    await s.run("check");
+    await press("Show me the main points");
+    await all("Missed it");
+    expect(words(".ck-lead")).toBe("The 3 missed ones will come back tomorrow.");
+    expect(await cards()).toHaveLength(3);
+
+    // One card is gone, so it is made anew: Undo takes that one away and leaves the other two.
+    await study.removeCard(made[0].id);
+    await press("Close quick check");
+    await s.run("check");
+    await press("Show me the main points");
+    await all("Missed it");
+    expect(words(".ck-lead")).toBe("The 3 missed ones will come back tomorrow. Undo");
+    expect(await cards()).toHaveLength(3);
+    await press("Undo: don’t bring it back");
+    expect(words(".ck-lead")).toBe("2 of them will come back tomorrow.");
+    expect((await cards()).map((c) => c.id).sort()).toEqual(made.slice(1).map((c) => c.id).sort());
+  });
+
+  it("takes back the card that two points on one sentence share", async () => {
+    withAi();
+    const same = DIGEST.points[0];
+    ai.data.mockResolvedValue({ data: { ...DIGEST, points: [same, { ...same, text: "Said another way." }] }, by: "Test" });
+    await show(<Check />);
+    await s.run("check");
+    await press("Show me the main points");
+    await press("Let AI sum it up instead");
+    await all("Missed it");
+    expect(await cards()).toHaveLength(1);
+    await press("Undo: don’t bring them back");
+    expect(words(".ck-lead")).toBe("All right, they won’t come back.");
+    expect(await cards()).toEqual([]);
+  });
+
   it("takes a slip back, with the card it made", async () => {
     await show(<Check />);
     await s.run("check");

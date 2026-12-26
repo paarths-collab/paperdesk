@@ -47,13 +47,18 @@ describe("what was missed comes back tomorrow", () => {
     expect(await live(doc)).toHaveLength(1);
   });
   it("is said the way it is", () => {
-    const three = newRound("questions", [ask("a"), ask("b"), ask("c")]), miss = (back?: "tomorrow" | "never") => ({ right: false, tried: [], undo: null, back });
+    const three = newRound("questions", [ask("a"), ask("b"), ask("c")]), miss = (back?: "tomorrow" | "never", was: "made" | "there" = "made") => ({ right: false, tried: [], undo: back === "tomorrow" && was === "made" ? async () => {} : null, back });
     const said = (...backs: (("tomorrow" | "never") | undefined)[]) => { const r = backs.reduce((x, b) => withAnswer(x, miss(b)), three); expect(missedIn(r)).toHaveLength(backs.length); return whatComesBack(r); };
     expect(said("tomorrow")).toEqual({ says: "The missed one will come back tomorrow.", undo: "Undo: don’t bring it back" });
     expect(said("tomorrow", "tomorrow")).toEqual({ says: "The 2 missed ones will come back tomorrow.", undo: "Undo: don’t bring them back" });
     expect(said("tomorrow", undefined)).toEqual({ says: "One of them will come back tomorrow.", undo: "Undo: don’t bring it back" });
     expect(said("never", "never")).toEqual({ says: "All right, they won’t come back.", undo: "" });
     expect(said(undefined)).toEqual({ says: "", undo: "" });
+    // Cards that were there and due by then: only what can be taken back is offered.
+    const some = (...answers: ReturnType<typeof miss>[]) => whatComesBack(answers.reduce((x, a) => withAnswer(x, a), three));
+    expect(some(miss("tomorrow", "there"), miss("tomorrow", "there"))).toEqual({ says: "The 2 missed ones will come back tomorrow.", undo: "" });
+    expect(some(miss("tomorrow", "there"), miss("tomorrow"), miss("tomorrow", "there"))).toEqual({ says: "The 3 missed ones will come back tomorrow.", undo: "Undo: don’t bring it back" });
+    expect(some(miss("tomorrow", "there"), miss("never"), miss("tomorrow", "there"))).toEqual({ says: "2 of them will come back tomorrow.", undo: "" });
   });
 });
 

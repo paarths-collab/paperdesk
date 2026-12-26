@@ -3,7 +3,7 @@
 // with AI the explanation is compared with the text (teach/), without it the main points follow. Window.tsx shows it.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Visit } from "../../lib/presets";
-import { hideGap } from "../../lib/recall";
+import { fillGap, hideGap } from "../../lib/recall";
 import { gradeCard, listCards, undoGrade, updateCard } from "../../lib/study";
 import { asWritten, levelOf } from "../../lib/teach";
 import { todays } from "../../ui/practice/sitting";
@@ -297,7 +297,15 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
     if (!at) return undefined;
     const a: Answer = { right, tried: round.tried, undo: null };
     // When it can't be saved, the check goes on: only the card for tomorrow is missing.
-    if (!right) { const back = await comeBack(doc.id, at).catch((e) => { failed("keep it for tomorrow")(e); return null; }); if (back) { a.undo = back.undo; a.back = "tomorrow"; } }
+    if (!right) {
+      const back = await comeBack(doc.id, at).catch((e) => { failed("keep it for tomorrow")(e); return null; });
+      if (back) {
+        // Two points can rest on one sentence and so share a card: what takes the first one's back takes this one's too.
+        const shared = round.answers.some((x, i) => x.undo && fillGap(round.asks[i].card.front) === fillGap(at.card.front));
+        a.undo = back.undo ?? (shared ? async () => {} : null);
+        a.back = "tomorrow";
+      }
+    }
     return withAnswer(round, a);
   });
   const grade = (g: Grade) => save(async () => {
@@ -319,11 +327,11 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
     await last.undo?.();
     return stepBack(round);
   });
-  /** Nothing comes back tomorrow after all. */
+  /** What this round let come back doesn't after all. A card that was coming by then anyway still does. */
   const dontBring = () => save(async () => {
     if (!round) return undefined;
     for (const a of round.answers) await (a.back ? a.undo?.() : undefined);
-    return { ...round, answers: round.answers.map((a) => (a.back ? { ...a, back: "never", undo: null } : a)) };
+    return { ...round, answers: round.answers.map((a) => (a.back && a.undo ? { ...a, back: "never", undo: null } : a)) };
   });
 
   const first = (k: PartKind): Step => (spot.fresh && k === "here" ? "fresh" : "words");
