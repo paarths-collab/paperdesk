@@ -140,6 +140,7 @@ function Slow({ here, slowly }: { here: Here; slowly: Slowly }) {
         ))}
       </ol>
       <button type="button" className="rescue-link" aria-pressed={slowly.on} onClick={slowly.on ? slowly.stop : slowly.start}><Icon name={slowly.on ? "pause" : "headphones"} />{slowly.on ? "Stop reading" : "Read it slowly"}</button>
+      {slowly.none && <p className="rx-note" role="status">The voice doesn’t read tables, so there’s nothing here for it to read.</p>}
       {slowly.silent && <p className="rx-note">This device has no voice for it, so the lines are marked at a slow pace instead.</p>}
     </div>
   );
