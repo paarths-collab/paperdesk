@@ -6,7 +6,7 @@ import { recordSpend, overview } from "../../worker/aiAccount";
 import { handleRequest } from "../../worker";
 import { openUserDB, setCurrentUser, type ReaderDB } from "./db";
 import { normalizeDoc, normalizeFolder, normalizeHighlight, normalizeNote, normalizePosition, queue } from "./repo";
-import { synchronize, type Transport } from "./syncEngine";
+import { synchronize, waitingTooLong, type Transport } from "./syncEngine";
 import type { Page, SyncRequest } from "./syncProtocol";
 
 let mac: ReaderDB, phone: ReaderDB, connection: string;
@@ -427,4 +427,26 @@ it("leaves the lock and the tags alone when an older device sends a row without 
   expect(await tablet.docs.get("d")).toMatchObject({ done: true, noAi: true, later: "field" });
   expect((await tablet.highlights.get("h"))!.tags).toEqual(["exam"]);
   await tablet.delete();
+});
+
+it("keeps an item that is too long on its device, tries it again only when it changes, and syncs the rest", async () => {
+  const bytes = new Uint8Array(3_600_000);
+  for (let i = 0; i < bytes.length; i += 65536) crypto.getRandomValues(bytes.subarray(i, i + 65536));
+  const noise = Array.from(bytes, b => String.fromCharCode(33 + b % 90)).join("");
+  await mac.docs.put(normalizeDoc(item({ id: "big", text: noise, html: "" })));
+  await queue(mac, "docs", "big");
+  await edit(mac, "note");
+  expect(await synchronize(mac, send)).toEqual({ conflicts: 0, skipped: 0 });
+  expect((await waitingTooLong(mac)).map(e => e.key)).toEqual(["docs:big"]);
+  await synchronize(phone, send);
+  expect([await phone.notes.count(), await phone.docs.count()]).toEqual([1, 0]);
+  const sizes: number[] = [];
+  const counting: Transport = async input => { if (input.action === "push") sizes.push(input.writes.length); return send(input); };
+  await synchronize(mac, counting);
+  expect(sizes).toEqual([]);
+  await mac.docs.update("big", { text: "short now", updatedAt: Date.now() });
+  await queue(mac, "docs", "big");
+  await synchronize(mac, counting);
+  expect(sizes).toEqual([1]);
+  expect(await waitingTooLong(mac)).toEqual([]);
 });

@@ -10,6 +10,7 @@ import { setAutoSync, syncNow, useSyncStatus } from "../lib/autoSync";
 import { useOnline } from "../lib/online";
 import { isLocalReader, signOut } from "../lib/workspace";
 import { messageFor } from "./errors";
+import { TooLong } from "./TooLong";
 import { ModePicker, saveSettings, useSettings } from "./common";
 import { downloadBlob, stamp } from "./download";
 import { ago, downloadBackup, useLastExport } from "./backup";
@@ -263,6 +264,7 @@ function SyncSettings() {
     <p className="muted">Turning this on joins the items here, Trash included, with the library on your server. Changes sync while Paperdesk is open and when you reconnect. Backups, settings, voice recordings and version history stay on this device.</p>
     {enabled && <button type="button" className="btn" disabled={busy} onClick={() => void syncNow()}>Sync now</button>}
     {error && <p role="alert" className="status err">{error}</p>}
+    <TooLong />
     {warning && <p role="status">{warning} <a href="#/recovery">Open Recovery</a></p>}
     {!local && <div className="set-row"><div><b>Private library</b>
       <p className="muted">Sign in with the same password on your other devices. Signing out closes this browser’s session. Offline copies stay in this browser.</p></div>

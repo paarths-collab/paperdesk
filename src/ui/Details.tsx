@@ -14,6 +14,7 @@ import { messageFor } from "./errors";
 import { folderHref, UNFILED, useFolders } from "./Folders";
 import { Icon } from "./icons";
 import { ItemOffline } from "./ItemOffline";
+import { TooLong } from "./TooLong";
 import { kindLabel, lengthLabel, minutesLeft, relatedDocs, removeQuestion, statusOf } from "./library-logic";
 import { hrefFor, navigate, type Route } from "./router";
 import { toast } from "./toast";
@@ -107,6 +108,7 @@ function ReadingCard({ doc: d, marks, keep }: { doc: Doc; marks: number; keep: R
           <Fact label="Source link">{link && <a href={link} target="_blank" rel="noopener noreferrer">{hostOf(link)}<Icon name="external" /></a>}</Fact>
         </dl>
         {d.tags.length > 0 && <div className="d-tags"><h2>Tags</h2><p>{d.tags.map((t) => <span key={t}>#{t}</span>)}</p></div>}
+        <TooLong id={d.id} />
         <div className="d-actions">
           <a className="btn primary" href={hrefFor.read(d.id)}><Icon name="book" />{st === "reading" ? "Continue reading" : st === "finished" ? "Read again" : "Start reading"}</a>
           <a className="btn" href={hrefFor.item(d.id, { ...keep, tab: "edit" })}><Icon name="pencil" />Edit details</a>

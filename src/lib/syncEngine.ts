@@ -4,7 +4,7 @@ import { bumpDocsRev, queue, showReading, usualShared, withReading } from "./rep
 import { APART_FROM, lightDoc, putDoc, wholeDoc } from "./content";
 import { normalizeRow } from "./normalizeRow";
 import { hashes, identical, joinRows, keepUnsaid, sameRow, type Hashes } from "./joinRows";
-import { packRow, unpackRow } from "./wire";
+import { packRow, TooLarge, unpackRow } from "./wire";
 import { BASE_COLLECTIONS, COLLECTIONS, MAX_BATCH, MAX_PAYLOAD, tablesIn, validItem, validNumber, type Change, type Collection, type Page, type Receipt, type Write, type SyncRequest } from "./syncProtocol";
 import type { Doc } from "./types";
 
@@ -19,6 +19,9 @@ const versionKey = (key: string) => "sync:v1:row:" + key;
 type Cursor = { library: string; after: number; has?: Collection[]; catchUp?: { tables: Collection[]; after: number } };
 /** What is known about one row: the server's revision, the push on its way, and a hash of each field the server has. */
 type Version = { rev: number; sending?: string; base?: Hashes };
+/** Rows too long to sync, by outbox key, with the version that was tried. They are tried again once they change. */
+const TOO_LONG = "sync:v1:long";
+const tooLong = async (d: ReaderDB): Promise<Record<string, string>> => (await d.meta.get(TOO_LONG))?.value as Record<string, string> ?? {};
 const cursor = async (d: ReaderDB): Promise<Cursor> => (await d.meta.get(CURSOR))?.value as Cursor ?? { library: "", after: 0 };
 const hasTables = (c: Cursor): Collection[] => c.has ?? [...BASE_COLLECTIONS];
 const version = async (d: ReaderDB, key: string): Promise<Version> => (await d.meta.get(versionKey(key)))?.value as Version ?? { rev: 0 };
@@ -147,7 +150,7 @@ async function pull(d: ReaderDB, send: Transport) {
 // Only acknowledge the exact outbox versions sent. A new keystroke while the
 // request is in flight must get its own push even if this one succeeds.
 async function push(d: ReaderDB, send: Transport, entries: OutboxEntry[], skipped: Set<string>) {
-  const writes: Write[] = [], sent: (Hashes | undefined)[] = [];
+  const writes: Write[] = [], sent: (Hashes | undefined)[] = [], long: Record<string, string> = {};
   let size = 0;
   for (const { key, table, id, v } of entries) {
     if (table === "settings") continue;
@@ -160,14 +163,19 @@ async function push(d: ReaderDB, send: Transport, entries: OutboxEntry[], skippe
     if (!snapshot.row || !validNumber(snapshot.row.updatedAt)) { skipped.add(key); continue; }
     let packed;
     try { packed = await packRow(snapshot.row); }
-    catch { skipped.add(key); continue; }
+    catch (e) {
+      if (e instanceof TooLarge) long[key] = v; else skipped.add(key);
+      continue;
+    }
     const write = { ...packed, table, id, v, base: snapshot.base };
+    if (packed.payload.length > MAX_PAYLOAD) { long[key] = v; continue; }
     if (!validItem(write)) { skipped.add(key); continue; }
     size += packed.payload.length + 3500;
     if (writes.length && size > MAX_PAYLOAD) break;
     writes.push(write);
     sent.push(table === "positions" ? undefined : hashes(table, normalizeRow(table, snapshot.row)));
   }
+  if (Object.keys(long).length) await d.transaction("rw", d.meta, async () => d.meta.put({ key: TOO_LONG, value: { ...await tooLong(d), ...long } }));
   if (!writes.length) return false;
   const library = await d.transaction("rw", d.meta, async () => {
     for (const w of writes) {
@@ -181,28 +189,47 @@ async function push(d: ReaderDB, send: Transport, entries: OutboxEntry[], skippe
   if (result?.library !== library || !Array.isArray(result.revisions) || result.revisions.length !== writes.length ||
       !result.revisions.every(validNumber)) throw invalid();
   await d.transaction("rw", d.outbox, d.meta, async () => {
+    const long = await tooLong(d);
+    let shorter = false;
     for (const [i, w] of writes.entries()) {
       const rev = result.revisions[i];
       if (!rev) continue; // stale base; next pull resolves this conflict
       const key = w.table + ":" + w.id;
+      if (long[key]) { delete long[key]; shorter = true; }
       if ((await version(d, key)).rev > rev) continue;
       await d.meta.put({ key: versionKey(key), value: { rev, base: sent[i] } });
       if ((await d.outbox.get(key))?.v === w.v) await d.outbox.delete(key);
     }
+    if (shorter) await d.meta.put({ key: TOO_LONG, value: long });
   });
   return result.revisions.includes(0);
 }
 
+/** The rows that are too long to sync and are still waiting on this device. */
+export async function waitingTooLong(d: ReaderDB): Promise<OutboxEntry[]> {
+  const keys = Object.keys(await tooLong(d));
+  return (await d.outbox.bulkGet(keys)).filter((e): e is OutboxEntry => !!e);
+}
+/** Forgets the rows that no longer wait to be sent. */
+const forgetSent = (d: ReaderDB) => d.transaction("rw", d.outbox, d.meta, async () => {
+  const long = await tooLong(d), keys = Object.keys(long), waiting = await d.outbox.bulkGet(keys);
+  const gone = keys.filter((_, i) => !waiting[i]);
+  for (const key of gone) delete long[key];
+  if (gone.length) await d.meta.put({ key: TOO_LONG, value: long });
+});
+
 export async function synchronize(d: ReaderDB, send: Transport) {
   let conflicts = 0, rejected = 0;
   const skipped = new Set<string>();
+  await forgetSent(d);
   for (;;) {
     const page = await pull(d, send);
     conflicts += page.conflicts;
     if (page.more) continue;
     // Rows of a table the server doesn't keep yet wait in the outbox until it does.
     const keeps = hasTables(await cursor(d));
-    const entries = await d.outbox.where("table").anyOf(keeps).filter(e => !skipped.has(e.key)).limit(MAX_BATCH).toArray();
+    const long = await tooLong(d);
+    const entries = await d.outbox.where("table").anyOf(keeps).filter(e => !skipped.has(e.key) && long[e.key] !== e.v).limit(MAX_BATCH).toArray();
     if (!entries.length) return { conflicts, skipped: skipped.size };
     const stale = await push(d, send, entries, skipped);
     // A restored or incompatible backend must not cause an unbounded request loop.
