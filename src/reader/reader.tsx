@@ -81,8 +81,8 @@ export interface ReaderEvents {
   walk: { ids: string[]; at: number; clear?: boolean };
 }
 
-/** `n` changes each time something is asked for. */
-export interface Start { n: number; preset?: string; do?: CommandId }
+/** `n` changes each time something is asked for. `h`: the highlight the link is about, when it is about one. */
+export interface Start { n: number; preset?: string; do?: CommandId; h?: string }
 
 const Context = createContext<Reader | null>(null);
 export const ReaderProvider = Context.Provider;

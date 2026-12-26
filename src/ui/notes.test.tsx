@@ -244,14 +244,16 @@ describe("tags, article notepads and the Highlights view", () => {
     await go("#/notes?view=highlights");
     const texts = () => [...el.querySelectorAll(".hl-row blockquote")].map((x) => x.textContent);
     expect(texts()).toEqual(["Later bit", "Early bit", "Other one"]);
-    await click(byText(el, ".hl-colors .chip", "Mint"));
+    await click(byText(el, ".hl-colors .chip", "To do"));
+    await settle();
     expect(texts()).toEqual(["Early bit"]);
-    await click(byText(el, ".hl-colors .chip", "All colours"));
-    const pick = el.querySelector<HTMLSelectElement>(".hl-article")!;
+    await click(byText(el, ".hl-colors .chip", "Everything"));
+    await click(byText(el, "button", "More filters"));
+    const pick = el.querySelector<HTMLSelectElement>(".hl-morepanel select")!;
     await act(async () => { pick.value = "d1"; pick.dispatchEvent(new Event("change", { bubbles: true })); });
     await settle();
     expect(texts()).toEqual(["Early bit", "Later bit"]);
-    expect(el.querySelector(".hl-row a")?.getAttribute("href")).toBe("#/read/d1?h=y");
+    expect(el.querySelector(".hl-src a")?.getAttribute("href")).toBe("#/read/d1?h=y");
 
     await click(byText(el, "button", "Select all shown"));
     expect(el.querySelector(".hl-bar")?.textContent).toContain("2 selected");
@@ -272,7 +274,8 @@ describe("tags, article notepads and the Highlights view", () => {
     expect(n()).toBe(100);
     await click(byText(el, "button", "Show more (130)"));
     expect(n()).toBe(200);
-    await click(byText(el, ".hl-colors .chip", "Mint"));
+    await click(byText(el, ".hl-colors .chip", "To do"));
+    await settle();
     expect(n()).toBe(100); // another list starts from the top
     await click(byText(el, "button", "Select all shown"));
     expect(el.querySelector(".hl-bar")?.textContent).toContain("115 selected");
@@ -316,8 +319,8 @@ describe("notes helpers", () => {
     expect(filterNotes([n1], "", { tag: "work" })).toHaveLength(1);
     expect(filterNotes([n1], "sleep", { articleTitle: () => "Sleep book" })).toHaveLength(1);
     const rows = [{ h: hl({ id: "a", color: "green", start: 9, created: 1 }), title: "T", docGone: false }, { h: hl({ id: "b", start: 1, created: 2 }), title: "T", docGone: false }];
-    expect(filterHighlights(rows, { color: "mint", docId: "", q: "" }).map((r) => r.h.id)).toEqual(["a"]);
-    expect(filterHighlights(rows, { color: "", docId: "d1", q: "" }).map((r) => r.h.id)).toEqual(["b", "a"]);
+    expect(filterHighlights(rows, { kind: "action" }).map((r) => r.h.id)).toEqual(["a"]);
+    expect(filterHighlights(rows, { doc: "d1" }).map((r) => r.h.id)).toEqual(["b", "a"]);
     expect(noteFromHighlights([...rows, { h: hl({ id: "c", docId: "d2" }), title: "U", docGone: false }]).title).toBe("Highlights from 2 articles");
   });
 

@@ -346,6 +346,20 @@ async function check() {
       await page.getByText('Saved to your notes').waitFor();
       assert.match((await table(page, 'notes')).find((n) => n.id.startsWith('day:'))?.text ?? '', /\nRead by the window\.$/);
     });
+    await step('everything marked is in one place, leads back to its words, and comes back a few at a time', async () => {
+      const [mine] = await table(page, 'highlights'), created = Date.now() - 3 * 86_400_000;
+      await table(page, 'highlights', [{ ...mine, created, updatedAt: Date.now() }]);
+      await go('#/notes?view=highlights');
+      await page.reload();
+      const link = page.locator('.hl-src a').first();
+      assert.match(await link.getAttribute('href'), new RegExp(`#/read/${item}\\?h=`));
+      await press('Export what is shown');
+      const [file] = await Promise.all([page.waitForEvent('download'), page.getByRole('menuitem', { name: /CSV/ }).click()]);
+      assert.match(await readFile(await file.path(), 'utf8'), /Highlight,Note,Item/);
+      await press(/from your reading/);
+      await press('Keep showing');
+      await until(async () => assert.equal((await table(page, 'kept')).filter((k) => k.kind === 'daily').length, 1));
+    });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
       const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/recovery', '#/setup', read];
@@ -368,6 +382,14 @@ async function check() {
         await look(page, `Explain it back (${size})`);
         await page.keyboard.press('Escape');
         await page.waitForTimeout(350);
+        // Over the list of highlights: a passage as a picture.
+        await go('#/notes?view=highlights');
+        await page.getByRole('button', { name: /^More for/ }).first().click();
+        await page.getByRole('menuitem', { name: 'Share as a picture' }).click();
+        await page.waitForTimeout(500);
+        await look(page, `Share as a picture (${size})`);
+        await page.keyboard.press('Escape');
+        await go(read);
         if (size === 'phone') { // the wide window starts afresh from the backup, with the same highlights
           await openActSheet(page, (name, from = page) => from.getByRole('button', { name }).first().click());
           await page.waitForTimeout(500);

@@ -18,6 +18,7 @@ import { lengthLabel, statusOf } from "./library-logic";
 import { HomeChat } from "./HomeChat";
 import { Cover } from "./Cover";
 import { HomeWelcome, SetupLine } from "./Dashboard";
+import { DailyLine } from "./highlights/DailyHome";
 import { forTonight } from "./home/logic";
 import { Today } from "./home/Today";
 import { useToday } from "./home/useToday";
@@ -167,6 +168,7 @@ export function Home() {
       <div className="feed-primary">
         {docs.length ? !asked && <SetupLine /> : <HomeWelcome asked={asked} />}
         <Today docs={docs} data={today} above={docs.length && !asked ? 64 : 0} />
+        {docs.length > 0 && <DailyLine />}
         <HomeSuggestion docs={docs} settings={today.settings} sessions={today.sessions} />
         {docs.length > 0 && asked && <InstallHint />}
         <button className="compose-trigger" onClick={() => setDraft("")}><span className="personal-avatar">P</span>What’s on your mind?</button>

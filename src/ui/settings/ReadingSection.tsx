@@ -25,6 +25,10 @@ export function ReadingSection({ settings }: { settings: Settings }) {
       </Row>
       <Aids modes={settings.modes} />
       <ComfortSettings settings={settings} />
+      <h3>Highlighting</h3>
+      <Row name="Highlight as soon as you select" about="Let go after selecting a few words and they are highlighted, in the colour you used last. You can change or undo it at once.">
+        <Switch name="Highlight as soon as you select" on={!!settings.atOnce} onChange={(atOnce) => void saveSettings({ atOnce })} />
+      </Row>
       <Own />
     </Section>
   );

@@ -185,7 +185,7 @@ export default function Notes({ route }: { route: Route }) {
             <h1>Notes</h1>
           </div>
           <ViewTabs view="highlights" />
-          <HighlightsView />
+          <HighlightsView params={route.params} />
         </section>
       </main>
     );

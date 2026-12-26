@@ -170,8 +170,14 @@ export function mergeSettings(base: Settings, patch: unknown): Settings {
     gestures: validNames(p.gestures) ?? base.gestures,
     ai: mergeAi(base.ai, p.ai),
     layouts: mergeLayouts(base.layouts ?? defaultLayouts(), p.layouts),
+    ...highlightSettings(base, p),
     updatedAt: pick(p.updatedAt, (v) => typeof v === "number" && Number.isFinite(v), base.updatedAt),
   };
+}
+
+function highlightSettings(base: Settings, p: Record<string, unknown>): Pick<Settings, "atOnce" | "daily"> {
+  const atOnce = typeof p.atOnce === "boolean" ? p.atOnce : base.atOnce, daily = typeof p.daily === "number" && p.daily >= 0 && p.daily <= 10 ? Math.round(p.daily) : base.daily;
+  return { ...(atOnce !== undefined && { atOnce }), ...(daily !== undefined && { daily }) };
 }
 
 /** Saved layouts over the base, one screen size and one field at a time; anything unknown or out of range is dropped. */
@@ -252,7 +258,7 @@ export async function listDocs(): Promise<Doc[]> {
   return all.filter((d) => !d.deleted);
 }
 
-type Place = Pick<Doc, "id" | "title" | "folderId" | "noAi" | "deleted">;
+type Place = Pick<Doc, "id" | "title" | "folderId" | "noAi" | "deleted" | "tags">;
 let places: { db: ReaderDB; rev: unknown; all: Promise<Place[]> } | null = null;
 /** The title and folder of every item, whether it is kept away from AI and whether it is in Trash. Reading each row takes a quarter of a second with 2,000 items, so one
  *  look serves every count and list that needs no more than this, until an item changes in any tab (see bumpDocsRev).
@@ -260,7 +266,7 @@ let places: { db: ReaderDB; rev: unknown; all: Promise<Place[]> } | null = null;
 export async function docPlaces(): Promise<Place[]> {
   const d = db(), rev = (await d.meta.get("docsRev"))?.value ?? 0;
   if (!places || places.db !== d || places.rev !== rev) {
-    const out: Place[] = [], look = { db: d, rev, all: Promise.resolve(d.docs.each((x) => { out.push({ id: x.id, title: x.title, folderId: x.folderId, noAi: x.noAi, deleted: x.deleted }); })).then(() => out) };
+    const out: Place[] = [], look = { db: d, rev, all: Promise.resolve(d.docs.each((x) => { out.push({ id: x.id, title: x.title, folderId: x.folderId, noAi: x.noAi, deleted: x.deleted, tags: x.tags }); })).then(() => out) };
     places = look;
     look.all.catch(() => { if (places === look) places = null; });
   }

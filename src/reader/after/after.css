@@ -48,3 +48,9 @@
 
 /* "Hide on the page": the text is clean to read, the list still has them all. (The marks in the text: ../markRules.ts.) */
 :root[data-marks="off"] .rd-studio .minimap .dot{display:none}
+
+/* "Highlight as soon as you select": the bar for the highlight just made. */
+.rx-bar.af-atonce{max-width:100%}
+.rx-bar.af-atonce i{display:inline-block;flex:none;width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 30%,transparent)}
+.rx-bar.af-atonce .rx-say{display:inline-flex;align-items:center;gap:8px;min-width:0;font-weight:600}
+.rx-bar.af-atonce.is-open{flex-wrap:wrap;justify-content:center;border-radius:20px}

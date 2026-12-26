@@ -18,6 +18,7 @@ import { madeFrom, type Made } from "./made";
 import type { Subject } from "./subject";
 import { TaskSheet } from "./TaskSheet";
 import { Walk } from "./Walk";
+import { AtOnce } from "./AtOnce";
 import "./after.css";
 
 type What = "card" | "task" | "define";
@@ -70,6 +71,7 @@ export function AfterHighlight() {
   return (
     <>
       <Walk />
+      <AtOnce />
       {about && sheet === "card" && <CardSheet key={about.n} about={about} onLookUp={() => open("define", about.p, about.h, { card: about.card })} />}
       {about && sheet === "task" && <TaskSheet key={about.n} about={about} />}
       {about && sheet === "define" && <DefineSheet key={about.n} about={about} onEdit={(card) => open("card", about.p, about.h, { card })} />}

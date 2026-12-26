@@ -1,0 +1,5 @@
+.ui .daily-line { all: unset; box-sizing: border-box; display: flex; align-items: center; gap: 10px; width: 100%; min-height: 48px; margin: 0 0 12px; padding: 0 14px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); color: var(--ink); font-size: 14px; font-weight: 500; cursor: pointer; }
+.ui .daily-line span { flex: 1; min-width: 0; }
+.ui .daily-line .i { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.ui .daily-line:hover { background: var(--chip); }
+.ui .daily-line:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }

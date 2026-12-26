@@ -329,6 +329,10 @@ export interface Settings {
   ai: AiSettings;
   /** The reader's layout for each screen size (phone < 640px, middle 640–1023px, wide ≥ 1024px). getSettings always fills it. */
   layouts?: Layouts;
+  /** Letting go after selecting a few words highlights them at once. */
+  atOnce?: boolean;
+  /** How many marked passages to show again each day (0 = none; left out: five). */
+  daily?: number;
   updatedAt: number;
 }
 

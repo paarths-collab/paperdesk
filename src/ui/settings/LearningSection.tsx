@@ -1,4 +1,5 @@
 // How often flashcards come back and how many a day, a question after a section while reading, and the daily reading goal.
+import { DAILY_CHOICES, dailyCount } from "../../lib/daily";
 import type { Settings } from "../../lib/types";
 import { saveSettings } from "../common";
 import { LearnSetting } from "../insights/LearnSetting";
@@ -18,6 +19,9 @@ export function LearningSection({ settings }: { settings: Settings }) {
       </Row>
       <Row name="Most cards a day" about="When there are more, they wait for another day.">
         <Amount name="Most cards a day" value={recall.perDay} options={PER_DAY} text={(n) => `${n} cards`} onPick={(perDay) => change({ perDay })} />
+      </Row>
+      <Row name="Passages to see again" about="Each day, a few things you marked, on Home and with your highlights.">
+        <Amount name="Passages to see again each day" value={dailyCount(settings)} options={DAILY_CHOICES} text={(n) => (n ? `${n} a day` : "Off")} onPick={(daily) => void saveSettings({ daily })} />
       </Row>
       <Row name="A question after each section" about="While you read: one short question about what you just read. You can always skip it.">
         <Switch name="A question after each section" on={recall.questions} onChange={(questions) => change({ questions })} />

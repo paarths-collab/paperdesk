@@ -62,6 +62,7 @@ export function makeDeps() {
     listDocs,
     docTitles: vi.fn(async () => (await listDocs()).map(({ id, title, noAi }) => ({ id, title, noAi }))),
     docFolders: vi.fn(async () => [] as Pick<Doc, "id" | "folderId">[]),
+    docPlaces: vi.fn(async () => (await listDocs()).map(({ id, title, noAi, folderId, tags, deleted }) => ({ id, title, noAi, folderId, tags, deleted }))),
     getDoc: vi.fn(async () => undefined),
     findBySource: vi.fn(async (_key: string): Promise<Doc | undefined> => undefined),
     saveDoc: vi.fn(async (d: Partial<Doc>) => makeDoc({ ...d, id: "new1" })),

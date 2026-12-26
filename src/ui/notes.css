@@ -294,31 +294,5 @@
   .ui .notes.is-highlights .notes-list { max-width: 860px; margin: 0 auto; border-right: 0; overflow: visible; padding: 24px 20px 120px; }
   .ui .notes.is-highlights .notes-top .btn { height: 38px; }
 }
-.ui .hl-page { padding-bottom: 120px; }
-.ui .hl-filters { margin-bottom: 8px; }
-.ui .hl-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
-.ui .hl-colors { display: flex; flex-wrap: wrap; gap: 6px; flex: 1 1 auto; }
-.ui .hl-colors .chip { min-height: 34px; box-sizing: border-box; }
-.ui .hl-article { flex: 0 1 260px; min-width: 0; height: 36px; padding: 0 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font-size: 14px; }
-.ui .hl-count { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 10px 2px 4px; color: var(--muted); font-size: 13px; }
-.ui .hl-rows { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
-.ui .hl-row { display: flex; gap: 4px; padding: 4px 6px 4px 4px; border-radius: 12px; border: 1px solid transparent; }
-.ui .hl-row.is-picked { border-color: var(--accent); background: var(--surface); }
-.ui .hl-pick { flex: none; display: flex; align-items: flex-start; justify-content: center; width: 40px; padding-top: 10px; cursor: pointer; }
-.ui .hl-pick input { width: 20px; height: 20px; margin: 0; accent-color: var(--accent); cursor: pointer; }
-.ui .hl-body { flex: 1; min-width: 0; padding: 8px 12px; border-left: 4px solid var(--q); border-radius: 4px 10px 10px 4px; background: color-mix(in srgb, var(--q) 26%, var(--bg)); }
-.ui .hl-body blockquote { margin: 0; font-family: var(--read-font); font-size: 16px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
-.ui .hl-note { margin: 6px 0 0; font-size: 14px; color: var(--ink); opacity: .85; }
-.ui .hl-src { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 13px; color: color-mix(in srgb, var(--muted) 65%, var(--ink)); }
-.ui .hl-src span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ui .hl-src a { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 32px; border-radius: 8px; text-decoration: none; color: var(--ink); font-size: 16px; }
-.ui .hl-src a:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }
-.ui .hl-bar { position: fixed; z-index: 70; left: 50%; transform: translateX(-50%); bottom: calc(88px + env(safe-area-inset-bottom)); display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px; width: max-content; max-width: calc(100vw - 24px); padding: 8px 8px 8px 14px; box-sizing: border-box; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); box-shadow: 0 12px 32px rgba(var(--shade), .2); font-size: 14px; }
-.ui .hl-bar .btn { height: 38px; }
-.ui .hl-bar-n { font-weight: 600; }
-.ui .hl-draft { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; cursor: pointer; }
-.ui .hl-draft input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
-@media (min-width: 640px) { .ui .hl-bar { bottom: 24px; left: calc(50% + var(--side) / 2); } }
-
 @media (prefers-reduced-motion: no-preference) { .ui .note-tool, .ui .note-row { transition: background-color .12s; } }
 @media (prefers-reduced-motion: reduce) { .ui .note-prose .note-fold-toggle::before { transition: none; } }

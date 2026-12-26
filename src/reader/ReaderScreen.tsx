@@ -49,7 +49,7 @@ function asked(): { jump: Omit<Jump, "n"> | null; start: Omit<Start, "n"> | null
   const id = p.get("h"), at = Number(p.get("at") ?? NaN), cmd = p.get("do"), preset = p.get("preset") || undefined;
   return {
     jump: id ? { id } : Number.isFinite(at) ? { place: { offset: Math.max(0, at), snippet: (p.get("x") || "").slice(0, 80) } } : null,
-    start: preset || isCommand(cmd) ? { preset, do: isCommand(cmd) ? cmd : undefined } : null,
+    start: preset || isCommand(cmd) ? { preset, do: isCommand(cmd) ? cmd : undefined, h: id ?? undefined } : null,
   };
 }
 

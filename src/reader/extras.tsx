@@ -77,7 +77,9 @@ function OnOpen() {
       const preset = start.preset ? await findPreset(start.preset).catch(() => undefined) : undefined;
       if (!live) return;
       if (preset) beginPreset(r, preset);
-      if (start.do) r.run(start.do);
+      // A link about one highlight ("Explain" in the list of highlights) means its words.
+      const at = start.h ? api.get(start.h)?._pos : undefined;
+      if (start.do) r.run(start.do, at ? { offset: at[0], end: at[1] } : undefined);
     })();
     return () => { live = false; };
   }, [api, start?.n]); // eslint-disable-line react-hooks/exhaustive-deps
