@@ -49,6 +49,7 @@ export function Browse({ onGone }: { onGone: () => void }) {
       <Marks title="Genres" marks={all.genres} to={(genre) => ({ genre })} dot={(name) => <span className="xp-dot" style={{ "--c": genreColor(name) } as CSSProperties} />} />
       <Marks title="Tags" marks={all.tags} to={(tag) => ({ tag })} />
       <Marks title="Authors" marks={all.authors} to={(author) => ({ author })} />
+      <p className="ask-do"><a className="btn" data-hit href={hrefFor.explore({ ask: "" })}><Icon name="sparkles" />Ask your library</a></p>
       <p><a className="btn" data-hit href={hrefFor.map()}><Icon name="map" />Your ideas as a map</a></p>
       <p className="xp-tip">Know its name? <button type="button" onClick={openJump}>Press {JUMP_KEY}</button> on any screen to jump straight to it.</p>
     </>}

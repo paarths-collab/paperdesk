@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { OFFLINE_MESSAGE, type AiResult } from "../lib/ai";
 import { useOnline } from "../lib/online";
 import type { Doc, Note } from "../lib/types";
@@ -14,10 +14,16 @@ import { aiByline, aiProblem, LEFT_OUT, sendableNote } from "./notesAi";
 import { keptAway } from "./NotesAiUi";
 import { toast } from "./toast";
 import "./home-chat.css";
+import type { Asked } from "./ask/run";
+
+// Loaded when the library is first asked: Home has to open fast.
+const LibraryReply = lazy(() => import("./ask/Result").then((m) => ({ default: m.Result })));
+/** The reference that stands for everything in the library. */
+const LIBRARY = "library", LIBRARY_NAME = "All you’ve read";
 
 type Library = { docs: Doc[]; notes: Note[] };
 // `about` and `sent`: the item and the note that went with it, so that an answer isn't sent on once they are kept away.
-type Turn = { question: string; source?: string; text: string; result?: AiResult; error?: string; about?: string; sent?: unknown; left?: boolean };
+type Turn = { question: string; source?: string; text: string; result?: AiResult; error?: string; about?: string; sent?: unknown; left?: boolean; asked?: Asked; wait?: string };
 type Chat = { turns: Turn[]; draft: string; source: string };
 const emptyChat = (): Chat => ({ turns: [], draft: "", source: "" });
 
@@ -55,6 +61,8 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
   const { turns, draft, source } = chat;
   const item = source.startsWith("note:") ? notes.find(n => n.id === source.slice(5)) : docs.find(d => "doc:" + d.id === source);
   const sourceTitle = item && (item.title || titleFromText(item.text) || "Untitled");
+  const library = source === LIBRARY, missing = !!source && !library && !item;
+  const canSend = ai.enabled && online && (ai.available || !!ai.unknown);
   // An item kept away from the AI, and its notepad; with sync on, also one that may be on another device.
   const checking = useChecking();
   const locks = useLive(() => docLocks(), [], [] as Awaited<ReturnType<typeof docLocks>>);
@@ -106,7 +114,7 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
 
   async function send() {
     const question = draft.trim();
-    if (!question || request.current || (source && !item) || away) return;
+    if (!question || request.current || missing || away) return;
     // Taken before anything is waited for, so that a second press finds the first one under way.
     const controller = new AbortController();
     request.current = controller;
@@ -117,6 +125,21 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
       setChat(c => ({ ...c, turns: [...c.turns.slice(0, -1), { ...c.turns[c.turns.length - 1], ...change }] }));
     }
     try {
+      if (library) {
+        asked = true;
+        follow.current = true;
+        update({ draft: "", turns: [...turns, { question, source: LIBRARY_NAME, text: "", wait: "Looking through your library…" }] });
+        const [{ runAsk, sentLine }, { remember }] = await Promise.all([import("./ask/run"), import("./ask/history")]);
+        const found = await runAsk({
+          q: question, send: canSend, model: options.model, signal: controller.signal,
+          onLook: (done, of) => { if (done % 10 === 0) patch({ wait: `Looking through ${of} items… ${done} done` }); },
+          onFound: (a) => patch(a.sent ? { wait: `Sending ${sentLine(a.finding.passages)}, not your whole library…`, asked: a } : { asked: a }),
+          onText: (text) => patch({ text }),
+        });
+        patch({ asked: found, text: found.answer, wait: undefined });
+        await remember(found).catch(() => {});
+        return;
+      }
       // Asked of the library as well, which may have heard of a lock since the list was read.
       const doc = docs.find((d) => d.id === about);
       if (doc && await aiHold(doc)) return;
@@ -146,7 +169,7 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
       patch({ result, text: result.text });
     } catch (e) {
       const message = controller.signal.aborted ? "Stopped." : aiProblem(e).message;
-      if (asked) patch({ error: message }); else toast(message);
+      if (asked) patch({ error: message, wait: undefined }); else toast(message);
     } finally {
       request.current = null;
       setBusy(false);
@@ -179,8 +202,9 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
         {!turns.length && <div className="hc-intro">
           <span><Icon name="sparkles" /></span>
           <h2>What are you curious about?</h2>
-          <p>{item ? "Ask a question about your selection." : hasChoices ? "Ask anything, or choose an article or note below." : "Ask a question or try one of these ideas."}</p>
-          {(item ? ["Summarize the key ideas", "Quiz me on this", "Explain it in simple terms"] :
+          <p>{library ? "Ask about anything you’ve saved, highlighted or noted." : item ? "Ask a question about your selection." : hasChoices ? "Ask anything, or choose an article or note below." : "Ask a question or try one of these ideas."}</p>
+          {!source && docs.length > 0 && <button onClick={() => { update({ source: LIBRARY, draft: "What have I read about " }); input.current?.focus(); }}>What have I read about…?</button>}
+          {(library ? [] : item ? ["Summarize the key ideas", "Quiz me on this", "Explain it in simple terms"] :
             ["Help me plan my reading", "How can I remember more of what I read?", "Help me outline a note"]).map(q =>
             <button key={q} onClick={() => { update({ draft: q }); input.current?.focus(); }}>{q}</button>)}
         </div>}
@@ -189,10 +213,11 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
           <div className="hc-answer">
             <img src="/icons/margin-note.svg" width="25" height="25" alt="" />
             <div><b>Paperdesk AI</b> <small>{turn.result?.modelName}</small>
-              {turn.text && <Answer text={turn.text} />}
+              {turn.asked ? <div className="xp ask"><Suspense fallback={null}><LibraryReply asked={{ ...turn.asked, answer: turn.text }} done={!turn.wait} /></Suspense></div>
+                : turn.text && <Answer text={turn.text} />}
               {turn.result ? <ReplyActions turn={turn} /> : turn.error ?
                 <p role="status">{turn.error} <button onClick={() => { update({ draft: turn.question }); input.current?.focus(); }}>Edit question</button></p>
-                : !turn.text && <p role="status">Thinking…</p>}
+                : turn.wait ? <p role="status">{turn.wait}</p> : !turn.text && !turn.asked && <p role="status">Thinking…</p>}
             </div>
           </div>
         </div>)}
@@ -200,18 +225,19 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
       <form className="hc-compose" onSubmit={e => { e.preventDefault(); void send(); }}>
         {(hasChoices || source) && <div className="hc-context">
           <Icon name={source.startsWith("note:") ? "note" : "book"} />
-          <select aria-label="Chat reference" value={item ? source : ""} onChange={e => update({ source: e.target.value })}>
+          <select aria-label="Chat reference" value={item || library ? source : ""} onChange={e => update({ source: e.target.value })}>
             <option value="">Choose an article or note</option>
+            <option value={LIBRARY}>{LIBRARY_NAME}</option>
             {docs.length > 0 && <optgroup label="Articles">{docs.map(d => <option key={d.id} value={"doc:" + d.id} disabled={secret.has(d.id)}>{d.title || "Untitled article"}{secret.has(d.id) && ` (${secret.get(d.id)})`}</option>)}</optgroup>}
             {notes.length > 0 && <optgroup label="Notes">{notes.map(n => <option key={n.id} value={"note:" + n.id} disabled={secret.has(n.docId)}>{n.title || titleFromText(n.text) || "Untitled note"}{secret.has(n.docId) && ` (${secret.get(n.docId)})`}</option>)}</optgroup>}
           </select>
           {source && <button type="button" aria-label="Remove reference" onClick={() => update({ source: "" })}><Icon name="x" /></button>}
         </div>}
-        {source && !item && <p role="alert">This item is unavailable. Choose another or remove it.</p>}
+        {missing && <p role="alert">This item is unavailable. Choose another or remove it.</p>}
         {away && <p role="alert">{secret.get(about!) === "kept away from AI" ? KEPT_AWAY : CHECKING} Choose another or remove it.</p>}
         <ChatInput alwaysExpanded input={input} options={options} onOptions={setOptions} draft={draft} onDraft={draft => update({ draft })}
           placeholder="Message Paperdesk AI…" busy={busy} stop={() => request.current?.abort()} web={web} toggleWeb={() => setWeb(!web)} voiceEnabled={ai.enabled} />
-        <small>{!ai.enabled ? <a href="#/settings?section=ai">Turn on AI in Settings</a> :
+        <small>{library ? (canSend ? "Only a few short passages that fit are sent to OpenAI, not your whole library." : "Nothing is sent: you get the passages themselves.") : !ai.enabled ? <a href="#/settings?section=ai">Turn on AI in Settings</a> :
           !online ? OFFLINE_MESSAGE :
           !ai.available && !ai.unknown ? <a href="#/settings?section=ai">Check OpenAI setup in Settings</a> :
           !item ? "Only this conversation is sent to OpenAI."
