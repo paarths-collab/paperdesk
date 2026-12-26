@@ -43,7 +43,8 @@ export function isoDate(said: string | undefined, utc = false): number {
 export function looseDate(said: string): number {
   const s = fold(said.replace(/\u00a0|\u202f/g, " "));
   let h = 0, min = 0, sec = 0;
-  const clock = /(\d{1,2}):(\d\d)(?::(\d\d))?\s*(a\.?\s?m\.?|p\.?\s?m\.?)?/.exec(s);
+  // An offset right after the time goes with it ("14:12 +01:00").
+  const clock = /(\d{1,2}):(\d\d)(?::(\d\d))?\s*(a\.?\s?m\.?|p\.?\s?m\.?)?(?:\s*[+-]\d\d:?\d\d\b)?/.exec(s);
   if (clock) {
     h = Number(clock[1]); min = Number(clock[2]); sec = Number(clock[3] ?? 0);
     if (clock[4]?.startsWith("p") && h < 12) h += 12;
@@ -52,7 +53,7 @@ export function looseDate(said: string): number {
   }
   const east = /(\d{4})\s*年\s*(\d{1,2})\s*月\s*(\d{1,2})\s*日/.exec(s);
   if (east) return valid(Number(east[1]), Number(east[2]) - 1, Number(east[3]), h, min, sec);
-  const rest = (clock ? s.replace(clock[0], " ") : s).replace(/(gmt|utc)?\s*[+-]\d{1,2}:?\d\d\b/, " ");
+  const rest = (clock ? s.replace(clock[0], " ") : s).replace(/(?:gmt|utc)\s*[+-]\d{1,2}(?::?\d\d)?\b/, " ");
   // Figures as a spreadsheet writes them, taken only where day and month can't be mistaken.
   const figures = /^\s*(\d{1,2})([/.])(\d{1,2})\2(\d{4})(?!\d)/.exec(rest);
   if (figures) {

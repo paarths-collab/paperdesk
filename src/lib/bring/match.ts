@@ -5,8 +5,15 @@ import type { BookIn, Mark } from "./types";
 /** A mark as it was brought in: `hl` is the highlight made for it, `was` the notes it had before this one. */
 export type Stored = Mark & { hl?: string; was?: string[] };
 
-/** Brackets and subtitles that name an edition or a kind of book, not another book. */
-const EDITION = /^(?:a |an )?(?:novel|memoir|roman)$|^\D*\b(?:editions?|classics?|unabridged|annotated|illustrated|deluxe|reprint|ausgabe)\b\D*$/;
+/** Words that name an edition, and those that only belong to it when they stand before one. */
+const EDITION = /(?:(?:first|second|third|fourth|fifth|new|revised|expanded|updated|enriched|special|definitive|critical|complete|fully|collector s|anniversary|modern|library|penguin|collins|barnes noble|clothbound|hardcover|english|german|french|spanish|italian|deutsche|kindle|oxford|world s|vintage|everyman s|wordsworth|signet|bantam|dover|norton|and) )*\b(?:editions?|classics?|unabridged|annotated|illustrated|deluxe|reprint|ausgabe)\b/g;
+/** A bracket or subtitle without the words about the edition: what is left may still say which volume it is. */
+function volume(part: string): string {
+  if (/^(?:a |an )?(?:novel|memoir|roman)$/.test(part)) return "";
+  if (/\d/.test(part)) return part;
+  const left = part.replace(EDITION, " ").replace(/\s+/g, " ").trim();
+  return /^(?:(?:the|an?|and|with|complete) ?)*$/.test(left) ? "" : left;
+}
 /** "Fellowship of the Ring, The" and "The Fellowship of the Ring" are one title. */
 const bare = (title: string) => same(title.replace(/,\s*(?:the|an?)\s*$/i, "")).replace(/^(?:the|an?) (?=.)/, "");
 
@@ -21,7 +28,7 @@ export function bookKey(title: string, author: string): string {
   const first = author.split(/\s*(?:;|&|\band\b)\s*/)[0];
   const family = first.includes(",") ? first.split(",")[0] : first.trim().split(/\s+/).pop() ?? "";
   const short = bare(head) || same(title);
-  const full = [short, ...[...subtitles, ...extras].map(same).filter((x) => x && !EDITION.test(x))].join(" ");
+  const full = [short, ...[...subtitles, ...extras].map((x) => volume(same(x))).filter(Boolean)].join(" ");
   return `${short}|${same(family)}|${full}`;
 }
 

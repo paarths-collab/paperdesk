@@ -178,6 +178,24 @@ describe("nothing is left out without a word", () => {
     expect(detectAll("Note.md", md).books.map((b) => b.title)).toEqual(["Notes on Woolf, 1925", "Notes on Woolf, 1927"]);
   });
 
+  it("reads a pasted Apple Books quote whose title begins with a quotation mark", () => {
+    const share = (q: string) => `“${q}”\n\nExcerpt From\n“Surely You’re Joking, Mr. Feynman!”\nRichard P. Feynman\nhttps://books.apple.com/x\nThis material may be protected by copyright.\n`;
+    for (const said of [share("I got to be a physicist."), `${share("One.")}\n${share("Two.")}`]) {
+      const { books } = detectAll("shared.txt", said);
+      expect(books).toHaveLength(1);
+      expect(books[0]).toMatchObject({ title: "Surely You’re Joking, Mr. Feynman!", author: "Richard P. Feynman", url: "https://books.apple.com/x" });
+    }
+  });
+
+  it("keeps the lists and subheadings of a Zotero note, also past a line across", () => {
+    const cite = `<span class="citation">(<a href="zotero://select/library/items/AAAA">Woolf, 1925, p. 1</a>)</span>`;
+    const html = `<div class="zotero-note"><p><span class="highlight">“A room.”</span> ${cite}</p><p>Own para</p><h2>My own heading</h2><ul><li>list thought<ul><li>under it</li></ul></li><li><p>in a paragraph</p></li></ul></div>`;
+    const said = (name: string, text: string) => detectAll(name, text).books.map((b) => b.marks.map((m) => m.text || m.note));
+    expect(said("Note.html", html)).toEqual([["A room.", "Own para", "My own heading", "list thought", "under it", "in a paragraph"]]);
+    const md = "# Reading\n\n“A room.” ([Woolf, 1925, p. 1](zotero://select/library/items/AAAA))\n\n## My own heading\n\n- list thought\n\n---\n\nAfter the line.";
+    expect(said("n.md", md)).toEqual([["A room.", "My own heading", "list thought", "After the line."]]);
+  });
+
   it("tells two web pages apart by their address, whatever they are called", () => {
     const json = (uri: string) => JSON.stringify({ annotations: [{ uri, document: { title: ["Introduction"] }, target: [{ selector: [{ type: "TextQuoteSelector", exact: uri }] }] }] });
     const one = detectAll("a.json", json("https://one.example/intro")).books[0], two = detectAll("b.json", json("https://two.example/intro")).books[0];

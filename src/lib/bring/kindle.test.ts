@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // Made-up files in the shape of real exports, with words from books long out of copyright.
+import { looseDate } from "./dates";
 import { describe, expect, it } from "vitest";
 import { detectAll } from "./testing";
 
@@ -127,6 +128,10 @@ describe("Kindle files that used to go wrong", () => {
     expect(titles("Dune", "Dune: House Atreides")).toHaveLength(2);
     expect(titles("Emma: A Novel", "Emma (Penguin Classics)", "Emma")).toHaveLength(1);
     expect(titles("The Fellowship of the Ring", "Fellowship of the Ring, The")).toHaveLength(1);
+    // Only the words about the edition go; what else the subtitle or bracket says still tells volumes apart.
+    expect(titles("The Lord of the Rings: The Fellowship of the Ring, Illustrated Edition", "The Lord of the Rings: The Two Towers, Illustrated Edition")).toHaveLength(2);
+    expect(titles("Les Misérables (Volume One, Unabridged)", "Les Misérables (Volume Two, Unabridged)")).toHaveLength(2);
+    expect(titles("Emma", "Emma (Second Edition)", "Emma (Oxford World’s Classics)", "Emma (English Edition)", "Emma: Complete and Unabridged")).toHaveLength(1);
   });
 
   it("keeps one of a highlight that was stretched or made twice in a PDF", () => {
@@ -154,6 +159,11 @@ describe("Kindle files that used to go wrong", () => {
     const [old, unknown] = read.books[0].marks;
     expect([new Date(old.created).getFullYear(), new Date(old.created).getMonth(), new Date(old.created).getDate()]).toEqual([2012, 6, 6]);
     expect(unknown.created).toBe(0);
+    // A year after a hyphen is a year, not a time zone.
+    for (const said of ["6-Jul-2012", "Friday, 6-July-2012 07:37:42", "6 July 2012 07:37 +0100", "6 July 2012, 07:37 GMT+1"]) {
+      const day = new Date(looseDate(said));
+      expect([said, day.getFullYear(), day.getMonth(), day.getDate()]).toEqual([said, 2012, 6, 6]);
+    }
   });
 
   it("leaves out books that only have bookmarks, and says how many", () => {

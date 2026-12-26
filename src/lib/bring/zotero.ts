@@ -53,7 +53,11 @@ export function readZoteroHtml(html: string, name: string): Read {
   const own = [...doc.querySelectorAll(".zotero-note")];
   const notes = (own.length ? own : [doc.body]).map((root): Note => ({
     heading: oneLine(root.querySelector("h1")?.firstChild?.textContent),
-    entries: [...root.querySelectorAll("p")].map((p) => {
+    // The person's subheadings and lists are their words too. A list item with paragraphs in it is read as those.
+    entries: [...root.querySelectorAll("p, li, h1, h2, h3, h4, h5, h6")].filter((p) => p !== root.querySelector("h1") && !(p.tagName === "LI" && p.querySelector("p"))).map((found) => {
+      const p = found.cloneNode(true) as Element;
+      // A list inside this one is read item by item.
+      p.querySelectorAll("ul, ol").forEach((e) => e.remove());
       const quote = p.querySelector(".highlight, .underline"), citation = p.querySelector(".citation");
       const words = clean(quote?.textContent).replace(EDGES, "");
       // What follows the links on the same line is the person's comment.
@@ -71,15 +75,16 @@ export function readZoteroHtml(html: string, name: string): Read {
 
 export function readZoteroMarkdown(text: string, name: string): Read {
   const link = /\(\[([^\]]+)\]\(zotero:\/\/[^)]*\)\)/;
-  const notes = text.split(/^[ \t]*(?:---|\*\*\*)[ \t]*$/m).map((part): Note => {
+  const parts = text.split(/^[ \t]*(?:---|\*\*\*)[ \t]*$/m).map((part): Note => {
     let heading = "";
     const entries: Entry[] = [];
     for (const line of part.split(/\r?\n/)) {
       const head = /^#+\s+(.+)$/.exec(line);
-      if (head) { heading ||= unmark(head[1]); continue; }
+      // The first heading names the note; later ones are the person's own.
+      if (head && !heading) { heading = unmark(head[1]); continue; }
       const at = link.exec(line);
       if (!at) {
-        const own = unmark(line);
+        const own = unmark(head ? head[1] : line).replace(/^[-+*]\s+/, "");
         if (own && !isDate(own)) entries.push({ words: "", cite: "", note: own, work: "" });
         continue;
       }
@@ -89,5 +94,12 @@ export function readZoteroMarkdown(text: string, name: string): Read {
     }
     return { heading, entries };
   });
+  // A line across inside one note splits it too: a part with no heading and no citation stays with the work before it.
+  const notes: Note[] = [];
+  for (const part of parts) {
+    const last = notes[notes.length - 1];
+    if (last && !part.heading && !part.entries.some((e) => e.cite)) last.entries.push(...part.entries);
+    else notes.push(part);
+  }
   return read(name, notes);
 }

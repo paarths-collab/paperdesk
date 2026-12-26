@@ -62,9 +62,11 @@ export function readAppleText(raw: string): Read {
       const source = /\n\s*(?:Excerpts? From:?)[ \t]*/i.exec(rest);
       if (!source) break;
       const quote = rest.slice(0, source.index), tail = rest.slice(source.index + source[0].length);
-      // What names the book ends with the copyright line, or where the next quotation begins.
-      const end = /^.*may be protected.*$|\n(?=[ \t]*[“‘«„"])/im.exec(tail);
-      const block = end ? tail.slice(0, end.index + end[0].length) : tail;
+      // What names the book ends with the copyright line, or where the next quotation begins. Its first line is the
+      // title, which may begin with a quotation mark itself.
+      const named = /^\s*\S.*/.exec(tail)?.[0].length ?? 0;
+      const end = /^.*may be protected.*$|\n(?=[ \t]*[“‘«„"])/im.exec(tail.slice(named));
+      const block = end ? tail.slice(0, named + end.index + end[0].length) : tail;
       rest = tail.slice(block.length);
       const after = block.split("\n").map((l) => l.trim()).filter(Boolean);
       const [title = "", author = ""] = /\sby\s/.test(after[0] ?? "") && after.length < 3 ? after[0].split(/\s+by\s+/) : after;
