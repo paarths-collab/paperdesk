@@ -9,8 +9,8 @@ import { Choice, Row, Section, Switch } from "./parts";
 
 const ABOUT: Record<Share, string> = {
   all: "Questions about an article send the article, up to about 9,000 words. For a book, that is the part around where you are.",
-  part: "Questions send about two pages around the place you’re reading, never the whole text.",
-  passage: "Only words you select yourself are sent. Summaries and questions about a whole chapter won’t work.",
+  part: "Questions send about two pages around the place you’re reading. A short text is sent whole.",
+  passage: "Only words you select yourself are sent, with the heading or title above them. Summaries and questions about a whole chapter won’t work.",
 };
 
 export function PrivacySection({ settings }: { settings: Settings }) {
