@@ -50,8 +50,21 @@ describe("a .txt file", () => {
     expect((await read(`Night Walk\nby the river\n\n${REST[0]}\n`, "walk.txt")).author).toBe("");
   });
   it.each([
+    ["We walked the whole night long", "by hill and stream and stone"], ["Leaving", "by train to Rome"], ["Leaving", "By Train to Rome"],
+    ["The Road North", "by foot from Leeds to York"], ["We crossed the frozen lake at dawn", "by sledge and on our feet"], ["Night Walk", "by moonlight"],
+  ])("keeps the verse that begins “%s” and names nobody", async (first, under) => {
+    const r = await read(`${first}\n${under}\n\n${REST.join("\n\n")}\n`, "walked.txt");
+    expect([r.title, r.author]).toEqual(["walked", ""]);
+    for (const line of [first, under]) for (const l of line.split("\n")) expect(r.text).toContain(l);
+  });
+  it.each(["A. A. Milne", "A. S. Byatt", "I. A. Richards", "Edgar A. Poe", "He Jiankui", "Nguyen Thi An"])("finds title and author over “By %s” and a paragraph right below", async (name) => {
+    const r = await read(`The Harbour\nBy ${name}\n${REST[0]}\n\n${REST[1]}\n`, "the-file.txt");
+    expect([r.title, r.author]).toEqual(["The Harbour", name]);
+  });
+  it.each([
     ["By bell hooks", "bell hooks", false], ["by e. e. cummings", "e. e. cummings", false], ["By Ada Brook, 12 March 2024", "Ada Brook", true],
     ["By Ada Brook, staff writer", "Ada Brook", true], ["By Ada Brook, Staff Writer", "Ada Brook", true], ["By Ada Brook, translated by Sam Lee", "Ada Brook", true],
+    ["By Ada Brook and Sam Lee, staff writers", "Ada Brook and Sam Lee", true],
   ])("keeps the title over “%s”", async (line, author, stays) => {
     const r = await read(`The Harbour\n${line}\n\n${REST.join("\n\n")}\n`, "the-file.txt");
     expect([r.title, r.author]).toEqual(["The Harbour", author]);

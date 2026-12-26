@@ -8,6 +8,23 @@ const NOT_IN_NAMES = /^(the|a|an|it|its|we|us|he|she|they|them|you|i|me|my|our|h
 /** "Von", "Par", "Door" and the rest are ordinary words elsewhere, so they count only in a text of their language. */
 const ELSEWHERE: Record<string, string[]> = { von: ["de"], par: ["fr"], por: ["es", "pt"], di: ["it"], door: ["nl"], av: ["sv", "da"], af: ["da"] };
 
+/** Small words that join a verse. Some join two names too; those on the second list ("by train to Rome") never do. */
+const JOINS = /^(and|&|und|et|y|e|og|och|of|with|to|from|on|in|at|for|as|or|but|so)$/i, NEVER_JOINS_NAMES = /^(to|from|on|in|at|for)$/;
+
+/** A word no name has. An initial ("A.", "I.") is none of them, nor are "He Jiankui" and "Thi An", each word capital. */
+function neverInName(word: string, i: number, words: string[]): boolean {
+  if (/^\p{Lu}\.$/u.test(word) || !NOT_IN_NAMES.test(word.replace(/[^\p{L}\p{M}]+$/u, ""))) return false;
+  return !((word === "He" || (i > 0 && word === "An")) && words.every((w) => /^\p{Lu}/u.test(w)) && words.some((w) => /\p{Ll}/u.test(w)));
+}
+
+/**
+ * Small letters begin a verse ("by hill and stream") far more often than a name. Only two or three words with no
+ * joining word among them ("bell hooks") can hardly be anything else.
+ */
+const couldBeVerse = (words: string[]): boolean =>
+  words.some((w) => NEVER_JOINS_NAMES.test(w)) ||
+  (/^\p{Ll}/u.test(words[0]) && !/^(?:[dl]|al|el)['’-]\p{Lu}/u.test(words[0]) && (words.length < 2 || words.length > 3 || words.some((w) => JOINS.test(w))));
+
 /** What follows "By" or its like, or "" when the line doesn't begin so. */
 function afterBy(line: string, lang: string): string {
   const found = /^[^\p{L}\p{N}]*(by|written by|von|par|por|di|door|av|af)\s+(.*)$/iu.exec(line.trim());
@@ -29,7 +46,7 @@ const bare = (s: string): string => {
 export function nameAfterBy(line: string, lang = ""): string {
   const name = /^(\p{L}.{2,69}?)[^\p{L}\p{M}\p{N}.!?…।]*$/u.exec(afterBy(line, lang))?.[1] ?? "";
   if (/[!?…।]/u.test(name) || (name.endsWith(".") && bare(name) !== name)) return "";
-  return name && name.split(/\s+/).every((word, i) => !NOT_IN_NAMES.test(word.replace(/[^\p{L}\p{M}]+$/u, "")) && (/^[("'“‘]?(?:\p{Lu}|(?:[dl]|al|el)['’-]\p{Lu})/u.test(word) || (i > 0 && IN_NAMES.test(word)))) ? name : "";
+  return name && name.split(/\s+/).every((word, i, words) => !neverInName(word, i, words) && (/^[("'“‘]?(?:\p{Lu}|(?:[dl]|al|el)['’-]\p{Lu})/u.test(word) || (i > 0 && IN_NAMES.test(word)))) ? name : "";
 }
 
 /**
@@ -39,7 +56,7 @@ export function nameAfterBy(line: string, lang = ""): string {
 export function leadingName(line: string, lang = ""): { name: string; whole: boolean } {
   const rest = afterBy(line, lang), name = bare(rest.split(/\s*(?:[,|([–—]|\s-\s|\p{N}|\s(?:on|translated|aged)\s)/u)[0].trim());
   const words = name.split(/\s+/);
-  const ok = rest.length <= 80 && /^\p{L}/u.test(name) && !/[!?…।]/u.test(name) && words.length <= 6 && !words.some((w) => NOT_IN_NAMES.test(w));
+  const ok = rest.length <= 80 && /^\p{L}/u.test(name) && !/[!?…।]/u.test(name) && words.length <= 6 && !words.some(neverInName) && !couldBeVerse(words);
   return ok ? { name, whole: bare(rest) === name } : { name: "", whole: false };
 }
 

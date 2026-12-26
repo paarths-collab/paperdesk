@@ -5,6 +5,7 @@ import { authorUnder, dropRepeats } from "./title";
 
 it.each([
   ["By Ada Brook", "Ada Brook"], ["by Ada Brook,", "Ada Brook"], ["Written by Vincent van Gogh", "Vincent van Gogh"], ["By Charlotte Brontë", "Charlotte Brontë"], ["By Лев Толстой", "Лев Толстой"], ["*By Fernando dos Santos*", "Fernando dos Santos"], ["By Jean d'Alembert", "Jean d'Alembert"], ["By J. R. R. Tolkien", "J. R. R. Tolkien"],
+  ["By A. A. Milne", "A. A. Milne"], ["By I. A. Richards", "I. A. Richards"], ["By He Jiankui", "He Jiankui"], ["By Nguyen Thi An", "Nguyen Thi An"], ["BY HE WAS GONE", ""], ["By An Hour", ""],
   ["By Ada Brook, Staff Writer", "Ada Brook, Staff Writer"], ["BY ADA BROOK", "ADA BROOK"],
   ["By now it was dark.", ""], ["BY THE TIME WE GOT HOME, THE HOUSE WAS EMPTY.", ""], ["“By Jove!”", ""], ["By God!", ""], ["मुझे यह कहानी याद है। by Ruskin Bond", ""], ["Von Neumann Architecture", ""], ["¡Por Dios!", ""], ["By the sea", ""], ["By Monday we were tired", ""], ["Bye Ada Brook", ""], ["Ada Brook", ""],
 ])("%s", (line, name) => { expect(nameAfterBy(line)).toBe(name); });
