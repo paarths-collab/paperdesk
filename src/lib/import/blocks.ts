@@ -110,7 +110,8 @@ function runOf(nodes: Iterable<Node>, how: How, heading = false): Run {
       return;
     }
     if (!isEl(n) || DROP.has(nameOf(n)) || isHidden(n, how)) return;
-    const layout = how.layout?.(n);
+    // A line break or a picture "shown as a block", which Calibre says of all of them, stays what it is.
+    const layout = /^(BR|IMG|SVG)$/.test(nameOf(n)) ? "" : how.layout?.(n);
     // A line or a word the style sheet sets apart has no space of its own in the file.
     const apart = () => {
       if (space || (layout !== "block" && layout !== "apart")) return;

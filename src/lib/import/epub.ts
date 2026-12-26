@@ -79,6 +79,8 @@ export async function epubToResult(zip: Zip, file: File, work: Work): Promise<Co
     if (over || path === book.contentsPage) continue;
     const page = parsePage(await textIn(zip, path)), n = i + 1;
     await work.step();
+    // Before anything is taken off it: notices and lists of contents that are left out on purpose are not missing.
+    const blank = !/\p{L}/u.test(page.body.textContent ?? "") && !page.querySelector("img, svg");
     preparePage(page);
     const pictures = await picturesOn(page, path, pics), id = (s: string) => place(n, s);
     const how: How = {
@@ -100,7 +102,7 @@ export async function epubToResult(zip: Zip, file: File, work: Work): Promise<Co
     if (!contents.length) boldHeadings(blocks);
     const letters = lettersIn(blocks), shown = blocks.filter((b) => b.html.includes("<img")), entries = contents.filter((e) => e.path === path), names = `${path} ${roleOf(page.body)} ${entries[0]?.title ?? ""}`;
     const isCover = i < 5 && (/cover|title/i.test(names) || shown.every((b) => b.html.includes(`data-asset="${escAttr(book.cover)}"`)));
-    if (!letters && entries.length && !page.querySelector("img, svg")) missing++;
+    if (blank && entries.length) missing++;
     if (!letters && (!shown.length || isCover)) continue;
     // A title page says what stands above the text anyway.
     if (!begun && letters && letters < 500 && i < 8 && titleWords(blocks.map((b) => b.text).join(" ")).every((w) => known.has(w))) continue;
