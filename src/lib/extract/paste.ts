@@ -111,7 +111,8 @@ function takeTitle(html: string, given?: string): { title: string; html: string 
     const at = blocks.findIndex((el) => /^H[1-4]$/.test(el.tagName) && flat(el.textContent).length <= 200);
     if (at >= 0 && flat(blocks.slice(0, at).map((el) => el.textContent).join(" ")).length <= BEFORE_HEADING) {
       title = flat(blocks[at].textContent);
-      blocks[at].remove();
+      // A text of one line stays: without it there would be nothing to save.
+      if (flat(doc.body.textContent) !== title) blocks[at].remove();
     } else {
       // "By Ann Writer" says who, not what.
       const first = blocks.find((el) => !nameAfterBy(flat(el.textContent))) ?? blocks[0];

@@ -50,6 +50,7 @@ describe("the title of a pasted text", () => {
     const r = await extractPasted("<p>Just one line of words</p>");
     expect(r.title).toBe("Just one line of words");
     expect(r.html).toContain("Just one line");
+    expect(textToResult("Just one line of words").words).toBe(5); // plain text too, where it looks like a heading
   });
   it("a later heading of a long text is not its title", async () => {
     expect(await title(`<p>${LONG}</p><p>${LONG}</p><h2>What we saw</h2><p>More.</p>`)).toBe(LONG.slice(0, LONG.lastIndexOf(" ", 80)));
