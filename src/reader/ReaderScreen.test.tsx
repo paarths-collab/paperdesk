@@ -379,9 +379,9 @@ describe("Reading on another device", () => {
     await render(<ReaderScreen docId="d1" />);
     window.dispatchEvent(new Event("wheel"));
     await act(async () => { answer(there); await settle(20); });
-    expect(byText(".rd-undo", "You’re at 60% on your other device.")).not.toBeNull();
-    await click(byText(".rd-undo button", "Go there"));
-    expect(byText(".rd-undo", "other device")).toBeNull();
+    expect(byText(".rx-offer", "You’re at 60% on your other device.")).not.toBeNull();
+    await click(byText(".rx-offer button", "Go there"));
+    expect(byText(".rx-offer", "other device")).toBeNull();
     await unmount();
     repo.getPosition.mockReset().mockResolvedValueOnce(undefined).mockResolvedValue({ ...there, by: "this-device" });
     await render(<ReaderScreen docId="d1" />);
@@ -751,7 +751,7 @@ describe("Layouts", () => {
     let saved = repo.setSettings.mock.calls.at(-1)![0].layouts;
     expect(saved.wide).toMatchObject({ preset: "research", side: 0.38, tabs: ["ask", "search", "notepad", "highlights"], contents: true });
     expect(saved.phone).toEqual(defaultLayouts().phone);
-    expect(q(".rd-undo")!.textContent).toContain("Research layout");
+    expect(q(".rx-offer")!.textContent).toContain("Research layout");
     const names = () => [...container.querySelectorAll(".rp-tablist [role=tab]")].map((t) => t.textContent?.replace(/\d+$/, ""));
     expect(names()).toEqual(["Ask AI", "Search", "Notepad", "Highlights"]);
 
@@ -763,9 +763,9 @@ describe("Layouts", () => {
     await click(byText(".lay-reset .kit-btn", "Reset this screen size"));
     expect(repo.setSettings.mock.calls.at(-1)![0].layouts.wide).toEqual(defaultLayouts().wide);
     expect(names()).toEqual(["Notepad", "Highlights", "Ask AI", "Search"]);
-    await click(byText(".rd-undo button", "Undo"));
+    await click(byText(".rx-offer button", "Undo"));
     expect(repo.setSettings.mock.calls.at(-1)![0].layouts.wide.tabs).toEqual(["search", "ask", "notepad", "highlights"]);
-    expect(q(".rd-undo")).toBeNull();
+    expect(q(".rx-offer")).toBeNull();
   });
 
   it("each size keeps its own text width, and phones only offer their own presets", async () => {
@@ -902,9 +902,9 @@ describe("the reading place", () => {
     repo.getPosition.mockResolvedValue({ ...there, offset: 0, snippet: "", by: "this-device", other: { offset: 3000, snippet: "Paragraph 40", progress: 0.7, updatedAt: 800, by: "phone" } });
     await render(<ReaderScreen docId="d1" />);
     await later();
-    expect(byText(".rd-undo", "You’re at 70% on your other device.")).not.toBeNull();
-    await click(q('.rd-undo [aria-label="Stay here"]'));
-    expect(q(".rd-undo")).toBeNull();
+    expect(byText(".rx-offer", "You’re at 70% on your other device.")).not.toBeNull();
+    await click(q('.rx-offer [aria-label="Stay here"]'));
+    expect(q(".rx-offer")).toBeNull();
     expect(repo.dropOtherPlace).toHaveBeenCalledWith("d1");
   });
 

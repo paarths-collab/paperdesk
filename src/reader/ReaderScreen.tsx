@@ -8,6 +8,7 @@ import { readFurther } from "../lib/joinRows";
 import { sanitizeArticle } from "../lib/extract/index";
 import { applyAppearance, mirrorAppearance, pickLook, POCKET_BELOW } from "./appearance";
 import { esc, type HighlightOp, type KitApi, type SavedSpot } from "./kit";
+import { Notices, type Offer } from "./dock";
 import { PocketView } from "./PocketView";
 import { StudioView } from "./StudioView";
 import type { Jump, ViewProps } from "./shared";
@@ -214,6 +215,15 @@ export function ReaderScreen({ docId }: { docId: string }) {
   const html = useMemo(() => inParts(rawHtml ? sanitizeArticle(rawHtml) : rawText ? textToHtml(rawText) : ""), [rawHtml, rawText]);
   const elsewhere = useElsewhere(docId, engine, positionRef);
   usePictures(engine, loaded);
+  // What this screen has to say goes into the reader's column of bars, so that it lies on none of them.
+  const saveNow = useRef<(change: Partial<Settings>) => void>(() => {});
+  const notices = useMemo(() => [
+    ...(undo ? [{
+      id: "layout-undo", text: `${undo.label}.`, priority: 10, no: "Dismiss", onDismiss: () => setUndo(null),
+      actions: [{ label: "Undo", run: () => { saveNow.current({ layouts: undo.prev }); setUndo(null); } }],
+    }] : []),
+    ...(elsewhere.offer ? [elsewhere.offer] : []),
+  ] satisfies Offer[], [undo, elsewhere.offer]);
 
   const warn = (e: unknown) => {
     const msg = e instanceof Error && e.message ? e.message : "Couldn't save on this device.";
@@ -242,6 +252,7 @@ export function ReaderScreen({ docId }: { docId: string }) {
       setPending((p) => Object.fromEntries(Object.entries(p).filter(([k]) => !(k in patch))));
     });
   };
+  saveNow.current = saveSettings;
   const props: ViewProps = {
     size,
     viewport,
@@ -294,15 +305,9 @@ export function ReaderScreen({ docId }: { docId: string }) {
   return (
     <>
       {appearance}
-      <View key={look} {...props} />
-      {elsewhere.element}
-      {undo && (
-        <div className="rd-undo" role="status" key={undo.n}>
-          <span>{undo.label}.</span>
-          <button type="button" onClick={() => { saveSettings({ layouts: undo.prev }); setUndo(null); }}>Undo</button>
-          <button type="button" aria-label="Dismiss" onClick={() => setUndo(null)}>×</button>
-        </div>
-      )}
+      <Notices.Provider value={notices}>
+        <View key={look} {...props} />
+      </Notices.Provider>
     </>
   );
 }
@@ -377,18 +382,19 @@ function useElsewhere(docId: string, api: KitApi | null, saved: React.RefObject<
     if (aside && !answered.current.has(aside.updatedAt) && far(aside)) setOffer(aside);
     else if (unanswered.current && !far(unanswered.current)) setOffer(null); // they got there by themselves
   }, [live, api, saved]);
-  if (!offer) return { unanswered, element: null };
-  const done = () => { answered.current.add(offer.updatedAt); setOffer(null); };
-  const percent = offer.progress !== undefined ? `${Math.round(offer.progress * 100)}%` : "";
-  const element = (
-    <div className="rd-undo" role="status">
-      <span>{offer.by === deviceName() ? (percent ? `You’d read to ${percent} here before.` : "You’d read further here before.")
-        : percent ? `You’re at ${percent} on your other device.` : "You read on with your other device."}</span>
-      <button type="button" onClick={() => { if (api && !api.isDestroyed()) { api.leave(); api.goTo(api.findSpot(offer), { remember: false }); } done(); }}>Go there</button>
-      <button type="button" aria-label="Stay here" onClick={() => { done(); dropOtherPlace(docId).catch(() => {}); }}>×</button>
-    </div>
-  );
-  return { unanswered, element };
+  const notice = useMemo((): Offer | null => {
+    if (!offer) return null;
+    const done = () => { answered.current.add(offer.updatedAt); setOffer(null); };
+    const percent = offer.progress !== undefined ? `${Math.round(offer.progress * 100)}%` : "";
+    return {
+      id: "elsewhere", priority: 9, no: "Stay here",
+      text: offer.by === deviceName() ? (percent ? `You’d read to ${percent} here before.` : "You’d read further here before.")
+        : percent ? `You’re at ${percent} on your other device.` : "You read on with your other device.",
+      actions: [{ label: "Go there", run: () => { if (api && !api.isDestroyed()) { api.leave(); api.goTo(api.findSpot(offer), { remember: false }); } done(); } }],
+      onDismiss: () => { done(); dropOtherPlace(docId).catch(() => {}); },
+    };
+  }, [offer, api, docId]);
+  return { unanswered, offer: notice };
 }
 
 function Missing({ docId }: { docId: string }) {
