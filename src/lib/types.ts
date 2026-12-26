@@ -155,6 +155,8 @@ export interface Task {
   remind: string;
   /** When a habit was ticked (the latest 120 times). */
   log: number[];
+  /** A habit that is resting: it isn't asked for until it is taken up again. (An ended habit is `done`.) */
+  paused?: boolean;
   created: number;
   updatedAt: number;
   deleted: boolean;

@@ -3,6 +3,7 @@
 import { useId, useState } from "react";
 import { dayKey, dayStart, daysLater } from "../../lib/recall";
 import { addTask, removeTask, updateTask } from "../../lib/study";
+import { firstDay } from "../../lib/tasks";
 import type { Task } from "../../lib/types";
 import { useReader } from "../reader";
 import { Icon } from "../shared";
@@ -18,11 +19,7 @@ const REPEAT: readonly (readonly [Task["repeat"], string])[] = [["", "Once"], ["
 const whenOf = (due: number, now: number): When => (!due ? "someday" : dayKey(due) === dayKey(now) ? "today" : dayKey(due) === dayKey(daysLater(now, 1)) ? "tomorrow" : "date");
 /** "2026-04-09" as the start of that reading day. */
 const dayOf = (key: string) => { const [y, m, d] = key.split("-").map(Number); return y && m && d ? dayStart(new Date(y, m - 1, d, 12).getTime()) : 0; };
-/** Something for weekdays doesn't begin on a Saturday. */
-export function firstDay(due: number, repeat: Task["repeat"]): number {
-  const day = new Date(due).getDay();
-  return due && repeat === "weekdays" && (day === 0 || day === 6) ? daysLater(due, day === 6 ? 2 : 1) : due;
-}
+export { firstDay };
 
 /** A few choices that may take more than one line. */
 function Picks<T extends string>({ name, value, options, onPick }: { name: string; value: T; options: readonly (readonly [T, string])[]; onPick(v: T): void }) {

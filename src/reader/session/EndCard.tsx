@@ -1,5 +1,6 @@
 // The end of a sitting: what was read, one question about it, and where the next time begins.
 import { useId, useState } from "react";
+import { ActionsHint } from "../actions/ActionsHint";
 import { finishDate, ownPace } from "../../lib/habit";
 import { WPM } from "../../lib/reading";
 import { listSessions } from "../../lib/study";
@@ -55,6 +56,7 @@ export function EndCard({ ending, sitting }: { ending: Ending; sitting: Sitting 
       </div>
       {next && <p className="sn-next">Next time you start at <span>{quoted(next)}</span></p>}
       {outlook && <p className="rx-note">{outlook}</p>}
+      <ActionsHint at={ending.next?.[0]} words={ending.words} />
       <Today />
       <Suggestion sitting={sitting} />
     </Sheet>

@@ -15,7 +15,7 @@ export interface TodayData {
 
 const thisMinute = () => Math.floor(Date.now() / 60_000) * 60_000;
 /** The time to the minute, while the page is in view: a reminder comes at its time, and a new day begins at 4. */
-function useNow(): number {
+export function useNow(): number {
   const [now, setNow] = useState(thisMinute);
   useEffect(() => {
     const look = () => { if (document.visibilityState !== "hidden") setNow(thisMinute()); };

@@ -114,6 +114,16 @@ const faults = (page) => page.evaluate(async () => {
   return found;
 });
 
+/** "What can I do with this?" from the highlights marked as something to do. */
+async function openActSheet(page, press) {
+  await page.locator('article p').first().waitFor();
+  await page.keyboard.press('\\');
+  await page.getByRole('tab', { name: /Highlights/ }).click();
+  await press(/^Actionable/);
+  await press('What can I do with this?');
+  await page.getByRole('dialog', { name: 'What can I do with this?' }).locator('li').first().waitFor();
+}
+
 async function check() {
   const chromium = await findPlaywright();
   if (!chromium) return console.log('Skipped: Playwright was not found, so there is no browser to read in. (npm install --global playwright)');
@@ -276,6 +286,19 @@ async function check() {
       await until(async () => assert.ok((await table(page, 'kept')).some((k) => k.kind === 'recall-note' && k.data.text.startsWith('It was about'))));
       await press('Close explain it back');
     });
+    await step('something marked as worth doing becomes an action, with its way back to the words', async () => {
+      await go(`#/read/${item}`);
+      await openActSheet(page, press);
+      const sheet = page.getByRole('dialog', { name: 'What can I do with this?' });
+      await press('Make this an action', sheet);
+      await sheet.getByRole('textbox', { name: 'What will you do?' }).fill('Look again at a face I know');
+      await press('Add', sheet);
+      await sheet.getByText('In your actions').waitFor();
+      await go('#/actions');
+      await page.getByRole('checkbox', { name: 'Look again at a face I know' }).check();
+      await until(async () => assert.equal((await table(page, 'tasks'))[0]?.done, true));
+      assert.match(await page.locator('a.act-from').first().getAttribute('href'), new RegExp(`#/read/${item}\\?h=`));
+    });
     await step('a book of 250,000 words doesn’t hold up a slow phone', async () => {
       const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true });
       await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });
@@ -325,7 +348,7 @@ async function check() {
     });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
-      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/recovery', '#/setup', read];
+      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/recovery', '#/setup', read];
       const over = { w: 'Ways to read', r: 'Reading help', c: 'Contents', t: 'Reading settings', o: 'One sentence at a time', q: 'Quick check', '?': 'Keyboard shortcuts', '\\': 'Side panel', l: 'Listening' };
       const wrong = new Map();
       let looked = 0;
@@ -345,6 +368,11 @@ async function check() {
         await look(page, `Explain it back (${size})`);
         await page.keyboard.press('Escape');
         await page.waitForTimeout(350);
+        if (size === 'phone') { // the wide window starts afresh from the backup, with the same highlights
+          await openActSheet(page, (name, from = page) => from.getByRole('button', { name }).first().click());
+          await page.waitForTimeout(500);
+          await look(page, `What can I do with this? (${size})`);
+        }
       }));
       assert.deepEqual([...wrong].map(([fault, names]) => `${fault} · ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`), []);
       return `${looked} looked at`;

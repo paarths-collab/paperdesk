@@ -6,6 +6,7 @@ import { AiBy, AiProblem, AiWait } from "../../ui/AiTask";
 import { CardFace, GradeButtons } from "../../ui/practice/CardFace";
 import { gapsOf, sentenceOf, suggested, verdictOf } from "../../ui/practice/grade";
 import { join, mentions, tongueOf } from "../../lib/teach";
+import { ActionsHint } from "../actions/ActionsHint";
 import { useReader } from "../reader";
 import { Icon } from "../shared";
 import { useSay } from "../voiceNote/useSay";
@@ -162,6 +163,7 @@ export function Done({ c, onRead, onLook }: { c: Check; onRead(): void; onLook(l
           : <button type="button" className="rx-btn" onClick={() => void c.questions(round.kind === "questions")}>{c.mayAsk && <Icon name="sparkles" />}{ask}</button>}
         {!due && wrote && !teaching && <button type="button" className="rx-btn is-quiet" aria-disabled={c.noted} onClick={c.keepInNotepad}>{c.noted ? "It’s in your notepad" : "Add what you wrote to your notepad"}</button>}
         {!teaching && <span className="sr" role="status">{c.noted && "It’s in your notepad"}</span>}
+        {!due && !teaching && c.part && c.part.kind !== "marks" && <ActionsHint start={c.part.start} end={c.part.end} />}
       </Foot>
     </div>
   );

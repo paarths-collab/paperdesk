@@ -70,6 +70,8 @@ export const undoGrade = (before: Card) => save("cards", [before]);
 /** Live actions: open ones first (by date, then newest), then what is done. */
 export const listTasks = async (docId?: string): Promise<Task[]> =>
   (await live("tasks", docId)).sort((a, b) => Number(a.done) - Number(b.done) || (a.due || Infinity) - (b.due || Infinity) || b.created - a.created);
+/** Every live action, those of items in Trash too: the Actions screen says where they were from. */
+export const allTasks = async (): Promise<Task[]> => (await db().tasks.toArray()).filter((t) => !t.deleted);
 export const addTask = async (t: Pick<Task, "text"> & Partial<Task>): Promise<Task> => (await save("tasks", [withId(t)]))[0];
 export const updateTask = async (id: string, patch: Partial<Task>): Promise<Task> => (await save("tasks", [{ ...patch, id }]))[0];
 export const removeTask = remove("tasks");

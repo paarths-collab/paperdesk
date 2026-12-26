@@ -16,6 +16,7 @@ import { FileDrop } from "./ui/FileDrop";
 import { Toaster } from "./ui/toast";
 import { UpdateToast } from "./ui/pwa";
 import { QuickKey } from "./ui/explore/QuickKey";
+import { Reminding } from "./ui/actions/Reminding";
 import { retryableLazy, WorkspaceBoundary } from "./ui/WorkspaceBoundary";
 
 // The notes screen brings the editor with it, so it is loaded only when it is opened.
@@ -151,6 +152,8 @@ export function App() {
         <QuickKey reading={reading} />
         <FileDrop />
         <UpdateToast />
+        {/* The reader makes its own offer of a reminder (reader/actions). */}
+        {!reading && <Reminding quiet={route.name === "home" || route.name === "actions"} />}
         <Toaster />
       </div>
     </>

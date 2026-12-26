@@ -200,6 +200,16 @@ if (typeof self !== "undefined" && typeof self.addEventListener === "function" &
     else if (how === "picture") picture(event);
   });
 
+  // A tap on a reminder's notification brings the app to the front, at the list of actions.
+  self.addEventListener("notificationclick", (event) => {
+    event.notification.close();
+    event.waitUntil((async () => {
+      const [open] = await self.clients.matchAll({ type: "window", includeUncontrolled: true });
+      // What is on screen stays as it is (someone may be reading): the reminder waits there too.
+      return open ? open.focus() : self.clients.openWindow("/#/actions");
+    })());
+  });
+
   readPictures();
   // The app says when it kept one (its address) or removed some.
   if (typeof BroadcastChannel === "function") new BroadcastChannel(PICTURES).onmessage = (event) => {

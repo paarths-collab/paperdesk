@@ -70,6 +70,7 @@ export function HighlightsTab({ quoted, meta, ...ways }: Props) {
         {kind?.does === "confusing" && found.length > 0 ? <button type="button" className="kit-btn" onClick={() => goThrough(true)}><Icon name="help" />Clear these up</button>
           : found.length > 1 && <button type="button" className="kit-btn" onClick={() => goThrough()}><Icon name="target" />Go through them</button>}
         {makesCards && makeThem}
+        {kind?.does === "action" && r.can("actions") && <button type="button" className="kit-btn" onClick={() => { aside(); r.run("actions", { text: "highlights" }); }}><Icon name="task" />What can I do with this?</button>}
         <button type="button" className="kit-btn hl-end" aria-expanded={more} onClick={() => setMore(!more)}>{more ? "Less" : "More"}<Icon name={more ? "up" : "down"} /></button>
       </div>
       {more && (

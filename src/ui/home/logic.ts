@@ -91,6 +91,7 @@ export const sortActions = (tasks: readonly Task[], now: number): Task[] => {
 const EVERY = { daily: "Every day", weekdays: "Weekdays", weekly: "Every week" } as const;
 /** When an action is for, in a word or two: "18:30", "Today", "Tomorrow", a date, "Every day", or nothing. */
 export function whenText(t: Task, now: number): string {
+  if (t.paused) return "Paused";
   if (isForToday(t, now) && t.remind) return t.remind;
   if (t.repeat) return EVERY[t.repeat];
   if (!t.due) return t.remind;
