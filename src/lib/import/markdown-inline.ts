@@ -39,13 +39,19 @@ function endOfCode(s: string, i: number): number {
 /** A web address, or a Markdown link to one: not part of a formula. "E[X](t)" is neither. */
 const LINKED = /:\/\/|\]\((?:[#/.<]|mailto:|www\.|[^\s()]*(?:\/|\.(?:html?|md)\b))/;
 /** Emphasis around a word, which a formula with no more to show than "=" doesn't have. */
-const STRESSED = /(?<![\p{L}\p{N}])(\*{1,2})\p{L}[^*]*\1(?![\p{L}\p{N}])/u;
+const STRESSED = /(?<![\p{L}\p{N}])(\*{1,2}|_{1,2})\p{L}[^*]*?\1(?![\p{L}\p{N}])/u;
+/** "^" or "_" between a base and what is raised or lowered; in "_sic_" it is emphasis. */
+const SCRIPTED = /[\p{L}\p{N})}\]|'][\^_][\p{L}\p{N}{(\\*+-]/u;
+/** Bold words or a link, which no formula in "$…$" holds: the signs around them are two sums of money. */
+const WORDED = /(?<=\s)(\*\*|__)\p{L}[^*_]*\1(?![\p{L}\p{N}])/u;
 /** Is what "\(…\)" or "\[…\]" holds written in TeX? Some programs write every bracket with a backslash, also around links ("\[[1](…)\]") and escaped names ("link\_name"). */
-function isTex(s: string): boolean {
+function isTex(held: string): boolean {
+  // Code and the names of notes say nothing about it.
+  const s = held.replace(/`[^`]+`|\[\^[^\]\s]+\]/g, "");
   if (LINKED.test(s)) return false;
   if (/\\[A-Za-z]/.test(s)) return true;
   const signs = s.replace(/\\./g, "");
-  return /[\^_]/.test(signs) || (signs.includes("=") && !STRESSED.test(signs));
+  return SCRIPTED.test(signs) || (signs.includes("=") && !STRESSED.test(signs));
 }
 
 /** Where the formula in TeX that starts at `i` ends, or -1. In "$…$" no space stands inside the signs, so that sums of money stay words ("US$7" opens none); "\(…\)" needs a sign only TeX uses. */
@@ -55,7 +61,10 @@ function endOfMath(s: string, i: number): number {
     if (/[\s$]/.test(s[i + 1] ?? " ") || /[A-Za-z]/.test(s[i - 1] ?? "")) return -1;
     for (let k = i + 1; k < s.length; k++) {
       if (s[k] === "\\") k++;
-      else if (s[k] === "$") return !SPACE.test(s[k - 1]) && !/\d/.test(s[k + 1] ?? "") ? k + 1 : -1;
+      else if (s[k] === "$") {
+        const held = s.slice(i + 1, k);
+        return !SPACE.test(s[k - 1]) && !/[\p{L}\p{N}]/u.test(s[k + 1] ?? "") && !WORDED.test(held) && !LINKED.test(held) ? k + 1 : -1;
+      }
     }
     return -1;
   }

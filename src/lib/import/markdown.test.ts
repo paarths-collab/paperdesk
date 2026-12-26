@@ -34,6 +34,20 @@ describe("markdownToResult", () => {
     expect(await html("\\[\nx^2 < 4\n\\]")).toBe("<p>\\[<br>x^2 &lt; 4<br>\\]</p>");
   });
 
+  it("keeps italics, notes and code in brackets that have a backslash, and still sees TeX there", async () => {
+    expect(await html("I seen it \\[_sic_\\] and \\[_emphasis added_\\] \\(see __this__\\).")).toBe("<p>I seen it [<em>sic</em>] and [<em>emphasis added</em>] (see <strong>this</strong>).</p>");
+    expect(await html("A claim.\\[[^1]\\] Then \\[`a_b`\\].\n\n[^1]: The note.")).toMatch(/^<p>A claim\.\[<sup.*<\/sup>\] Then \[<code>a_b<\/code>\]\.<\/p>/);
+    const tex = "\\(x_1\\), \\(x^2\\), \\[\\sum_{i} a\\], \\(R^*\\) and \\(|x|_2\\)";
+    expect(await html(tex)).toBe(`<p>${tex}</p>`);
+  });
+
+  it("keeps the marks of words that begin with a dollar sign", async () => {
+    expect(await html("Shares of **$AAPL** and **$TSLA** rose.")).toBe("<p>Shares of <strong>$AAPL</strong> and <strong>$TSLA</strong> rose.</p>");
+    expect(await html("*$NVDA* and *$AMD*, **$HOME** or **$PATH**")).toBe("<p><em>$NVDA</em> and <em>$AMD</em>, <strong>$HOME</strong> or <strong>$PATH</strong></p>");
+    expect(await html("Costs $5 a **month**, or 10$ a year.")).toBe("<p>Costs $5 a <strong>month</strong>, or 10$ a year.</p>");
+    expect(await html("$5 at [the shop](https://a.com), or 10$")).toContain(">the shop</a>");
+  });
+
   it("takes pictures at http addresses by https, and leaves out those that only watch", async () => {
     const c = await open('A ![sea](http://a.example/sea.jpg) <img src="http://a.example/p.gif" width="1" height="1"> ![t](https://b.doubleclick.net/x.gif) view.');
     expect(c.result.html).toContain('src="https://a.example/sea.jpg"');
