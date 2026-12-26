@@ -12,7 +12,7 @@ export function Turning() {
 const PIECES = "h1,h2,h3,h4,h5,h6,p,li,pre,blockquote,figure,figcaption,img,table,hr,dt,dd,summary,button,a.lib,a.chip,.tag";
 const HEADINGS = "h1,h2,h3,h4,h5,h6";
 /** Things that have a press of their own. */
-const OWN = "a,button,input,textarea,select,summary,label,img,table,pre,[contenteditable],[role=dialog],.kit-pop,.kit-toolbar,.rx-dock,nav,header,aside,.dock,.rp,.minimap,.toc";
+const OWN = "a,button,input,textarea,select,summary,label,img,table,pre,[contenteditable],[role=dialog],.bs,.bs-scrim,.kit-pop,.kit-toolbar,.rx-dock,nav,header,aside,.dock,.rp,.minimap,.toc";
 
 /** The column the item is read in. */
 const column = (root: HTMLElement) => root.closest("main") ?? root.parentElement!;
@@ -146,10 +146,10 @@ function Turn() {
       const to = by > 0 ? nextTop(lines, top, height) : top <= 0 ? null : previousTop(lines, top, height);
       if (to != null) apply.current(to, by);
     };
-    const covered = () => !!document.querySelector(".rd .sheet.is-open, .rx-scrim, .rx-full, .kit-pop.is-open, .rd-menu, .lay-scrim");
+    const covered = () => !!document.querySelector(".rd .sheet.is-open, .rx-scrim, .rx-full, .kit-pop.is-open, .rd-menu, .lay-scrim, .bs-scrim");
     const onKey = (e: KeyboardEvent) => {
       const t = e.target instanceof Element ? e.target : document.body;
-      if (e.ctrlKey || e.metaKey || e.altKey || covered() || t.closest("input,textarea,select,[contenteditable],[role=slider],.rp")) return;
+      if (e.ctrlKey || e.metaKey || e.altKey || covered() || t.closest("input,textarea,select,[contenteditable],[role=slider],.rp,.bs")) return;
       if (e.key === " " && t.closest("button,a,summary,[role=button]")) return;
       const by = ["ArrowRight", "ArrowDown", "PageDown"].includes(e.key) || (e.key === " " && !e.shiftKey) ? 1 : ["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key) || e.key === " " ? -1 : 0;
       if (!by) return;
@@ -157,7 +157,7 @@ function Turn() {
       e.stopPropagation();
       turn(by);
     };
-    const outside = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("[role=dialog],.rp,aside,.toc,.kit-pop,.rd-menu,.rx-dock");
+    const outside = (t: EventTarget | null) => !!(t as Element | null)?.closest?.("[role=dialog],.rp,.bs,aside,.toc,.kit-pop,.rd-menu,.rx-dock");
     // One page for each turn of the wheel, however long it spins.
     let last = 0;
     const onWheel = (e: WheelEvent) => {

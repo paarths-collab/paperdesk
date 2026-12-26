@@ -25,6 +25,12 @@ describe("shared Node entry", () => {
     expect(env).toEqual({ READER_ACCESS_KEY: "device-key", OPENAI_API_KEY: "k" });
   });
 
+  it("passes on what each optional part is set up with", () => {
+    const names = ["MAIL_DOMAIN", "MAIL_PROVIDER", "MAIL_INBOUND_SECRET", "MAIL_API_KEY", "READER_SECRETS_KEY", "READER_CONTACT", "CATALOGUE_PRIVATE_HOSTS", "DROPBOX_APP_KEY", "GOOGLE_CLIENT_ID", "GOOGLE_CLIENT_SECRET"];
+    const source = Object.fromEntries(names.map((n) => [n, "x"]));
+    expect(envFrom(source)).toEqual(source);
+  });
+
   it("only allows the Neon connection in hosted mode", () => {
     const source = { NEON_DATABASE_URL: "test-only" };
     expect(envFrom(source).NEON_DATABASE_URL).toBe("test-only");

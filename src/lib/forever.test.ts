@@ -5,12 +5,13 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, openUserDB, setCurrentUser, type ReaderDB } from "./db";
 import { checkBackup, exportAll, importAll } from "./exporter";
 import { clearCopies, deleteForGood, whatGoes } from "./forever";
+import { everythingZip } from "./export/everything";
 import { isGone } from "./gone";
 import { DEFAULT_MEANINGS } from "./meanings";
 import { gather, KINDS } from "./export/base";
 import { restoreSnapshot, snapshotLibrary, listRevisions } from "./recovery";
 import { listDocs, listNotes, newNote, putHighlight, removeDoc, removeHighlight, saveDoc, saveNote, setPosition, updateDoc, docPlaces, allHighlights, type NewDoc } from "./repo";
-import { addCard, saveSession, addTask, allCards, getKept, keep, putFile } from "./study";
+import { addCard, saveSession, addTask, allCards, filesSize, getKept, keep, putFile } from "./study";
 import { synchronize, type Transport } from "./syncEngine";
 import { COLLECTIONS, type Change, type SyncRequest } from "./syncProtocol";
 import { listTrash, restoreFromTrash } from "./trash";
@@ -99,6 +100,32 @@ describe("delete for good", () => {
     await restoreSnapshot(snapshot.id);
     expect(isGone(await db().docs.get(doc.id))).toBe(true);
     expect(await holds(db())).not.toContain("SECRETWORD");
+  });
+
+  it("takes what the other ways in keep under names of their own: recordings, read pages, a waiting letter, a feed's text", async () => {
+    const d = db(), doc = await library();
+    const file = (docId: string) => putFile({ docId, name: "x", type: "text/plain", blob: new Blob(["SECRETWORD"]) });
+    for (const id of [`audio:${doc.id}:7:0`, `ocr:${doc.id}:meta`, `ocr:${doc.id}:p:1`, `ocr:${doc.id}:img:1`, `sound:${doc.id}:talk`, "ocr:other:img:1"]) await file(id);
+    await keep("", "mail-waiting", "letter1", { doc: { id: doc.id, title: "SECRETWORD", text: "SECRETWORD" } });
+    await d.meta.put({ key: `loose:${doc.id}`, value: { doc: { ...newDoc(), id: doc.id }, feedId: "f", key: "k" } });
+    await d.meta.put({ key: "feed:f", value: { items: [{ docId: doc.id, key: "k", title: "SECRETWORD", summary: "SECRETWORD", authors: [] }] } });
+    await d.meta.put({ key: "feedhtml:f", value: { k: "<p>SECRETWORD</p>", other: "<p>stays</p>" } });
+    await removeDoc(doc.id);
+    await deleteForGood([{ table: "docs", id: doc.id }]);
+    expect((await d.files.toCollection().primaryKeys())).toEqual(["ocr:other:img:1"]);
+    expect(JSON.stringify([await d.meta.toArray(), await d.kept.toArray()])).not.toContain("SECRETWORD");
+    expect((await d.meta.get("feed:f"))!.value).toMatchObject({ items: [{ key: "k", hidden: true }] });
+    expect((await d.meta.get("feedhtml:f"))!.value).toEqual({ other: "<p>stays</p>" });
+  });
+
+  it("counts photos of pages as files added, not what was read off them, and takes them along when leaving", async () => {
+    const doc = await library();
+    const file = (docId: string, type = "image/jpeg") => putFile({ docId, name: "x", type, blob: new Blob(["12345"]) });
+    for (const id of [`ocr:${doc.id}:meta`, `ocr:${doc.id}:p:1`]) await file(id, "application/json");
+    await file(`ocr:${doc.id}:img:1`);
+    expect((await filesSize()).files).toBe(2);
+    const zip = await everythingZip(DEFAULT_MEANINGS, () => "");
+    expect(new TextDecoder().decode(await zip.arrayBuffer())).toContain("On rest photos/page-0001.jpg");
   });
 
   it("happens whole or not at all, and finishes the copies next time if it was cut off", async () => {

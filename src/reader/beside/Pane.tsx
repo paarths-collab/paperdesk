@@ -2,6 +2,7 @@
 // Reading aids and listening stay with the text on the left; keys go to the side one is in.
 import { lazy, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { hlTone, HL_COLORS } from "../../lib/palette";
+import { isLater } from "../../lib/bring/lists/mark";
 import { labelOf } from "../../lib/meanings";
 import { addToNote } from "../../lib/noteAdd";
 import { getArticleNote, getDoc, getNote, getPosition, getSettings, listHighlights, newArticleNote } from "../../lib/repo";
@@ -124,6 +125,7 @@ export function Pane({ doc, engine, target }: Props) {
         href={target.kind === "item" && item && !same ? hrefFor.read(target.id) : target.kind === "note" && target.id ? hrefFor.notes(target.id) : null}
       />
       {target.kind === "note" ? <NoteSide doc={doc} id={target.id} />
+        : item && isLater(item) ? <p className="bs-empty">The text of this one isn’t here yet. Open it to get it.</p>
         : item ? <ItemSide key={item.id} item={item} main={doc} engine={engine} target={target} together={together} spot={spot} />
           : item === null ? <p className="bs-empty">That item has been removed, or has not arrived on this device yet.</p> : null}
     </aside>

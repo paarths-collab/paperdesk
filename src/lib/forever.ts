@@ -54,6 +54,27 @@ async function forgetIdeas(d: ReaderDB, docId: string): Promise<void> {
   }
 }
 
+/** A letter that waited to be let in was held whole under its sender, not under the item it became. */
+async function forgetWaiting(d: ReaderDB, docId: string): Promise<void> {
+  const rows = await d.kept.filter((k) => k.kind === "mail-waiting" && (k.data as { doc?: { id?: string } } | null)?.doc?.id === docId).primaryKeys();
+  for (const id of rows) await blank(d, "kept", id as string);
+}
+
+/** What a followed source left on this device about the item: its text, and its line in the list, which stays put aside. */
+async function forgetFeedItem(d: ReaderDB, docId: string): Promise<void> {
+  await d.meta.delete(`loose:${docId}`);
+  for (const row of await d.meta.where("key").startsWith("feed:").toArray()) {
+    const state = row.value as { items?: { docId: string; key: string }[] };
+    const mine = new Set(state.items?.filter((i) => i.docId === docId).map((i) => i.key));
+    if (!mine.size) continue;
+    const items = state.items!.map((i) => (mine.has(i.key) ? { ...i, title: "", summary: "", authors: [], hidden: true, saved: false } : i));
+    await d.meta.put({ key: row.key, value: { ...state, items } });
+    const textKey = `feedhtml:${row.key.slice("feed:".length)}`;
+    const texts = (await d.meta.get(textKey))?.value as Record<string, string> | undefined;
+    if (texts) await d.meta.put({ key: textKey, value: Object.fromEntries(Object.entries(texts).filter(([k]) => !mine.has(k))) });
+  }
+}
+
 /** Everything that belongs to an item, but not the item's own row. Inside a transaction over eraseTables. */
 export async function eraseBelongings(d: ReaderDB, docId: string): Promise<void> {
   for (const table of OF_ITEM) {
@@ -69,7 +90,10 @@ export async function eraseBelongings(d: ReaderDB, docId: string): Promise<void>
   await d.dictations.filter((x) => x.docId === docId).delete();
   await d.contents.delete(docId);
   await d.files.delete(docId);
-  await d.files.where("docId").startsWith(`sound:${docId}:`).delete();
+  // Under names of their own: sound made for it, a recording added to it, photos and what was read off its pages.
+  for (const kind of ["sound", "audio", "ocr"]) await d.files.where("docId").startsWith(`${kind}:${docId}:`).delete();
+  await forgetWaiting(d, docId);
+  await forgetFeedItem(d, docId);
   await forgetIdeas(d, docId);
 }
 

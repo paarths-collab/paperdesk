@@ -17,7 +17,7 @@ export async function everythingSize(): Promise<{ items: number; bytes: number }
   const docs = await live(), ids = new Set(docs.map((d) => d.id));
   // Letters of a text take one to three bytes, and packing about halves them again.
   let bytes = docs.reduce((n, d) => n + (d.apart ? d.words * 6 : d.text.length), 0);
-  await db().files.each((f) => { if (ids.has(f.docId)) bytes += f.size; });
+  await db().files.each((f) => { if (ids.has(/^ocr:(.+):img:\d+$/.exec(f.docId)?.[1] ?? f.docId)) bytes += f.size; });
   return { items: docs.length, bytes };
 }
 
@@ -30,8 +30,8 @@ export async function everythingZip(meanings: Meanings, link: Link, told: (done:
     "Everything from your Paperdesk library, in files that other programs open.",
     "", "items      one Markdown file for each item: its details, highlights, notes and text",
     "notes      notes that don’t belong to an item", "tables     highlights, notes, cards, actions and reading sessions (CSV)",
-    "originals  the PDF, EPUB and other files that were on this device",
-    "", "What is in the Trash isn’t here. To put a library back into Paperdesk, use the backup file instead.",
+    "originals  the PDF, EPUB and other files that were on this device, and photos of pages",
+    "", "Recordings you added to items aren’t here. What is in the Trash isn’t here. To put a library back into Paperdesk, use the backup file instead.",
   ].join("\r\n"));
 
   for (const [i, row] of docs.entries()) {
@@ -47,6 +47,11 @@ export async function everythingZip(meanings: Meanings, link: Link, told: (done:
       original = safeName(dot > 0 ? file.name.slice(0, dot) : file.name, originals) + ext;
       await zip.add(`${top}/originals/${original}`, file.blob, true);
     }
+    // A paper book brought in as photos: those are its originals.
+    const photos = await d.files.where("docId").startsWith(`ocr:${doc.id}:img:`).toArray();
+    const pages = photos.length ? safeName(`${titleOf(g.source)} photos`, originals) : "";
+    for (const p of photos) await zip.add(`${top}/originals/${pages}/page-${p.docId.slice(p.docId.lastIndexOf(":") + 1).padStart(4, "0")}.${p.type === "image/png" ? "png" : p.type === "image/webp" ? "webp" : "jpg"}`, p.blob, true);
+    if (pages) original ||= pages;
     const more = [folder && `Folder: ${folder}`, original && `Original file: originals/${original}`].filter(Boolean).join("  \n");
     const page = plainPage({ ...g, cards: [], actions: [] }, link);
     await zip.add(`${top}/items/${name}.md`, `${page}${more ? `\n${more}\n` : ""}${doc.text.trim() ? `\n## Text\n\n${doc.text.trim()}\n` : ""}`);

@@ -163,7 +163,12 @@ export async function soundSize(): Promise<{ files: number; bytes: number }> {
 /** How much room the files kept here take: originals and sound. `recorded`: the bytes of added recordings. */
 export async function filesSize(): Promise<{ files: number; bytes: number; recorded?: number }> {
   let files = 0, bytes = 0, recorded = 0;
-  await db().files.each((f) => { if (f.docId.startsWith("audio:")) recorded += f.size; else { files++; bytes += f.size; } });
+  await db().files.each((f) => {
+    if (f.docId.startsWith("audio:")) { recorded += f.size; return; }
+    bytes += f.size;
+    // What was read off pages is only room taken; a photo of a page is a file the person added.
+    if (!/^ocr:.*:(meta|p:\d+)$/.test(f.docId)) files++;
+  });
   return recorded ? { files, bytes, recorded } : { files, bytes };
 }
 /** Takes away every file whose name begins so (the recordings added to an item, say). */
