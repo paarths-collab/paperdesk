@@ -119,11 +119,11 @@ test("still caches real assets on first fetch, and treats /boot.js as an offline
 
 // ---- the worker's life: install, take over, answer the page ----
 /** Runs public/sw.js as a browser does, stamped like a build, and sends it events. */
-function startWorker({ caches, fetch = offline, stamp = {}, setTimeout: timer = setTimeout }) {
+function startWorker({ caches, fetch = offline, stamp = {}, windows = 1, setTimeout: timer = setTimeout }) {
   const on = {}, channels = {}, seen = { claimed: 0, skipped: 0 };
   const self = {
     location: { origin: O }, registration: {},
-    clients: { claim: async () => { seen.claimed++; } }, skipWaiting: () => { seen.skipped++; },
+    clients: { claim: async () => { seen.claimed++; }, matchAll: async () => Array(windows).fill({}) }, skipWaiting: () => { seen.skipped++; },
     addEventListener: (type, fn) => { on[type] = fn; },
   };
   class SiteRequest extends Request { constructor(input, init) { super(typeof input === "string" ? new URL(input, O).href : input, init); } }
@@ -174,6 +174,17 @@ test("an update downloads only what is new, and leaves the open page's files alo
   assert.equal(worker.seen.skipped, 0, "it waits until the page asks");
   await worker.send("message", { data: { type: "SKIP_WAITING" } });
   assert.equal(worker.seen.skipped, 1);
+});
+
+test("a page that is the new version already gets its worker without being asked, unless another window still uses the old one", async () => {
+  const ask = async (files, windows) => {
+    const worker = startWorker({ caches: fakeCaches(), stamp: NEW, windows }), said = [];
+    await worker.send("message", { data: { type: "IS_THIS_YOU", files }, ports: [{ postMessage: (x) => said.push(x) }] });
+    return [...said, worker.seen.skipped];
+  };
+  assert.deepEqual(await ask(["/assets/app-new.js", "/assets/same-1.js"], 1), [true, 1]);
+  assert.deepEqual(await ask(["/assets/app-new.js"], 2), [true, 0]);
+  assert.deepEqual(await ask(["/assets/app-old.js", "/assets/same-1.js"], 1), [false, 0]);
 });
 
 test("an update that can't be downloaded completely is not installed", async () => {

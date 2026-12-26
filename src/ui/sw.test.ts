@@ -82,7 +82,7 @@ describe("service worker routing", () => {
   });
   it("only skips waiting when the page asks", () => {
     expect(src).not.toMatch(/install[\s\S]{0,200}skipWaiting\(\)/);
-    expect(src).toContain('event.data.type === "SKIP_WAITING"');
+    expect(src).toContain('if (type === "SKIP_WAITING") self.skipWaiting();');
   });
 });
 

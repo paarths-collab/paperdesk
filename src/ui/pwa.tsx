@@ -15,7 +15,7 @@ export function registerServiceWorker() {
     try {
       const reg = await sw.register("/sw.js");
       // A new version is waiting only if a page was already controlled (not on the very first install).
-      const offer = (w: ServiceWorker | null) => { if (w && sw.controller) { waiting = w; notify(); } };
+      const offer = async (w: ServiceWorker | null) => { if (w && sw.controller && !(await isThisPage(w))) { waiting = w; notify(); } };
       offer(reg.waiting);
       reg.addEventListener("updatefound", () => {
         const next = reg.installing;
@@ -31,6 +31,19 @@ export function registerServiceWorker() {
     if (!wantReload) return;
     wantReload = false;
     location.reload();
+  });
+}
+
+/** Whether this page is the version that waits: opened with a connection, a page comes fresh, before its worker does.
+ *  Then there is nothing to offer, and the worker takes over by itself. (An older worker doesn't answer: "no".) */
+function isThisPage(w: ServiceWorker): Promise<boolean> {
+  const files = [...document.querySelectorAll("script[src], link[href]")].map((e) => e.getAttribute("src") ?? e.getAttribute("href")!).filter((x) => /^\/assets\/.+\.(js|css)$/.test(x));
+  if (!files.length) return Promise.resolve(false);
+  return new Promise((answer) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = (e) => { answer(e.data === true); port1.close(); };
+    setTimeout(() => { answer(false); port1.close(); }, 2000);
+    w.postMessage({ type: "IS_THIS_YOU", files }, [port2]);
   });
 }
 

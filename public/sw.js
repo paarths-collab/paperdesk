@@ -6,7 +6,8 @@
      with the app are kept when they are first used, and go along to the next version.
    - Pictures from other sites: from the app's own copies (src/lib/pictures.ts) when it has one, else left to the browser.
    - /api/* and anything else from another site: never touched, never cached.
-   - A new version waits until the page asks it to take over ("Update available — Reload").
+   - A new version waits until the page asks it to take over ("Update available — Reload"). Opened with a connection, the
+     page often is the new version already: then it takes over at once, unless another window still uses the older one.
    scripts/build-sw.mjs stamps VERSION, SHELL and LATER with this build's content and file lists. */
 const VERSION = "v1";
 const SHELL_CACHE = "reader-shell-" + VERSION;
@@ -181,7 +182,13 @@ if (typeof self !== "undefined" && typeof self.addEventListener === "function" &
   });
 
   self.addEventListener("message", (event) => {
-    if (event.data && event.data.type === "SKIP_WAITING") self.skipWaiting();
+    const { type, files } = event.data || {};
+    if (type === "SKIP_WAITING") self.skipWaiting();
+    if (type === "IS_THIS_YOU") event.waitUntil((async () => {
+      const same = files.every((file) => SHELL.includes(file));
+      if (same && (await self.clients.matchAll({ type: "window", includeUncontrolled: true })).length < 2) self.skipWaiting();
+      event.ports[0].postMessage(same);
+    })());
   });
 
   self.addEventListener("fetch", (event) => {
