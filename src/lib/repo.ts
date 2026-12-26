@@ -524,6 +524,12 @@ export function moveDocs(ids: string[], folderId: string): Promise<number> {
 }
 
 // ── Highlights ────────────────────────────────────────────────────────
+/** A highlight by its id alone, whichever item it is in now; nothing once removed. */
+export async function getHighlight(id: string): Promise<Highlight | undefined> {
+  const h = await db().highlights.get(id);
+  return h && !h.deleted ? h : undefined;
+}
+
 export async function listHighlights(docId: string): Promise<Highlight[]> {
   const rows = await db().highlights.where("docId").equals(docId).toArray();
   return rows.filter((h) => !h.deleted).sort((a, b) => a.start - b.start || a.created - b.created);

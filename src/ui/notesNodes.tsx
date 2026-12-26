@@ -6,7 +6,7 @@ import { TextSelection, type EditorState } from "@tiptap/pm/state";
 import type { Node as PMNodeType } from "@tiptap/pm/model";
 import type { Highlight } from "../lib/types";
 import { quoteHref } from "../lib/notesMarkdown";
-import { listHighlights, useLive } from "./notesDeps";
+import { getHighlight, useLive } from "./notesDeps";
 import { cardColor } from "./quoteCard";
 
 // ── Quote card ──
@@ -19,14 +19,15 @@ const dataAttr = (name: string, fallback = "") => ({
 function QuoteCardView({ node, selected }: NodeViewProps) {
   const a = node.attrs as { highlightId: string; docId: string; color: string; text: string; note: string; title: string };
   // undefined while loading; then the live highlight, or null when it has been deleted.
+  // By its id alone: a highlight brought in from another reader can move from its list into the book.
   const live = useLive(
-    async () => (a.docId && a.highlightId ? ((await listHighlights(a.docId)).find((h) => h.id === a.highlightId) ?? null) : null),
-    [a.docId, a.highlightId],
+    async () => (a.highlightId ? ((await getHighlight(a.highlightId)) ?? null) : null),
+    [a.highlightId],
     undefined as Highlight | null | undefined,
   );
   const gone = live === null && !!a.highlightId;
   const color = live?.color || a.color;
-  const href = quoteHref(a.docId, a.highlightId);
+  const href = quoteHref(live?.docId || a.docId, a.highlightId);
   return (
     <NodeViewWrapper as="figure" className={`note-quote${selected ? " is-selected" : ""}${gone ? " is-gone" : ""}`} style={{ "--q": cardColor(color) } as React.CSSProperties} contentEditable={false} data-quote-card="">
       <blockquote>{a.text || "…"}</blockquote>
