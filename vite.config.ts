@@ -1,5 +1,6 @@
 import { licences } from "./scripts/licences.mjs";
 import { pdfWorker } from "./scripts/pdf-worker.mjs";
+import { engines } from "./scripts/engines.mjs";
 import { lateStyles } from "./scripts/late-styles.mjs";
 import { localSyncEnv } from "./scripts/sync-env.mjs";
 import { defineConfig, loadEnv, type Plugin } from "vite";
@@ -64,10 +65,10 @@ function readerApi(): Plugin {
   };
 }
 
-const software = licences({ also: ["tailwindcss"] });
+const software = licences({ also: ["tailwindcss", "tesseract.js-core"] });
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), readerApi(), pdfWorker(), lateStyles(), software],
+  plugins: [react(), tailwindcss(), readerApi(), pdfWorker(), engines(), lateStyles(), software],
   worker: { plugins: () => [software.inWorkers()] },
   server: { host: "127.0.0.1", port: 5173, strictPort: true,
     fs: { deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.reader-data/**", "**/.dev.vars",

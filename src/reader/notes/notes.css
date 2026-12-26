@@ -1,0 +1,4 @@
+/* A footnote opened in place (Footnotes.tsx). */
+.fn-words{font:var(--read-size,17px)/1.6 var(--read-font);overflow-wrap:break-word}
+.fn-words p{margin:0 0 .8em}
+.rd .article-body a[data-note]{padding:0 .25em}

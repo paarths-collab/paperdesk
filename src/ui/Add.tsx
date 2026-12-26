@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, lazy, Suspense } from "react";
 import type { Doc } from "../lib/types";
 import { useOnline } from "../lib/online";
 import { linesToPaste, tidyPasted } from "../lib/extract/paste";
@@ -84,6 +84,9 @@ export async function webSummaryResult(found: { title: string; html?: string; te
 const previewKeys = new WeakMap<Draft, number>();
 let previews = 0;
 const keyOf = (d: Draft) => previewKeys.get(d) ?? (previewKeys.set(d, ++previews), previews);
+
+// Loaded when the screen is, not with the app: most people never photograph a book.
+const BookPhotos = lazy(() => import("./ocr/BookPhotos").then((m) => ({ default: m.BookPhotos })));
 
 export function Add({ route }: { route: Route }) {
   // "pdf" is the name of this tab in older links. A list of files that is still there is shown again.
@@ -357,6 +360,7 @@ export function Add({ route }: { route: Route }) {
       <section className="card panel" role="tabpanel" id="add-panel-file" aria-labelledby="add-tab-file" hidden={tab !== "file"}>
         <FilePanel folder={folder} visible={tab === "file"} onFiles={() => setTab("file")} />
         <CloudFiles visible={tab === "file"} />
+        <Suspense fallback={null}><BookPhotos folder={folder} /></Suspense>
       </section>
 
       {TABS.map(([way]) => {

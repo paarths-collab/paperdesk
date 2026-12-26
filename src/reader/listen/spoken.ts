@@ -98,6 +98,9 @@ export function stopsIn(root: Element, offsetOf: (node: Node, offset: number) =>
   return out;
 }
 
+/** "Read notes aloud" (notes/Footnotes.tsx): off, footnotes are only read when someone starts at one. */
+export const aloud = { notes: false };
+
 /** A footnote's number or sign: 1, [12], [a], *, †, ↩. */
 export const SIGN = /^[\s[({]*(?:\d{1,4}(?:\s*[,–-]\s*\d{1,4})*|[a-z]|[ivx]{1,5}|[*†‡§¶#^↑↩⤴]+[\ufe0e\ufe0f]?)[\s\])}]*$/i;
 export const BRACKETED = /^\[[^\]]{1,40}\]$/;

@@ -64,7 +64,7 @@ const letters = (text: string) => text.replace(/[^\p{L}\p{N}]+/gu, "");
  */
 export async function pdfAgain(made: Imported, file: File): Promise<{ known?: Doc; like?: Doc; sourceKey: string }> {
   const out = { sourceKey: made.sourceKey };
-  if (made.result.extractor !== "pdf") return out;
+  if (!made.result.extractor.startsWith("pdf")) return out;
   const key = pdfSourceKey(file), words = letters(made.result.text), same = (doc?: Doc) => !!doc && letters(doc.text) === words;
   const live = await findBySource(key);
   if (live) {
@@ -81,7 +81,7 @@ export async function keepFile(docId: string, file: File): Promise<boolean> {
 }
 /** The same file again, for an item whose original isn't on this device (it was added on another one): keeps it here, so its pictures show. */
 export async function bringOriginal(known: Doc, file: File): Promise<boolean> {
-  if (!/^(epub|pdf|docx)$/.test(known.extractor) || (await getFile(known.id))) return false;
+  if (!/^(epub|pdf|pdf-scan|docx)$/.test(known.extractor) || (await getFile(known.id))) return false;
   // Of a Word file only pictures that didn't fit are of use.
   if (known.extractor === "docx" && !/<img data-asset="[^"]/.test((await getDoc(known.id))?.html ?? "")) return false;
   return keepFile(known.id, file);

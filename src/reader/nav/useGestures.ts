@@ -16,7 +16,8 @@ type State = Pick<Reader, "settings" | "narr">;
 /** What a gesture does right now ("" = nothing). Swipes that step only count when there is something to step through, and never while a finger is being followed along the line. */
 export function gestureNow(id: GestureId, { settings, narr }: State): CommandId | "" {
   const does = gestureDoes(id, settings.gestures), swipe = id.startsWith("swipe");
-  if (swipe && settings.modes.finger) return "";
+  // Where pages are turned, a swipe turns them.
+  if (swipe && (settings.modes.finger || document.documentElement.dataset.turn === "pages")) return "";
   if (swipe && (does === "next" || does === "previous") && settings.modes.guide === "off" && !narr?.active) return "";
   return does;
 }

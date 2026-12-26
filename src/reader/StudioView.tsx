@@ -17,6 +17,7 @@ import { useBackButton } from "./backButton";
 import { directed, lineDirection } from "./direction";
 import { HighlightPicker, ToneCards } from "../ui/ColourChoices";
 import { LayoutSheet } from "./LayoutSheet";
+import { TurnChoice } from "./pages/TurnChoice";
 import { ReaderMenu } from "./ReaderMenu";
 import { editLayout } from "./layouts";
 import { useFocusInside } from "./sheet";
@@ -227,6 +228,8 @@ export function StudioView(props: ViewProps) {
                 // Contents, ways to read, focus and layout are in the rail; it has no room for the layout on phones.
                 groups={[
                   [
+                    reader.can("pages") && { label: "Original pages", icon: "external", run: () => reader.run("pages") },
+                    reader.can("scan") && { label: "Read the pages", icon: "type", run: () => reader.run("scan") },
                     !bar("search") && { label: "Search", icon: "search", run: () => panel.search() },
                     !bar("listen") && !narr?.active && { label: "Listen", icon: "headphones", run: () => reader.run("listen") },
                     { label: "Notes and highlights", icon: "notepad", run: () => panel.openPanel("notepad") },
@@ -354,6 +357,7 @@ export function StudioView(props: ViewProps) {
           <div className="seg">{WIDTH.map(([v, label]) => <button key={v} aria-pressed={settings.width === v} onClick={() => (props.onLayouts ? setLayout({ textWidth: v }) : onSettings({ width: v }))}>{label}</button>)}</div>
           <p className="hint">For {screen === "wide" ? "wide" : screen === "middle" ? "middle-sized" : "phone"} screens.</p>
         </div>
+        <TurnChoice />
         <div className="switchrow"><span>Justify text</span><button className="switch" aria-pressed={!!settings.justify} aria-label="Justify text" onClick={() => onSettings({ justify: !settings.justify })} /></div>
         <div className="grp" style={{ margin: "18px 0 0" }}>
           <h3 className="mono">Look</h3>

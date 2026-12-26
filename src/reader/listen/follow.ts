@@ -2,6 +2,7 @@
 // of the page, in a few soft moves rather than line by line. Someone who scrolls away finds the page where they put
 // it; the voice reads on by itself until they come back to it, by scrolling there or with the button that offers it.
 import { useEffect, useRef, useState } from "react";
+import { paging } from "../pages/paging";
 import type { Place } from "../../lib/search";
 import type { KitApi } from "../kit";
 import { useKitEvent, useReader, useReaderEvent } from "../reader";
@@ -116,6 +117,9 @@ function watchPage(api: KitApi, onScroll: (by: number) => void): Page & { stop()
   window.addEventListener("pointerdown", (e) => { if (e.target === document.documentElement) theirs(); }, on);
   return {
     view() {
+      // When pages are turned, the page says where its words are.
+      const paged = paging.view();
+      if (paged) return paged;
       const height = window.innerHeight, header = document.querySelector(".rd-studio .strip, .rd-pocket .top")?.getBoundingClientRect(), dock = document.querySelector(".rx-dock")?.getBoundingClientRect();
       // (A header that isn't sticky scrolls away; one that is hidden has no height.)
       const top = Math.max(0, header?.bottom ?? 0) + 8, bottom = (dock && dock.top > height / 2 ? dock.top : height) - 8;
@@ -144,6 +148,8 @@ function watchPage(api: KitApi, onScroll: (by: number) => void): Page & { stop()
       ours = Date.now() + GLIDE_MS;
       goal = to;
       lastY = window.scrollY;
+      const turned = paging.show(p[0]);
+      if (turned !== null) { goal = turned; return; }
       api.goTo(p[0], { remember: false, share: (y + line - at.top) / window.innerHeight });
     },
     busy() {

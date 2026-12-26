@@ -1,0 +1,11 @@
+/* A picture or table opened large (Pictures.tsx). */
+.rd .article-body [data-large]{cursor:zoom-in}
+.im-stage{flex:1;min-height:0;display:flex;align-items:center;justify-content:center;overflow:hidden;touch-action:none;cursor:grab}
+.im-thing{max-width:100%;max-height:100%;padding:8px;transform-origin:center}
+.im-thing img,.im-thing svg{display:block;max-width:calc(100vw - 32px);max-height:calc(100dvh - 220px);width:auto;height:auto;margin:0 auto}
+.im-thing img{min-width:min(320px,80vw);object-fit:contain}
+.im-thing table{margin:0;font-size:15px;background:var(--bg)}
+.im-zoom{display:flex;justify-content:center;gap:12px}
+.im-foot{padding:4px 16px calc(12px + env(safe-area-inset-bottom,0px));text-align:center}
+.im-foot p{max-width:40em;margin:6px auto;color:var(--muted);max-height:5em;overflow:auto}
+.im-foot div{display:flex;flex-wrap:wrap;justify-content:center;gap:8px}

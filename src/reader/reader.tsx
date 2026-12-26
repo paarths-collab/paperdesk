@@ -15,10 +15,10 @@ export type { CommandArg };
 export type CommandHandler = (arg: CommandArg) => boolean | void;
 
 /** Views over the whole window. */
-export type WindowId = "sentence" | "speed" | "check";
+export type WindowId = "sentence" | "speed" | "check" | "pages" | "picture";
 /** Everything that opens over the page. One sheet at a time, which can lie over a window; Esc closes the top one. */
-export type SheetId = WindowId | "ways" | "rescue" | "shortcuts" | "contents" | "session" | "explain" | "recap" | "visual" | "voices" | "define" | "card" | "task" | "digest" | "overview" | "act" | "saynote" | "who" | "people" | "translate" | "podcast";
-const WINDOWS: readonly SheetId[] = ["sentence", "speed", "check"] satisfies WindowId[];
+export type SheetId = WindowId | "ways" | "rescue" | "shortcuts" | "contents" | "session" | "explain" | "recap" | "visual" | "voices" | "define" | "card" | "task" | "digest" | "overview" | "act" | "saynote" | "who" | "people" | "translate" | "podcast" | "footnote" | "scan";
+const WINDOWS: readonly SheetId[] = ["sentence", "speed", "check", "pages", "picture"] satisfies WindowId[];
 
 export interface Reader {
   doc: Doc;
