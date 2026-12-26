@@ -1,5 +1,6 @@
 import { assertCurrentVersion, db, mapStorageError, notifyLocalWrite, withRoom } from "./db";
 import { bumpDocsRev, queue } from "./repo";
+import { fillGap } from "./recall";
 
 export type TrashTable = "docs" | "notes" | "highlights" | "cards" | "tasks";
 export interface TrashItem { table: TrashTable; id: string; title: string; deletedAt: number; canRestore: boolean; }
@@ -23,7 +24,7 @@ export async function listTrash(): Promise<TrashItem[]> {
       if (table === "highlights") {
         for (const [t, kind] of MADE) if (wentWith(await (d[t] as any).get(`${row.id}:${kind}`), row)) along.add(`${t}:${row.id}:${kind}`);
       }
-      result.push({ table, id: row.id, title: row.title || row.front || row.text?.slice(0, 100) || "Untitled", deletedAt: row.updatedAt, canRestore: restorable(table, row) });
+      result.push({ table, id: row.id, title: row.title || fillGap(row.front || "") || row.text?.slice(0, 100) || "Untitled", deletedAt: row.updatedAt, canRestore: restorable(table, row) });
     }
   }
   return result.sort((a, b) => b.deletedAt - a.deletedAt);

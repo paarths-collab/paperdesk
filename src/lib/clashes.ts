@@ -3,7 +3,8 @@
 import { assertCurrentVersion, db, mapStorageError, notifyLocalWrite, withRoom, type ReaderDB, type Revision, type SyncTable } from "./db";
 import { putDoc, wholeDoc } from "./content";
 import { normalizeRow } from "./normalizeRow";
-import { keepRevision } from "./recovery";
+import { keepRevision, markOf } from "./recovery";
+import { fillGap } from "./recall";
 import { bumpDocsRev, queue } from "./repo";
 import { HL_COLORS } from "./palette";
 
@@ -56,6 +57,22 @@ const CHOICES: Record<string, { name: string; say: (data: any) => string }> = {
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const short = (s: unknown, n = 160) => { const t = String(s ?? "").trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
 
+/** A long text from shortly before the first place where it is not like today's, so that what was left out is in sight. */
+function excerpt(lost: unknown, now: unknown, n = 160): string {
+  const a = String(lost ?? "").trim(), b = String(now ?? "").trim();
+  if (a.length <= n) return a;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  let from = i < n / 2 ? 0 : Math.min(i - 40, a.length - n);
+  // Start with a whole word, if one begins before the difference.
+  const space = a.indexOf(" ", from);
+  if (from && space >= 0 && space < i) from = space + 1;
+  return `${from ? "…" : ""}${short(a.slice(from), n)}`;
+}
+
+/** A field of a row; "data.yellow" is one entry of a shared setting. */
+const at = (row: any, key: string) => (key.startsWith("data.") ? row.data?.[key.slice(5)] : row[key]);
+
 /** The row there is today and the one that lost, both in order, with whole texts where the losing one has its own. */
 async function both(d: ReaderDB, revision: Revision) {
   const stored = await (d[revision.table] as any).get(revision.rowId);
@@ -74,12 +91,30 @@ function compare(table: SyncTable, lost: any, now: any, folders: Map<string, str
     if (lost.key !== "meanings") return same(lost.data, now.data) ? [] : [{ field: "data", label: choice.name, value: choice.say(lost.data), keys: ["data"] }];
     // Colour by colour, so that one name comes back without the others.
     const a = (lost.data || {}) as Record<string, unknown>, b = (now.data || {}) as Record<string, unknown>;
-    return Object.keys({ ...a, ...b }).filter((c) => !same(a[c], b[c])).map((c) => ({ field: `data.${c}`, label: colour(c), value: a[c] ? choice.say(a[c]) : "As usual", keys: [c] }));
+    return Object.keys({ ...a, ...b }).filter((c) => !same(a[c], b[c])).map((c) => ({ field: `data.${c}`, label: colour(c), value: a[c] ? choice.say(a[c]) : "As usual", keys: [`data.${c}`] }));
   }
   return (PARTS[table] || []).filter((p) => {
     if (p.field === "text" && table === "docs" && lost.apart) return false;
     return p.keys.some((k) => !same(lost[k], now[k]));
-  }).map((p) => ({ field: p.field, label: p.label, keys: p.keys, value: p.say ? p.say(lost[p.field], lost, folders) : short(lost[p.field]) || "Empty" }));
+  }).map((p) => {
+    // A gap card reads as its sentence, without the marks round the hidden words.
+    const read = (row: any) => (p.field === "front" ? fillGap(String(row.front ?? "")) : row[p.field]);
+    return { field: p.field, label: p.label, keys: p.keys, value: p.say ? p.say(lost[p.field], lost, folders) : excerpt(read(lost), read(now)) || "Empty" };
+  });
+}
+
+/**
+ * The parts of a clash still to be decided: not dealt with yet, different in the clash itself, and not changed
+ * since (a later edit is the person's own choice, not a clash). Versions from before this was noted have no marks.
+ */
+function open(revision: Revision, lost: any, now: any, folders: Map<string, string>) {
+  const { won, settled = [] } = revision;
+  return compare(revision.table, lost, now, folders).filter((x) => {
+    if (settled.includes(x.field)) return false;
+    if (!won) return true;
+    const clashed = x.keys.filter((k) => k in won);
+    return clashed.length > 0 && clashed.every((k) => markOf(at(now, k)) === won[k]);
+  });
 }
 
 async function nameOf(d: ReaderDB, table: SyncTable, row: any): Promise<string> {
@@ -88,7 +123,7 @@ async function nameOf(d: ReaderDB, table: SyncTable, row: any): Promise<string> 
     const doc = await d.docs.get(row.docId);
     return `“${short(row.text, 80)}”${doc?.title ? ` in ${doc.title}` : ""}`;
   }
-  return short(row.title || row.name || row.front || row.text || row.snippet, 100) || "Untitled";
+  return short(row.title || row.name || fillGap(row.front || "") || row.text || row.snippet, 100) || "Untitled";
 }
 
 const folderNames = async (d: ReaderDB) => new Map((await d.folders.toArray()).map((f) => [f.id, f.name]));
@@ -102,13 +137,35 @@ export async function listClashes(noteId = ""): Promise<Clash[]> {
   for (const revision of rows) {
     const found = await both(d, revision);
     if (!found) continue;
-    const differs = compare(revision.table, found.lost, found.now, folders)
+    const differs = open(revision, found.lost, found.now, folders)
       // Two clashes that lost the very same thing are said once.
-      .filter((x) => { const key = `${revision.table}:${revision.rowId}:${x.field}:${x.value}`; if (seen.has(key)) return false; seen.add(key); return true; })
+      .filter((x) => { const key = JSON.stringify([revision.table, revision.rowId, x.field, x.keys.map((k) => at(found.lost, k))]); if (seen.has(key)) return false; seen.add(key); return true; })
       .map(({ field, label, value }) => ({ field, label, value }));
     if (differs.length) out.push({ id: revision.id, table: revision.table, rowId: revision.rowId, name: await nameOf(d, revision.table, found.now), savedAt: revision.savedAt, differs });
   }
   return out;
+}
+
+/** Marks a part as dealt with, on this clash and on every other one of the same row that lost the very same. */
+async function settle(d: ReaderDB, revision: Revision, field: string): Promise<void> {
+  const found = await both(d, revision);
+  const part = found && compare(revision.table, found.lost, found.now, new Map()).find((x) => x.field === field);
+  const lost = (row: any) => JSON.stringify((part?.keys || []).map((k) => at(normalizeRow(revision.table, row), k)));
+  await d.revisions.where("[table+rowId]").equals([revision.table, revision.rowId]).modify((r) => {
+    if (r.reason !== "sync-conflict" || r.settled?.includes(field)) return;
+    if (r.id === revision.id || (part && lost(r.row) === lost(revision.row))) r.settled = [...(r.settled || []), field];
+  });
+}
+
+/** "Keep it as it is now": nothing changes and the version is kept, but it is no longer asked about. */
+export async function keepAsNow(revisionId: string, fields: string[]): Promise<void> {
+  const d = db(); assertCurrentVersion(d);
+  try {
+    await withRoom(d, () => d.transaction("rw", [d.docs, d.contents, d.folders, d.highlights, d.cards, d.tasks, d.notes, d.presets, d.bookmarks, d.feeds, d.kept, d.positions, d.settings, d.revisions], async () => {
+      const revision = await d.revisions.get(revisionId);
+      if (revision) for (const field of fields) await settle(d, revision, field);
+    }));
+  } catch (e) { throw mapStorageError(e); }
 }
 
 /** Puts one part of what lost back; everything else stays as it is today, and what is replaced is kept in history. */
@@ -125,11 +182,13 @@ export async function bringBack(revisionId: string, field: string): Promise<void
         const { stored, lost, now } = found;
         const picked = compare(revision.table, lost, now, new Map()).find((x) => x.field === field);
         if (!picked) return;
+        // Before the row changes: what is settled is told by what differs now.
+        await settle(d, revision, field);
         // Only the text itself needs the whole item.
         const base = revision.table === "docs" && field !== "text" ? stored : now;
         const next = { ...base, updatedAt: Math.max(Date.now(), (stored.updatedAt || 0) + 1) };
         if (field.startsWith("data.")) {
-          const data = { ...(now.data as Record<string, unknown>) }, c = picked.keys[0], was = (lost.data as Record<string, unknown>)?.[c];
+          const data = { ...(now.data as Record<string, unknown>) }, c = field.slice(5), was = at(lost, field);
           if (was === undefined) delete data[c]; else data[c] = was;
           next.data = data;
         } else for (const k of picked.keys) next[k] = lost[k];

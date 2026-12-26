@@ -29,6 +29,10 @@ export interface Revision {
   id: string; table: SyncTable; rowId: string; savedAt: number;
   reason: "edit" | "sync-conflict" | "restore";
   row: Record<string, any>;
+  /** A clash: a mark of what the row that won had, in each field where the two differed (see markOf). */
+  won?: Record<string, number>;
+  /** A clash: the parts the person has dealt with on this device. */
+  settled?: string[];
 }
 /** `hash` (content, ignoring the export time) and `size` (bytes) are absent on snapshots made by older versions. */
 export interface RecoverySnapshot { id: string; createdAt: number; json: string; hash?: string; size?: number; }

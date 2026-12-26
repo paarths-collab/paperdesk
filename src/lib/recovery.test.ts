@@ -4,7 +4,7 @@ import { db, openUserDB, setCurrentUser } from "./db";
 import { createFolder, getDoc, getNote, getSettings, listDocs, listFolders, listHighlights, listNotes, putHighlight, removeDoc, removeHighlight, saveDoc, saveNote, setSettings, updateDoc, type NewDoc } from "./repo";
 import { createRecoverySnapshot, keepRevision, listRevisions, migratePreviousLibrary, pickSnapshots, requestPersistentStorage, restoreRevision, restoreSnapshot, safetySnapshot, snapshotLibrary, snapshotProblem, startRecovery } from "./recovery";
 import { listTrash, restoreFromTrash } from "./trash";
-import { bringBack, listClashes } from "./clashes";
+import { bringBack, keepAsNow, listClashes } from "./clashes";
 import { addCard, addTask, removeCard, removeTask } from "./study";
 import { ReaderError } from "./types";
 
@@ -218,6 +218,53 @@ describe("a clash between devices", () => {
     await bringBack(clash.id, "note");
     expect(await db().highlights.get("h")).toMatchObject({ note: "My remark", color: "mint" });
     expect((await listClashes())[0].differs.map((x) => x.field)).toEqual(["color"]);
+  });
+
+  const clashed = (table: "highlights" | "notes" | "cards", lost: any, won: any) => db().transaction("rw", db().revisions, () => keepRevision(db(), table, lost, "sync-conflict", won));
+  const won = { ...mine, color: "mint", note: "", updatedAt: 2 };
+
+  it("stays dealt with: a later edit is not a new clash, nor is removing", async () => {
+    await clashed("highlights", mine, won);
+    await db().highlights.put(won);
+    const [clash] = await listClashes();
+    await bringBack(clash.id, "note");
+    await db().highlights.update("h", { note: "Asked her. She said rest." });
+    expect((await listClashes())[0].differs.map((x) => x.field)).toEqual(["color"]);
+    await db().highlights.update("h", { color: "blue", deleted: true });
+    expect(await listClashes()).toEqual([]);
+    expect(await db().revisions.get(clash.id)).toMatchObject({ row: { note: "My remark" }, settled: ["note"] });
+  });
+
+  it("can be kept as it is now, without losing the version, also when the same was lost twice", async () => {
+    await clashed("highlights", mine, won);
+    await clashed("highlights", mine, won);
+    await db().highlights.put(won);
+    const [clash, ...others] = await listClashes();
+    expect(others).toEqual([]);
+    await keepAsNow(clash.id, clash.differs.map((x) => x.field));
+    expect(await listClashes()).toEqual([]);
+    expect(await db().highlights.get("h")).toMatchObject({ note: "", color: "mint" });
+    expect((await db().revisions.toArray()).map((r) => r.row.note)).toEqual(["My remark", "My remark"]);
+  });
+
+  it("shows the place where a long text differs, not only how it starts", async () => {
+    const same = "The same opening words of a long note. ".repeat(8);
+    await saveNote(note(`${same}Today's end`));
+    const now = (await getNote("note"))!;
+    await clashed("notes", { ...now, text: `${same}LOST END` }, now);
+    const value = (await listClashes())[0].differs.find((x) => x.field === "text")!.value;
+    expect(value).toMatch(/^….*LOST END$/);
+    expect(value.length).toBeLessThan(170);
+  });
+
+  it("shows a gap card without the marks round its hidden words", async () => {
+    const card = { id: "c", docId: "", front: "{{Working memory}} holds the last line", back: "", updatedAt: 1, deleted: false };
+    await clashed("cards", card, { ...card, front: "What holds the last line?" });
+    await db().cards.put({ ...card, front: "What holds the last line?" } as any);
+    const [clash] = await listClashes();
+    expect(clash.differs).toEqual([{ field: "front", label: "Question", value: "Working memory holds the last line" }]);
+    await db().cards.put({ ...card, deleted: true } as any);
+    expect((await listTrash()).map((x) => x.title)).toEqual(["Working memory holds the last line"]);
   });
 
   it("brings one colour name back without the others", async () => {

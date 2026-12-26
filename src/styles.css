@@ -647,6 +647,7 @@ body:has(.rd-undo) .ui .update { bottom: calc(96px + 64px + env(safe-area-inset-
 .ui .recovery-clash ul { list-style:none; margin:0; padding:0 0 0 12px; }
 .ui .recovery-clash ul li { flex-direction:row; align-items:center; gap:12px; padding:8px 0; border-bottom:0; }
 .ui .recovery-clash ul p { margin:0; }
+.ui .recovery-clash > .btn { align-self:flex-start; }
 .ui .device-link { width:100%; min-height:84px; }
 @media(max-width:600px) { .ui .recovery-list li { flex-direction:column; align-items:flex-start; gap:8px; } }
 

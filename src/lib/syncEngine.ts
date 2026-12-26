@@ -110,7 +110,7 @@ async function pull(d: ReaderDB, send: Transport) {
       if (previous && pending && content(table, previous) !== content(table, row)) {
         // The same long text on both sides needn't be stored again with the earlier version.
         const same = table === "docs" && (previous as Doc).html === row.html && (previous as Doc).text === row.text && row.html.length + row.text.length >= APART_FROM;
-        await keepRevision(d, table, same ? lightDoc(previous as Doc) : previous, "sync-conflict");
+        await keepRevision(d, table, same ? lightDoc(previous as Doc) : previous, "sync-conflict", row);
         conflicts++;
         // A conflicting note is also a visible, independent copy on both devices.
         if (table === "notes" && "doc" in previous && !previous.deleted && JSON.stringify(previous.doc) !== JSON.stringify(row.doc)) {

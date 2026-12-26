@@ -2,7 +2,8 @@ import { useState, useSyncExternalStore } from "react";
 import { db, type Revision } from "../lib/db";
 import { useLive } from "../lib/useLive";
 import { listRevisions, onSnapshotProblem, restoreRevision, restoreSnapshot, safetySnapshot, snapshotLibrary, snapshotProblem } from "../lib/recovery";
-import { bringBack, listClashes } from "../lib/clashes";
+import { bringBack, keepAsNow, listClashes } from "../lib/clashes";
+import { fillGap } from "../lib/recall";
 import { snapshotFiles } from "../lib/exporter";
 import { listTrash, restoreFromTrash, type TrashTable } from "../lib/trash";
 import { stamp } from "./download";
@@ -46,7 +47,7 @@ export function Recovery() {
   }
   let notes = 0;
   const history = versions.filter((v) => v.reason !== "sync-conflict" && (v.table !== "notes" || !!noteId || ++notes <= NOTE_VERSIONS));
-  const nameOf = (row: any) => row.title || row.name || row.front || row.text?.slice(0, 80) || "Untitled";
+  const nameOf = (row: any) => row.title || row.name || fillGap(row.front || "") || row.text?.slice(0, 80) || "Untitled";
   return <main className="wrap page recovery"><h1>Recovery</h1>
     <p className="lead">Restore deleted work and earlier versions. Recovery snapshots stay on this device; download backups for a separate copy.</p>
     {error && <p role="alert" className="status err">{error}</p>}
@@ -58,6 +59,7 @@ export function Recovery() {
           <div><p className="muted small">{x.label}</p><p className="recovery-preview">{x.value}</p></div>
           <button className="btn" disabled={busy} aria-label={`Bring back ${x.label.toLowerCase()}: ${clash.name}`} onClick={() => void run(async () => { await bringBack(clash.id, x.field); toast("Brought back"); })}>Bring back</button>
         </li>)}</ul>
+        <button className="btn ghost recovery-keep" disabled={busy} aria-label={`Keep it as it is now: ${clash.name}`} onClick={() => void run(() => keepAsNow(clash.id, clash.differs.map((x) => x.field)))}>Keep it as it is now</button>
       </li>)}</ul>
     </section>}
     <DictationRecovery />
