@@ -1,3 +1,44 @@
+// "Do you remember it?" The command opens a window with three short steps: in your own words, the main points, and
+// questions when they are wanted; or the flashcards of this item that are due. After a section it can ask one question
+// at the bottom of the page (Quick.tsx). Testing yourself is the strongest way to remember, so it is made short and
+// kind: try first, then look. With the text "due" the command asks those flashcards, with "questions" it begins there.
+import { useCallback, useRef, useState } from "react";
+import { sectionHere } from "../passage";
+import { useCommand, useReader } from "../reader";
+import { spotNow } from "./part";
+import { AfterSection } from "./Quick";
+import type { Memory, Opening } from "./useCheck";
+import { useVoice } from "./voice";
+import { CheckWindow } from "./Window";
+
 export function Check() {
-  return null;
+  const r = useReader(), voice = useVoice(), [opening, setOpening] = useState<Opening | null>(null), asked = useRef(new Set<number>());
+  const memory = useRef<Memory>({ visit: null, draft: null, back: null }), from = useRef<Element | null>(null);
+
+  useCommand("check", (arg) => {
+    const { api } = r;
+    if (!api) return false;
+    // Pressed while looking at a passage: back to the question that is still waiting.
+    const open = arg.offset === undefined && !arg.text;
+    if (open && memory.current.back) { memory.current.back(); return true; }
+    const spot = spotNow(r, arg), section = sectionHere(r, spot.at);
+    voice.hold(); // (after looking where it is)
+    if (section) asked.current.add(section.start);
+    from.current = document.activeElement;
+    setOpening((o) => ({ n: (o?.n ?? 0) + 1, spot, ask: arg.text === "due" || arg.text === "questions" ? arg.text : "", open }));
+    r.setSheet("check");
+    return true;
+  });
+  /** The window gives the focus back itself, but not after a trip to the text in between. */
+  const end = useCallback(() => {
+    setOpening(null);
+    voice.leave();
+    if (document.activeElement === document.body && from.current?.isConnected) (from.current as HTMLElement).focus?.({ preventScroll: true });
+  }, [voice]);
+  return (
+    <>
+      {opening && r.api && <CheckWindow key={opening.n} opening={opening} memory={memory} voice={voice} onEnd={end} />}
+      <AfterSection asked={asked} busy={!!opening} voice={voice} />
+    </>
+  );
 }

@@ -183,7 +183,7 @@ describe("“I’m bored”", () => {
     await s!.run("rescue");
     await s!.press("I’m bored");
     await s!.press("Answer a few questions");
-    expect(told.map((t) => t.id)).toEqual(["teach", "check"]);
+    expect(told).toEqual([{ id: "teach", arg: {} }, { id: "check", arg: { text: "questions" } }]);
     expect(helped).toEqual(["bored", "bored"]);
   });
 });

@@ -61,7 +61,7 @@ function count(text: string, lang?: string): Counted {
 export const keyTerms = (text: string, n = 8, lang?: string): string[] => count(text, lang).terms.slice(0, n).map((t) => t.text);
 
 /** Sentences that lean on the one before make little sense alone. */
-const LEANS = /^["“(]?(it|this|that|these|those|they|he|she|him|her|such|but|and|so|yet|also|instead|then|still|however|therefore|because|यह|वह|ये|वे|लेकिन|और)\b/iu;
+export const LEANS = /^["“(]?(it|this|that|these|those|they|he|she|him|her|such|but|and|so|yet|also|instead|then|still|however|therefore|because|यह|वह|ये|वे|लेकिन|और)(?![\p{L}\p{M}\p{N}])/iu;
 const SIGNAL = /\b(is called|are called|known as|means that|the key|the main|the point|most important|in short|in other words|as a result|the reason|because|we found|studies show|research shows|evidence|therefore|the strongest|the first|must|should)\b/i;
 
 /** The sentences that carry the most of a text, in reading order, as places in it. Headings and very short lines are passed over. */
@@ -113,10 +113,13 @@ export function gapQuestion(sentence: string, about = "", lang?: string): { fron
   if (named && named[1].split(" ").some((w) => full(bare(w)))) { const i = named.index + named[0].indexOf(named[1], named[0].search(/\s/)); return cut(i, i + named[1].length); }
   const figure = /(?<![\p{L}\p{N}])\d[\d.,]*(?:\s?%|\s(?:per cent|percent|million|billion|years?|days?|weeks?|months?|hours?|minutes?))?/u.exec(s);
   if (figure && figure.index > 0) return cut(figure.index, figure.index + figure[0].replace(/[.,]$/, "").length);
+  let again: ReturnType<typeof cut> | null = null;
   for (const t of terms) {
     const i = at(t.text);
-    // Not the first word: a sentence that begins with a blank gives no hold.
-    if (i > 0) return cut(i, i + t.text.length);
+    // Not the first word: a sentence that begins with a blank gives no hold. Nor, if possible, one that the sentence says again.
+    if (i <= 0) continue;
+    if (low.indexOf(t.text.toLowerCase(), i + 1) < 0) return cut(i, i + t.text.length);
+    again ??= cut(i, i + t.text.length);
   }
-  return null;
+  return again;
 }

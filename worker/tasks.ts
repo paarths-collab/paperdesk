@@ -50,9 +50,10 @@ export const READING_INSTRUCTIONS: Record<ReadingTask, string> = {
     "After each statement put the number of the material it comes from in square brackets, like [2] or [1][4]. Point out where the sources agree or disagree. " +
     `If the passages don't answer the question, say so and say what they do cover. ${STYLE}`,
   quiz:
-    "You write questions that check whether someone understood and remembers what they just read. Ask about the main ideas, how they connect and what follows from them, not about trivia or wording. " +
-    "For a question with choices give 3 or 4 `options` of similar length, exactly one of them right, and put its position (from 0) in `right`; wrong ones are believable mistakes. For a question to answer in one's own words leave `options` empty and set `right` to 0. " +
-    `\`answer\` says the right answer in one or two sentences. ${ONLY} ${QUOTES} ${PLAIN}`,
+    "You write questions that help someone remember what they just read. They may find reading hard, so each question is one short, plain sentence about one thing. It can be understood without the text in view: say what it is about, never \"in this passage\" or \"the author says\". " +
+    "Ask about the main ideas, how they connect and what follows from them, not about trivia or exact wording. The easiest question comes first. No trick questions, nothing asked with \"not\", no \"all of the above\". " +
+    "For a question with choices give 3 or 4 short `options` of similar length, exactly one of them right, and put its position (from 0) in `right`; the wrong ones are believable mistakes, but clearly wrong for someone who understood. For a question to answer in one's own words leave `options` empty and set `right` to 0. " +
+    `\`answer\` says the right answer and why, in one or two short sentences. ${ONLY} ${NO_SPOILERS} ${QUOTES} ${PLAIN}`,
   cards:
     "You make flashcards for remembering what someone read. One idea per card. `front` is a clear question that can be answered without seeing the text; `back` is a short answer, one or two sentences. " +
     `No yes-or-no questions, no lists to recite. ${ONLY} ${QUOTES} ${PLAIN}`,

@@ -85,7 +85,8 @@ function Help({ moment, onNext, onGo, onLeave }: { moment: Moment; onNext(id: Mi
   /** Something another part of the reader does, from this passage on. */
   const start = (id: "check" | "sentence" | "speed" | "teach") => {
     leave();
-    if (!r.run(id, id === "sentence" || id === "speed" ? { offset: passage.start } : {})) r.toast("That didn’t open. Try again in a moment.");
+    // Someone who is bored wants a question, not an empty field to write in.
+    if (!r.run(id, id === "sentence" || id === "speed" ? { offset: passage.start } : id === "check" ? { text: "questions" } : {})) r.toast("That didn’t open. Try again in a moment.");
   };
   const takeBack = (to: WayBack | null) => {
     if (!to || !r.api) return;

@@ -84,7 +84,7 @@ export async function showPart(part: ReactNode, o: ShowOptions = {}): Promise<Sh
     const r = useReaderValue(core, {
       doc, api, root: ref.current, list, settings: shown, visit, setVisit, start: o.start ?? null, narr, progress, look: o.look ?? "pocket", size: o.size ?? "phone",
       onSettings: (patch) => { saved.push(patch); setSettings((s) => ({ ...s, ...patch })); setVisit((v) => (v ? { ...v, patch: { ...v.patch, ...Object.fromEntries(Object.entries(patch).filter(([k]) => k in v.patch)) } } : v)); },
-      panel: { open: false, openPanel: (tab?: string) => { opened.push(tab ?? ""); }, close: vi.fn(), toggle: vi.fn(), ask: (q: string) => { opened.push(`ask: ${q}`); }, search: () => { opened.push("search"); } } as unknown as Panel,
+      panel: { open: false, openPanel: (tab?: string) => { opened.push(tab ?? ""); }, close: vi.fn(), toggle: vi.fn(), ask: (q: string) => { opened.push(`ask: ${q}`); }, clip: async (md: string) => { opened.push(`clip: ${md}`); }, search: () => { opened.push("search"); } } as unknown as Panel,
       toast: (msg, _warn, action) => { toasts.push({ msg, action }); },
     });
     now = r;

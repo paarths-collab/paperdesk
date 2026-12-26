@@ -68,6 +68,14 @@ describe("a question with a gap", () => {
     expect(fillGap(q.front)).toBe("A long sentence can fill working memory before it is finished.");
     expect(gapQuestion("Attention moves on when nobody holds it here.", "attention attention attention")?.front.startsWith("{{")).toBe(false);
   });
+  it("hides whole words in Hindi, with their vowel signs", () => {
+    expect(gapQuestion("एक समय चुनें और उसी समय पढ़ें।", "", "hi")?.back).toBe("चुनें");
+    expect(gapQuestion("आदत धीरे-धीरे बनती है, जल्दी में नहीं।", "", "hi")?.back).toMatch(/^(बनती|जल्दी|धीरे-धीरे)$/);
+  });
+  it("rather hides words that the sentence doesn’t say again", () => {
+    expect(gapQuestion("Take the river road when the river is low in summer.", "river river river")?.back).not.toBe("river");
+    expect(gapQuestion("So it was a river, and only a river, all the same.", "river")?.back).toBe("river");
+  });
   it("gives nothing for a sentence that says too little", () => {
     expect(gapQuestion("It was so.")).toBeNull();
     expect(gapQuestion("And so it was, as it is.")).toBeNull();

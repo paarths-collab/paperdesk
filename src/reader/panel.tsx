@@ -30,6 +30,8 @@ export interface Panel {
   search(): void;
   /** Ask a question from elsewhere (goal card): opens Ask AI and sends it. */
   ask(prompt: string, task?: AiTask, passage?: Passage | null): void;
+  /** Adds words (Markdown) to this item's notepad, without opening it. */
+  clip(md: string): Promise<void>;
   /** Esc: closes the picker, or a panel that covers the text. True if something closed. */
   escape(): boolean;
   handlers: {
@@ -99,6 +101,8 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
     setAskRequest((r) => ({ n: (r?.n ?? 0) + 1, prompt, task, passage: psg }));
     openPanel("ask");
   }, [openPanel]);
+
+  const clip = useCallback((md: string) => notepadRef.current?.clip(md) ?? Promise.reject(new Error("The notepad isn’t ready yet.")), []);
 
   const handlers: Panel["handlers"] = {
     onAsk: (s) => { setPassage({ text: s.text, section: s.section, start: s.start }); openPanel("ask"); },
@@ -246,7 +250,7 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
     </>
   );
 
-  return { open, tab, placement, openPanel, close, toggle, search, ask, escape, handlers, element };
+  return { open, tab, placement, openPanel, close, toggle, search, ask, clip, escape, handlers, element };
 }
 
 /** Drag the top of the sheet up for full height, down for half height or to close. */
