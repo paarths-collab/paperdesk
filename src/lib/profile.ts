@@ -3,6 +3,7 @@
 // changed or switched off again.
 import { colorFor, shortLabelOf } from "./meanings";
 import { canonColor } from "./palette";
+import { withoutOwn } from "../reader/layouts";
 import { DEFAULT_COMFORT, DEFAULT_GOAL, DEFAULT_MODES, DEFAULT_RECALL, DEFAULT_VOICE } from "./reading";
 import type { ReadingNeed, Settings } from "./types";
 
@@ -135,6 +136,8 @@ export function withAnswers(now: Settings, { needs, look, aids, minutes }: Answe
   const modes = { ...now.modes, guide: on.guide ? markFor(needs, now) : on.guide === false ? "off" : now.modes.guide, spotlight: on.spotlight ?? now.modes.spotlight, ruler: on.ruler ?? now.modes.ruler } as const;
   if (!same(modes, now.modes)) { s.modes = modes; s.preset = ""; } // a preset stands for exactly its own ways to read
   if (on.space && !had.space) { s.comfort = { ...now.comfort, letter: all.comfort.letter, word: all.comfort.word, para: all.comfort.para }; s.leading = all.leading; s.width = all.width; }
+  // The reader goes by a screen size's own width where there is one, so that one gives way too.
+  if (on.space && !had.space && now.layouts && Object.values(now.layouts).some((l) => l.textWidth)) s.layouts = withoutOwn(now.layouts, "textWidth");
   if (on.space === false && had.space) s.comfort = { ...now.comfort, letter: 0, word: 0 };
   if (on.questions !== undefined && on.questions !== had.questions) s.recall = { ...now.recall, questions: on.questions };
   if (on.slower !== undefined && on.slower !== had.slower) s.voice = { ...now.voice, rate: on.slower ? all.voice.rate : 1 };

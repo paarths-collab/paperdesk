@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { aidName, aidsFor, changesFor, looksFor, reasonsFor, replacesOwn, withAnswers, type Answers, leftOn } from "./profile";
+import { defaultLayouts } from "../reader/layouts";
 import { DEFAULT_COMFORT, DEFAULT_MODES, DEFAULT_RECALL, NEEDS } from "./reading";
 import { DEFAULT_SETTINGS } from "./repo";
 import type { ReadingNeed, Settings } from "./types";
@@ -61,6 +62,12 @@ describe("the aids to try", () => {
 
 describe("what the answers change", () => {
   const change = (a: Partial<Answers>, now = NEW) => changesFor(now, answers(a));
+
+  it("leaves no wider line behind that was chosen in the reader", () => {
+    const layouts = defaultLayouts(), now = { ...NEW, layouts: { ...layouts, wide: { ...layouts.wide, textWidth: "wide" as const } } };
+    expect(change({ needs: ["letters"] }, now).layouts!.wide.textWidth).toBe("");
+    expect(change({ needs: ["focus"] }, now).layouts).toBeUndefined();
+  });
 
   it("is nothing for someone who just wants to read", () => {
     expect(change({})).toEqual({});

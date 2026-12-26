@@ -11,6 +11,7 @@ import { toggleColor } from "../lib/palette";
 import { defaultPreferences } from "../lib/aiCatalog";
 import { byText, cleanup, click, flush, makeDoc, render, SETTINGS, type as enter } from "./test-utils";
 import { Toaster } from "./toast";
+import { defaultLayouts } from "../reader/layouts";
 
 beforeEach(() => {
   localStorage.clear();
@@ -144,6 +145,17 @@ describe("Settings", () => {
     vi.mocked(deps.setSettings).mockClear();
     await click(byText(el, ".pick", "Coral")); // there is room for a sixth
     expect(deps.setSettings).toHaveBeenCalledWith({ colors: ["yellow", "mint", "blue", "pink", "purple", "coral"] });
+  });
+
+  it("shows the look in use here, and the one chosen here counts from then on", async () => {
+    const layouts = defaultLayouts();
+    Object.defineProperty(window, "innerWidth", { configurable: true, value: 1280 });
+    vi.mocked(deps.getSettings).mockResolvedValue({ ...(await deps.getSettings()), look: "auto", layouts: { ...layouts, wide: { ...layouts.wide, look: "pocket" } } });
+    const el = await render(<Settings route={parseHash("#/settings")} />);
+    const chosen = () => el.querySelector('[aria-label="Reading look"] [aria-pressed="true"]')!.textContent;
+    expect(chosen()).toBe("Pocket");
+    await click(byText(el, '[aria-label="Reading look"] button', "Studio"));
+    expect(deps.setSettings).toHaveBeenLastCalledWith({ look: "studio", layouts });
   });
 
   it("shows the bookmarklet and explains local-only access", async () => {
