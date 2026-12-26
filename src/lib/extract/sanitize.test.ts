@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
 import { embedLink, sanitizeArticle } from "./sanitize";
+import { textOfHtml } from "./text";
 
 const dom = (html: string) => new DOMParser().parseFromString(`<body>${html}`, "text/html").body;
 
@@ -23,9 +24,9 @@ describe("sanitizeArticle", () => {
     expect(sanitizeArticle(`<ol type="a" start="2"><li type="i">b</li></ol><ol type="I"><li>one</li></ol><ol type="x"><li>1<ol type="1"><li>one</li></ol></li></ol><ul type="a"><li>dot</li></ul><p><a type="a" href="#x">x</a></p>`))
       .toBe(`<ol type="a" start="2"><li>b</li></ol><ol type="I"><li>one</li></ol><ol><li><p>1</p><ol type="1"><li>one</li></ol></li></ol><ul><li>dot</li></ul><p><a href="#rd-x">x</a></p>`);
   });
-  it("writes a formula without TeX out as a line that keeps its value", () => {
+  it("keeps a formula without TeX as a line of text that keeps its value", () => {
     const math = "<math><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>+</mo><msup><mn>10</mn><mn>6</mn></msup><mo>+</mo><msqrt><mn>2</mn></msqrt></math>";
-    expect(sanitizeArticle(`<p>${math}</p>`)).toBe("<p><code>1/2+10⁶+√2</code></p>");
+    expect(textOfHtml(sanitizeArticle(`<p>${math}</p>`))).toBe("1/2+10⁶+√2");
     // What stands in a formula is only ever words.
     expect(sanitizeArticle('<p><math><mtext>&lt;img src=x onerror=alert(1)&gt;</mtext></math></p>')).not.toContain("<img");
   });
@@ -45,8 +46,8 @@ describe("sanitizeArticle", () => {
     expect(out).toContain('<li value="7">a</li><li>b</li>');
     expect(out).not.toMatch(/javascript|value="[34]"/);
   });
-  it("turns h1 into h2 and math into its TeX", () => {
-    const b = dom(sanitizeArticle(`<h1>Title</h1><p>Let <math alttext="x^2"><mi>x</mi></math> be.</p>`));
+  it("turns h1 into h2, and a formula with nothing to draw into its TeX", () => {
+    const b = dom(sanitizeArticle(`<h1>Title</h1><p>Let <math alttext="x^2"></math> be.</p>`));
     expect(b.querySelector("h1")).toBeNull();
     expect(b.querySelector("h2")!.textContent).toBe("Title");
     expect(b.querySelector("p code")!.textContent).toBe("x^2");

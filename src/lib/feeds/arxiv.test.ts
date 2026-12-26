@@ -28,7 +28,7 @@ describe("a paper", () => {
     expect(paper.html).toContain("A side remark.");
     expect(paper.html).toContain('href="#rd-bib.bib1"');
     expect(paper.html).toContain('src="https://arxiv.org/html/2203.01250v3/fig.png"');
-    expect(paper.html).toContain("<code>");
+    expect(paper.html).toContain("<math");
     expect(paper.text).toContain("CC BY 4.0");
     expect(paper.text).toContain(THANKS);
   });

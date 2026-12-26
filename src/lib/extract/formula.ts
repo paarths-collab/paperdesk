@@ -137,3 +137,6 @@ export function formulaText(el: Element): string {
   // A page may put plain words in a formula, without any marks.
   return (part(el).text || el.textContent || "").replace(/\s+/g, " ").trim();
 }
+
+/** The same from the marks alone, for reading aloud: the page's own text for a formula is often TeX. */
+export const flatFormula = (el: Element): string => (part(el).text || el.textContent || "").replace(/\s+/g, " ").trim();

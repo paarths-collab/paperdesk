@@ -19,3 +19,5 @@
 :is(.rd .article-body, .ui .prose) dt{font-weight:600}
 :is(.rd .article-body, .ui .prose) dd{margin:0 0 .5em;margin-inline-start:1.2em}
 :is(.rd .article-body, .ui .prose) mark{padding:.08em .12em;border-radius:3px;background:var(--note-mark);color:inherit;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+/* A wide formula on its own line can be moved sideways. */
+:is(.rd .article-body, .ui .prose) math[display=block]{display:block math;max-width:100%;overflow-x:auto;overflow-y:hidden;padding:.3em 0}
