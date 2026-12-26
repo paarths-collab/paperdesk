@@ -268,6 +268,12 @@ describe("the sample that reads itself", () => {
     expect(marked(s.el)).toBe("to read fast");
   });
 
+  it("stands under the switches, which are what the step asks people to press", async () => {
+    const s = await trying(false, "I lose focus");
+    const aids = s.el.querySelector(".setup-aids")!, sample = s.el.querySelector(".setup-preview")!;
+    expect(aids.compareDocumentPosition(sample) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  });
+
   it("follows the switches", async () => {
     const s = await trying(false, "Letters or lines run together", "I forget what I’ve read");
     expect(s.el.querySelector(".setup-ruler")).not.toBeNull();
