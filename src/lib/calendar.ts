@@ -122,21 +122,39 @@ export interface Entry { now?: number; zone?: string; /** The item it came from.
  *  since 2020 (above the numbers given out before, and within what a calendar can hold for decades). */
 const sequence = (now: number) => Math.max(0, Math.floor((now - Date.UTC(2020, 0, 1)) / 1000));
 
-/** The action as a calendar file with its time, how it repeats, and an alarm. */
-export function ics(t: Task, { now = Date.now(), zone = zoneHere(), from = "" }: Entry = {}): string {
-  const first = firstTime(t, now), end = new Date(first + MINUTES * 60_000), rule = repeatRule(t, first), plain = zone === "UTC";
+/** One action's entry: its time, how it repeats, and an alarm. */
+function event(t: Task, first: number, now: number, zone: string, about: string): string[] {
+  const end = new Date(first + MINUTES * 60_000), rule = repeatRule(t, first), plain = zone === "UTC";
   const when = (name: string, d: Date) => (plain ? `${name}:${utc(d.getTime())}` : `${name};TZID=${zone}:${local(d)}`);
-  const about = [from && `From “${from}”`, "An action from your reading, in Paperdesk."].filter(Boolean).join("\n");
-  const lines = [
-    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Paperdesk//Actions 1.0//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
-    ...(plain ? [] : timeZoneLines(zone, new Date(first).getFullYear())),
+  return [
     "BEGIN:VEVENT", `UID:${t.id}@paperdesk`, `DTSTAMP:${utc(now)}`, `SEQUENCE:${sequence(now)}`,
     when("DTSTART", new Date(first)), when("DTEND", end), ...(rule ? [`RRULE:${rule}`] : []),
     `SUMMARY:${escapeText(t.text)}`, `DESCRIPTION:${escapeText(about)}`, "TRANSP:TRANSPARENT",
     "BEGIN:VALARM", "ACTION:DISPLAY", `DESCRIPTION:${escapeText(t.text)}`, "TRIGGER:PT0S", "END:VALARM",
-    "END:VEVENT", "END:VCALENDAR",
+    "END:VEVENT",
+  ];
+}
+
+/** A calendar file with one entry for each of these, the item each came from named in its description. */
+export function calendarOf(list: { task: Task; from?: string }[], { now = Date.now(), zone = zoneHere() }: Entry = {}): string {
+  const entries = list.map(({ task, from }) => ({ task, from, first: firstTime(task, now) }));
+  const lines = [
+    "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Paperdesk//Actions 1.0//EN", "CALSCALE:GREGORIAN", "METHOD:PUBLISH",
+    ...(zone === "UTC" || !entries.length ? [] : timeZoneLines(zone, new Date(Math.min(...entries.map((e) => e.first))).getFullYear())),
+    ...entries.flatMap(({ task, from, first }) => event(task, first, now, zone, [from && `From “${from}”`, "An action from your reading, in Paperdesk."].filter(Boolean).join("\n"))),
+    "END:VCALENDAR",
   ];
   return lines.map(fold).join("\r\n") + "\r\n";
+}
+
+/** One action as a calendar file. */
+export const ics = (t: Task, opts: Entry = {}): string => calendarOf([{ task: t, from: opts.from }], opts);
+
+/** Outlook's "new event" form, filled in. It takes no repeat, so a habit is set there by hand. */
+export function outlookLink(t: Task, { now = Date.now() }: Entry = {}): string {
+  const first = firstTime(t, now), at = (n: number) => new Date(n).toISOString().replace(/\.\d{3}/, "");
+  const p = new URLSearchParams({ path: "/calendar/action/compose", rru: "addevent", subject: t.text, startdt: at(first), enddt: at(first + MINUTES * 60_000), body: "An action from your reading, in Paperdesk." });
+  return `https://outlook.live.com/calendar/deeplink/compose?${p}`;
 }
 
 /** Google Calendar's own "new event" form, filled in. The person presses Save there. The item's name isn't sent. */

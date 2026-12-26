@@ -1,6 +1,7 @@
 // Everything to do that came out of reading: today, habits, later, some day, done. Ticking is the main thing; the
 // rest is one tap away. An item in Trash takes what is still open with it, until it comes back; what was done stays.
 // No streaks, and no red.
+import { TakeButton } from "../export/TakeButton";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { zoneHere } from "../../lib/calendar";
 import { dayStart, daysLater } from "../../lib/recall";
@@ -232,6 +233,7 @@ export default function Actions() {
             <div className="btns">
               <button type="button" className="btn" onClick={copy}><Icon name="copy" />Copy as a list</button>
               <button type="button" className="btn" onClick={todoist}><Icon name="download" />File for Todoist (CSV)</button>
+              <TakeButton scope={{}} to="calendar">Calendar and more</TakeButton>
             </div>
           </details>
         </>
