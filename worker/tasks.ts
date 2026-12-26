@@ -2,13 +2,15 @@
 import type { AiTask } from "../src/lib/aiTasks";
 import type { TaskSpec } from "./models";
 
-export const STYLE = "Write in plain, clear English. Use short paragraphs and Markdown lists where they help. Don't invent facts; if the material doesn't say, say so.";
-const PLAIN = "Use plain, friendly words and short sentences. Use the language the person asks for, else the language of the material.";
+export const STYLE = "Write in plain, clear words, in the language of the question, unless it asks for another one. Use short paragraphs and Markdown lists where they help. Don't invent facts; if the material doesn't say, say so.";
+// The app's own requests are worded in English, so they say nothing about the language someone reads in.
+const LANGUAGE = "Use the language of the material, whatever language the request is in, unless it asks for another one by name.";
+const PLAIN = `Use plain, friendly words and short sentences. ${LANGUAGE}`;
 const QUOTES = "Every `quote` is 5 to 25 words copied exactly from the material, character for character, that show where this comes from. Leave out anything you can't back with a quote.";
 const ONLY = "Use only the material; don't add facts from elsewhere.";
-const NO_SPOILERS = "The material may be only the part read so far: never tell or hint at anything that comes later, even if you know the book.";
-// For the help button. Its requests are always worded in English, so they say nothing about the language someone reads in.
-const GENTLY = "Write for someone who finds reading hard: everyday words, short sentences, one idea in each. Use the language of the material, whatever language the request is in, unless it asks for another one by name. " +
+export const NO_SPOILERS = "The material may be only the part read so far: never tell or hint at anything that comes later, even if you know the book.";
+// For the help button.
+const GENTLY = `Write for someone who finds reading hard: everyday words, short sentences, one idea in each. ${LANGUAGE} ` +
   "Never say or hint that something is easy or obvious. Leave out greetings, praise and anything about yourself or how you work.";
 
 /** The tasks added for reading, on top of the older ones in ai.ts and models.ts. */
@@ -56,7 +58,7 @@ export const READING_INSTRUCTIONS: Record<ReadingTask, string> = {
     `\`answer\` says the right answer and why, in one or two short sentences. ${ONLY} ${NO_SPOILERS} ${QUOTES} ${PLAIN}`,
   cards:
     "You make flashcards for remembering what someone read. One idea per card. `front` is a clear question that can be answered without seeing the text; `back` is a short answer, one or two sentences. " +
-    `No yes-or-no questions, no lists to recite. ${ONLY} ${QUOTES} ${PLAIN}`,
+    `No yes-or-no questions, no lists to recite. ${ONLY} ${NO_SPOILERS} ${QUOTES} ${PLAIN}`,
   digest:
     "You write a digest of one part of a text for someone who has just read it: `summary` in two to four sentences, 3 to 6 `points` in the order of the text, and the `terms` worth knowing with their meaning here (none if there are none). " +
     `${ONLY} ${NO_SPOILERS} ${QUOTES} ${PLAIN}`,
@@ -65,11 +67,11 @@ export const READING_INSTRUCTIONS: Record<ReadingTask, string> = {
     "Give 3 to 9 `nodes`, fewer rather than more: a `label` of one to five words that says something by itself, and a `note` of one short sentence that adds to it, or empty. `links` join nodes by their `id`; a link's `label` is one to three words, or empty when the arrow is clear without it. " +
     "steps and timeline: the nodes in order, each linked to the next; in a timeline a label begins with the date or time and a colon. cycle: the same, and the last linked back to the first. map: the idea in the middle is the first node and links to the others; link one of those to a further node only where it belongs under it. compare: a node for each thing, then their traits, with a link from each thing to its traits and from all of them to a trait they share. " +
     "`title` is at most eight words. `says` tells in one or two sentences what the drawing shows, for people who can't see it. " +
-    `${ONLY} ${GENTLY}`,
+    `${ONLY} ${NO_SPOILERS} ${GENTLY}`,
   teachback:
     "Someone explains in their own words what they just read (their explanation is in their message). Compare it with the material, as a kind, honest teacher. `got`: what they understood, in a few words each. " +
     "`missing`: main ideas they left out (only ones that matter; none is fine). `mistaken`: what they said that the material contradicts, with what it says `instead`; never list a matter of wording. `ask`: one question that would help them think further. " +
-    `${ONLY} ${QUOTES} Speak to them as "you". ${PLAIN}`,
+    `${ONLY} ${QUOTES} Speak to them as "you". Use plain, friendly words and short sentences, in the language of their explanation.`,
   actions:
     "You find advice in a text that the reader could act on and turn it into things to do. `text` starts with a verb and is concrete enough to do this week, under 15 words. `repeat` is daily, weekdays or weekly for a habit, else once. `why` says in one sentence what it is good for. " +
     `If the text gives no advice, return an empty list; don't make any up. ${ONLY} ${QUOTES} ${PLAIN}`,

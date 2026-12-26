@@ -4,13 +4,15 @@
 // what the AI really sent (nothing canned, nothing made up).
 import { useEffect, useRef, useState } from "react";
 import type { Doc } from "../lib/types";
-import { articleContext, sharedNote } from "../lib/aiContext";
+import { canSpoil, sharedNote } from "../lib/aiContext";
 import { updateDoc } from "../lib/repo";
 import { askAi, AiError, copyForChatGpt, engineName, OFFLINE_MESSAGE, useAiSettings, useAiUsage, type AiErrorCode, type AiModel, type AiResult, type AiTask } from "../lib/ai";
 import { useOnline } from "../lib/online";
+import { wordsOfHtml } from "../lib/words";
 import { Answer } from "../ui/Answer";
 import { explainProblem } from "../ui/AiTask";
 import { ChatInput, useChatOptions, type ChatOptions } from "../ui/ChatInput";
+import { useAiHelp } from "./aiHelp";
 import { short } from "./kit";
 import { Icon } from "./shared";
 
@@ -23,6 +25,8 @@ interface Turn {
   question: string;
   task: AiTask;
   passage?: Passage | null;
+  /** Asked with a button, in the app's own words. */
+  byButton?: boolean;
   options: ChatOptions;
   web: boolean;
   engine?: "openai";
@@ -50,6 +54,7 @@ interface Props {
 
 export function AskTab({ doc, articleText, place, passage, onClearPassage, request, clip, toast, clipText }: Props) {
   const ai = useAiSettings();
+  const help = useAiHelp();
   const usage = useAiUsage();
   const online = useOnline();
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -70,7 +75,7 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
 
   const patch = (id: number, p: Partial<Turn>) => setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, ...p } : t)));
 
-  async function ask(question: string, opts: { task?: AiTask; passage?: Passage | null; options?: ChatOptions; web?: boolean; engine?: "openai" } = {}) {
+  async function ask(question: string, opts: { task?: AiTask; passage?: Passage | null; options?: ChatOptions; web?: boolean; engine?: "openai"; byButton?: boolean } = {}) {
     const q = question.trim();
     if (!q || doc.noAi) return;
     if (busy) { toast("Wait for the current answer"); return; }
@@ -84,15 +89,16 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
       { role: "user" as const, text: t.passage ? `${t.question}\n\n(About this passage: “${short(t.passage.text, 400)}”)` : t.question },
       { role: "assistant" as const, text: t.result!.text },
     ]);
-    setTurns((ts) => [...ts, { id, question: q, task, passage: quote, options: choice, web: w, engine: opts.engine, state: "asking", text: "" }]);
+    setTurns((ts) => [...ts, { id, question: q, task, byButton: opts.byButton, passage: quote, options: choice, web: w, engine: opts.engine, state: "asking", text: "" }]);
     setDraft("");
     if (quote && opts.passage === undefined) onClearPassage();
     const ctl = new AbortController();
     running.current = ctl;
-    const context = articleContext(ai.share, { title: doc.title, text: articleText(), at: place(), passage: quote });
-    if (task === "goal" && doc.goal) context.push({ label: "My reading goal", title: "", text: doc.goal });
+    const context = help.context({ at: place(), passage: quote, ...(task === "goal" && doc.goal ? { goal: doc.goal } : {}) });
+    // A button's words are English, whatever the item is in; a question typed by hand says for itself.
+    const prompt = opts.byButton ? `${q}\n\nAnswer in the language of the material.` : q;
     try {
-      const result = await askAi({ task, prompt: q, context, history, ...choice, web: w, signal: ctl.signal, ...(opts.engine ? { engine: opts.engine } : {}) }, (soFar) => {
+      const result = await askAi({ task, prompt, context, history, ...choice, web: w, signal: ctl.signal, ...(opts.engine ? { engine: opts.engine } : {}) }, (soFar) => {
         if (!ctl.signal.aborted) patch(id, { text: soFar });
       });
       if (!ctl.signal.aborted) patch(id, { state: "done", text: result.text, result });
@@ -110,14 +116,14 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
   useEffect(() => {
     if (!request || request.n === lastReq.current) return;
     lastReq.current = request.n;
-    void ask(request.prompt, { task: request.task, passage: request.passage ?? null });
+    void ask(request.prompt, { task: request.task, passage: request.passage ?? null, byButton: true });
   }, [request]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const retry = (t: Turn, p: { model?: AiModel; engine?: "openai" } = {}) =>
-    void ask(t.question, { task: t.task, passage: t.passage ?? null, options: p.model ? { model: p.model, effort: t.options.effort } : t.options, web: t.web, engine: p.engine ?? t.engine });
+    void ask(t.question, { task: t.task, byButton: t.byButton, passage: t.passage ?? null, options: p.model ? { model: p.model, effort: t.options.effort } : t.options, web: t.web, engine: p.engine ?? t.engine });
 
   const copyChatGpt = () => {
-    copyForChatGpt({ title: doc.title || "Untitled", url: doc.url || undefined, text: articleText(), question: draft.trim() || undefined }).then(
+    copyForChatGpt({ title: doc.title || "Untitled", url: doc.url || undefined, text: (doc.html && wordsOfHtml(doc.html)) || articleText(), question: draft.trim() || undefined }).then(
       () => toast("Copied for ChatGPT. Paste it into ChatGPT or Codex."),
       (e) => toast(e instanceof Error && e.message ? e.message : "Copy blocked by the browser"),
     );
@@ -156,7 +162,7 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
       {turns.length === 0 && !doc.noAi && (
         <>
           <p className="rp-label">Ask about this article</p>
-          <p className="rp-empty">{sharedNote(ai.share, !!passage)}{web ? " Web search is on." : ""} {ai.share !== "all" && <a href="#/settings?section=privacy">Change this</a>}
+          <p className="rp-empty">{sharedNote(help.share, !!passage, canSpoil(doc))}{web ? " Web search is on." : ""} {help.share !== "all" && <a href="#/settings?section=privacy">Change this</a>}
             {ai.enabled && <> Something private? <button type="button" className="rp-link" onClick={() => keepAway(true)}>Keep this item away from AI</button></>}</p>
         </>
       )}
@@ -167,7 +173,7 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
         {turns.map((t) => (
           <li key={t.id} className={`rp-turn is-${t.state}`}>
             <p className="rp-q"><span className="sr-only">You asked: </span>{t.question}</p>
-            {t.passage && <p className="rp-quote">“{short(t.passage.text, 240)}”</p>}
+            {t.passage && <p className="rp-quote">“{short(help.words(t.passage).text, 240)}”</p>}
             {t.state === "asking" && !t.text && <p className="rp-wait" role="status">{t.web ? "Searching the web and thinking…" : "Thinking…"}</p>}
             {t.text && t.state !== "error" && <Answer text={t.text} />}
             {t.state === "stopped" && <p className="rp-meta">Stopped{t.text ? ": this answer is unfinished" : ""}.</p>}
@@ -203,14 +209,14 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
       {!doc.noAi && <form className="rp-composer" onSubmit={(e) => { e.preventDefault(); void ask(draft); }}>
         {passage && (
           <div className="rp-passage">
-            <span>About: “{short(passage.text, 140)}”</span>
+            <span>About: “{short(help.words(passage).text, 140)}”</span>
             <button type="button" className="kit-btn" aria-label="Don’t use this passage" onClick={onClearPassage}><Icon name="x" /></button>
           </div>
         )}
         {turns.length === 0 && ai.enabled && (
           <div className="rp-chips">
             {suggestions.map(([label, prompt, task]) => (
-              <button key={label} type="button" className="rp-chip" disabled={busy} onClick={() => void ask(prompt, { task })}>{label}</button>
+              <button key={label} type="button" className="rp-chip" disabled={busy} onClick={() => void ask(prompt, { task, byButton: true })}>{label}</button>
             ))}
           </div>
         )}

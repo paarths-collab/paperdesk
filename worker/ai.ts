@@ -5,7 +5,7 @@ import { AiHttpError, NOT_SET_UP, openAiError } from "./aiErrors";
 import { FetchError } from "./errors";
 import { DATA_TASKS, type DataTask } from "../src/lib/aiTasks";
 import { schemaOf } from "../src/lib/shape";
-import { READING_INSTRUCTIONS, STYLE } from "./tasks";
+import { NO_SPOILERS, READING_INSTRUCTIONS, STYLE } from "./tasks";
 import { AI_TASKS, planFor, type AiEffortChoice, type AiModelChoice, type AiTask, type Plan } from "./models";
 import { readUsage, takeUsage, type UsageEnv, type Who } from "./usage";
 
@@ -178,12 +178,13 @@ const SAFETY =
   "You can't change the person's library or notes; you only write a reply.";
 
 export const INSTRUCTIONS: Record<AiTask, string> = {
-  ask: `You help someone understand what they are reading. Answer their question using the quoted material first, and your general knowledge only where it helps (say when you do). ${STYLE}`,
-  goal: `You help someone read with a goal in mind (for example "reading for an essay on X"). Help them plan, find the parts that matter for their goal, or check what they took away, as they ask. ${STYLE}`,
+  ask: `You help someone understand what they are reading. Answer their question using the quoted material first, and your general knowledge only where it helps (say when you do). ${NO_SPOILERS} ${STYLE}`,
+  goal: `You help someone read with a goal in mind (for example "reading for an essay on X"). Help them plan, find the parts that matter for their goal, or check what they took away, as they ask. ${NO_SPOILERS} ${STYLE}`,
   "note-action":
     "You edit the person's notes as they ask (summarise, tidy up, turn into a list, improve the writing, and so on). " +
-    "Reply with only the resulting Markdown, ready to insert into the note, with no preamble or closing remarks. Keep their meaning and their voice; don't add new claims.",
-  "ask-note": `You answer questions about the person's own note, quoted below. Use the note first; say clearly when you go beyond it. ${STYLE}`,
+    "Reply with only the resulting Markdown, ready to insert into the note, with no preamble or closing remarks. Keep their meaning and their voice; don't add new claims. " +
+    `Keep to the language of the text unless they ask for a translation. ${NO_SPOILERS}`,
+  "ask-note": `You answer questions about the person's own note, quoted below. Use the note first; say clearly when you go beyond it. ${NO_SPOILERS} ${STYLE}`,
   classify:
     "You sort a saved article for a personal reading library. Reply with JSON only: the best genre from the allowed list, " +
     "up to 4 short lower-case topic tags, a neutral summary of at most two sentences (under 240 characters), and the reading level " +
@@ -365,6 +366,7 @@ export async function streamOpenAi(
       beat = setInterval(() => comment("waiting"), HEARTBEAT_MS);
       let buffer = "";
       let gotText = false;
+      let refused = false;
       let finished = false;
       let receipt: unknown;
       const finish = (obj: unknown) => {
@@ -372,6 +374,11 @@ export async function streamOpenAi(
         finished = true;
         send(controller, obj);
       };
+      // A refusal, or a finished reply with nothing in it, is not an answer.
+      const answer = (extra: Record<string, unknown>) => finish(
+        refused ? { error: "The AI didn’t want to answer this. Try other words.", code: "server" }
+          : !gotText ? { error: "No answer came. Try again.", code: "server" }
+            : { done: true, sources, model: plan.model.name, ...extra, ...extraDone });
       const handle = (data: string) => {
         if (!data || data === "[DONE]") return;
         let ev: Record<string, unknown>;
@@ -389,16 +396,21 @@ export async function streamOpenAi(
               send(controller, { t: ev.delta });
             }
             break;
+          case "response.refusal.delta":
+          case "response.refusal.done":
+            refused = true;
+            break;
           case "response.output_text.annotation.added":
             addSource(sources, ev.annotation);
             break;
           case "response.completed":
             sourcesFromResponse(sources, ev.response);
-            finish({ done: true, sources, model: plan.model.name, ...extraDone });
+            answer({});
             break;
           case "response.incomplete":
             sourcesFromResponse(sources, ev.response);
-            finish({ done: true, sources, model: plan.model.name, incomplete: true, ...extraDone });
+            refused ||= (ev.response as { incomplete_details?: { reason?: unknown } } | undefined)?.incomplete_details?.reason === "content_filter";
+            answer({ incomplete: true });
             break;
           case "response.failed":
           case "error":
@@ -425,9 +437,8 @@ export async function streamOpenAi(
         }
         if (buffer.trim()) handle(buffer.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("\n"));
         if (!finished) {
-          finish(gotText
-            ? { done: true, sources, model: plan.model.name, incomplete: true, ...extraDone }
-            : { error: "The answer from OpenAI was cut off. Try again.", code: "network" });
+          if (gotText || refused) answer({ incomplete: true });
+          else finish({ error: "The answer from OpenAI was cut off. Try again.", code: "network" });
         }
       } catch {
         finish(abort.signal.aborted

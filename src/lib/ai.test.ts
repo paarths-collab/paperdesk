@@ -1,4 +1,7 @@
+// @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { act, createElement } from "react";
+import { createRoot } from "react-dom/client";
 import type { AiSettings } from "./types";
 
 const state = vi.hoisted(() => ({
@@ -11,7 +14,7 @@ vi.mock("./repo", async () => {
 });
 vi.mock("./useLive", () => ({ useLive: () => ({ ai: state.ai }) }));
 
-import { AiError, askAi, askData, chatGptText, CHATGPT_MAX_CHARS, classifyDoc, copyForChatGpt, findFreeCopy, refreshUsage, resetAiUsageCache } from "./ai";
+import { AiError, askAi, askData, askIfUnknown, useAiSettings, chatGptText, CHATGPT_MAX_CHARS, classifyDoc, copyForChatGpt, findFreeCopy, refreshUsage, resetAiUsageCache } from "./ai";
 
 const sse = (events: unknown[]) =>
   new Response(events.map((e) => `data: ${JSON.stringify(e)}\n\n`).join(""), { headers: { "content-type": "text/event-stream" } });
@@ -245,5 +248,27 @@ describe("askData", () => {
     await expect(askData("cards", { prompt: "Make cards." })).rejects.toMatchObject({ code: "server", message: expect.stringMatching(/cut off/) });
     answer('{"questions":[]}');
     await expect(askData("cards", { prompt: "Make cards." })).rejects.toMatchObject({ code: "server", message: expect.stringMatching(/couldn’t read/) });
+  });
+});
+
+describe("answers that aren't there, and a server that hasn't told", () => {
+  it("takes an empty answer for no answer", async () => {
+    mockFetch((url) => (url === "/api/ai/usage" ? usageReply() : sse([{ done: true, sources: [], model: "GPT-6 Luna" }])));
+    await expect(askAi({ task: "ask", prompt: "hi" })).rejects.toMatchObject({ code: "server", message: "No answer came. Try again." });
+  });
+  it("doesn't take one failed look for “no key”, and looks again when help is opened", async () => {
+    let up = false;
+    mockFetch(() => (up ? usageReply() : json({ error: "no", code: "server" }, 503)));
+    const seen: { available: boolean; unknown?: true }[] = [];
+    function Probe() { seen.push(useAiSettings()); return null; }
+    const box = document.createElement("div"), root = createRoot(box);
+    await act(async () => { root.render(createElement(Probe)); });
+    await act(async () => { await refreshUsage(); });
+    expect(seen.at(-1)).toMatchObject({ available: false, unknown: true });
+    up = true;
+    await act(async () => { askIfUnknown(); await refreshUsage(); });
+    expect(seen.at(-1)).toMatchObject({ available: true });
+    expect(seen.at(-1)).not.toHaveProperty("unknown");
+    await act(async () => root.unmount());
   });
 });

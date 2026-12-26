@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { buildOpenAiBody, HEARTBEAT_MS, materialMessage, MAX_BODY_CHARS, MAX_HISTORY_TOTAL_CHARS, OPENAI_URL, parseAiInput, readJson, safetyId, streamOpenAi, whoIs } from "./ai";
+import { articleContext } from "../src/lib/aiContext";
+import { buildOpenAiBody, HEARTBEAT_MS, materialMessage, MAX_BODY_CHARS, MAX_HISTORY_TOTAL_CHARS, OPENAI_URL, parseAiInput, readJson, safetyId, streamOpenAi, whoIs, INSTRUCTIONS } from "./ai";
 import { openAiError } from "./aiErrors";
 import { resetAuthCache } from "./auth";
 import { handleRequest, type Env } from "./index";
@@ -454,5 +455,32 @@ describe("openAiError", () => {
     expect(openAiError(403).message).toMatch(/allowed/);
     expect(openAiError(404).message).toMatch(/model/);
     expect(openAiError(418).code).toBe("server");
+  });
+});
+
+describe("answers that aren't answers, spoilers and languages", () => {
+  const ask = async (stream: unknown[]) => {
+    installFetch({ [OPENAI_URL]: () => sse(stream) });
+    return events(await handleRequest(post("/api/ai", { task: "explain", prompt: "hi" }), local));
+  };
+  const refusal = { type: "response.refusal.delta", delta: "I can’t." };
+
+  it("says so when the AI declines, sends nothing, or uses up its room without a word", async () => {
+    expect(await ask([refusal, completed()])).toEqual([{ error: "The AI didn’t want to answer this. Try other words.", code: "server" }]);
+    expect(await ask([completed()])).toEqual([{ error: "No answer came. Try again.", code: "server" }]);
+    expect(await ask([{ type: "response.incomplete", response: {} }])).toEqual([{ error: "No answer came. Try again.", code: "server" }]);
+  });
+  it("tells every task that answers about a text not to spoil it, and none to write in English", () => {
+    for (const task of ["ask", "goal", "ask-note", "note-action", "cards", "visual", "explain", "recap", "quiz"] as const) expect(INSTRUCTIONS[task]).toMatch(/never tell or hint at anything that comes later/);
+    for (const [task, text] of Object.entries(INSTRUCTIONS)) {
+      expect(text, task).not.toContain("English.");
+      if (!["classify", "translate"].includes(task)) expect(text, task).toMatch(/language/);
+    }
+  });
+  it("still has the passage and the goal after long earlier answers", () => {
+    const history = Array.from({ length: 4 }, () => ({ role: "assistant", text: "a".repeat(4000) }));
+    const context = articleContext("all", { title: "Book", text: "word ".repeat(20_000), passage: { text: "the words asked about" }, goal: "An essay" });
+    const got = parseAiInput({ task: "ask", prompt: "why?", context, history }).context;
+    expect(got.map((c) => c.text).slice(0, 2)).toEqual(["the words asked about", "An essay"]);
   });
 });

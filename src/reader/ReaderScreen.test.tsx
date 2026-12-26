@@ -555,7 +555,7 @@ describe("Ask AI", () => {
     await act(async () => { q<HTMLFormElement>(".rp-composer")!.requestSubmit(); await settle(); });
     const req = ai.askAi.mock.calls[0][0];
     expect(req).toMatchObject({ task: "ask", prompt: "Why?", model: "deeper", web: true });
-    expect(req.context).toEqual([expect.objectContaining({ label: "Article" }), { label: "Selected passage", title: "Introduction", text: "pencil" }]);
+    expect(req.context).toEqual([{ label: "Selected passage", title: "Introduction", text: "pencil" }, expect.objectContaining({ label: "Article" })]);
     expect(q(".rp-answer")!.textContent).toBe("Pencils make a sound.");
     expect(q(".rp-engine")!.textContent).toBe("GPT-6 Luna · OpenAI key · web search");
     const links = [...container.querySelectorAll<HTMLAnchorElement>(".rp-sources a")];
@@ -631,7 +631,30 @@ describe("Ask AI", () => {
     expect(q(".rp-ask .rp-state")!.textContent).toContain("AI is switched off");
     expect(q<HTMLAnchorElement>(".rp-ask .rp-state a")!.getAttribute("href")).toBe("#/settings?section=ai");
     await act(async () => { byText(".goalcard .chip", "Am I on track?")!.click(); await settle(); });
-    expect(ai.askAi).toHaveBeenCalledWith(expect.objectContaining({ task: "goal", prompt: "Am I on track for my goal: Learn about pencils" }), expect.any(Function));
+    expect(ai.askAi).toHaveBeenCalledWith(expect.objectContaining({ task: "goal", prompt: expect.stringMatching(/^Am I on track for my goal: Learn about pencils\n/) }), expect.any(Function));
+  });
+
+  it("keeps to “only words you select” from the very first press, before the screen has the choice", async () => {
+    ai.useAiSettings.mockReturnValue({ enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", sort: false, available: true });
+    repo.getSettings.mockResolvedValue({ ...SETTINGS, ai: { ...SETTINGS.ai, share: "passage" } });
+    repo.getDoc.mockResolvedValue({ ...DOC, goal: "Learn about pencils" });
+    ai.askAi.mockResolvedValue({ text: "Yes.", sources: [], engine: "openai", modelName: "GPT-6 Luna" });
+    await render(<ReaderScreen docId="d1" />);
+    await openAsk();
+    await act(async () => { byText(".goalcard .chip", "Am I on track?")!.click(); await settle(); });
+    expect(ai.askAi.mock.calls[0][0].context).toEqual([{ label: "My reading goal", title: "", text: "Learn about pencils" }]);
+  });
+
+  it("sends nothing of a story from beyond the place being read", async () => {
+    repo.getDoc.mockResolvedValue({ ...DOC, kind: "book", goal: "Enjoy it" });
+    ai.askAi.mockResolvedValue({ text: "Yes.", sources: [], engine: "openai", modelName: "GPT-6 Luna" });
+    await render(<ReaderScreen docId="d1" />);
+    await openAsk();
+    await act(async () => { byText(".goalcard .chip", "Am I on track?")!.click(); await settle(); });
+    const read = ai.askAi.mock.calls[0][0].context.at(-1);
+    expect(read.label).toMatch(/^What has been read so far/);
+    expect(read.text).toContain("pencil makes");
+    expect(read.text).not.toContain("Scribes");
   });
 
   it("sends nothing of an item that is kept away from the AI, and says so", async () => {

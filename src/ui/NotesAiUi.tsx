@@ -33,7 +33,7 @@ export async function aboutNote(docId: string, title: string, doc: unknown): Pro
   const [d, { ai }] = await Promise.all([docId ? nd.getDoc(docId).catch(() => undefined) : undefined, nd.getSettings()]), article = articleFor(ai.share, d);
   return [
     { label: "Note", title, text: docToMarkdown(withoutQuotesFrom(doc, away)).slice(0, 40_000) || "(The note is empty.)" },
-    ...(article ? [{ ...article, label: `${article.label === "Article" ? "The" : "Part of the"} article this note belongs to` }] : []),
+    ...(article ? [{ ...article, label: article.label === "Article" ? "The article this note belongs to" : `This note’s article. ${article.label}` }] : []),
   ];
 }
 

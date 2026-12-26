@@ -99,8 +99,8 @@ export function stopsIn(root: Element, offsetOf: (node: Node, offset: number) =>
 }
 
 /** A footnote's number or sign: 1, [12], [a], *, †, ↩. */
-const SIGN = /^[\s[({]*(?:\d{1,4}(?:\s*[,–-]\s*\d{1,4})*|[a-z]|[ivx]{1,5}|[*†‡§¶#^↑↩⤴]+[\ufe0e\ufe0f]?)[\s\])}]*$/i;
-const BRACKETED = /^\[[^\]]{1,40}\]$/;
+export const SIGN = /^[\s[({]*(?:\d{1,4}(?:\s*[,–-]\s*\d{1,4})*|[a-z]|[ivx]{1,5}|[*†‡§¶#^↑↩⤴]+[\ufe0e\ufe0f]?)[\s\])}]*$/i;
+export const BRACKETED = /^\[[^\]]{1,40}\]$/;
 /** Where a link inside the page leads. */
 function targetOf(a: HTMLAnchorElement): Element | null {
   let id = a.getAttribute("href")!.slice(1);
@@ -161,12 +161,12 @@ const UNSEEN = /[\u00ad\u200b\u2060\ufeff]/;
 const SUM = /\((?=[^)]*[-+−×·*/=])(?=[^)]*\p{L})(?:\p{L}?[^\p{L}()])*\p{L}?\)$/u;
 const BASE = /(?:^|[\s(=+×·/*-])(?:10|\d|[b-hj-z]|[cdkm]m|mc|ft|mi)$/i, LOW = /(?:^|[\s(=+×·/*-])(?:10|\d|[a-z])$/;
 /** 10⁶, km², 2ⁿ and (a + b)², but not the note after a word or a year. */
-function isPower(raised: string, before: string): boolean {
+export function isPower(raised: string, before: string): boolean {
   const figure = /^[-−–]?\d{1,3}$/.test(raised);
   return (figure || /^[kmnx]$/.test(raised)) && (SUM.test(before) || (figure ? BASE : LOW).test(before));
 }
 /** "Mʳ Smith" in an old book, "nᵒ 5" and "XIXᵉ siècle" in French: the raised letters belong to the word. After a whole word they are a note's. */
-const isEnding = (raised: string, before: string, english: boolean) =>
+export const isEnding = (raised: string, before: string, english: boolean) =>
   /^\p{L}+$/u.test(raised) && (english ? /(?:^|[^\p{L}\p{N}])\p{L}\.?$/u : /(?:^|[^\p{L}\p{N}])(?:\p{L}|[IVXLCDM]+|\d+)\.?$/u).test(before);
 const FORMULA = /\\[a-z]+|[\^_]/i, ODD = /[\\{}<>;=|^]|\(\)/;
 const raised = (t: string) => { const n = t.replace(/^[−–]/, "-"); return n === "2" ? "squared" : n === "3" ? "cubed" : `to the power of ${n.replace("-", "minus ")}`; };

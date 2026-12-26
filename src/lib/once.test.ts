@@ -47,4 +47,11 @@ describe("asking once", () => {
     study.rows.set("secret:digest:0", { data: DIGEST, by: "Before" });
     expect((await askOnce("digest", { docId: "secret", key: "0" }, { prompt: "p" })).by).toBe("Before");
   });
+  it("shows an answer that stopped at its limit, and doesn't keep it", async () => {
+    ai.askAi.mockResolvedValue({ text: "Your eyes go on but", modelName: "Test", incomplete: true });
+    expect(await writeOnce("explain", { docId: "d", key: "cut" }, { prompt: "p" })).toEqual({ data: "Your eyes go on but", by: "Test", cut: true, kept: false });
+    await writeOnce("explain", { docId: "d", key: "cut" }, { prompt: "p" });
+    expect(ai.askAi).toHaveBeenCalledTimes(2);
+    expect(study.keep).not.toHaveBeenCalled();
+  });
 });
