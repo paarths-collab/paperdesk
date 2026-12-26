@@ -1,4 +1,6 @@
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { clearCopies, type Target } from "../lib/forever";
+import { Forever } from "./Forever";
 import { db, type Revision } from "../lib/db";
 import { useLive } from "../lib/useLive";
 import { listRevisions, onSnapshotProblem, restoreRevision, restoreSnapshot, safetySnapshot, snapshotLibrary, snapshotProblem } from "../lib/recovery";
@@ -45,6 +47,15 @@ export function Recovery() {
     if (r.saved) toast("Snapshot saved");
     else toast(r.skipped === "unchanged" ? "No changes since the last snapshot" : "No snapshot was needed just now");
   }
+  const [asking, setAsking] = useState<Target[] | null>(null);
+  const heading = useRef<HTMLHeadingElement>(null), asker = useRef<HTMLElement | null>(null);
+  const ask = (targets: Target[]) => { asker.current = document.activeElement as HTMLElement; setAsking(targets); };
+  // The row that asked is gone once it is deleted: the heading takes its place.
+  const answered = (deleted: boolean) => { if (deleted) asker.current = heading.current; setAsking(null); };
+  // Only once the dialog is gone can the page behind it take the focus.
+  useEffect(() => { if (!asking) asker.current?.focus(); }, [asking]);
+  // Finishes what a closed tab may have left in the copies when something was deleted for good.
+  useEffect(() => { void clearCopies().catch(() => {}); }, []);
   let notes = 0;
   const history = versions.filter((v) => v.reason !== "sync-conflict" && (v.table !== "notes" || !!noteId || ++notes <= NOTE_VERSIONS));
   const nameOf = (row: any) => row.title || row.name || hideGap(row.front || "") || row.text?.slice(0, 80) || "Untitled";
@@ -63,12 +74,17 @@ export function Recovery() {
       </li>)}</ul>
     </section>}
     <DictationRecovery />
-    <section className="card panel"><h2>Trash</h2>
+    <section className="card panel"><h2 ref={heading} tabIndex={-1}>Trash</h2>
       {!trash.length ? <p className="muted">Nothing in Trash.</p> : <ul className="recovery-list">{trash.map((item) => <li key={`${item.table}:${item.id}`}>
         <div><b>{item.title}</b><p className="muted small">{KIND[item.table]} · {new Date(item.deletedAt).toLocaleString()}</p>
           {!item.canRestore && <p className="muted small">This older deletion has no saved article text. Reimport the original to recover its kept highlights.</p>}</div>
-        <button className="btn" disabled={busy || !item.canRestore} onClick={() => void run(async () => { await restoreFromTrash(item.table, item.id); toast("Restored from Trash"); })}>Restore</button>
+        <div className="recovery-actions">
+          <button className="btn" disabled={busy || !item.canRestore} onClick={() => void run(async () => { await restoreFromTrash(item.table, item.id); toast("Restored from Trash"); })}>Restore</button>
+          <button className="btn ghost" disabled={busy} aria-label={`Delete for good: ${item.title}`} onClick={() => ask([item])}>Delete for good…</button>
+        </div>
       </li>)}</ul>}
+      {trash.length > 0 && <button className="btn ghost recovery-empty" disabled={busy} onClick={() => ask(trash)}>Empty Trash…</button>}
+      {asking && <Forever targets={asking} onClose={answered} />}
     </section>
     <section className="card panel"><h2>{noteId ? "Note history" : "Version history"}</h2>
       <p className="muted">Earlier note versions are kept as you write. Recovered note copies also appear in Notes.</p>

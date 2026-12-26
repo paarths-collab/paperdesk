@@ -1,6 +1,7 @@
 // Backups and moving data in: a JSON backup of everything, a Markdown file of every highlight and note,
 // importing a backup (merge, newer wins), and importing the prototype's export (library.html's
 // "Export for the new app" button).
+import { isGone } from "./gone";
 import { resolve, type IdeaEdit } from "./concepts";
 import { passageWords } from "./highlightWords";
 import type { Doc, Folder, Highlight, Note, Position, Settings } from "./types";
@@ -31,7 +32,7 @@ export interface Backup extends StudyLists {
 }
 
 const hex = async (bytes: BufferSource): Promise<string> => [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((n) => n.toString(16).padStart(2, "0")).join("");
-const checksum = (value: unknown) => hex(new TextEncoder().encode(JSON.stringify(value)));
+export const checksum = (value: unknown) => hex(new TextEncoder().encode(JSON.stringify(value)));
 
 type Table = { toArray(): Promise<unknown[]>; each(f: (row: unknown) => void): Promise<void> };
 /** Row by row: taking a whole table in one go stops the page for as long as that takes. */
@@ -58,7 +59,12 @@ export function readLibrary(d: ReaderDB, light = false) {
 }
 
 async function collect(light: boolean): Promise<Backup> {
-  const { docs, highlights, positions, settings: rawSettings, folders, notes, revisions, study } = await readLibrary(db(), light);
+  const library = await readLibrary(db(), light);
+  // What was deleted for good leaves no trace in a copy: its empty marker stays out.
+  const here = <T,>(rows: T[]) => rows.filter((r) => !isGone(r));
+  const { settings: rawSettings, revisions } = library;
+  const [docs, highlights, positions, folders, notes] = [here(library.docs), here(library.highlights), here(library.positions), library.folders, here(library.notes)];
+  const study = Object.fromEntries(Object.entries(library.study).map(([t, rows]) => [t, here(rows as object[])])) as unknown as StudyLists;
   return {
     app: "paperdesk",
     version: 1,

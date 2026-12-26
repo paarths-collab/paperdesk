@@ -1,3 +1,5 @@
+import { Everything } from "./export/Everything";
+import { TakeButton } from "./export/TakeButton";
 import { useService, voiceName } from "../lib/service";
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { AiEffort, AiEngine, Settings as SettingsT } from "../lib/types";
@@ -245,13 +247,18 @@ function Backup() {
   return (
     <Section id="backup" title="Back up and restore" lead="Sync also shares edits and deletions. Download a separate backup regularly to protect your library.">
       <div className="set-row">
-        <div><b>Everything</b><p className="muted">Articles, highlights, notes, folders and settings in one file. Last full backup: {ago(last)}.</p>
+        <div><b>Everything</b><p className="muted">Articles, highlights, notes, folders and settings in one file, the one complete copy that can be put back. Last full backup: {ago(last)}.</p>
           {files > 0 && <p className="muted">{count(files, "original file")} ({size(bytes)}) {files === 1 ? "isn’t" : "aren’t"} in it. Keep your own copies: larger pictures come from them.</p>}</div>
         <button className="btn primary" type="button" onClick={exportJson} disabled={!!busy}><Icon name="download" />{busy === "json" ? "Preparing…" : "Export everything (JSON)"}</button>
       </div>
       <div className="set-row">
         <div><b>Notes only</b><p className="muted">Readable anywhere, but not a full backup. Voice recordings aren’t in either file; download their audio from Recovery.</p></div>
         <button className="btn" type="button" onClick={exportMd} disabled={!!busy}><Icon name="note" />{busy === "md" ? "Preparing…" : "Export notes (Markdown)"}</button>
+      </div>
+      <Everything />
+      <div className="set-row">
+        <div><b>Take it elsewhere</b><p className="muted">Highlights, notes, cards and actions for Obsidian, Notion, Anki, your calendar and more.</p></div>
+        <TakeButton scope={{}} />
       </div>
       <div className="set-row">
         <div><b>Bring a backup in</b><p className="muted">Importing merges: nothing is deleted, and where an item exists in both, the newer copy wins. The file from the first prototype (“Export for the new app”) can be opened here too.</p></div>

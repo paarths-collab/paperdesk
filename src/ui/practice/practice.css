@@ -28,6 +28,8 @@
 .ui .pr-row:hover span { text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 4px; }
 .ui .pr-rows > * { border-bottom: 1px solid var(--rule); }
 .ui a.pr-row { border-radius: 0; }
+/* The row that is a button among links. */
+.ui button.pr-row { width: 100%; border-inline: 0; border-top: 0; border-radius: 0; background: none; font-family: inherit; text-align: start; }
 .ui .pr-fold > .pr-row .i { transform: rotate(90deg); }
 .ui .pr-fold[open] > .pr-row .i { transform: rotate(-90deg); }
 .ui .pr-fold > :not(summary) { margin: 0 4px 16px; font-size: 15px; line-height: 1.5; }

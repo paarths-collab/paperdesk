@@ -558,6 +558,15 @@ async function check() {
       }
       await press('Clear the selection');
     });
+    await step('an item and what was marked in it go along as a file', async () => {
+      await go(`#/item/${item}`);
+      await press('Take it with you');
+      await press('Obsidian');
+      await page.locator('.take-preview').waitFor();
+      const [file] = await Promise.all([page.waitForEvent('download'), press('Save file')]);
+      assert.match(await readFile(await file.path(), 'utf8'), /^---\ntitle: /);
+      await page.keyboard.press('Escape');
+    });
     await step('highlights from a Kindle file come in, once', async () => {
       const clippings = 'Walden (Henry David Thoreau)\r\n- Your Highlight on Location 12-13 | Added on Tuesday, March 5, 2024 9:00:00 AM\r\n\r\nI went to the woods because I wished to live deliberately.\r\n==========\r\n';
       const bring = async () => {
@@ -749,6 +758,20 @@ async function check() {
         await page.waitForTimeout(500);
         await look(page, `Share as a picture (${size})`);
         await page.keyboard.press('Escape');
+        // Taking it elsewhere.
+        await go(`#/item/${item}`);
+        await page.getByRole('button', { name: 'Take it with you' }).click();
+        await page.locator('.take-preview').waitFor();
+        await look(page, `Take it with you (${size})`);
+        await page.keyboard.press('Escape');
+        // The question before something is deleted for good.
+        await table(page, 'notes', [{ id: `binned-${size === 'phone' ? 1 : 2}`, title: 'An old list', text: 'x', doc: { type: 'doc', content: [] }, pinned: false, docId: '', tags: [], quotes: [], created: Date.now(), updatedAt: Date.now(), deleted: true }]);
+        await go('#/recovery');
+        await page.reload();
+        await page.getByRole('button', { name: 'Empty Trash…' }).click();
+        await page.getByText('This can’t be undone.').waitFor();
+        await look(page, `Delete for good (${size})`);
+        await page.getByRole('button', { name: 'Cancel' }).click();
         // A highlighted sentence, faded above the one being read.
         const [marked] = await table(page, 'highlights');
         await go(`${read}?h=${marked.id}`);

@@ -1,6 +1,7 @@
 // The library, local-first: every read and write goes to this device's database (db.ts) for the
 // personal library. Every write stamps updatedAt; the outbox makes offline changes durable.
 // Deletes are soft (deleted: true) for recovery; the list functions hide deleted rows.
+import { isGone } from "./gone";
 import { DEFAULT_COLORS, HL_COLORS, MAX_COLORS, canonColor } from "./palette";
 import { validMeanings } from "./meanings";
 import { DEFAULT_READING, mergeComfort, mergeGoal, mergeModes, mergeRecall, mergeVoice, validNames, validNeeds } from "./reading";
@@ -302,7 +303,7 @@ let places: { db: ReaderDB; rev: unknown; all: Promise<Place[]> } | null = null;
 export async function docPlaces(): Promise<Place[]> {
   const d = db(), rev = (await d.meta.get("docsRev"))?.value ?? 0;
   if (!places || places.db !== d || places.rev !== rev) {
-    const out: Place[] = [], look = { db: d, rev, all: Promise.resolve(d.docs.each((x) => { out.push({ id: x.id, title: x.title, folderId: x.folderId, noAi: x.noAi, deleted: x.deleted, tags: x.tags, lang: x.lang }); })).then(() => out) };
+    const out: Place[] = [], look = { db: d, rev, all: Promise.resolve(d.docs.each((x) => { out.push({ id: x.id, title: x.title ?? "", folderId: x.folderId ?? "", noAi: x.noAi, deleted: x.deleted, tags: x.tags ?? [], lang: x.lang }); })).then(() => out) };
     places = look;
     look.all.catch(() => { if (places === look) places = null; });
   }
@@ -647,7 +648,7 @@ export function getPosition(docId: string): Promise<Position | undefined> {
 export async function showReading(d: ReaderDB, p: Position): Promise<boolean> {
   if (p.progress === undefined && p.openedAt === undefined) return false;
   const doc = await d.docs.get(p.docId);
-  if (!doc) return false;
+  if (!doc || isGone(doc)) return false;
   const progress = p.progress ?? doc.progress, openedAt = Math.max(doc.openedAt, p.openedAt ?? 0);
   if (progress === doc.progress && openedAt === doc.openedAt) return false;
   await d.docs.put({ ...doc, progress, openedAt });
@@ -674,6 +675,7 @@ export function deviceName(): string {
 export function setPosition(p: Position): Promise<void> {
   return write((d) =>
     d.transaction("rw", [d.positions, d.docs, d.outbox, d.meta], async () => {
+      if (isGone(await d.docs.get(p.docId))) return;
       const old = await d.positions.get(p.docId);
       const moved = p.progress !== undefined && movedOn(old?.progress, p.progress);
       const row = normalizePosition({ ...old, ...p, openedAt: p.openedAt ?? old?.openedAt, progress: moved ? p.progress : old?.progress, by: p.by ?? deviceName(), updatedAt: stamp(old?.updatedAt) });
@@ -1001,6 +1003,13 @@ export interface Merged {
   /** The file's settings, when its look differs from one the person chose here. */
   look?: Settings;
 }
+/** The row here that a file's row is weighed against. A marker is no rival: what the file holds takes its place. */
+function givingWay<T extends { updatedAt: number }>(x: { updatedAt: number }, old: T | undefined): T | undefined {
+  if (!old || !isGone(old)) return old;
+  x.updatedAt = Math.max(x.updatedAt, old.updatedAt + 1);
+  return undefined;
+}
+
 export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positions: Position[]; settings: Settings | null; folders?: Folder[]; notes?: Note[]; revisions?: Revision[] } & { [T in StudyTable]?: StudyRows[T][] }): Promise<Merged> {
   return write((d) =>
     d.transaction("rw", [d.docs, d.contents, d.folders, d.highlights, d.positions, d.settings, d.notes, d.outbox, d.meta, d.revisions, ...STUDY_TABLES.map((t) => d[t])], async () => {
@@ -1016,8 +1025,9 @@ export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positio
       for (const raw of input.docs) {
         const x = normalizeDoc(raw);
         delete x.apart; // a file holds whole items; only this device's own rows point to a text kept apart
-        if (!x.id) continue;
-        const old = await d.docs.get(x.id);
+        if (!x.id || isGone(x)) continue;
+        let old = await d.docs.get(x.id);
+        if (old && isGone(old)) { x.updatedAt = Math.max(x.updatedAt, old.updatedAt + 1); old = undefined; }
         if (old && old.updatedAt >= x.updatedAt) {
           if (old.deleted && !x.deleted) inTrash++;
           continue;
@@ -1030,8 +1040,8 @@ export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positio
       if (docChanged) await bumpDocsRev(d);
       for (const raw of input.highlights) {
         const x = normalizeHighlight(raw);
-        if (!x.id || !x.docId) continue;
-        const old = await d.highlights.get(x.id);
+        if (!x.id || !x.docId || isGone(x)) continue;
+        const old = givingWay(x, await d.highlights.get(x.id));
         if (old && old.updatedAt >= x.updatedAt) continue;
         await d.highlights.put(old ? keepUnsaid("highlights", x, old, raw) : x);
         await queue(d, "highlights", x.id);
@@ -1039,8 +1049,8 @@ export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positio
       }
       for (const raw of input.positions) {
         const x = normalizePosition(raw);
-        if (!x.docId) continue;
-        const old = await d.positions.get(x.docId);
+        if (!x.docId || isGone(x)) continue;
+        const old = givingWay(x, await d.positions.get(x.docId));
         if (old && old.updatedAt >= x.updatedAt) continue;
         await d.positions.put(x);
         await queue(d, "positions", x.docId);
@@ -1063,8 +1073,8 @@ export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positio
       }
       for (const raw of input.notes || []) {
         const x = normalizeNote(raw);
-        if (!x.id) continue;
-        const old = await d.notes.get(x.id);
+        if (!x.id || isGone(x)) continue;
+        const old = givingWay(x, await d.notes.get(x.id));
         if (old && old.updatedAt >= x.updatedAt) continue;
         if (old) await keepRevision(d, "notes", old, "restore");
         await d.notes.put(x);
@@ -1074,8 +1084,8 @@ export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positio
       for (const table of STUDY_TABLES) {
         for (const raw of input[table] || []) {
           const x = normalizeStudy(table, raw) as { id: string; updatedAt: number };
-          if (!x.id) continue;
-          const old = await d[table].get(x.id);
+          if (!x.id || isGone(x)) continue;
+          const old = givingWay(x, await d[table].get(x.id));
           if (old && old.updatedAt >= x.updatedAt) continue;
           await (d[table] as { put(row: unknown): Promise<unknown> }).put(x);
           await queue(d, table, x.id);

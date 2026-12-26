@@ -1,5 +1,6 @@
 // An item's own page: what it is, how far you are, its highlights and notepad, what is related, and a form to
 // correct any of it. Reading itself happens in the reader; this page is about the item.
+import { TakeButton } from "./export/TakeButton";
 import { SummaryBy } from "./SummaryBy";
 import { passageWords } from "../lib/highlightWords";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
@@ -225,6 +226,7 @@ function Overview({ doc: d, docs, marks, note, related, keep }: { doc: Doc; docs
         )}
         <Suspense fallback={null}><OpenOnPhone doc={d} /></Suspense>
         {docs.length > 1 && <a className="btn wide" href={hrefFor.explore({ compare: d.id })}>Compare with another item</a>}
+        <TakeButton scope={{ docId: d.id }} className="btn wide" />
         <Activity times={[d.addedAt, ...marks.map(h => h.created), ...(note ? [note.created] : [])]} />
         {related.length > 0 && (
           <section className="d-related">

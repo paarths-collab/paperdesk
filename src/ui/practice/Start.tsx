@@ -1,4 +1,5 @@
 // Before a sitting: how much there is for today and one large button. Everything else waits behind "Options" and below.
+import { TakeButton } from "../export/TakeButton";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { undoMade } from "../../reader/after/made";
 import type { Card, Highlight, Settings } from "../../lib/types";
@@ -48,6 +49,7 @@ export function Start({ which, settings, back, onBegin }: Props) {
           <Options shelf={shelf} which={which} perDay={settings.recall.perDay} now={now} />
           <a className="pr-row" href={hrefFor.practice({ view: "all" })}><span>All cards</span><Icon name="chevron" /></a>
           <HowItGoes cards={shelf.cards} now={now} />
+          <TakeButton scope={which.docId ? { docId: which.docId } : {}} to="anki" className="pr-row pr-take"><span>Take your cards with you</span><Icon name="chevron" /></TakeButton>
         </div>
       </> : <NoCards shelf={shelf} settings={settings} onWrite={() => setWriting(true)} onMade={(list) => { setMade(list); top.current?.focus(); }} />)}
       <div role="status">{made.length > 0 && <Made list={made} onDone={() => setMade([])} />}</div>

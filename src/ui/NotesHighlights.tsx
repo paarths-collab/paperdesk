@@ -4,6 +4,7 @@
 import { passageWords } from "../lib/highlightWords";
 import { lazy, Suspense, useCallback, useDeferredValue, useMemo, useRef, useState } from "react";
 import type { Highlight } from "../lib/types";
+import type { Scope } from "../lib/export/base";
 import { docToText, quotesInDoc, titleFromText } from "../lib/notesMarkdown";
 import { allHighlights, docPlaces, getSettings, listCards, listFolders, newNote, removeCard, removeTask, saveNote, useLive } from "./notesDeps";
 import { colorFor, DEFAULT_MEANINGS, plainColor } from "../lib/meanings";
@@ -72,6 +73,8 @@ function NoHighlights() {
   );
 }
 
+const TakeSheet = lazy(() => import("./export/Sheet"));
+
 type Open = { edit: HlRow } | { kind: HlRow[] } | { tag: HlRow[] } | { picture: HlRow } | { tags: true } | null;
 const NONE: ReadonlySet<string> = new Set();
 
@@ -92,6 +95,7 @@ export function HighlightsView({ params }: { params: URLSearchParams }) {
   const withCard = useLive(async () => (f.nocard ? new Set((await listCards()).map((c) => c.highlightId)) : NONE), [f.nocard, hs], NONE);
   const aiOn = useAiOn();
   const [picked, setPicked] = useState<Set<string>>(new Set()), [draft, setDraft] = useState(false), [busy, setBusy] = useState(false);
+  const [take, setTake] = useState<Scope | null>(null);
   const [open, setOpen] = useState<Open>(null), { said, say, clear } = useSaid(), { line, run } = useCounting();
   const putBack = (undo: (told?: Told) => unknown) => () => run("Putting back", async (told) => { await undo(told); });
   const meanings = settings?.meanings ?? DEFAULT_MEANINGS, colors = settings?.colors ?? DEFAULT_COLORS;
@@ -225,6 +229,7 @@ export function HighlightsView({ params }: { params: URLSearchParams }) {
   if (hs === undefined || items === undefined) return <div className="hl-view" aria-busy="true" />;
   return (
     <div className="hl-view">
+      {take && <Suspense fallback={null}><TakeSheet scope={take} onClose={() => setTake(null)} /></Suspense>}
       {rows.length === 0 ? (
         <NoHighlights />
       ) : (
@@ -242,6 +247,7 @@ export function HighlightsView({ params }: { params: URLSearchParams }) {
                   { label: "Copy as Markdown", icon: <Icon name="copy" />, run: () => copy(toMarkdown(shown, meanings), `${many(shown.length, "highlight")} copied`) },
                   { label: "Download as Markdown", icon: <Icon name="download" />, run: () => file(toMarkdown(shown, meanings), "text/markdown", "md") },
                   { label: "Download as a table (CSV)", icon: <Icon name="table" />, run: () => file(toCsv(shown, meanings), "text/csv", "csv") },
+                  { label: "Obsidian, Notion and more…", icon: <Icon name="share" />, run: () => setTake(shown.length === rows.length ? {} : { highlightIds: shown.map((r) => r.h.id) }) },
                 ]}><Icon name="download" /><span className="hl-export-word">Export</span></Menu>
               </>
             ) : null}

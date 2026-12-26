@@ -1,0 +1,50 @@
+// The one question before something is deleted for good: it names what goes, and offers a backup first.
+import { useEffect, useRef, useState } from "react";
+import { deleteForGood, whatGoes, type Loss, type Target } from "../lib/forever";
+import { downloadBackup } from "./backup";
+import { messageFor } from "./errors";
+import { toast } from "./toast";
+import "./export/export.css";
+
+const count = (n: number, one: string, many = `${one}s`) => (n ? `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}` : "");
+const list = (parts: string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] ?? "");
+
+export function lossText({ names, items, highlights, notes, cards, actions }: Loss): string {
+  const single = names.length === 1;
+  const what = single ? `“${names[0].length > 90 ? `${names[0].slice(0, 90)}…` : names[0]}”` : `Everything in Trash`;
+  const own = (n: number, table: boolean) => (single && table && n === 1 && !items ? 0 : n);
+  const rest = list([
+    single ? "" : count(items, "item"), count(own(highlights, true), "highlight"), count(own(notes, true), "note"), count(own(cards, true), "card"), count(own(actions, true), "action"),
+  ].filter(Boolean));
+  const said = `${what}${rest ? `${single ? " with " : ": "}${rest}` : ""}`;
+  // A passage often ends with its own full stop.
+  return `${said}${/[.!?।…]”$/.test(said) ? "" : "."} On all your devices. This can’t be undone.`;
+}
+
+export function Forever({ targets, onClose }: { targets: Target[]; onClose(deleted: boolean): void }) {
+  const [loss, setLoss] = useState<Loss | null>(null);
+  const [busy, setBusy] = useState(false);
+  const box = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const d = box.current!;
+    if (d.showModal) d.showModal(); else d.setAttribute("open", "");
+    whatGoes(targets).then(setLoss, (e) => { toast(messageFor(e), true); onClose(false); });
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const go = async () => {
+    setBusy(true);
+    try { await deleteForGood(targets); toast("Deleted for good"); onClose(true); } catch (e) { toast(messageFor(e), true); onClose(false); }
+  };
+  return (
+    <dialog ref={box} className="take" aria-labelledby="forever-h" aria-describedby="forever-t" onClose={() => onClose(false)}>
+      <div className="take-in">
+        <div className="take-head"><h2 id="forever-h">Delete for good?</h2></div>
+        <div className="take-body" aria-live="polite"><p id="forever-t" dir="auto">{loss ? lossText(loss) : "Looking…"}</p></div>
+        <div className="take-foot">
+          <button type="button" className="btn" autoFocus onClick={() => onClose(false)}>Cancel</button>
+          <button type="button" className="btn" disabled={busy} onClick={() => void downloadBackup().catch((e) => toast(messageFor(e), true))}>Save a backup first</button>
+          <button type="button" className="btn forever-go" disabled={busy || !loss} onClick={() => void go()}>Delete for good</button>
+        </div>
+      </div>
+    </dialog>
+  );
+}
