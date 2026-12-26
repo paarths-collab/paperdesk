@@ -12,10 +12,12 @@ This is the honest list. Every feature that was asked for is here, with where it
 
 | Milestone | What it is about | Where it stands |
 |---|---|---|
-| 1 · Core reading | read anything, read your way, remember, keep going, offline | built, in review |
-| 2 · Remember and act | explain it back, actions and habits, insights, ideas, main points, highlights from other readers | ⏭️ next |
+| 1 · Core reading | read anything, read your way, remember, keep going, offline | built, reviewed, being repaired |
+| 2 · Remember and act | explain it back, actions and habits, insights, ideas, main points, highlights from other readers | being built |
 | 3 · AI help and knowledge map | ask the book, ask your library, people, languages, map of ideas, podcast, dictionary, voice | ⏭️ |
 | 4 · Imports, exports, integrations | newsletters, feeds, free books, Drive and Dropbox, scans, exports, other apps | ⏭️ |
+| 5 · Advanced features | what makes daily reading better still, such as PDF pages as they were printed | ⏭️ to be planned after 4 |
+| 6 · Production | accounts for many people, limits per person, payments, scale | ⏭️ on the owner's word: features come first |
 
 ## Milestone 1 · Core reading
 
@@ -214,7 +216,7 @@ The number in brackets is the milestone.
 - **What you read stays yours.** The library lives on your device. The server only stores what you choose to sync, and there is no tracking.
 - **Copy protection is respected.** Protected books are recognised and named, with the honest ways that remain.
 - **Subscribers' articles** keep their link to the original; Paperdesk doesn't work around a paywall.
-- **One server, one person.** A Paperdesk server has one access key and one library. Offering it to many people needs accounts first. That is a decision for the owner, not a small step.
+- **One server, one person.** A Paperdesk server has one access key and one library. Offering it to many people needs accounts first. That is milestone 6: the owner decided to build the features first.
 - **Ideas, not code.** The linked projects were studied for what they do well. No code was copied from any of them; several (Readest, Koodo Reader, Crossbill, Omnivore) have licences that would oblige Paperdesk to publish its own code. What Paperdesk does use is named with its licence: the packages of the app’s pages and web workers in `licences.txt`, which every build writes, and the typefaces in `public/typefaces.txt`. The server’s packages are checked but not yet named there. A build stops when one of these packages is shared under terms that don’t suit an app that may be sold.
 - **Google Books.** Google's terms ask for a written agreement before an app that charges money may use its Books API. Paperdesk doesn't use it.
 - **Plain names.** The request spoke of Today, Brain, Recall and Discover. In Paperdesk these are Home, Highlights and Notes, Practice and Explore: words that say what one finds there.
