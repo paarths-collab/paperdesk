@@ -4,6 +4,7 @@ import { meaningOf, DEFAULT_MEANINGS } from "../../lib/meanings";
 import type { Order } from "../../lib/orders";
 import { lookingAt } from "../passage";
 import type { Reader } from "../reader";
+import { soundingOf } from "../sounding";
 import { unitsOf } from "../units";
 
 /** The reader's largest and smallest text (appearance.ts). */
@@ -15,8 +16,8 @@ export interface Done {
   undo?(): void;
   /** Said aloud, when listening was on. */
   aloud?: string;
-  /** Read the answer aloud once it is there: the element that will hold it. */
-  answer?: string;
+  /** Read the answer aloud once it is there ("" until then). */
+  answer?(): string;
   /** The voice stays paused afterwards. */
   hold?: true;
 }
@@ -27,13 +28,25 @@ const TOGGLES: readonly CommandId[] = ["guide", "spotlight", "bionic", "ruler", 
 const OPPOSITE: Partial<Record<CommandId, CommandId>> = { next: "previous", previous: "next", "next-section": "previous-section", "previous-section": "next-section", faster: "slower", slower: "faster", back: "forward", forward: "back", undo: "redo", redo: "undo" };
 const MARKED: readonly CommandId[] = ["highlight", "mark"];
 
-/** `playing`: the voice was reading when they started to speak. */
+const wordsIn = (selector: string) => [...document.querySelectorAll<HTMLElement>(selector)].map((e) => e.textContent?.trim()).join(" ").trim();
+
+/** What Look up has to say: what it means here or on their card, else the dictionary's first meaning, else the first
+ *  sentence about the name, else that there is no entry. */
+function meaning(): string {
+  const own = wordsIn(".rx-sheet .af-meaning .is-main");
+  if (own) return own;
+  const first = document.querySelector(".rx-sheet .af-dict li")?.cloneNode(true) as HTMLElement | undefined;
+  first?.querySelectorAll("small").forEach((e) => e.remove());
+  return first?.textContent?.trim() || wordsIn(".rx-sheet .af-topic").split(/(?<=[.!?।])\s/)[0] || wordsIn(".rx-sheet .af-why");
+}
+
+/** `playing`: something was being heard when they started to speak. */
 export function act(r: Reader, order: Exclude<Order, { kind: "ask" | "yes" | "no" }>, playing: boolean): Done {
   const api = r.api!, narrator = api.narrator, cannot = { said: "That can’t be done here" };
-  const listen = () => { if (!narrator.state().playing) r.run("listen"); };
+  const sound = soundingOf(r), goOn = () => { if (!sound.playing()) sound.resume(); };
   switch (order.kind) {
-    case "play": listen(); return { said: "Reading", undo: () => narrator.pause(), hold: true };
-    case "pause": narrator.pause(); return { said: "Paused", undo: playing ? listen : undefined, hold: true };
+    case "play": goOn(); return { said: sound.skip ? "Playing" : "Reading", undo: () => sound.pause(), hold: true };
+    case "pause": sound.pause(); return { said: "Paused", undo: playing ? goOn : undefined, hold: true };
     case "bigger": case "smaller": {
       const was = r.settings.size, size = Math.max(SIZE_MIN, Math.min(SIZE_MAX, was + (order.kind === "bigger" ? 2 : -2)));
       if (size === was) return { said: `The text is already at its ${order.kind === "bigger" ? "largest" : "smallest"}` };
@@ -46,9 +59,9 @@ export function act(r: Reader, order: Exclude<Order, { kind: "ask" | "yes" | "no
       return { said: order.kind === "darker" ? "Dark" : "Light", undo: () => r.onSettings({ mode: was }) };
     }
     case "stop-in":
-      narrator.stopAfter({ minutes: order.minutes });
-      if (!playing) listen();
-      return { said: `Stops in ${order.minutes} ${order.minutes === 1 ? "minute" : "minutes"}`, undo: () => { narrator.stopAfter(null); if (!playing) narrator.pause(); } };
+      sound.stopAfter(order.minutes);
+      if (!playing) goOn();
+      return { said: `Stops in ${order.minutes} ${order.minutes === 1 ? "minute" : "minutes"}`, undo: () => { sound.stopAfter(null); if (!playing) sound.pause(); } };
     case "time-left": {
       const state = narrator.state(), minutes = Math.max(1, Math.round(state.active ? state.minutesLeft : api.totalMinutes * (1 - (api.progress || 0))));
       const said = `About ${minutes} ${minutes === 1 ? "minute" : "minutes"} left`;
@@ -67,13 +80,17 @@ export function act(r: Reader, order: Exclude<Order, { kind: "ask" | "yes" | "no
       return { said: `Note saved: ${order.text}`, undo: () => void api.undo() };
     }
     case "define":
-      return r.run("define", { text: order.word }) ? { said: `Looking up “${order.word}”`, undo: () => r.setSheet(null), answer: ".rx-sheet .af-meaning .is-main", hold: true } : cannot;
+      return r.run("define", { text: order.word }) ? { said: `Looking up “${order.word}”`, undo: () => r.setSheet(null), answer: meaning, hold: true } : cannot;
     case "command": {
       const id = order.id;
       if (id === "faster" || id === "slower") {
         // Said while the voice waits for the order, so it isn't "playing" for the usual way of doing this.
-        if (playing) listen();
+        if (playing) goOn();
         return r.run(id) ? { said: labelOf(id), undo: () => void r.run(OPPOSITE[id]!) } : cannot;
+      }
+      if ((id === "next" || id === "previous") && sound.skip) {
+        sound.skip(id === "next" ? 1 : -1);
+        return { said: id === "next" ? "Next line" : "Line before", undo: () => sound.skip!(id === "next" ? -1 : 1) };
       }
       if ((id === "next" || id === "previous") && narrator.state().active) {
         narrator.skip(id === "next" ? 1 : -1);
@@ -81,9 +98,11 @@ export function act(r: Reader, order: Exclude<Order, { kind: "ask" | "yes" | "no
       }
       const before = r.sheet;
       if (!r.run(id)) return cannot;
+      // Their own note field, or the notepad: the voice waits while they write.
+      if (id === "note") return { said: "Open a note", hold: true };
       const undo = TOGGLES.includes(id) ? () => void r.run(id) : MARKED.includes(id) ? () => void api.undo()
         : OPPOSITE[id] ? () => void r.run(OPPOSITE[id]!) : () => { if (!before) r.setSheet(null); };
-      return { said: labelOf(id), undo, ...(id === "recap" ? { answer: ".rx-sheet .rescue-answer:not([aria-busy='true'])", hold: true as const } : {}) };
+      return { said: labelOf(id), undo, ...(id === "recap" ? { answer: () => wordsIn(".rx-sheet .rescue-answer:not([aria-busy='true'])"), hold: true as const } : {}) };
     }
   }
 }

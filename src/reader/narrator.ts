@@ -247,10 +247,13 @@ export function makeNarrator(host: NarratorHost): Narrator {
     if (pause) timer = later(go, pause); else go();
   }
 
+  /** The speed for a piece: slower where the text is hard, if that was asked for. */
+  const paceAt = (p: Piece) => rate / (host.slow?.(p.sentence[0]) ?? 1);
+
   /** Says it in the voice from elsewhere. It tells no words, so the sentence is what is marked. */
   function sayElsewhere(my: number, voice: PaidVoice) {
     const p = here()!, ahead = at(i).pieces.slice(k + 1, k + 3).map((x) => x.say);
-    voice.say(p.say, rate, ahead, {
+    voice.say(p.say, paceAt(p), ahead, {
       ended: () => { if (my === token) next(); },
       interrupted: () => { if (my === token) narrator.pause(); },
       failed: (why) => { if (my !== token) return; paidFailed = true; toast(why); begin(); },
@@ -278,7 +281,7 @@ export function makeNarrator(host: NarratorHost): Narrator {
     };
     if (v) u.voice = v;
     u.lang = v?.lang?.replace("_", "-") || want;
-    u.rate = rate / (host.slow?.(p.sentence[0]) ?? 1);
+    u.rate = paceAt(p);
     u.onstart = () => { if (my !== token) return; begun(); expect(); };
     u.onboundary = (e) => {
       if (my !== token || (e.name && e.name !== "word")) return;
@@ -481,7 +484,7 @@ export function makeNarrator(host: NarratorHost): Narrator {
     },
     at: () => (active ? word ?? here()?.place ?? null : null),
     lang,
-    setRate(r) { if (r === rate) return; rate = r; emit(); if (elsewhere()) paid!.rate(r); else if (state().mode === "speech") afresh(); },
+    setRate(r) { if (r === rate) return; rate = r; emit(); if (elsewhere()) paid!.rate(here() ? paceAt(here()!) : r); else if (state().mode === "speech") afresh(); },
     setPaid(voice) {
       if (voice === paid) return;
       paid?.stop();

@@ -1,7 +1,7 @@
 // What two people can talk about, and the conversation itself: which words are chosen, how they are sent, and a check
 // of what comes back before it is read out to anyone.
 import type { AiContext } from "../../lib/ai";
-import { canSpoil } from "../../lib/aiContext";
+import { canSpoil, PART_MAX, WHOLE_MAX, type Share } from "../../lib/aiContext";
 import type { DataOf } from "../../lib/aiTasks";
 import { askOnce, textKey } from "../../lib/once";
 import { findQuote } from "../../lib/quotes";
@@ -50,19 +50,55 @@ export function choicesFor(r: Reader): Choice[] {
 /** Fewer words than this are not worth a part of their own. */
 const PART_MIN = 1500;
 
-/** One request a part: about three minutes of talk each. Cut between paragraphs. */
-export function partsOf(text: string, minutes: Minutes): string[] {
+/** One request a part: about three minutes of talk each. Cut between paragraphs (at most `slack` characters on). */
+export function partsOf(text: string, minutes: Minutes, slack = 800): string[] {
   const want = Math.max(1, Math.min(minutes === 3 ? 1 : minutes === 6 ? 2 : 3, Math.floor(text.length / PART_MIN)));
   const out: string[] = [];
   let from = 0;
   for (let left = want; left > 1; left--) {
     const to = from + Math.ceil((text.length - from) / left), line = text.indexOf("\n", to), space = text.indexOf(" ", to);
-    const cut = line >= 0 && line - to < 800 ? line + 1 : space >= 0 ? space + 1 : text.length;
+    const cut = line >= 0 && line - to < slack ? line + 1 : space >= 0 ? space + 1 : text.length;
     out.push(text.slice(from, cut));
     from = cut;
   }
   out.push(text.slice(from));
   return out.filter((p) => p.trim());
+}
+
+/** Room left in a request for the instructions that go with the words. */
+const ASIDE = 500;
+/** How many characters of the text one request can carry: what the person allows, and what the AI service takes. */
+export const roomFor = (share: Share, limit?: number): number => Math.min(share === "part" ? PART_MAX : WHOLE_MAX, limit ? limit - ASIDE : Infinity);
+
+/** The first `size` characters, to the end of a paragraph or a word. */
+function start(text: string, size: number): string {
+  if (text.length <= size) return text;
+  const head = text.slice(0, size + 1), line = head.lastIndexOf("\n"), space = head.lastIndexOf(" ");
+  return head.slice(0, line > size / 2 ? line + 1 : space > 0 ? space : size);
+}
+/** The last `size` characters, from the start of a paragraph or a word. */
+function end(text: string, size: number): string {
+  const from = text.length - size, line = text.indexOf("\n", from), space = text.indexOf(" ", from);
+  return text.slice(line >= 0 && line - from < size / 2 ? line + 1 : space >= 0 ? space + 1 : from);
+}
+
+export interface Plan {
+  /** What is sent, a request each. */
+  parts: string[];
+  /** What the talk can honestly be said to be made from. */
+  from: string;
+}
+
+/** What will be sent, worked out before asking: all of it where it fits. Of what was read, else the last of it; of
+ *  anything else, the start of each stretch. */
+export function planFor(choice: Choice, minutes: Minutes, room: number): Plan {
+  const whole = partsOf(choice.text, minutes);
+  if (whole.every((p) => p.length <= room)) return { parts: whole, from: choice.from };
+  if (choice.what === "read") {
+    const slack = Math.min(800, Math.floor(room / 8));
+    return { parts: partsOf(end(choice.text, whole.length * (room - slack - 20)), minutes, slack).map((p) => start(p, room)), from: "the last pages you read" };
+  }
+  return { parts: whole.map((p) => start(p, room)), from: `${whole.length > 1 ? "parts" : "the beginning"} of ${choice.from}` };
 }
 
 function promptFor(i: number, n: number, minutes: Minutes): string {
@@ -105,8 +141,8 @@ export function noteFor(lines: readonly Line[], material: string): string {
 }
 
 /** Makes it, one request a part (a part made before isn't asked for again), and keeps it with the item. */
-export async function makeTalk(docId: string, choice: Choice, minutes: Minutes, context: (text: string) => AiContext[], signal: AbortSignal, onPart: (i: number, n: number) => void): Promise<Talk> {
-  const parts = partsOf(choice.text, minutes), lines: Line[] = [];
+export async function makeTalk(docId: string, choice: Choice, minutes: Minutes, context: (text: string) => AiContext[], signal: AbortSignal, onPart: (i: number, n: number) => void, room = WHOLE_MAX): Promise<Talk> {
+  const { parts, from } = planFor(choice, minutes, room), lines: Line[] = [];
   let title = "", by = "", cut = false;
   for (const [i, part] of parts.entries()) {
     onPart(i + 1, parts.length);
@@ -119,7 +155,7 @@ export async function makeTalk(docId: string, choice: Choice, minutes: Minutes, 
     cut ||= !!made.cut;
   }
   const note = [noteFor(lines, choice.text), cut ? "It stopped before the end." : ""].filter(Boolean).join(" ");
-  const talk: Talk = { title: title || "A conversation", what: choice.what, minutes, from: choice.from, section: choice.section, lines, note, by, key: keyOf(choice, minutes) };
+  const talk: Talk = { title: title || "A conversation", what: choice.what, minutes, from, section: choice.section, lines, note, by, key: keyOf(choice, minutes) };
   // Half of one isn't kept, and one that can't be kept (no room) can still be listened to.
   if (!cut) await keep(docId, "podcast", talk.key, talk, by).catch(() => {});
   return talk;

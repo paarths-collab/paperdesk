@@ -70,8 +70,8 @@ export function Dictionary({ state, pos }: { state: DictionaryState; pos: string
           <From found={word} />
         </>
       )}
-      {topic?.source === "wikipedia" && <><h3 className="af-h">{topic.word}</h3><p>{topic.text}</p><From found={topic} /></>}
-      {state.why && <p className="rx-note">{state.why}</p>}
+      {topic?.source === "wikipedia" && <><h3 className="af-h">{topic.word}</h3><p className="af-topic">{topic.text}</p><From found={topic} /></>}
+      {state.why && <p className="rx-note af-why">{state.why}</p>}
     </div>
   );
 }

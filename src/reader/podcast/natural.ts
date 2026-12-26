@@ -3,15 +3,19 @@ import { useEffect } from "react";
 import { makeSoundPlayer, paidSound, type SoundPlayer } from "../../lib/audio";
 import { useSpeech } from "../../lib/service";
 import { useAiHold } from "../../lib/aiHold";
+import { useAiHelp } from "../aiHelp";
 import { silence } from "../listen/device";
 import type { PaidVoice } from "../kit";
 import { useReader } from "../reader";
 
-/** May this item's words be sent to the paid voice at all? It is there, AI is on, and the item isn't kept from it. */
-export function useMaySpeak(): boolean {
-  const { doc, settings } = useReader(), there = useSpeech(), hold = useAiHold(doc);
-  return there && settings.ai.enabled && !hold;
+/** May this item's words be sent to the paid voice at all? "yes": it is there, AI is on, and the item isn't kept from
+ *  it. "selection": only words the person selects may leave the device, and a voice reads the text on by itself. */
+export function usePaidLeave(): "yes" | "selection" | "no" {
+  const { doc, settings } = useReader(), there = useSpeech(), hold = useAiHold(doc), { share } = useAiHelp();
+  if (!there || !settings.ai.enabled || hold) return "no";
+  return share === "passage" ? "selection" : "yes";
 }
+export const useMaySpeak = (): boolean => usePaidLeave() === "yes";
 
 export function makeNatural(docId: string, player: SoundPlayer = makeSoundPlayer()): PaidVoice {
   let run = 0;

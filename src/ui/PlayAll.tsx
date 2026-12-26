@@ -1,6 +1,6 @@
 // "Play all": the saved articles in view, one after another. The order can be changed before it starts.
 import { useState } from "react";
-import { writeQueue, type Queue } from "../lib/audio";
+import { canBeHeard, writeQueue, type Queue } from "../lib/audio";
 import type { Doc } from "../lib/types";
 import { Dialog } from "./Folders";
 import { Icon } from "./icons";
@@ -13,7 +13,7 @@ const MOST = 30;
 export function PlayAll({ docs }: { docs: Doc[] }) {
   const [list, setList] = useState<Doc[] | null>(null);
   const [how, setHow] = useState<Queue["how"]>("read");
-  const unread = docs.filter((d) => !d.done);
+  const unread = docs.filter((d) => !d.done && canBeHeard(d));
   if (unread.length < 2 && !list) return null;
   const move = (i: number, by: 1 | -1) => setList((l) => {
     const next = [...l!];

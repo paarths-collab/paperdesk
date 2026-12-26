@@ -4,6 +4,7 @@ import { textKey } from "./once";
 import { getSound, putSound } from "./study";
 import { apiFetch } from "./workspace";
 import { isOnline } from "./online";
+import type { Doc } from "./types";
 
 /** The two people of a conversation, and the voice that reads an article. */
 export type Speaker = "A" | "B" | "reader";
@@ -128,14 +129,19 @@ export interface Queue {
   how: "read" | "talk";
   /** The one that is on has still to be started. */
   go?: boolean;
+  /** How many were passed over on the way to it, to say so there. */
+  skipped?: number;
 }
 const QUEUE = "paperdesk.playall";
+
+/** Is there anything to listen to? Not in one that is gone, or of which only the title or a picture was saved. */
+export const canBeHeard = (d: Pick<Doc, "deleted" | "words" | "text"> | undefined): boolean => !!d && !d.deleted && (d.words > 0 || !!d.text.trim());
 
 export function readQueue(): Queue | null {
   try {
     const q = JSON.parse(localStorage.getItem(QUEUE) ?? "null") as Queue | null;
     if (!q || !Array.isArray(q.ids) || !q.ids.every((id) => typeof id === "string") || !Number.isInteger(q.at) || q.at < 0 || q.at >= q.ids.length) return null;
-    return { ids: q.ids, at: q.at, how: q.how === "talk" ? "talk" : "read", ...(q.go ? { go: true } : {}) };
+    return { ids: q.ids, at: q.at, how: q.how === "talk" ? "talk" : "read", ...(q.go ? { go: true } : {}), ...(Number.isInteger(q.skipped) && q.skipped! > 0 ? { skipped: q.skipped } : {}) };
   } catch {
     return null;
   }

@@ -31,7 +31,7 @@ export function deviceVoice(pair: () => Pair, synth: SpeechSynthesis | undefined
   const self: Voice = {
     say(line, rate, from, _next, on) {
       stop();
-      const mine = run, pieces = splitLine(line.text), { voices, pitch } = pair(), who = line.who === "A" ? 0 : 1;
+      const mine = run, pieces = splitLine(line.text, lang), { voices, pitch } = pair(), who = line.who === "A" ? 0 : 1;
       let i = 0;
       skipped = 0;
       for (let t = 0; i < pieces.length - 1 && (t += secondsFor(pieces[i], rate)) <= from; i++) skipped = t;

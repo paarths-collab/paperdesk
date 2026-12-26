@@ -7,7 +7,8 @@ import { setCurrentUser } from "../../lib/db";
 import { showPart, type Shown } from "../test-reader";
 import { now, putVoicesIn, said, takeVoicesOut, voice, VOICES } from "../listen/test-voice";
 import { deviceVoice, makeLinePlayer, type PlayState, type Said, type Voice } from "./player";
-import { partsOf, tidyLines, noteFor, keptTalks, type Line } from "./script";
+import { makeTalk, partsOf, planFor, roomFor, tidyLines, noteFor, keptTalks, type Choice, type Line } from "./script";
+import { splitLine } from "./split";
 import { Podcast } from "./Podcast";
 
 const ai = vi.hoisted(() => ({ settings: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", sort: false, available: true }, data: vi.fn() }));
@@ -147,6 +148,52 @@ describe("what is made and sent", () => {
   it("notes a talk that came out in another language", () => {
     const hindi = "यह एक लंबा लेख है जो ध्यान और स्मृति के बारे में बताता है और बहुत कुछ समझाता है।";
     expect(noteFor(LINES, hindi)).toBe("It came out in English, not Hindi.");
+  });
+});
+
+describe("a text that is too long to send whole", () => {
+  const book = Array.from({ length: 6000 }, (_, i) => `Paragraph ${i} of the book goes on about its own thing for a while, as they do.`).join("\n");
+  const choice = (what: Choice["what"], from: string): Choice => ({ what, name: "", text: book, from, section: "" });
+
+  it("is made from parts of it, and says so", async () => {
+    const sent: string[] = [];
+    const talk = await makeTalk("b1", choice("all", "this book"), 10, (t) => { sent.push(t); return []; }, new AbortController().signal, () => {});
+    expect(sent).toHaveLength(3);
+    expect(sent.every((t) => t.length <= roomFor("all"))).toBe(true);
+    expect(talk.from).toBe("parts of this book");
+    expect(planFor(choice("all", "this book"), 3, roomFor("all")).from).toBe("the beginning of this book");
+  });
+  it("takes the last of what was read, not its beginning", () => {
+    const { parts, from } = planFor(choice("read", "what you have read"), 3, roomFor("part"));
+    expect(from).toBe("the last pages you read");
+    expect(parts).toHaveLength(1);
+    expect(parts[0].length).toBeGreaterThan(4000);
+    expect(parts[0].length).toBeLessThanOrEqual(6000);
+    expect(book.endsWith(parts[0])).toBe(true);
+    const two = planFor(choice("read", "what you have read"), 6, roomFor("part")).parts;
+    expect(two.every((p) => p.length <= 6000)).toBe(true);
+    expect(book.endsWith(two.join(""))).toBe(true);
+  });
+  it("keeps every request to what the AI service takes", () => {
+    for (const minutes of [3, 6, 10] as const) expect(planFor(choice("all", "this book"), minutes, roomFor("all", 12_000)).parts.every((p) => p.length <= 11_500)).toBe(true);
+    const short = { ...choice("all", "this article"), text: book.slice(0, 5000) };
+    expect(planFor(short, 3, roomFor("all", 12_000))).toEqual({ parts: [short.text], from: "this article" });
+  });
+  it("says in the sheet, before asking, and on the talk that only part of it goes", async () => {
+    noteService({ service: { name: "My own model", openAi: false, contextChars: 1200 } });
+    const long = `<p>${"Attention works like a spotlight and leaves the rest in the dark. ".repeat(60)}</p>`;
+    await open({ html: long });
+    await s!.press("The whole article");
+    expect(text()).toContain("this will be made from the beginning of this article");
+    await s!.press("Make it");
+    await until(() => text().includes("Written by AI from the beginning of this article."));
+    expect((ai.data.mock.calls[0][1] as { context: { text: string }[] }).context[0].text.length).toBeLessThanOrEqual(700);
+  });
+});
+
+describe("a line for the device’s voice", () => {
+  it("isn’t cut inside a number or a short form", () => {
+    expect(splitLine("It grew 3.5 percent in the U.S. last year. Dr. Smith said no.", "en")).toEqual(["It grew 3.5 percent in the U.S. last year.", "Dr. Smith said no."]);
   });
 });
 
