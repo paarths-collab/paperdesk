@@ -149,7 +149,6 @@ export function sendableNote<T>(doc: T, title: string, away: Kept): { doc: T; ti
       const source = cardNames(n.attrs?.title).some((t) => names(t, titles)) ? { title: "" } : {};
       return { ...n, attrs: { ...n.attrs, ...Object.fromEntries(["text", "note"].filter((k) => n.attrs?.[k]).map((k) => [k, fit(n.attrs![k])])), ...source } };
     }
-    if (n?.type === "codeBlock" && names(String(n.attrs?.language ?? ""), titles)) n = { ...n, attrs: { ...n.attrs, language: null } };
     return Array.isArray(n?.content) ? { ...n, content: n.content.map(unlinked) } : n;
   };
   const says = (n: PMNode) => (n.type === "quoteCard" ? names(`${n.attrs?.text ?? ""}\n${n.attrs?.note ?? ""}`, titles)

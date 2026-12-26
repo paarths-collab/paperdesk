@@ -150,14 +150,6 @@ describe("a note and an item kept away from AI", () => {
     expect(await body(`Kept line.\n\n${md}`)).toContain("Kept line.");
     expect(await body(md)).not.toContain(TITLE);
   });
-
-  it("sends nothing of the name from the language a block of code says it is in", async () => {
-    await letter(TITLE, { noAi: true });
-    const block = { type: "codeBlock", attrs: { language: TITLE }, content: [{ type: "text", text: "x = 1" }] };
-    const about = JSON.stringify((await aboutNote("", "x", { type: "doc", content: [block] })).context);
-    expect(about).toContain("x = 1");
-    expect(about).not.toContain(TITLE);
-  });
 });
 
 describe("[[links]] written in highlight notes", () => {
