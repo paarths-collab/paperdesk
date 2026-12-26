@@ -6,12 +6,12 @@ import { hideGap, nextLabel } from "../../lib/recall";
 import { AiBy, AiProblem, AiWait } from "../../ui/AiTask";
 import { CardFace, GradeButtons } from "../../ui/practice/CardFace";
 import { gapsOf, sentenceOf, suggested, verdictOf, oneWayOn } from "../../ui/practice/grade";
-import { join, mentions, tongueOf } from "../../lib/teach";
+import { mentions, tongueOf } from "../../lib/teach";
 import { ActionsHint } from "../actions/ActionsHint";
 import { useReader } from "../reader";
 import { Icon } from "../shared";
-import { useSay } from "../voiceNote/useSay";
 import type { Ask } from "./asks";
+import { useDictated } from "./dictated";
 import { askNow, howItWent, missedIn, whatComesBack } from "./round";
 import { Explain, KeepMine, Progress } from "./teach/Teach";
 import { Foot, hasKeyboard, onDone, useTurn } from "./turn";
@@ -49,7 +49,7 @@ export function Words({ c }: { c: Check }) {
 }
 function Remember({ c }: { c: Check }) {
   const { doc } = useReader(), id = useId(), { box } = useTurn(c.part?.kind ?? "", false);
-  const say = useSay((words) => c.write((t) => join(t, words)), { lang: tongueOf(c.lang, c.part?.text ?? ""), hold: useAiHold(doc) });
+  const say = useDictated(c, tongueOf(c.lang, c.part?.text ?? ""), useAiHold(doc));
   return (
     <div className="ck-step" ref={box}>
       <h2 id={id} data-ask tabIndex={-1}>What do you remember?</h2>
@@ -96,13 +96,13 @@ export function Point({ c, onLook }: TurnProps) {
       <h2>{c.teaching && wrote ? "Was this in what you said?" : "Did you remember this?"}</h2>
       <div className="ck-point" data-ask tabIndex={-1} lang={c.lang} dir="auto">{q.lead && <span>{q.lead} </span>}{q.point}</div>
       {q.by !== undefined && <AiBy by={q.by} />}
-      {hit && <p className="tb-hit"><Icon name="check" />You mentioned this</p>}
+      {hit && <p className="tb-hit">You used some of these words.</p>}
       <See onClick={() => onLook(q)} />
       {wrote && <p className="ck-wrote"><b>You {c.teaching ? "said" : "wrote"}</b> <span lang={c.lang} dir="auto">{wrote}</span></p>}
       {c.mayAsk && q.by === undefined && !round.answers.length && <button type="button" className="ck-link" onClick={() => void c.sumUp()}><Icon name="sparkles" />Let AI sum it up instead</button>}
       <Foot both>
         <button type="button" className="rx-btn" aria-keyshortcuts="1" onClick={say(false)}>Missed it<Key>1</Key></button>
-        <button type="button" className={`rx-btn${hit ? " is-main" : ""}`} data-main={hit || undefined} aria-keyshortcuts="2" onClick={say(true)}>Had it<Key>2</Key></button>
+        <button type="button" className="rx-btn" aria-keyshortcuts="2" onClick={say(true)}>Had it<Key>2</Key></button>
       </Foot>
     </div>
   );
@@ -153,7 +153,7 @@ export function Done({ c, onRead, onLook }: { c: Check; onRead(): void; onLook(l
     <div className="ck-step" ref={box}>
       <h2 data-ask tabIndex={-1}>{howItWent(round)}</h2>
       <p className="ck-lead" role="status">{back.says}{back.undo && <> <button type="button" className="ck-undo" aria-label={back.undo} onClick={() => void c.dontBring()}>Undo</button></>}</p>
-      {teaching && <Progress c={c} had={round.asks.length - missed.length} of={round.asks.length} />}
+      {teaching && <Progress c={c} score={{ had: round.asks.length - missed.length, of: round.asks.length, by: "ticks" }} />}
       {!due && wrote && teaching && <KeepMine c={c} />}
       {!due && !teaching && <button type="button" className="ck-link" onClick={c.teach}><Icon name="person" />Explain it back in your own words</button>}
       <Foot>

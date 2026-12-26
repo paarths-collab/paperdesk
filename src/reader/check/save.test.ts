@@ -8,7 +8,7 @@ import { installDomStubs } from "../test-env";
 import { newCard, type Ask } from "./asks";
 import { partOf } from "./part";
 import { missedIn, newRound, whatComesBack, withAnswer } from "./round";
-import { comeBack } from "./save";
+import { comeBack, earlier, keepWords } from "./save";
 import { DIGEST, QUIZ, TEXT } from "./test-check";
 import { keptAsks } from "./written";
 
@@ -20,24 +20,27 @@ const live = async (docId: string) => (await listCards(docId)).map((c) => ({ fro
 
 describe("what was missed comes back tomorrow", () => {
   it("as a new card, which can be taken back", async () => {
-    const doc = item(), undo = await comeBack(doc, ask(doc), now);
+    const doc = item(), back = await comeBack(doc, ask(doc), now);
+    expect(back!.was).toBe("made");
     expect(await live(doc)).toEqual([{ front: "Attention works like a {{spotlight}}.", due: tomorrow }]);
-    await undo!();
+    await back!.undo!();
     expect(await live(doc)).toEqual([]);
   });
   it("as the card that is there already, about the same sentence or the same highlight", async () => {
     const doc = item(), late = now + 30 * DAY;
     await addCards([{ id: `${doc}-1`, docId: doc, kind: "cloze", front: "{{Attention}} works like a spotlight.", back: "Attention", due: late }, { id: `${doc}-2`, docId: doc, highlightId: "h", front: "Mine?", back: "Yes", due: late }]);
-    const undo = await comeBack(doc, ask(doc), now);
+    const back = await comeBack(doc, ask(doc), now);
+    expect(back!.was).toBe("sooner");
     await comeBack(doc, ask(doc, { highlightId: "h", front: "Another {{gap}}" }), now);
     expect((await live(doc)).sort((a, b) => a.front.localeCompare(b.front))).toEqual([{ front: "{{Attention}} works like a spotlight.", due: tomorrow }, { front: "Mine?", due: tomorrow }].sort((a, b) => a.front.localeCompare(b.front)));
-    await undo!();
+    await back!.undo!();
     expect((await live(doc)).find((c) => c.front.startsWith("{{"))!.due).toBe(late);
   });
   it("not later than it would have, and not when its card is paused", async () => {
     const doc = item();
     await addCards([{ id: `${doc}-1`, docId: doc, kind: "cloze", front: "Attention works like a {{spotlight}}.", back: "spotlight", due: now - 1 }]);
-    await comeBack(doc, ask(doc), now);
+    // (Nothing was done, so there is nothing to take back.)
+    expect(await comeBack(doc, ask(doc), now)).toEqual({ was: "there", undo: null });
     expect(await live(doc)).toMatchObject([{ due: now - 1 }]);
     await updateCard(`${doc}-1`, { suspended: true });
     expect(await comeBack(doc, ask(doc), now)).toBeNull();
@@ -51,6 +54,17 @@ describe("what was missed comes back tomorrow", () => {
     expect(said("tomorrow", undefined)).toEqual({ says: "One of them will come back tomorrow.", undo: "Undo: don’t bring it back" });
     expect(said("never", "never")).toEqual({ says: "All right, they won’t come back.", undo: "" });
     expect(said(undefined)).toEqual({ says: "", undo: "" });
+  });
+});
+
+describe("an earlier go at the same words", () => {
+  const span = (start: number, end: number) => ({ start, end, name: "A part", title: "" }) as Parameters<typeof keepWords>[1];
+  it("is one about mostly the same words both ways, not any that touches them", async () => {
+    const doc = item();
+    await keepWords(doc, span(0, 1000), "everything", 1, { had: 4, of: 5, by: "ticks" });
+    expect(await earlier(doc, span(800, 1000), now)).toBeNull(); // a small part inside a big one
+    expect(await earlier(doc, span(900, 1900), now)).toBeNull();
+    expect(await earlier(doc, span(0, 1150), now)).toMatchObject({ text: "everything", had: 4, of: 5, by: "ticks" });
   });
 });
 

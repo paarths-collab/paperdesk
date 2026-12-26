@@ -3,7 +3,7 @@
 // own speech recognition is used where it works on the device, or where the person agrees that it may send their
 // voice away. Where neither can be done, only the recording is kept, and that is said.
 import type { Hold } from "../../lib/aiHold";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { useAiSettings } from "../../lib/ai";
 import { useOnline } from "../../lib/online";
 import { prefs } from "../../ui/prefs";
@@ -15,6 +15,7 @@ import "./say.css";
 interface Recognition {
   lang: string;
   continuous: boolean;
+  interimResults: boolean;
   processLocally?: boolean;
   start(): void;
   stop(): void;
@@ -43,17 +44,29 @@ export interface Say {
   ui: ReactNode;
 }
 
-/** `onWords` gets what was said, as it can be turned into text. `hold`: why nothing of the item may be sent now (see aiHold.ts). */
-export function useSay(onWords: (text: string) => void, { lang, hold }: { lang: string; hold: Hold }): Say {
+/**
+ * `onWords` gets what was said, as it can be turned into text; it may still be called while the part that asked is
+ * being taken down. `hold`: why nothing of the item `docId` may be sent now (see aiHold.ts). A recording carries both.
+ */
+export function useSay(onWords: (text: string) => void, { lang, hold, docId }: { lang: string; hold: Hold; docId: string }): Say {
   const ai = useAiSettings(), online = useOnline();
-  const voice = useVoiceInput("", async (text) => onWords(text));
+  const voice = useVoiceInput("", async (text) => onWords(text), { docId, held: !!hold });
   const [listening, setListening] = useState(false), [asking, setAsking] = useState(false), [note, setNote] = useState("");
   const rec = useRef<Recognition | null>(null), active = useRef(true), words = useRef(onWords), phase = useRef(voice.phase), box = useRef<HTMLDivElement>(null);
+  const unfinished = useRef(""); // what the browser has heard and not yet settled on
   words.current = onWords;
   phase.current = voice.phase;
-  useEffect(() => {
+  /** Keeps those words as they are. */
+  const takeUnfinished = () => {
+    const text = unfinished.current;
+    unfinished.current = "";
+    if (text && active.current) words.current(text);
+  };
+  // Closing doesn't wait for the browser, so what it has so far is taken. (Before the owner saves: a layout effect, and the first one.)
+  useLayoutEffect(() => {
     active.current = true;
     return () => {
+      takeUnfinished();
       active.current = false;
       rec.current?.stop();
       if (phase.current === "transcribing") toast("Your recording and its text are kept in Recovery.");
@@ -71,15 +84,22 @@ export function useSay(onWords: (text: string) => void, { lang, hold }: { lang: 
     const r = (rec.current = new Maker());
     r.lang = /^hi\b/i.test(lang) ? "hi-IN" : navigator.language || "en-GB";
     r.continuous = true;
+    r.interimResults = true;
     if (local) r.processLocally = true;
     r.onresult = (e) => {
-      for (let i = e.resultIndex; i < e.results.length; i++) if (e.results[i].isFinal && active.current) words.current(e.results[i][0].transcript.trim());
+      let heard = "";
+      for (let i = e.resultIndex; i < e.results.length; i++) {
+        const text = e.results[i][0].transcript.trim();
+        if (!e.results[i].isFinal) heard = `${heard} ${text}`.trim();
+        else if (active.current) words.current(text);
+      }
+      unfinished.current = heard;
     };
     r.onerror = (e) => {
       if (e.error !== "aborted") setNote(e.error === "not-allowed" ? "The microphone is blocked. Allow it for this site, then try again."
         : e.error === "no-speech" ? "Nothing was heard. Try again, a little closer." : "Your browser couldn’t turn that into words. What it did catch is kept. You can write the rest.");
     };
-    r.onend = () => setListening(false);
+    r.onend = () => { takeUnfinished(); setListening(false); };
     try { r.start(); setListening(true); } catch { setNote("Your browser couldn’t start listening. You can write it instead."); }
   };
   const keepOnly = () => {

@@ -5,7 +5,7 @@ import { AiError, type AiRequest } from "../../../lib/ai";
 import * as study from "../../../lib/study";
 import { useReaderEvent } from "../../reader";
 import { Check } from "../Check";
-import { answered, box, buttons, cards, press, s, show, startClock, title, type, words } from "../test-check";
+import { answered, box, buttons, cards, press, s, seen, show, startClock, title, type, words } from "../test-check";
 
 const ai = vi.hoisted(() => ({ settings: { enabled: true, available: false, share: "all" }, data: vi.fn() }));
 vi.mock("../../../lib/ai", async (real) => ({ ...(await real<typeof import("../../../lib/ai")>()), useAiSettings: () => ai.settings, askData: ai.data }));
@@ -63,6 +63,9 @@ describe("explaining it back, without AI", () => {
     const hits: boolean[] = [];
     while (s.button("Had it")) {
       hits.push(!!document.querySelector(".tb-hit"));
+      // A guess is put as one, and Space doesn't confirm it.
+      expect(document.querySelector("[data-main]")).toBeNull();
+      expect(document.querySelector(".tb-hit")?.textContent ?? "You used some of these words.").toBe("You used some of these words.");
       expect(s.button("Missed it")).toBeTruthy();
       await press("Had it");
     }
@@ -82,7 +85,8 @@ describe("explaining it back, without AI", () => {
     expect(words(".ck-step")).toContain(`Last time you had ${hits.length} of ${hits.length} points. This time 0 of`);
     await press("Go on reading");
     expect(understood).toEqual([5, 1]);
-    expect(answered.filter((a) => !a.right).length).toBe(hits.length);
+    // An explanation is not a set of questions.
+    expect(answered).toEqual([]);
     expect((await notes()).map((n) => n.text).sort()).toEqual([EXPLANATION, "Gaps."].sort());
   });
 
@@ -96,6 +100,50 @@ describe("explaining it back, without AI", () => {
     await open({ doc: { id: "teach-draft" } });
     await s.act(() => {});
     expect(field()).toBe("Half a thought");
+  });
+});
+
+describe("what is being written, part by part", () => {
+  const HELPS = "The gaps do the work", ATTENTION = "When the light moves away";
+  const reopen = async (id: string, at: string) => { await s.close(); await show(<><Levels /><Check /></>, { doc: { id }, at }); await s.run("teach"); await s.act(() => {}); };
+  const drafts = async () => (await study.listKept(s.r.doc.id, "recall-draft")).map((k) => (k.data as { text: string }).text).filter(Boolean).sort();
+
+  it("keeps the draft of one part when another part is explained", async () => {
+    await open({ doc: { id: "two-drafts" } });
+    await say("A long first explanation");
+    await reopen("two-drafts", ATTENTION);
+    expect(field()).toBe("");
+    await say("new");
+    await reopen("two-drafts", HELPS);
+    expect(field()).toBe("A long first explanation");
+    expect(await drafts()).toEqual(["A long first explanation", "new"]);
+  });
+
+  it("reads the one draft of earlier days, and moves it to its part", async () => {
+    await open({ doc: { id: "old-draft" } });
+    const at = s.api.sections().find((x) => x.title === "What helps")!;
+    await s.close();
+    await study.keep("old-draft", "recall-draft", "draft", { kind: "here", start: at.start, end: at.end, text: "From before", since: 1 });
+    await show(<><Levels /><Check /></>, { doc: { id: "old-draft" } });
+    await s.run("teach");
+    await s.act(() => {});
+    expect(field()).toBe("From before");
+    await say("From before, and more");
+    await press("Close explain it back");
+    expect((await study.listKept("old-draft", "recall-draft")).map((k) => [k.key === "draft", (k.data as { text: string }).text]).sort()).toEqual([[false, "From before, and more"], [true, ""]]);
+  });
+
+  it("offers a draft no more once it was compared, also when it wasn’t changed", async () => {
+    await open({ doc: { id: "done-draft" } });
+    await say("Typed yesterday");
+    await reopen("done-draft", HELPS);
+    expect(field()).toBe("Typed yesterday");
+    await press("How did I do?");
+    expect(await drafts()).toEqual([]);
+    await reopen("done-draft", HELPS);
+    expect(field()).toBe("");
+    // It stands beside the empty field instead, before anything new is compared.
+    await seen(() => expect(words(".tb-said p")).toBe("Typed yesterday"));
   });
 });
 
@@ -115,8 +163,12 @@ describe("explaining it back, with AI", () => {
     expect(box()!.textContent).toContain("You said: rereading is best");
     expect(box()!.textContent).toContain("When did you last close the book?");
     expect(box()!.textContent).not.toMatch(/made up|great job/i);
-    expect(answered.map((a) => a.right)).toEqual([true, false, false]);
-    expect(understood).toEqual([2]);
+    // Two claims rest on words that aren’t in the text: they are left out, said so, and nothing is counted.
+    expect(box()!.textContent).toContain("couldn’t be matched to the text");
+    expect(s.button("Show me the main points")).toBeTruthy();
+    expect(answered).toEqual([]);
+    expect(understood).toEqual([]);
+    expect((await notes()).every((n) => n.of === undefined)).toBe(true);
 
     await press("Add what I missed to my flashcards");
     expect((await cards()).map((c) => c.source)).toEqual(["ai", "ai"]);
@@ -132,14 +184,54 @@ describe("explaining it back, with AI", () => {
 
   it("invents no praise when nothing was right", async () => {
     withAi();
-    ai.data.mockResolvedValue({ data: { got: [], missing: [], mistaken: [], ask: "" }, by: "Test" });
+    ai.data.mockResolvedValue({ data: { got: [], missing: [TELLING.missing[0]], mistaken: [], ask: "" }, by: "Test" });
     await open();
     await say("bananas");
     await press("How did I do?");
     expect(title()).toBe("That’s a different take from the text.");
+    expect(understood).toEqual([1]);
+    expect((await notes())[0]).toMatchObject({ had: 0, of: 1 });
+  });
+
+  it("says nothing of the explanation when nothing usable came back", async () => {
+    withAi();
+    ai.data.mockResolvedValue({ data: { got: [], missing: [], mistaken: [], ask: "" }, by: "Test" });
+    await open();
+    await say("bananas");
+    await press("How did I do?");
+    expect(title()).toBe("The AI couldn’t compare this.");
+    expect(box()!.textContent).not.toMatch(/different take|missing|couldn’t be matched/);
     expect(understood).toEqual([]);
     await press("Show me the main points");
     expect(title()).toBe("Was this in what you said?");
+  });
+
+  it("never says that nothing is missing when the AI named something it couldn’t show", async () => {
+    withAi();
+    ai.data.mockResolvedValue({ data: { got: ["Testing yourself helps"], missing: [TELLING.missing[1]], mistaken: [TELLING.mistaken[1]], ask: "" }, by: "Test" });
+    await open();
+    await say(EXPLANATION);
+    await press("How did I do?");
+    expect(box()!.textContent).not.toContain("Nothing important is missing");
+    expect(box()!.textContent).toContain("Some of what the AI said couldn’t be matched to the text");
+    expect(understood).toEqual([]);
+    expect((await notes()).every((n) => n.had === undefined)).toBe(true);
+    await press("Try again");
+    expect(box()!.textContent).not.toContain("Last time you had");
+  });
+
+  it("says when a card was there already, with nothing to undo", async () => {
+    withAi();
+    await open();
+    await say(EXPLANATION);
+    await press("How did I do?");
+    await press("Add what I missed to my flashcards");
+    await press("Try again");
+    await say(`${EXPLANATION} Again.`);
+    await press("How did I do?");
+    await press("Add what I missed to my flashcards");
+    expect(words(".tb-brought")).toBe("You have these already. They come back tomorrow.");
+    expect(await cards()).toHaveLength(2);
   });
 
   it("sends a very long explanation whole, in two parts", async () => {

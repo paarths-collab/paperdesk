@@ -353,6 +353,11 @@ async function check() {
       await press(/I’m bored/);
       await press(/Explain it back/);
       await page.getByRole('textbox', { name: 'Your explanation' }).fill('It was about reading and keeping your place.');
+      await press('Close explain it back'); // closed half-way: the words are there on coming back
+      await press('Reading help');
+      await press(/I’m bored/);
+      await press(/Explain it back/);
+      assert.equal(await page.getByRole('textbox', { name: 'Your explanation' }).inputValue(), 'It was about reading and keeping your place.');
       await press('How did I do?');
       await page.getByRole('heading', { name: 'Was this in what you said?' }).waitFor();
       await until(async () => assert.ok((await table(page, 'kept')).some((k) => k.kind === 'recall-note' && k.data.text.startsWith('It was about'))));

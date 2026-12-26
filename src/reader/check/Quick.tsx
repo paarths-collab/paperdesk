@@ -65,7 +65,7 @@ function Quick({ q, title, voice, onEnd }: One & { voice: Voice; onEnd(): void }
     over.current = true;
     emit("answered", { right, ...(title ? { section: title } : {}) });
     if (right) return;
-    void comeBack(doc.id, q).then((undo) => undo && toast("It will come back tomorrow", false, { label: "Undo", run: () => void undo() }),
+    void comeBack(doc.id, q).then((back) => back && toast("It will come back tomorrow", false, back.undo ? { label: "Undo", run: () => void back.undo() } : undefined),
       (e) => toast(`Couldn’t keep it for tomorrow. ${messageFor(e)}`, true));
   };
   const finish = (right?: boolean) => { if (right !== undefined) count(right); onEnd(); voice.goOn(); };

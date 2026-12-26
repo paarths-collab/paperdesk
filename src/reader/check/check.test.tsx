@@ -163,10 +163,10 @@ describe("the three steps, without AI", () => {
     await type(".ck-own", "Attention is a spotlight");
     await press("Ask me questions instead");
     expect((await notes()).sort()).toEqual(["Attention is a spotlight", "Testing yourself, and gaps"]);
-    // Once it was used, the next time begins with an empty field again.
+    // Once it was used, the next time begins with an empty field again. What was only left for another part is still being written.
     await key("Escape");
     await s.run("check");
-    expect(field()).toBe("");
+    expect(field()).toBe("Testing yourself, and gaps");
     await pick("all");
     expect(field()).toBe("");
     // It begins with what they were writing about, whatever that was.

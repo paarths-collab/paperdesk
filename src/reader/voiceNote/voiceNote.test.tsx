@@ -3,6 +3,7 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { startRecording, transcribeDraft } from "../../lib/dictation";
 import { prefs } from "../../ui/prefs";
+import { toast } from "../../ui/toast";
 import { Check } from "../check/Check";
 import { selectWords, showPart, type Shown } from "../test-reader";
 import { VoiceNote } from "./VoiceNote";
@@ -13,6 +14,8 @@ vi.mock("../../lib/dictation", async (real) => ({ ...(await real<typeof import("
 vi.mock("../../lib/workspace", async (real) => ({ ...(await real<typeof import("../../lib/workspace")>()), apiFetch: vi.fn(async () => new Response(JSON.stringify({ available: true }))) }));
 
 let s: Shown;
+vi.mock("../../ui/toast", async (real) => ({ ...(await real<typeof import("../../ui/toast")>()), toast: vi.fn() }));
+
 const recorded = vi.mocked(startRecording), turned = vi.mocked(transcribeDraft);
 const draft = { id: "r1", noteId: "", createdAt: 1, audio: new Blob(), text: "", error: "" };
 beforeEach(() => {
@@ -112,6 +115,77 @@ describe("a spoken note", () => {
     expect(note().value).toBe("spoken here");
     await s.press("Stop and transcribe");
     expect(recorded).not.toHaveBeenCalled();
+  });
+
+  /** A browser that has settled on one sentence and not yet on the next, and says nothing more in time. */
+  const halfHeard = () => {
+    ai.settings = { enabled: false, available: false, share: "all" };
+    let heard: { onresult: ((e: unknown) => void) | null } | null = null;
+    class Speech {
+      lang = ""; continuous = false; interimResults = false; processLocally = false;
+      onresult: ((e: unknown) => void) | null = null; onerror = null; onend: (() => void) | null = null;
+      start() { heard = this; }
+      stop() {}
+    }
+    vi.stubGlobal("SpeechRecognition", Speech);
+    const result = (transcript: string, isFinal: boolean) => Object.assign([{ transcript }], { isFinal });
+    return () => heard!.onresult!({ resultIndex: 0, results: [result("first sentence", true), result(" and the last one", false)] });
+  };
+
+  it("keeps the words said last when the sheet is closed before the browser has settled on them", async () => {
+    const speak = halfHeard();
+    await onWords();
+    await s.press("Use it");
+    await s.act(speak);
+    expect(note().value).toBe("first sentence");
+    await s.press("Close");
+    expect(s.api.highlights.map((h) => h.note)).toEqual(["first sentence and the last one"]);
+  });
+
+  it("keeps them in the draft of an explanation too", async () => {
+    const speak = halfHeard();
+    s = await showPart(<Check />, { doc: { id: "say-last" } });
+    await s.run("teach");
+    await s.press("Say it");
+    await s.press("Use it");
+    await s.act(speak);
+    await s.press("Close explain it back");
+    await s.run("teach");
+    await s.act(() => new Promise((ok) => setTimeout(ok, 30)));
+    expect(document.querySelector<HTMLTextAreaElement>(".ck-own")!.value).toBe("first sentence and the last one");
+  });
+
+  it("puts what was said about one part into that part, whatever is chosen by the time it is written down", async () => {
+    let done!: (d: typeof draft) => void;
+    turned.mockReturnValue(new Promise((ok) => { done = ok; }));
+    const text = "<h2>One</h2><p>" + "A first thing to say about reading. ".repeat(20) + "</p><h2>Two</h2><p>" + "Another thing about memory and sleep. ".repeat(20) + "</p>";
+    s = await showPart(<Check />, { html: text, doc: { id: "say-about" } });
+    s.r.attention!.follow(() => s.api.text().indexOf("Another thing"));
+    await s.run("teach");
+    const about = () => document.querySelector<HTMLSelectElement>(".ck-about select")!, field = () => document.querySelector<HTMLTextAreaElement>(".ck-own")!.value;
+    const pick = (value: string) => s.act(() => { about().value = value; about().dispatchEvent(new Event("change", { bubbles: true })); });
+    const first = about().value, other = [...about().options].find((o) => o.value !== first)!.value;
+    await s.press("Say it");
+    await s.press("Stop and transcribe");
+    await pick(other);
+    await s.act(async () => { done({ ...draft, text: "said about the first" }); });
+    expect(field()).toBe("");
+    await pick(first);
+    expect(field()).toBe("said about the first");
+  });
+
+  it("carries the item with a recording, and whether it may be turned into text", async () => {
+    await onWords();
+    expect(recorded.mock.calls[0][1].of).toEqual({ docId: s.r.doc.id, held: false });
+    await s.close();
+    recorded.mockClear();
+    s = await showPart(<VoiceNote />, { doc: { noAi: true } });
+    await s.run("voice-note");
+    await wait();
+    expect(recorded.mock.calls[0][1].of).toEqual({ docId: s.r.doc.id, held: true });
+    const said = vi.mocked(toast);
+    await s.press("Stop and save");
+    expect(said.mock.calls.at(-1)![0]).toBe("Recording saved in Recovery.");
   });
 
   it("“Say it” in the check window adds what was said to what was written", async () => {

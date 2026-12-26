@@ -6,6 +6,7 @@ import { forSending } from "../../../lib/teach";
 import type { AiHelp } from "../../aiHelp";
 import { askAbout, newCard, type Ask } from "../asks";
 import type { Part } from "../part";
+import type { Score } from "../save";
 import { material, placeOf } from "../written";
 
 export interface Missing { idea: string; ask: Ask }
@@ -14,12 +15,22 @@ export interface Compared {
   got: string[];
   missing: Missing[];
   mistaken: Mistaken[];
+  /** Claims of something missing or different that are left out, because their words aren't in the text. */
+  unproved: number;
   /** One question to think further about. */
   question: string;
   by: string;
 }
 
 const line = (s: string) => s.replace(/\s+/g, " ").trim();
+
+/** Nothing came back that says anything about the explanation. */
+export const saysNothing = (c: Compared): boolean => !c.got.length && !c.missing.length && !c.mistaken.length;
+/** How many of the points they had. Undefined when some were left out, or none were named: then nothing was counted. */
+export function scoreOf(c: Compared): Score | undefined {
+  const of = c.got.length + c.missing.length + c.mistaken.length;
+  return of && !c.unproved ? { had: c.got.length, of, by: "ai" } : undefined;
+}
 
 /** The sentence of the text a claim rests on, as something to remember. Null when its words aren't in the text. */
 function backed(part: Part, docId: string, lang: string, quote: string, by: string): Ask | null {
@@ -35,14 +46,16 @@ export async function compare(ai: AiHelp, part: Part, docId: string, lang: strin
   if (rest) context.push({ label: "My explanation, continued", title: "", text: rest });
   const got = await askOnce("teachback", { docId, key: `${part.start}-${textKey(part.text)}-${textKey(said)}` }, { prompt, context, signal });
   const d = got.data, seen = new Set<string>();
+  let unproved = 0;
   /** One claim for a sentence: the same words are not listed as missing and as different. */
   const once = (quote: string) => {
     const ask = backed(part, docId, lang, quote, got.by);
+    if (!ask) unproved++;
     if (!ask || seen.has(ask.card.context)) return null;
     seen.add(ask.card.context);
     return ask;
   };
   const mistaken = d.mistaken.flatMap((m) => { const ask = line(m.instead) ? once(m.quote) : null; return ask ? [{ said: line(m.said), instead: line(m.instead), ask }] : []; });
   const missing = d.missing.flatMap((m) => { const ask = line(m.idea) ? once(m.quote) : null; return ask ? [{ idea: line(m.idea), ask }] : []; });
-  return { data: { got: d.got.map(line).filter(Boolean), missing, mistaken, question: line(d.ask), by: got.by }, by: got.by };
+  return { data: { got: d.got.map(line).filter(Boolean), missing, mistaken, unproved, question: line(d.ask), by: got.by }, by: got.by };
 }
