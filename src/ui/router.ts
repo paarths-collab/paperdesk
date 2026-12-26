@@ -99,10 +99,25 @@ export function navigate(href: string, opts: { replace?: boolean } = {}) {
   }
 }
 
+/** Where the person was before they opened an item: the screen the reader's way back leads to. */
+const before = { screen: null as string | null, library: "" };
+function noteAddress(hash: string): void {
+  const { name } = parseHash(hash);
+  if (name === "read" || name === "continue" || name === "not-found") return;
+  before.screen = hash;
+  if (name === "library") before.library = hash;
+}
+const BACK_TO: Partial<Record<RouteName, string>> = { home: "Home", practice: "Practice", explore: "search", notes: "your notes", item: "its page", actions: "your actions", insights: "your reading" };
+/** The last list of the library (with its folder), and where Back leads and what it is called. */
+export function wayBack(): { library: string; href: string; label: string } {
+  const library = before.library || hrefFor.library(), to = BACK_TO[parseHash(before.screen ?? "").name];
+  return to && before.screen !== null ? { library, href: before.screen || hrefFor.home(), label: `Back to ${to}` } : { library, href: library, label: "Back to library" };
+}
+
 export function useRoute(): Route {
   const [hash, setHash] = useState(() => location.hash);
   useEffect(() => {
-    const on = () => setHash(location.hash);
+    const on = () => { noteAddress(location.hash); setHash(location.hash); };
     window.addEventListener("hashchange", on);
     on();
     return () => window.removeEventListener("hashchange", on);

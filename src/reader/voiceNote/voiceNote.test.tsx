@@ -24,7 +24,7 @@ beforeEach(() => {
   turned.mockReset().mockResolvedValue({ ...draft, text: "remember this one" });
   vi.stubGlobal("matchMedia", (q: string) => ({ matches: q.includes("reduced-motion"), addEventListener() {}, removeEventListener() {} }));
 });
-afterEach(async () => { await s.close(); vi.unstubAllGlobals(); prefs.remove("reader:browser-speech"); });
+afterEach(async () => { await s.close(); localStorage.clear(); vi.unstubAllGlobals(); prefs.remove("reader:browser-speech"); });
 
 const wait = () => s.act(() => new Promise((ok) => setTimeout(ok, 90)));
 const note = () => document.querySelector<HTMLTextAreaElement>(".say-note textarea")!;

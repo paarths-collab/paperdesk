@@ -70,7 +70,10 @@ export function StudioView(props: ViewProps) {
     // A panel sliding over the text would cover the Exit button, so focus closes it.
     const pn = panelApi.current;
     if (on && pn && pn.open && (pn.placement === "over" || pn.placement === "sheet")) pn.close();
+    // The bar above the text goes: the line being read stays where it is.
+    const back = apiRef.current?.holdPlace();
     htmlEl.dataset.focus = on ? "on" : "off";
+    back?.();
     toast(on ? "Focus mode on" : "Focus mode off");
   };
 

@@ -7,7 +7,7 @@ import { DEFAULT_READING, mergeComfort, mergeGoal, mergeModes, mergeRecall, merg
 import { normalizeStudy, type StudyRows } from "./studyRows";
 import { bool, num, obj, str } from "./values";
 import { putDoc, wholeDoc } from "./content";
-import { keepUnsaid } from "./joinRows";
+import { keepUnsaid, PLACE_APART } from "./joinRows";
 import { fold, searchWords } from "./search";
 import type { Doc, Folder, Highlight, Note, Position, Settings } from "./types";
 import { buildTree, checkFolderName, compareNames, subtree } from "./folders";
@@ -133,6 +133,12 @@ export function normalizeHighlight(x: unknown): Highlight {
   return Object.assign(out, unknown(h, out, ["section", "tags"]));
 }
 
+/** A place set aside (Position.other). */
+function otherPlace(x: unknown): Position["other"] {
+  const { offset, snippet, progress, by, updatedAt } = normalizePosition({ ...obj(x), other: undefined });
+  return { offset, snippet, ...(progress === undefined ? {} : { progress }), ...(by ? { by } : {}), updatedAt };
+}
+
 export function normalizePosition(x: unknown): Position {
   const p = obj(x);
   const out = {
@@ -140,9 +146,11 @@ export function normalizePosition(x: unknown): Position {
     ...(typeof p.progress === "number" && Number.isFinite(p.progress) ? { progress: Math.max(0, Math.min(1, p.progress)) } : {}),
     ...(num(p.openedAt) > 0 ? { openedAt: num(p.openedAt) } : {}),
     ...(str(p.by) ? { by: str(p.by).slice(0, 40) } : {}),
+    ...(p.other ? { other: otherPlace(p.other) } : {}),
+    ...(p.restart === true ? { restart: true } : {}),
     updatedAt: num(p.updatedAt),
   };
-  return { ...out, ...unknown(p, out, ["progress", "openedAt", "by"]) };
+  return { ...out, ...unknown(p, out, ["progress", "openedAt", "by", "other", "restart"]) };
 }
 
 /** Saved settings over the defaults (nested page colours and fonts merged field by field). */
@@ -373,10 +381,14 @@ export function updateDoc(id: string, patch: Partial<Doc>): Promise<Doc> {
       await putDoc(d, doc);
       await queue(d, "docs", id);
       await bumpDocsRev(d);
-      // The place carries the progress to the other devices: keep it in step.
+      // The place carries the progress to the other devices: keep it in step. Marked as not started (progress 0),
+      // the item opens at its beginning until it is read again; where they were stays in the row.
       const place = patch.progress === undefined ? undefined : await d.positions.get(id);
-      if (place?.progress !== undefined && place.progress !== doc.progress) {
-        await d.positions.put({ ...place, progress: doc.progress, updatedAt: stamp(place.updatedAt) });
+      const restart = patch.progress === 0;
+      if (place && (restart || (place.progress !== undefined && place.progress !== doc.progress))) {
+        const next = { ...place, progress: doc.progress, ...(restart ? { restart: true } : {}), updatedAt: stamp(place.updatedAt) };
+        if (restart) delete next.other;
+        await d.positions.put(next);
         await queue(d, "positions", id);
       }
       return doc;
@@ -611,9 +623,25 @@ export function setPosition(p: Position): Promise<void> {
       const old = await d.positions.get(p.docId);
       const moved = p.progress !== undefined && movedOn(old?.progress, p.progress);
       const row = normalizePosition({ ...old, ...p, openedAt: p.openedAt ?? old?.openedAt, progress: moved ? p.progress : old?.progress, by: p.by ?? deviceName(), updatedAt: stamp(old?.updatedAt) });
+      delete row.restart; // being read again: this is the place now
+      // Read that far (or further): the place set aside has nothing more to say.
+      if (row.other && row.offset >= row.other.offset - PLACE_APART) delete row.other;
       await d.positions.put(row);
       await queue(d, "positions", p.docId);
       if (moved) await showReading(d, row);
+    }),
+  );
+}
+
+/** "Stay here": the place from another device that was offered isn't offered again. */
+export function dropOtherPlace(docId: string): Promise<void> {
+  return write((d) =>
+    d.transaction("rw", [d.positions, d.outbox, d.meta], async () => {
+      const row = await d.positions.get(docId);
+      if (!row?.other) return;
+      delete row.other;
+      await d.positions.put(row);
+      await queue(d, "positions", docId);
     }),
   );
 }

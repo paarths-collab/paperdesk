@@ -31,7 +31,7 @@
 .rd-studio .rail .grow{flex:1}
 
 /* Layout */
-.rd-studio .wrap{margin-left:calc(var(--rail) + var(--toc,0px) + var(--pl,0px));margin-right:var(--pr,0px);transition:margin .28s}
+.rd-studio .wrap{margin-left:calc(var(--rail) + var(--toc,0px) + var(--pl,0px));margin-right:var(--pr,0px)}
 [data-panel="below"] .rd-studio main{padding-bottom:calc(var(--pb,0px) + 120px)}
 /* Bars that hide while scrolling down (Layout → "Hide the bars while scrolling down") */
 .rd-studio .strip{transition:transform .3s}

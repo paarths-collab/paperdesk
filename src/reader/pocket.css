@@ -16,7 +16,7 @@
 :root[data-look="pocket"] body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--ui-font);-webkit-font-smoothing:antialiased}
 :root[data-look="pocket"] body::after{content:"";position:fixed;inset:0;background:#000;opacity:var(--dim);pointer-events:none;z-index:200}
 
-.rd-pocket{background:var(--bg);color:var(--ink);font-family:var(--ui-font);min-height:100vh;min-height:100dvh;padding-left:var(--pl,0px);padding-right:var(--pr,0px);transition:padding .28s}
+.rd-pocket{background:var(--bg);color:var(--ink);font-family:var(--ui-font);min-height:100vh;min-height:100dvh;padding-left:var(--pl,0px);padding-right:var(--pr,0px)}
 [data-panel="below"] .rd-pocket .page{padding-bottom:calc(var(--pb,0px) + 160px)}
 [data-panel="sheet"] .rd-pocket .page{padding-bottom:62vh}
 .rd-pocket .goal-ask{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:36px;margin:8px 0 0;padding:0 12px;border:1px solid var(--rule);border-radius:99px;font-size:14px;color:var(--ink)}
@@ -29,6 +29,8 @@
 
 .rd-pocket .top{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 12px;padding-top:env(safe-area-inset-top,0px);height:calc(56px + env(safe-area-inset-top,0px));background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);transition:transform .3s}
 [data-autohide="on"][data-scroll="down"] .rd-pocket .top:not(:focus-within){transform:translateY(-100%)}
+/* A button that gets the keyboard is there at once: while it slid in, the browser scrolled the text to reach it. */
+.rd-pocket .top:focus-within{transition:none}
 .rd-pocket .ibtn{all:unset;cursor:pointer;width:40px;height:40px;display:grid;place-items:center;border-radius:50%;color:var(--ink)}
 .rd-pocket .ibtn:hover{background:var(--chrome)}
 .rd-pocket .ibtn .i{width:22px;height:22px}

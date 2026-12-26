@@ -2,6 +2,7 @@
 // the section they are in or what they marked. Without AI it shows the sentences that read like advice, as they
 // stand, and the person puts them in their own words; on request the AI words suggestions, each tied to its place.
 // Nothing is added by itself. It also offers a reminder that has come while reading.
+import { useTyped } from "../typed";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { readData, askOnce, known } from "../../lib/once";
 import { meaningOf } from "../../lib/meanings";
@@ -131,7 +132,7 @@ function Act({ about }: { about: About }) {
       {task.state === "failed" && <AiProblem error={task.error} onRetry={suggest} />}
       {tasks && shown.length > 0 && (
         <ul className="ra-list">
-          {shown.map((s) => <Card key={s.key} s={s} lang={doc.lang} made={added(s)} open={open === s.key} draft={draftFor(s, lang)}
+          {shown.map((s) => <Card key={s.key} docId={doc.id} s={s} lang={doc.lang} made={added(s)} open={open === s.key} draft={draftFor(s, lang)}
             onOpen={(v) => setOpen(v ? s.key : "")} onAdd={(text, repeat) => void add(s, text, repeat)} onChange={(t, text, repeat) => void change(t, s, text, repeat)} onRemove={(t) => void remove(t)} onShow={() => show(s)} />)}
         </ul>
       )}
@@ -148,6 +149,7 @@ function Act({ about }: { about: About }) {
 }
 
 interface CardProps {
+  docId: string;
   s: Suggestion;
   lang?: string;
   draft: string;
@@ -160,7 +162,7 @@ interface CardProps {
   onShow(): void;
 }
 /** One suggestion: the AI's words with its reason and a choice of how often, or the sentence as it stands in the text. */
-function Card({ s, lang, draft, made, open, onOpen, onAdd, onChange, onRemove, onShow }: CardProps) {
+function Card({ docId, s, lang, draft, made, open, onOpen, onAdd, onChange, onRemove, onShow }: CardProps) {
   const [repeat, setRepeat] = useState(s.repeat), row = useRef<HTMLLIElement>(null), was = useRef(open);
   // What had the focus goes away when the form opens or closes: it moves on to what took its place.
   useEffect(() => {
@@ -175,7 +177,7 @@ function Card({ s, lang, draft, made, open, onOpen, onAdd, onChange, onRemove, o
       {s.why && !made && <p className="ra-why">{s.why}</p>}
       {made && !s.text && <p className="ra-do" lang={lang}>{made.text}</p>}
       {open ? (
-        <Form draft={made?.text ?? draft} repeat={made?.repeat ?? repeat} isNew={!made} onSave={(text, rep) => (made ? onChange(made, text, rep) : onAdd(text, rep))} onCancel={() => onOpen(false)} />
+        <Form kept={`${docId}:action:${s.key}`} draft={made?.text ?? draft} repeat={made?.repeat ?? repeat} isNew={!made} onSave={(text, rep) => (made ? onChange(made, text, rep) : onAdd(text, rep))} onCancel={() => onOpen(false)} />
       ) : (
         <div className="ra-acts">
           {made ? (
@@ -205,13 +207,15 @@ function Card({ s, lang, draft, made, open, onOpen, onAdd, onChange, onRemove, o
 }
 
 /** The action in the person's own words, with how often and, for a new one, when. */
-function Form({ draft, repeat: was, isNew, onSave, onCancel }: { draft: string; repeat: Task["repeat"]; isNew: boolean; onSave(text: string, repeat: Task["repeat"]): void; onCancel(): void }) {
-  const [text, setText] = useState(draft), [repeat, setRepeat] = useState(was), [cue, setCue] = useState("");
-  const ready = !!text.trim(), save = () => { if (ready) onSave(withCue(text, cue), repeat); };
+function Form({ kept, draft, repeat: was, isNew, onSave, onCancel }: { kept: string; draft: string; repeat: Task["repeat"]; isNew: boolean; onSave(text: string, repeat: Task["repeat"]): void; onCancel(): void }) {
+  const [text, setText, forgetText] = useTyped(`${kept}:text`, draft), [repeat, setRepeat] = useState(was), [cue, setCue, forgetCue] = useTyped(`${kept}:cue`, "");
+  const forget = () => { forgetText(); forgetCue(); };
+  const ready = !!text.trim(), save = () => { if (ready) { forget(); onSave(withCue(text, cue), repeat); } };
+  const cancel = () => { forget(); onCancel(); };
   return (
     <form className="ra-form" onSubmit={(e) => { e.preventDefault(); save(); }} onKeyDown={(e) => {
       if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save();
-      else if (e.key === "Escape") { e.stopPropagation(); onCancel(); }
+      else if (e.key === "Escape") { e.stopPropagation(); cancel(); }
     }}>
       <label><span>What will you do?</span><textarea className="rx-field" rows={2} value={text} onChange={(e) => setText(e.target.value)} /></label>
       {isVague(text) && <p className="ra-hint" role="status">{VAGUE_HINT}</p>}
@@ -221,7 +225,7 @@ function Form({ draft, repeat: was, isNew, onSave, onCancel }: { draft: string; 
       </div>
       <div className="ra-acts">
         <button type="submit" className="rx-btn is-main" disabled={!ready}>{isNew ? "Add" : "Save"}</button>
-        <button type="button" className="rx-btn is-quiet" onClick={onCancel}>Cancel</button>
+        <button type="button" className="rx-btn is-quiet" onClick={cancel}>Cancel</button>
       </div>
     </form>
   );

@@ -40,7 +40,7 @@ export function useGuide() {
   // Some voices don't say which word they are at. The narrator knows the sentence, so it is asked now and then.
   useEffect(() => attention?.on(() => { const n = api?.narrator, at = n?.state().playing ? n.at() : null; if (at) guide?.hear(at); }), [api, attention, guide]);
   // What the reading time, the saved place and "this part" go by.
-  useEffect(() => (attention && guide && on ? attention.follow(guide.place) : undefined), [attention, guide, on]);
+  useEffect(() => (attention && guide && on ? attention.follow(guide.place, guide.chosen) : undefined), [attention, guide, on]);
 
   useEffect(() => {
     if (!guide) return;

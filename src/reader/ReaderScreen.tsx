@@ -2,10 +2,11 @@
 // progress and "finished" through the repo. Changes from other tabs and devices arrive through useLive.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Doc, Highlight, Layouts, Position, Settings } from "../lib/types";
-import { deviceName, getDoc, getPosition, getSettings, listHighlights, markOpened, quotedHighlightIds, setPosition, setSettings, updateDoc } from "../lib/repo";
+import { deviceName, dropOtherPlace, getDoc, getPosition, getSettings, listHighlights, markOpened, quotedHighlightIds, setPosition, setSettings, updateDoc } from "../lib/repo";
 import { useLive } from "../lib/useLive";
+import { readFurther } from "../lib/joinRows";
 import { sanitizeArticle } from "../lib/extract/index";
-import { applyAppearance, mirrorAppearance, pickLook } from "./appearance";
+import { applyAppearance, mirrorAppearance, pickLook, POCKET_BELOW } from "./appearance";
 import { esc, type HighlightOp, type KitApi, type SavedSpot } from "./kit";
 import { PocketView } from "./PocketView";
 import { StudioView } from "./StudioView";
@@ -14,8 +15,9 @@ import type { Start } from "./reader";
 import { inParts } from "./parts";
 import { followLink } from "./nav/links";
 import { isCommand } from "../lib/commands";
+import { wayBack } from "../ui/router";
 import type { Visit } from "../lib/presets";
-import { layoutsOf, sizeFor } from "./layouts";
+import { deviceWidth, layoutsOf, sizeFor } from "./layouts";
 import { usePictures } from "./assets";
 import { dropHighlight, saveHighlight } from "./highlightSaves";
 import { errorCode } from "../ui/errors";
@@ -56,7 +58,27 @@ function asked(): { jump: Omit<Jump, "n"> | null; start: Omit<Start, "n"> | null
   };
 }
 
-const LIBRARY = "#/inbox";
+/** Is something open or half written that building the other look would throw away? */
+function busy(api: KitApi | null): boolean {
+  if (api && !api.isDestroyed() && api.narrator.state().active) return true;
+  if (document.querySelector(".rx-sheet, .fw, .kit-pop, .rd [role=dialog]:not([inert])")) return true;
+  const at = document.activeElement, field = at?.matches("textarea, input") ? (at as HTMLInputElement) : document.querySelector<HTMLTextAreaElement>("#rp-ask-input");
+  return !!field?.value.trim();
+}
+
+/** The width the look goes by. It doesn't cross from one look to the other while something is in the way. */
+function useLookWidth(width: number, api: React.RefObject<KitApi | null>): number {
+  const [held, setHeld] = useState(width);
+  const crosses = (width < POCKET_BELOW) !== (held < POCKET_BELOW);
+  useEffect(() => {
+    if (!crosses) { setHeld(width); return; }
+    let t: ReturnType<typeof setTimeout> | undefined;
+    const move = () => { if (busy(api.current)) t = setTimeout(move, STABLE_MS); else setHeld(width); };
+    move();
+    return () => clearTimeout(t);
+  }, [width, crosses, api]);
+  return crosses ? held : width;
+}
 
 // The reading goal isn't a Doc field yet (it needs `goal?: string` on Doc, the repo and sync). Until it
 // is, it's sent with updateDoc (kept once the repo keeps it) and also kept on this device.
@@ -78,10 +100,12 @@ export function ReaderScreen({ docId }: { docId: string }) {
   const liveSettings = useLive<Settings | null>(() => getSettings(), [], null);
   const [position, setPos] = useState<Position | null | undefined>(undefined);
   const positionRef = useRef<Position | null>(null);
+  // Taken when the item is opened: the address moves on while it is being read.
+  const [from] = useState(wayBack);
   const apiRef = useRef<KitApi | null>(null);
   const [engine, setEngine] = useState<KitApi | null>(null);
   const viewport = useStableViewport();
-  const width = viewport.width;
+  const width = useLookWidth(deviceWidth(viewport.width), apiRef);
   const [goalHere, setGoalHere] = useState<string | null>(null);
   const quoted = useLive<Set<string>>(() => quotedHighlightIds(), [], NO_QUOTES);
   const [undo, setUndo] = useState<{ prev: Layouts; label: string; n: number } | null>(null);
@@ -129,8 +153,9 @@ export function ReaderScreen({ docId }: { docId: string }) {
     let live = true;
     setPos(undefined);
     getPosition(docId).then(
-      // Opening at a highlight or a passage goes there instead of where you stopped.
-      (p) => { if (!live) return; positionRef.current = first.current.jump ? null : p ?? null; setPos(p ?? null); },
+      // (Also with a link to a highlight or a passage: the page opens at the place, goes on to the passage, and
+      // has a way back.)
+      (p) => { if (!live) return; positionRef.current = p ?? null; setPos(p ?? null); },
       () => { if (live) setPos(null); },
     );
     return () => { live = false; };
@@ -153,26 +178,9 @@ export function ReaderScreen({ docId }: { docId: string }) {
   const settings = useMemo(() => (merged && layout.textWidth ? { ...merged, width: layout.textWidth } : merged), [merged, layout.textWidth]);
   const look = settings ? (size !== "phone" && layout.look !== "auto" ? layout.look : pickLook(settings.look, width)) : null;
 
-  // Saving hands the same settings back as new objects. A long book isn't laid out again for that.
-  const applied = useRef(""), copied = useRef(""), placed = useRef("");
-  useLayoutEffect(() => {
-    if (!settings || !look) return;
-    const now = JSON.stringify([look, { ...settings, updatedAt: 0 }]);
-    // The copy for the next start's first moment is of the usual settings, not of this visit's.
-    if (!visit && copied.current !== now) {
-      copied.current = now;
-      try { mirrorAppearance(settings); } catch { /* first-paint copy only */ }
-    }
-    if (applied.current === now) return;
-    applied.current = now;
-    // The page changes shape: the line being read stays where it is.
-    const back = apiRef.current?.holdPlace();
-    applyAppearance(settings, look);
-    back?.();
-  }, [settings, look, visit]);
+  const placed = useRef("");
   useEffect(() => () => {
     const h = document.documentElement;
-    applied.current = "";
     delete h.dataset.look;
     delete h.dataset.font;
   }, []);
@@ -214,8 +222,10 @@ export function ReaderScreen({ docId }: { docId: string }) {
   };
 
   if (doc === "missing") return <Missing docId={docId} />;
+  // Before the view in the tree, so that its effect comes first: the engine measures the page the way it is going to look.
+  const appearance = settings && look ? <Appearance settings={settings} look={look} visit={visit} api={apiRef} /> : null;
   if (!loaded || !highlights || !settings || position === undefined || !look) {
-    return <div className="rd rd-loading" aria-busy="true"><p>Opening…</p></div>;
+    return <>{appearance}<div className="rd rd-loading" aria-busy="true"><p>Opening…</p></div></>;
   }
 
   const doc2: Doc = goalHere !== null ? ({ ...loaded, goal: goalHere } as Doc) : ({ ...loaded, goal: readGoal(loaded) } as Doc);
@@ -247,9 +257,11 @@ export function ReaderScreen({ docId }: { docId: string }) {
     highlights,
     position: positionRef.current,
     settings,
-    libraryHref: LIBRARY,
-    // Another look (a phone that was turned) is a new page at the same place. That needs no words.
-    positionNote: placed.current === docId ? "" : undefined,
+    libraryHref: from.library,
+    back: from,
+    // Another look (a window made narrow) is a new page at the same place. That needs no words, and neither does
+    // a link that goes on to a passage.
+    positionNote: placed.current === docId || first.current.jump ? "" : undefined,
     onReady: (api) => { apiRef.current = api; setEngine(api); if (api) placed.current = docId; },
     onSettings: saveSettings,
     visit,
@@ -265,6 +277,9 @@ export function ReaderScreen({ docId }: { docId: string }) {
     },
     onPosition: (p: SavedSpot & { progress: number }) => {
       const pos: Position = { docId, offset: p.offset, snippet: p.snippet, progress: p.progress, updatedAt: Date.now() };
+      // Still offered and not answered, and further on than here: it goes along, so this doesn't write over it.
+      const aside = elsewhere.unanswered.current;
+      if (aside && readFurther({ ...pos, by: deviceName() }, { ...aside, docId })) pos.other = { offset: aside.offset, snippet: aside.snippet, progress: aside.progress, by: aside.by, updatedAt: aside.updatedAt };
       positionRef.current = pos;
       setPosition(pos).catch(warn);
     },
@@ -278,8 +293,9 @@ export function ReaderScreen({ docId }: { docId: string }) {
   const View = look === "pocket" ? PocketView : StudioView;
   return (
     <>
+      {appearance}
       <View key={look} {...props} />
-      {elsewhere}
+      {elsewhere.element}
       {undo && (
         <div className="rd-undo" role="status" key={undo.n}>
           <span>{undo.label}.</span>
@@ -289,6 +305,27 @@ export function ReaderScreen({ docId }: { docId: string }) {
       )}
     </>
   );
+}
+
+/** Puts the look on <html>. */
+function Appearance({ settings, look, visit, api }: { settings: Settings; look: "pocket" | "studio"; visit: Visit | null; api: React.RefObject<KitApi | null> }) {
+  // Saving hands the same settings back as new objects. A long book isn't laid out again for that.
+  const applied = useRef(""), copied = useRef("");
+  useLayoutEffect(() => {
+    const now = JSON.stringify([look, { ...settings, updatedAt: 0 }]);
+    // The copy for the next start's first moment is of the usual settings, not of this visit's.
+    if (!visit && copied.current !== now) {
+      copied.current = now;
+      try { mirrorAppearance(settings); } catch { /* first-paint copy only */ }
+    }
+    if (applied.current === now) return;
+    applied.current = now;
+    // The page changes shape: the line being read stays where it is.
+    const back = api.current?.holdPlace();
+    applyAppearance(settings, look);
+    back?.();
+  }, [settings, look, visit, api]);
+  return null;
 }
 
 /** Is this place in the window right now? */
@@ -301,11 +338,16 @@ function onScreen(api: KitApi, offset: number): boolean {
 const FRESH_MS = 8000;
 /**
  * You read on somewhere else: when a newer place arrives from another device while this item is open. Just after
- * opening (or coming back to) the page it goes there by itself, with a way back; later it asks.
+ * opening (or coming back to) the page it goes there by itself, with a way back; later it asks. A place further on
+ * that was set aside (Position.other) is offered too. `unanswered` is what is offered and not yet answered: a place
+ * saved here meanwhile takes it along, so that it isn't lost.
  */
 function useElsewhere(docId: string, api: KitApi | null, saved: React.RefObject<Position | null>) {
   const live = useLive<Position | null>(async () => (await getPosition(docId)) ?? null, [docId], null);
-  const [offer, setOffer] = useState<Position | null>(null);
+  const [offer, setOffer] = useState<Position["other"] | null>(null);
+  const unanswered = useRef<Position["other"] | null>(null);
+  unanswered.current = offer;
+  const answered = useRef(new Set<number>());
   const fresh = useRef({ since: Date.now(), touched: false });
   useEffect(() => {
     const touch = () => { fresh.current.touched = true; };
@@ -316,25 +358,37 @@ function useElsewhere(docId: string, api: KitApi | null, saved: React.RefObject<
     return () => { kinds.forEach((k) => window.removeEventListener(k, touch, { capture: true })); document.removeEventListener("visibilitychange", back); };
   }, []);
   useEffect(() => {
-    if (!live || !api || api.isDestroyed() || !live.by || live.by === deviceName()) return;
-    if (live.updatedAt <= (saved.current?.updatedAt ?? 0)) return;
-    saved.current = live;
-    const to = api.findSpot(live);
-    if (Math.abs(to - api.position().offset) < 400 || onScreen(api, to)) return; // already there
-    if (!fresh.current.touched && Date.now() - fresh.current.since < FRESH_MS) {
-      api.leave();
-      api.goTo(to, { remember: false });
-      api.toast("Moved to where you stopped on your other device", false, { label: "Go back", run: () => { api.back(); } });
-    } else setOffer(live);
+    if (!live || !api || api.isDestroyed()) return;
+    const me = deviceName(), news = !!live.by && live.by !== me && live.updatedAt > (saved.current?.updatedAt ?? 0);
+    // (Set aside from this device: its own place was further on. Nothing moves by itself then.)
+    const mine = live.other?.by === me;
+    const far = (p: NonNullable<Position["other"]>) => { const to = api.findSpot(p); return Math.abs(to - api.position().offset) >= 400 && !onScreen(api, to); };
+    if (news) {
+      saved.current = live;
+      if (far(live)) {
+        if (!mine && !fresh.current.touched && Date.now() - fresh.current.since < FRESH_MS) {
+          api.leave();
+          api.goTo(api.findSpot(live), { remember: false });
+          api.toast("Moved to where you stopped on your other device", false, { label: "Go back", run: () => { api.back(); } });
+        } else { setOffer(live); return; }
+      }
+    }
+    const aside = live.other;
+    if (aside && !answered.current.has(aside.updatedAt) && far(aside)) setOffer(aside);
+    else if (unanswered.current && !far(unanswered.current)) setOffer(null); // they got there by themselves
   }, [live, api, saved]);
-  if (!offer) return null;
-  return (
+  if (!offer) return { unanswered, element: null };
+  const done = () => { answered.current.add(offer.updatedAt); setOffer(null); };
+  const percent = offer.progress !== undefined ? `${Math.round(offer.progress * 100)}%` : "";
+  const element = (
     <div className="rd-undo" role="status">
-      <span>{offer.progress !== undefined ? `You’re at ${Math.round(offer.progress * 100)}% on your other device.` : "You read on with your other device."}</span>
-      <button type="button" onClick={() => { if (api && !api.isDestroyed()) { api.leave(); api.goTo(api.findSpot(offer), { remember: false }); } setOffer(null); }}>Go there</button>
-      <button type="button" aria-label="Stay here" onClick={() => setOffer(null)}>×</button>
+      <span>{offer.by === deviceName() ? (percent ? `You’d read to ${percent} here before.` : "You’d read further here before.")
+        : percent ? `You’re at ${percent} on your other device.` : "You read on with your other device."}</span>
+      <button type="button" onClick={() => { if (api && !api.isDestroyed()) { api.leave(); api.goTo(api.findSpot(offer), { remember: false }); } done(); }}>Go there</button>
+      <button type="button" aria-label="Stay here" onClick={() => { done(); dropOtherPlace(docId).catch(() => {}); }}>×</button>
     </div>
   );
+  return { unanswered, element };
 }
 
 function Missing({ docId }: { docId: string }) {
@@ -347,7 +401,7 @@ function Missing({ docId }: { docId: string }) {
           <p>It is in Trash, with its highlights, flashcards and actions.</p>
           <p><BringBack docId={docId} className="rd-btn" /></p>
         </> : <p>It may have been removed, or the link is wrong. Its highlights are kept, and come back if you add it again. If you’ve just saved it on another device, it opens here as soon as it has arrived.</p>}
-        <a className={removed ? "rd-btn is-quiet" : "rd-btn"} href={LIBRARY}>Back to the library</a>
+        <a className={removed ? "rd-btn is-quiet" : "rd-btn"} href={wayBack().library}>Back to the library</a>
       </main>
     </div>
   );

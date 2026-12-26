@@ -22,6 +22,10 @@ export interface HighlightOp {
 export interface SavedSpot {
   offset: number;
   snippet: string;
+  /** How far through, when it is known. */
+  progress?: number;
+  /** Marked as not started: open at the beginning, whatever the offset says. */
+  restart?: boolean;
 }
 
 export interface NarrationState {
@@ -171,7 +175,7 @@ export interface KitEvents {
   /** The page has a new shape: redraw anything placed by position. */
   layout: undefined;
   /** How many places Back and Forward can go to. */
-  trail: { back: number; forward: number };
+  trail: { back: number; forward: number; from?: number };
   /** The page is going to this place in the text (contents, search, a highlight, Back). */
   jump: number;
 }
@@ -260,6 +264,14 @@ export interface KitApi {
   position(): SavedSpot;
   /** The place the page was opened at ("where you left off"), for as long as nobody has scrolled; else null. */
   openedAt(): number | null;
+  /** A window has put the page at this sentence: saves it as the place. */
+  placed(offset: number): void;
+  /** The person has settled where they are now (after a jump): from here on that is saved as their place. */
+  settled(): void;
+  /** The person pressed "Stay here": as settled(), also where Tab took the page. */
+  stay(): void;
+  /** Set by the reader: what a guide or a window marks as being read, else null. */
+  markedPlace?(): number | null;
   /** Page y of a saved spot, or null. */
   positionY(p: SavedSpot | null): number | null;
   /** Scroll back to a saved spot (not when it's near the start). True if it scrolled. */

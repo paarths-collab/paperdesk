@@ -166,9 +166,22 @@ export function joinRows<T extends { updatedAt: number }>(table: Collection, min
   return { row: unflat(out) as unknown as T, ...(dropped.length ? { lost: loser } : {}), dropped };
 }
 
-/** Places: the later one counts, and the item was last opened when it was last opened anywhere. */
+/** More than a screenful of text: nearer than this, two places are as good as one. */
+export const PLACE_APART = 1000;
+/** Is `b` another device's place, well further on than `a`? */
+export const readFurther = (a: Position, b: Position): boolean => !!b.by && b.by !== a.by && b.offset - a.offset > PLACE_APART;
+
+/**
+ * Places: the later one counts, and the item was last opened when it was last opened anywhere. When the other one is
+ * another device's and much further on, it goes along, to be offered: a small scroll on a device that hadn't heard
+ * yet must not undo an evening's reading.
+ */
 function joinPlaces<T extends { updatedAt: number }>(mine: T, theirs: T): T {
-  const later = mine.updatedAt > theirs.updatedAt ? mine : theirs;
+  const later = (mine.updatedAt > theirs.updatedAt ? mine : theirs) as unknown as Position;
+  const earlier = (mine.updatedAt > theirs.updatedAt ? theirs : mine) as unknown as Position;
   const openedAt = Math.max((mine as unknown as Position).openedAt ?? 0, (theirs as unknown as Position).openedAt ?? 0);
-  return openedAt && openedAt !== (later as unknown as Position).openedAt ? { ...later, openedAt } : later;
+  const row: Position = openedAt && openedAt !== later.openedAt ? { ...later, openedAt } : later;
+  if (!readFurther(later, earlier)) return row as unknown as T;
+  const { offset, snippet, progress, by, updatedAt } = earlier;
+  return { ...row, other: { offset, snippet, progress, by, updatedAt } } as unknown as T;
 }

@@ -3,7 +3,7 @@ import { describe, it, expect, beforeEach, vi } from "vitest";
 import { db, dbNameFor, isQuotaError, mapStorageError, onLocalWrite, QUOTA_MESSAGE, setCurrentUser } from "./db";
 import {
   DEFAULT_SETTINGS, allHighlights, docFolders, findBySource, getDoc, getPosition, getSettings, listDocs, listHighlights,
-  createFolder, moveDocs, putHighlight, removeDoc, removeHighlight, saveDoc, searchAll, setPosition, setSettings, updateDoc, type NewDoc,
+  createFolder, dropOtherPlace, moveDocs, putHighlight, removeDoc, removeHighlight, saveDoc, searchAll, setPosition, setSettings, updateDoc, type NewDoc,
 } from "./repo";
 import { ReaderError, type Highlight } from "./types";
 
@@ -155,6 +155,31 @@ describe("highlights and positions", () => {
     expect(p).toMatchObject({ docId: "d1", offset: 121, snippet: "next words" });
     expect(p!.updatedAt).toBeGreaterThan(0);
     expect(await outboxKeys()).toEqual(["positions:d1"]);
+  });
+});
+
+describe("an item marked as not started", () => {
+  it("begins at its beginning again, and keeps no place from elsewhere", async () => {
+    const d = await saveDoc(newDoc({ title: "A long book" }));
+    await setPosition({ docId: d.id, offset: 9000, snippet: "far on", progress: 0.99, updatedAt: 0, other: { offset: 20000, snippet: "further", progress: 1, updatedAt: 1, by: "phone" } });
+    await updateDoc(d.id, { done: false, progress: 0 });
+    const row = await db().positions.get(d.id);
+    expect(row).toMatchObject({ offset: 9000, snippet: "far on", progress: 0, restart: true });
+    expect(row?.other).toBeUndefined();
+    await setPosition({ docId: d.id, offset: 40, snippet: "again", progress: 0, updatedAt: 0 });
+    expect((await db().positions.get(d.id))?.restart).toBeUndefined();
+  });
+});
+
+describe("the further place kept beside a position", () => {
+  const other = { offset: 9000, snippet: "far on", progress: 0.9, updatedAt: 1, by: "phone" };
+  it("goes once this place has reached it, or when someone stays here", async () => {
+    await setPosition({ docId: "d1", offset: 2000, snippet: "here", updatedAt: 0, other });
+    expect((await getPosition("d1"))!.other).toMatchObject({ offset: 9000 });
+    await dropOtherPlace("d1");
+    expect((await getPosition("d1"))!.other).toBeUndefined();
+    await setPosition({ docId: "d1", offset: 8500, snippet: "nearly", updatedAt: 0, other });
+    expect((await getPosition("d1"))!.other).toBeUndefined();
   });
 });
 

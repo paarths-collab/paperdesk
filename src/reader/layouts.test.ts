@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { PHONE_BAR_MAX, defaultLayouts, move, placementFor, presetLayout, sidePx, sizeFor, toggle, visibleTabs } from "./layouts";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { PHONE_BAR_MAX, defaultLayouts, move, placementFor, presetLayout, sidePx, sizeFor, toggle, visibleTabs, deviceWidth } from "./layouts";
 import { DEFAULT_SETTINGS, mergeLayouts, mergeSettings } from "../lib/repo";
 
 describe("layouts", () => {
@@ -49,5 +50,24 @@ describe("layouts", () => {
     const merged = mergeLayouts(defaultLayouts(), { phone: { ...defaultLayouts().phone, bar: ["listen", "ask", "notes", "aa"] }, wide: { ...defaultLayouts().wide, preset: "custom", bar: ["ask"] } });
     expect(merged.phone.bar).toEqual(["listen", "ways", "ask", "notes", "aa"]);
     expect(merged.wide.bar).toEqual(["ask"]);
+  });
+});
+
+describe("how wide this device counts", () => {
+  const device = (coarse: boolean, width: number, height: number) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: coarse && query.includes("coarse"), media: query }));
+    vi.stubGlobal("screen", { width, height });
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is a phone's shorter side, so that turning it keeps the look", () => {
+    device(true, 844, 390);
+    expect(deviceWidth(844)).toBe(390);
+  });
+  it("is the window on a tablet and with a mouse", () => {
+    device(true, 1180, 820);
+    expect(deviceWidth(1180)).toBe(1180);
+    device(false, 1280, 600);
+    expect(deviceWidth(1280)).toBe(1280);
   });
 });

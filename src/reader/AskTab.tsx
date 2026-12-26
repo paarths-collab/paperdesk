@@ -2,6 +2,7 @@
 // the engine and model shown on every answer, sources as links, "Search the web", Clip to note,
 // follow-ups and Stop. Errors are said in plain English with the way forward; an answer is only ever
 // what the AI really sent (nothing canned, nothing made up).
+import { useTyped } from "./typed";
 import { useEffect, useRef, useState } from "react";
 import type { Doc } from "../lib/types";
 import { CHECKING, canSpoil, sharedNote } from "../lib/aiContext";
@@ -60,7 +61,7 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
   const usage = useAiUsage();
   const online = useOnline();
   const [turns, setTurns] = useState<Turn[]>([]);
-  const [draft, setDraft] = useState("");
+  const [draft, setDraft] = useTyped(`${doc.id}:ask`, "");
   const [options, setOptions] = useChatOptions(ai);
   const [web, setWeb] = useState(false);
   const running = useRef<AbortController | null>(null);

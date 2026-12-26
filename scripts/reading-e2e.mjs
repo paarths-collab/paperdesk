@@ -228,6 +228,27 @@ async function check() {
         await until(async () => assert.ok(Math.abs(await topOf(page, 'Drawing helps as well') - 120) < 60, `the paragraph is at ${await topOf(page, 'Drawing helps as well')} px instead of 120 (${size.width} px wide)`));
       }
     });
+    await step('a phone turned on its side keeps its look and the place, and Tab takes nobody away', async () => {
+      await bringTo(page, 'Drawing helps as well', 120);
+      const saved = async () => (await table(page, 'positions'))[0].offset;
+      await page.waitForTimeout(600);
+      const was = await saved();
+      for (const size of [{ width: PHONE.height, height: PHONE.width }, PHONE]) {
+        await page.setViewportSize(size);
+        await page.waitForTimeout(1500);
+        assert.equal(await page.evaluate(() => document.documentElement.dataset.look), 'pocket');
+        await until(async () => assert.ok((await topOf(page, 'Drawing helps as well')) < size.height, 'the words are still in sight'));
+      }
+      for (let i = 0; i < 6; i++) await page.keyboard.press('Tab');
+      await page.waitForTimeout(600);
+      assert.equal(await saved(), was);
+      // One Tab, then the page moves with no key or touch (a guide, a screen reader): that is saved again.
+      await bringTo(page, 'Drawing helps as well', 120);
+      await page.keyboard.press('Tab');
+      await page.waitForTimeout(600);
+      await page.evaluate(() => scrollBy(0, 300));
+      await until(async () => assert.ok(await saved() > was, 'the place moves with the page'));
+    });
     await step('highlights stay on their words in every typeface, size and look', async () => {
       const between = (id, color, from, to) => page.evaluate(({ id, color, from, to, item }) => {
         const text = document.querySelector('article').textContent, start = text.indexOf(from), end = text.indexOf(to, start) + to.length;

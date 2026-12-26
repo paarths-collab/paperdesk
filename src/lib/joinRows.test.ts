@@ -111,3 +111,16 @@ describe("joining what the server had, this device and the server", () => {
     expect(joinRows("docs", doc({ noAi: true }), theirs, { raw }).row.noAi).toBe(true);
   });
 });
+
+describe("a place two devices moved", () => {
+  const place = (offset: number, updatedAt: number, by: string): Position => ({ docId: "d1", offset, snippet: `at ${offset}`, progress: offset / 10000, updatedAt, by });
+
+  it("keeps the further one of the other device to be offered, when the newer one is far behind it", () => {
+    const joined = joinRows("positions", place(9000, 1, "phone"), place(2000, 2, "laptop")).row;
+    expect(joined).toMatchObject({ offset: 2000, other: { offset: 9000, by: "phone" } });
+  });
+  it("keeps nothing extra when the places are close or the newer one is further", () => {
+    expect(joinRows("positions", place(2100, 1, "phone"), place(2000, 2, "laptop")).row.other).toBeUndefined();
+    expect(joinRows("positions", place(2000, 1, "phone"), place(9000, 2, "laptop")).row.other).toBeUndefined();
+  });
+});

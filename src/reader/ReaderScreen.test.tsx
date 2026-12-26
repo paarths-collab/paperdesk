@@ -28,6 +28,7 @@ const repo = vi.hoisted(() => ({
   newNote: vi.fn(),
   saveNote: vi.fn(),
   searchAll: vi.fn(),
+  dropOtherPlace: vi.fn(),
   deviceName: () => "this-device",
 }));
 vi.mock("../lib/repo", () => repo);
@@ -177,6 +178,7 @@ beforeEach(() => {
   repo.newNote.mockReturnValue({ ...NOTE, id: "fresh", title: "", text: "", doc: { type: "doc", content: [{ type: "paragraph" }] }, created: 0, updatedAt: 0 });
   repo.saveNote.mockImplementation(async (d: Partial<Note>) => ({ ...NOTE, ...d }));
   repo.searchAll.mockResolvedValue({ docs: [], highlights: [], notes: [] });
+  repo.dropOtherPlace.mockResolvedValue(undefined);
   Object.values(editor).forEach((f) => (f as ReturnType<typeof vi.fn>).mockClear());
   ai.askAi.mockReset();
   ai.copyForChatGpt.mockReset().mockResolvedValue(undefined);
@@ -878,5 +880,81 @@ describe("Pocket sheets and focus", () => {
     await click(q('[aria-label="Larger"]'));
     expect(repo.setSettings).toHaveBeenCalledWith({ size: 20 });
     expect(q(".pair .val")!.textContent).toBe("20");
+  });
+});
+
+describe("the reading place", () => {
+  const LONG = { ...DOC, html: Array.from({ length: 60 }, (_, i) => `<p>Paragraph ${i} has quite a few words in it so that there is somewhere to go.</p>`).join("") };
+  const there = { docId: "d1", offset: 700, snippet: "word seven hundred", progress: 0.6, updatedAt: 900, by: "phone" };
+  const later = () => act(async () => { await settle(50); });
+
+  it("opening a highlight says nothing about another device when the place was last written there", async () => {
+    repo.getDoc.mockResolvedValue(LONG);
+    repo.getPosition.mockResolvedValue(there);
+    history.replaceState(null, "", "#/read/d1?h=h1");
+    await render(<ReaderScreen docId="d1" />);
+    await later();
+    expect(container.textContent + toastText()).not.toContain("other device");
+  });
+
+  it("offers the further place this device's own reading replaced, and forgets it when asked to stay", async () => {
+    repo.getDoc.mockResolvedValue(LONG);
+    repo.getPosition.mockResolvedValue({ ...there, offset: 0, snippet: "", by: "this-device", other: { offset: 3000, snippet: "Paragraph 40", progress: 0.7, updatedAt: 800, by: "phone" } });
+    await render(<ReaderScreen docId="d1" />);
+    await later();
+    expect(byText(".rd-undo", "You’re at 70% on your other device.")).not.toBeNull();
+    await click(q('.rd-undo [aria-label="Stay here"]'));
+    expect(q(".rd-undo")).toBeNull();
+    expect(repo.dropOtherPlace).toHaveBeenCalledWith("d1");
+  });
+
+  it("keeps the phone look on a phone turned on its side", async () => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query.includes("coarse"), media: query, addEventListener() {}, removeEventListener() {} }));
+    Object.defineProperty(window, "screen", { configurable: true, value: { width: 390, height: 844 } });
+    try {
+      setWidth(844); setHeight(390);
+      await render(<ReaderScreen docId="d1" />);
+      expect(q(".rd-pocket")).not.toBeNull();
+    } finally { vi.unstubAllGlobals(); Object.defineProperty(window, "screen", { configurable: true, value: { width: 1280, height: 800 } }); }
+  });
+
+  it("does not change the look while something is being typed", async () => {
+    setWidth(375);
+    await render(<ReaderScreen docId="d1" />);
+    await click(q('.tabbar [aria-label="Ask AI"]'));
+    const field = q<HTMLTextAreaElement>(".rp textarea")!;
+    await type(field, "Why does it");
+    field.focus();
+    await resize(1100);
+    expect(q(".rd-pocket")).not.toBeNull();
+    expect(q<HTMLTextAreaElement>(".rp textarea")!.value).toBe("Why does it");
+  });
+
+  it("keeps what was typed in the Ask field when the app is closed before it was sent", async () => {
+    await render(<ReaderScreen docId="d1" />);
+    await click(q(".rp-edge"));
+    await click(tab("Ask"));
+    await type(q<HTMLTextAreaElement>(".rp textarea")!, "Why does it matter");
+    await unmount();
+    await render(<ReaderScreen docId="d1" />);
+    await later();
+    if (!tab("Ask")) await click(q(".rp-edge"));
+    await click(tab("Ask"));
+    expect(q<HTMLTextAreaElement>(".rp textarea")!.value).toBe("Why does it matter");
+  });
+
+  it("follows a link to a highlight once, not again when the view is built anew", async () => {
+    const marks = installHighlightAPI();
+    history.replaceState(null, "", "#/read/d1?h=h1");
+    await render(<ReaderScreen docId="d1" />);
+    await act(async () => { await settle(500); });
+    expect(marks.has("kit-flash")).toBe(true);
+    await act(async () => { await settle(2000); });
+    await resize(375);
+    expect(q(".rd-pocket")).not.toBeNull();
+    await act(async () => { await settle(500); });
+    expect(marks.has("kit-flash")).toBe(false);
+    await unmount();
+    removeHighlightAPI();
   });
 });
