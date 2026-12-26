@@ -202,7 +202,7 @@ describe("what can be done with a highlight", () => {
 
   it("changes nothing when it can’t save them all", async () => {
     await seed([hl("a", { color: "coral" }), hl("b", { color: "coral" })]);
-    const full = vi.spyOn(db().cards, "put").mockRejectedValue(new Error("no room"));
+    const full = vi.spyOn(db().cards, "bulkPut").mockRejectedValue(new Error("no room"));
     await expect(changeMeaning([hl("a", { color: "coral" }), hl("b", { color: "coral" })], "yellow", { yellow: { does: "new", label: "" }, coral: { does: "confusing", label: "" } })).rejects.toThrow();
     full.mockRestore();
     expect((await allHighlights()).map((h) => h.color)).toEqual(["coral", "coral"]);
@@ -221,6 +221,8 @@ describe("what can be done with a highlight", () => {
     await press(dlg, "Add tag");
     expect((await allHighlights()).every((h) => h.tags?.includes("exam"))).toBe(true);
     await more("Make flashcards");
+    // Working the questions out takes longer than a moment on a busy machine.
+    await vi.waitFor(() => expect(el.querySelector(".hl-undo")!.textContent).toContain("4 flashcards made"), { timeout: 4000 });
     expect(await listCards()).toHaveLength(4);
     await press(el.querySelector(".hl-undo")!, "Undo");
     expect(await listCards()).toHaveLength(0);
