@@ -5,6 +5,7 @@ import type { CommandArg } from "../lib/commands";
 import type { Place } from "../lib/search";
 import type { KitApi, Section } from "./kit";
 import type { Reader } from "./reader";
+import { PASSAGE_MAX } from "./rescue/ask";
 import { unitsOf, type UnitKind } from "./units";
 
 export interface Here {
@@ -72,12 +73,61 @@ export function justRead(r: Eyes, words = 700, at = lookingAt(r)): Here | null {
   return here(api, [first ? Math.min(first.start, end) : s.start, end]);
 }
 
-/** Everything from here on may still be a surprise: the end of the furthest paragraph read. For answers without spoilers. */
+// ── Tables and code ──
+/** What units.ts makes no paragraphs of, so that help in one doesn't go to the paragraph after it. */
+export const APART = "table, pre";
+export const spanOf = (api: KitApi, el: Element): Place => { const start = api.offsetOf(el, 0); return [start, start + (el.textContent || "").length]; };
+const onScreen = (box: DOMRect | undefined) => !box?.height || (box.bottom > 0 && box.top < window.innerHeight);
+/** The rows of a table, or the lines of a piece of code: where each is, and whether it is in the window. */
+export function rowsOf(api: KitApi, el: Element): { place: Place; seen(): boolean }[] {
+  if (el instanceof HTMLTableElement) return [...el.rows].map((row) => ({ place: spanOf(api, row), seen: () => onScreen(row.getBoundingClientRect()) }));
+  const [start] = spanOf(api, el);
+  return [...(el.textContent || "").matchAll(/[^\n]+/g)].map((m) => {
+    const place: Place = [start + m.index, start + m.index + m[0].length];
+    return { place, seen: () => onScreen(api.rangeAt(...place)?.getBoundingClientRect?.()) };
+  });
+}
+// ── A row too big to be explained whole ──
+// A newsletter is often laid out as a table with all its text in one cell. Such a row is taller than the window or
+// longer than a passage: its top may be far off the screen, so it is taken a paragraph at a time.
+export const tooBig = (row: Element) => (row.textContent || "").length > PASSAGE_MAX || row.getBoundingClientRect().height > window.innerHeight;
+/** What begins a line of its own in a cell. */
+const LINE = "p, div, li, blockquote, h1, h2, h3, h4, h5, h6, pre, tr, td, th, dt, dd, figcaption, caption, section, article, center";
+/** The paragraphs of a table, or the pieces its line breaks make, without the headings. */
+export function piecesIn(api: KitApi, el: Element): Place[] {
+  const walk = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT), out: { place: Place; block: Element }[] = [];
+  let broke = true;
+  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+    if (n.nodeType === 1) { broke ||= (n as Element).tagName === "BR"; continue; }
+    const { data, parentElement } = n as Text;
+    if (!data.trim()) continue;
+    const block = parentElement!.closest(LINE) ?? el, start = api.offsetOf(n, 0), last = out[out.length - 1];
+    if (broke || last.block !== block) out.push({ place: [start, start + data.length], block });
+    else last.place[1] = start + data.length;
+    broke = false;
+  }
+  return out.filter((x) => !/^H\d$/.test(x.block.tagName)).map((x) => x.place);
+}
+export const apartOf = (api: KitApi, at: number) => {
+  const el = api.rangeAt(at, at + 1)?.startContainer.parentElement?.closest(APART);
+  return el && api.root.contains(el) ? el : null;
+};
+/** Where what is being looked at in one of those ends: with its last row or line in the window, and in a row too big for one passage with the paragraph being read. */
+function lookedTo(api: KitApi, el: Element, at: number): number {
+  const all = rowsOf(api, el), table = el instanceof HTMLTableElement, mine = all.findIndex((x) => x.place[1] > at);
+  if (table && mine >= 0 && tooBig(el.rows[mine])) return piecesIn(api, el).find((p) => p[1] > at)?.[1] ?? at;
+  return Math.max(at, ...all.filter((x, i) => i === mine || (x.seen() && !(table && tooBig(el.rows[i])))).map((x) => x.place[1]));
+}
+
+/** Everything from here on may still be a surprise: the end of the furthest paragraph read, or of what is looked at in a table or a piece of code. For answers without spoilers. */
 export function readSoFar(r: Eyes): number {
   if (!r.api) return 0;
   const at = Math.max(lookingAt(r), r.attention?.steady() ?? 0);
   const block = unitsOf(r.api).blockAt(at);
+  if (block && block.start <= at && at < block.end) return block.end;
   // In a table or a piece of code the block found is the one after it, which hasn't been reached.
-  const reached = block && (block.start <= at || !r.api.text().slice(at, block.start).trim());
+  const el = apartOf(r.api, at);
+  if (el) return lookedTo(r.api, el, at);
+  const reached = block && !r.api.text().slice(at, block.start).trim();
   return Math.max(at, reached ? block.end : 0);
 }

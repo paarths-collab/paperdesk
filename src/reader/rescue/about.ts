@@ -6,7 +6,7 @@ import type { Place } from "../../lib/search";
 import type { Highlight } from "../../lib/types";
 import type { KitApi } from "../kit";
 import { wordsOf } from "../../lib/words";
-import { justRead, lookingAt, passageHere, readSoFar, sectionHere, selected, type Here } from "../passage";
+import { APART, apartOf, justRead, lookingAt, passageHere, piecesIn, readSoFar, rowsOf, sectionHere, selected, spanOf, tooBig, type Here } from "../passage";
 import type { Reader } from "../reader";
 import { unitsOf, type Block } from "../units";
 import { PASSAGE_MAX } from "./ask";
@@ -35,43 +35,10 @@ const passageOf = (api: KitApi, p: Here): Here => ({ ...p, text: wordsOf(api.roo
 const whole = (api: KitApi, b: Block): Here | null => { const p = passageHere({ api, attention: null }, { offset: b.start, end: b.end }); return p?.text ? passageOf(api, p) : null; };
 
 // ── Tables and code ──
-/** What units.ts makes no paragraphs of, so that help in one doesn't go to the paragraph after it. */
-const APART = "table, pre";
-const spanOf = (api: KitApi, el: Element): Place => { const start = api.offsetOf(el, 0); return [start, start + (el.textContent || "").length]; };
-const onScreen = (box: DOMRect | undefined) => !box?.height || (box.bottom > 0 && box.top < window.innerHeight);
-/** The rows of a table, or the lines of a piece of code: where each is, and whether it is in the window. */
-function rowsOf(api: KitApi, el: Element): { place: Place; seen(): boolean }[] {
-  if (el instanceof HTMLTableElement) return [...el.rows].map((row) => ({ place: spanOf(api, row), seen: () => onScreen(row.getBoundingClientRect()) }));
-  const [start] = spanOf(api, el);
-  return [...(el.textContent || "").matchAll(/[^\n]+/g)].map((m) => {
-    const place: Place = [start + m.index, start + m.index + m[0].length];
-    return { place, seen: () => onScreen(api.rangeAt(...place)?.getBoundingClientRect?.()) };
-  });
-}
 const sectionAt = (api: KitApi, at: number) => api.sections().find((s) => s.start <= at && s.end > at && s.el)?.title ?? "";
 
-// ── A row too big to be explained whole ──
-// A newsletter is often laid out as a table with all its text in one cell. Such a row is taller than the window or
-// longer than a passage: its top may be far off the screen, so it is taken a paragraph at a time.
-const tooBig = (row: Element) => (row.textContent || "").length > PASSAGE_MAX || row.getBoundingClientRect().height > window.innerHeight;
+// A table with a row that is too big is gone through a paragraph at a time.
 const isLayout = (el: Element): el is HTMLTableElement => el instanceof HTMLTableElement && [...el.rows].some(tooBig);
-/** What begins a line of its own in a cell. */
-const LINE = "p, div, li, blockquote, h1, h2, h3, h4, h5, h6, pre, tr, td, th, dt, dd, figcaption, caption, section, article, center";
-/** The paragraphs of a table, or the pieces its line breaks make, without the headings. */
-function piecesIn(api: KitApi, el: Element): Place[] {
-  const walk = el.ownerDocument.createTreeWalker(el, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT), out: { place: Place; block: Element }[] = [];
-  let broke = true;
-  for (let n = walk.nextNode(); n; n = walk.nextNode()) {
-    if (n.nodeType === 1) { broke ||= (n as Element).tagName === "BR"; continue; }
-    const { data, parentElement } = n as Text;
-    if (!data.trim()) continue;
-    const block = parentElement!.closest(LINE) ?? el, start = api.offsetOf(n, 0), last = out[out.length - 1];
-    if (broke || last.block !== block) out.push({ place: [start, start + data.length], block });
-    else last.place[1] = start + data.length;
-    broke = false;
-  }
-  return out.filter((x) => !/^H\d$/.test(x.block.tagName)).map((x) => x.place);
-}
 /** One of those as a passage, or of a very long one the part around `at`. */
 function pieceOf(api: KitApi, [from, to]: Place, at: number): Here | null {
   const p = pieceAround(api.text().slice(from, to), at - from, PASSAGE_MAX), start = from + p.start, end = from + p.end;
@@ -93,10 +60,6 @@ function setApart(api: KitApi, el: Element, inView: boolean): Here | null {
   const text = [head && head[1] <= start ? wordsOf(api.root, ...head) : "", wordsOf(api.root, start, end)].join("\n").trim();
   return text ? { start, end, text, section: sectionAt(api, start), what: table ? "table" : "code" } : null;
 }
-const apartOf = (api: KitApi, at: number) => {
-  const el = api.rangeAt(at, at + 1)?.startContainer.parentElement?.closest(APART);
-  return el && api.root.contains(el) ? el : null;
-};
 /** The outermost table around a place that has such a row. */
 function layoutOf(api: KitApi, at: number): HTMLTableElement | null {
   let out: HTMLTableElement | null = null;
