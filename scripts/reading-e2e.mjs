@@ -600,6 +600,18 @@ async function check() {
         await page.waitForTimeout(500);
         await look(page, `Share as a picture (${size})`);
         await page.keyboard.press('Escape');
+        // A highlighted sentence, faded above the one being read.
+        const [marked] = await table(page, 'highlights');
+        await go(`${read}?h=${marked.id}`);
+        await page.waitForTimeout(800);
+        await page.keyboard.press('o');
+        await page.getByRole('dialog', { name: 'One sentence at a time' }).waitFor();
+        for (let i = 0; i < 6 && !(await page.locator('.fw-before mark').count()); i++) { await page.keyboard.press('ArrowRight'); await page.waitForTimeout(300); }
+        assert.ok(await page.locator('.fw-before mark').count(), 'a highlighted sentence stands above the one being read');
+        await page.waitForTimeout(500);
+        await look(page, `a highlighted sentence, faded (${size})`);
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(350);
         await go(read);
         if (size === 'phone') { // the wide window starts afresh from the backup, with the same highlights
           await openActSheet(page, (name, from = page) => from.getByRole('button', { name }).first().click());

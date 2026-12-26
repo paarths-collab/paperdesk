@@ -56,6 +56,8 @@
 .fw-before{overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:10px;opacity:.9;-webkit-mask-image:linear-gradient(transparent,#000 90px);mask-image:linear-gradient(transparent,#000 90px)}
 .fw-before .fw-piece{font-size:var(--fs);color:var(--muted)}
 .fw-before .fw-piece.is-heading{font-weight:600}
+/* Highlighted words stay easy to read: faded letters on a highlight are not. */
+.fw-before .fw-copy mark{color:var(--ink)}
 .fw-in{animation:fw-in .16s ease-out}
 @keyframes fw-in{from{opacity:.15}}
 .fw-stage:is([data-fit="tight"],[data-fit="scroll"],.is-whole,.is-end){grid-template-rows:0 minmax(0,1fr)}
