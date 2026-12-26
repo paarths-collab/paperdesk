@@ -147,7 +147,8 @@ function watchPage(api: KitApi, onScroll: (by: number) => void): Page & { stop()
       const sel = window.getSelection(), y = window.scrollY;
       // (The browser tells of a jump one frame late. Until then the page is only somewhere else than it was.)
       const jumped = Math.abs(y - lastY) > 2 && !gliding(y);
-      return finger || jumped || Date.now() - byHand < REST_MS || !!document.querySelector(".kit-pop") || (!!sel && !sel.isCollapsed && api.root.contains(sel.anchorNode));
+      // (Under one sentence at a time and its like, the window looks after the page.)
+      return finger || jumped || Date.now() - byHand < REST_MS || !!document.querySelector(".kit-pop, .rx-full") || (!!sel && !sel.isCollapsed && api.root.contains(sel.anchorNode));
     },
     stop: () => end.abort(),
   };
@@ -168,7 +169,8 @@ export function useFollow(): { away: Away; back(): void } {
     document.addEventListener("visibilitychange", seen);
     return () => { watched.stop(); clearTimeout(timer); document.removeEventListener("visibilitychange", seen); at.current = null; setAway(null); };
   }, [api]);
-  const hear = () => { if (document.visibilityState !== "hidden") at.current?.heard(api?.narrator.at() ?? null); };
+  // (A passage read as help doesn't take the page with it.)
+  const hear = () => { if (document.visibilityState !== "hidden" && !api?.narrator.state().aside) at.current?.heard(api?.narrator.at() ?? null); };
   useKitEvent("word", (w) => { if (w && api?.narrator.state().playing) hear(); });
   useKitEvent("narration", (s) => {
     const was = before.current, sentence = s.sentence?.[0] ?? -1;

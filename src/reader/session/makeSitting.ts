@@ -244,7 +244,7 @@ export function makeSitting(reader: () => Reader, changed: () => void): Sitting 
         return;
       }
       const blocks = unitsOf(api).blocks, end = blocks[blocks.length - 1]?.end ?? 0;
-      if (!s.active && run.phase === "on" && voiceAt >= end - 40) offerStop({ at: end, kind: "end" });
+      if (s.ended === "text" && run.phase === "on" && voiceAt >= end - 40) offerStop({ at: end, kind: "end" });
     },
     onWord(p) {
       const run = stay.run;

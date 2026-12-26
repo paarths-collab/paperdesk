@@ -303,6 +303,19 @@ describe("position", () => {
     }
   });
 
+  it("saves nothing of a passage that is read as help", async () => {
+    const onPosition = vi.fn(), onProgress = vi.fn();
+    const a = mount({ onPosition, onProgress });
+    await settle();
+    onPosition.mockClear(); onProgress.mockClear();
+    const from = a.text().indexOf("small sound");
+    a.narrator.playAt(from, from + 11);
+    a.narrator.stop();
+    expect([onPosition.mock.calls.length, onProgress.mock.calls.length]).toEqual([0, 0]);
+    a.narrator.playAt(from);
+    expect(onPosition).toHaveBeenCalled();
+  });
+
   it("saves after scrolling stops, and a pending save on destroy", async () => {
     const onPosition = vi.fn(), onProgress = vi.fn();
     const a = mount({ onPosition, onProgress });

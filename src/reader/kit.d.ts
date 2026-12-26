@@ -36,6 +36,8 @@ export interface NarrationState {
   index: number;
   /** The sentence being read, or the one it was paused at, as text offsets. */
   sentence: Place | null;
+  /** One passage is being read, as help with it (“Read it slowly”): that isn't where the person has got to. */
+  aside: boolean;
   minutesLeft: number;
   rate: number;
   /** "sim": there is no voice, the words are only marked. */

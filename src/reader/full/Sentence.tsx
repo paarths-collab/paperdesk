@@ -32,7 +32,7 @@ export function Sentence({ start, known, onLeft }: { start: number; /** Someone 
 
   const finish = () => { setMoving(false); setEnded(true); };
   const show = (s: Step) => { setEnded(false); setStep(s); };
-  const voice = useVoice(steps, step, show, finish), marks = useMarks(step), busy = moving || voice.on;
+  const voice = useVoice(steps, step, onTop, show, finish), marks = useMarks(step), busy = moving || voice.on;
   const pause = () => { setMoving(false); if (voice.on) voice.stop(); };
   const goTo = (s: Step | null) => { if (!s) return; if (voice.on) voice.say(s); else show(s); };
 

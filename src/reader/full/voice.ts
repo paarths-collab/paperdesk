@@ -22,7 +22,8 @@ export interface Voice {
   stop(): void;
 }
 
-export function useVoice(steps: Steps, step: Step | null, show: (s: Step) => void, finish: () => void): Voice {
+/** `onTop`: nothing lies over the window. What is read meanwhile (an explanation, slowly) isn't the window's to follow. */
+export function useVoice(steps: Steps, step: Step | null, onTop: boolean, show: (s: Step) => void, finish: () => void): Voice {
   const r = useReader(), api = r.api!, { narrator } = api, playing = !!r.narr?.playing, rate = r.narr?.rate || 1;
   const [silent, setSilent] = useState(false), [word, setWord] = useState<Place | null>(null);
   const now = useRef({ step, playing, ours: false, timer: 0 }).current;
@@ -60,10 +61,12 @@ export function useVoice(steps: Steps, step: Step | null, show: (s: Step) => voi
     return true;
   }
 
-  useKitEvent("word", (place) => setWord(place && follow(place[0]) ? place : null));
+  useKitEvent("word", (place) => setWord(onTop && place && follow(place[0]) ? place : null));
   useKitEvent("narration", (s) => {
-    const finished = now.playing && !s.playing && !s.active;
+    // Read to the very end, not just stopped: it can be closed or left for other reasons.
+    const finished = now.playing && !s.playing && s.ended === "text";
     now.playing = s.playing;
+    if (!onTop) return;
     // It tells where it is with every sentence, also when it doesn't tell the words.
     if (s.playing) { const at = narrator.at(); if (at) follow(at[0]); }
     if (!finished) return;

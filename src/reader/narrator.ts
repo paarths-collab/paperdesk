@@ -182,7 +182,7 @@ export function makeNarrator(host: NarratorHost): Narrator {
     const p = here(), letters = host.text().length, silent = silence(p ? at(i).lang : lang());
     const left = Math.max(0, Math.min(until, letters) - (p?.place[0] ?? 0)) / Math.max(1, letters);
     return {
-      playing, active, index: i, sentence: p?.sentence ?? null, minutesLeft: Math.max(1, Math.round((host.words() * left) / ((silent ? SILENT_WPM : SPOKEN_WPM) * rate))),
+      playing, active, index: i, sentence: p?.sentence ?? null, aside: until < Infinity, minutesLeft: Math.max(1, Math.round((host.words() * left) / ((silent ? SILENT_WPM : SPOKEN_WPM) * rate))),
       rate, mode: silent ? "sim" : "speech", silent, ended, stopsIn: !limit ? null : "ms" in limit ? Math.max(1, Math.ceil((limit.ms - spent) / 60_000)) : "section",
     };
   }
@@ -301,7 +301,8 @@ export function makeNarrator(host: NarratorHost): Narrator {
     if (k + 1 < at(i).pieces.length) k++;
     else {
       const n = find(i + 1, 1, last.note);
-      if (n < 0) { finish("text"); return; }
+      // (A passage that was asked for and ends with the text is still a passage: that isn't having read it all.)
+      if (n < 0) { finish(until < Infinity ? "passage" : "text"); return; }
       i = n; k = 0;
     }
     const p = here()!;

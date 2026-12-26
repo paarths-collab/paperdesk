@@ -1256,6 +1256,8 @@ export function create(opts) {
     root, win, hasHighlights: hasHL, offsetOf: api.offsetOf, rangeAt: api.rangeAt, toast, later, cancel,
     text: () => textIndex().text, words: () => totalWords, here: () => api.openedAt() ?? spotNow().offset,
     onState(state) {
+      // A passage read as help leaves their place, and the progress, where they are.
+      if (state.aside) { opts.onNarration && opts.onNarration(state); emit("narration", state); return; }
       const at = state.sentence ? state.sentence[0] : -1, was = speaking, follows = was || state.playing || (at >= 0 && at !== told);
       speaking = state.playing; told = at; waits = state.active;
       // The place and the progress go along with the voice (the page may stand still, or be in a tab nobody sees).

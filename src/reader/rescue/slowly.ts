@@ -18,7 +18,7 @@ export interface Slowly {
   stop(): void;
 }
 export function useSlowly({ start: from, end }: Pick<Here, "start" | "end">): Slowly {
-  const { api, run, narr } = useReader(), [on, setOn] = useState(false), [word, setWord] = useState<Place | null>(null);
+  const { api, toast, narr } = useReader(), [on, setOn] = useState(false), [word, setWord] = useState<Place | null>(null);
   const own = useRef<number | null>(null);
   const stop = useCallback(() => {
     const rate = own.current;
@@ -33,7 +33,9 @@ export function useSlowly({ start: from, end }: Pick<Here, "start" | "end">): Sl
     const rate = api.narrator.state().rate;
     api.narrator.setRate(slowRate(rate));
     own.current = rate;
-    if (run("listen", { offset: from, end })) setOn(true); else stop();
+    // Straight to the voice: asked as a command, a window underneath would take it for "read this to me" and go on with the text.
+    api.narrator.playAt(from, end);
+    if (api.narrator.state().active) setOn(true); else { stop(); toast("There are no words to read here"); }
   };
   const past = () => (api?.narrator.at()?.[0] ?? 0) >= end;
   // The voice tells of a word or a paragraph just before it says it, so it is stopped right after that.
