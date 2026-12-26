@@ -1,9 +1,10 @@
 // Everything to do that came out of reading: today, habits, later, some day, done. Ticking is the main thing; the
-// rest is one tap away. Nothing is lost when an item goes: its actions stay here. No streaks, and no red.
+// rest is one tap away. An item in Trash takes what is still open with it, until it comes back; what was done stays.
+// No streaks, and no red.
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { zoneHere } from "../../lib/calendar";
 import { dayStart, daysLater } from "../../lib/recall";
-import { byDate, canTickYesterday, doneLately, doneSince, isTicked, lastDots, monthStart, shelvesOf, startDay, tick, tickDay, weekStart, type Shelf } from "../../lib/tasks";
+import { byDate, canTickLate, canTickYesterday, doneLately, doneSince, isTicked, lastDots, monthStart, shelvesOf, startDay, tick, tickDay, weekStart, type Shelf } from "../../lib/tasks";
 import type { Task } from "../../lib/types";
 import { ShowMore } from "../common";
 import { allTasks, docPlaces, removeTask, updateTask, useLive } from "../deps";
@@ -35,7 +36,7 @@ function about(t: Task, shelf: Shelf, now: number): string {
   if (t.repeat) {
     parts.push(t.done ? "Ended habit" : t.paused ? "Paused" : EVERY[t.repeat]);
     if (!t.done && startDay(t) > dayStart(now)) parts.push(`starts ${dayName(startDay(t), now)}`);
-  } else if (t.done) parts.push(`Done ${dayName(dayStart(t.doneAt), now).replace(/^(Today|Yesterday)$/, (s) => s.toLowerCase())}`);
+  } else if (t.done) parts.push(t.doneAt ? `Done ${dayName(dayStart(t.doneAt), now).replace(/^(Today|Yesterday)$/, (s) => s.toLowerCase())}` : "Done");
   else if (t.due && !(shelf === "today" && startDay(t) === dayStart(now))) parts.push(dayName(startDay(t), now));
   if (t.remind && !t.done) parts.push(t.remind);
   return parts.join(" · ");
@@ -78,8 +79,9 @@ function Row({ t, shelf, now, items, place, onTick, onEdit, onRestart }: RowProp
   );
 }
 
-/** A habit: its last days as dots, never a gap to feel bad about, and yesterday while the morning lasts. */
-function Habit({ t, now, items, place, onEdit, onYesterday }: Omit<RowProps, "shelf" | "onTick" | "onRestart"> & { onYesterday(t: Task): void }) {
+/** A habit: its last days as dots, never a gap to feel bad about, yesterday while the morning lasts, and for a weekly
+ *  one the rest of its week. */
+function Habit({ t, now, items, place, onEdit, onYesterday, onLate }: Omit<RowProps, "shelf" | "onTick" | "onRestart"> & { onYesterday(t: Task): void; onLate(t: Task): void }) {
   const meta = about(t, "habits", now), lately = doneLately(t, now);
   return (
     <li className={`act-row is-habit${t.paused ? " is-paused" : ""}`} data-id={t.id}>
@@ -95,7 +97,8 @@ function Habit({ t, now, items, place, onEdit, onYesterday }: Omit<RowProps, "sh
         <div className="act-week">
           <span className="act-dots" aria-hidden="true">{lastDots(t, now).map((d) => <i key={d.day} className={d.ticked ? "is-done" : d.off ? "is-off" : undefined} />)}</span>
           <span>{lately}</span>
-          {canTickYesterday(t, now) && <button type="button" className="btn" onClick={() => onYesterday(t)}>I did it yesterday</button>}
+          {canTickYesterday(t, now) ? <button type="button" className="btn" onClick={() => onYesterday(t)}>I did it yesterday</button>
+            : canTickLate(t, now) && <button type="button" className="btn" onClick={() => onLate(t)}>I did it</button>}
         </div>
       )}
     </li>
@@ -109,9 +112,9 @@ const UNDO_MS = 12_000;
 export default function Actions() {
   const now = useNow();
   const tasks = useLive<Task[] | null>(() => allTasks().catch(() => []), [], null);
-  const places = useLive<Items>(() => docPlaces().then((all) => new Map(all.map((d) => [d.id, d]))).catch(() => new Map()), [tasks], new Map());
+  const places = useLive<Items | null>(() => docPlaces().then((all) => new Map(all.map((d) => [d.id, d]))).catch(() => new Map()), [tasks], null);
   const passages = useLive(() => placesOf(tasks ?? []).catch(() => new Map<string, At>()), [tasks], new Map<string, At>());
-  const back = useRef<HTMLButtonElement>(null);
+  const back = useRef<HTMLButtonElement>(null), header = useRef<HTMLButtonElement>(null), added = useRef(false);
   const [editing, setEditing] = useState<Task | "new" | null>(null), [undo, setUndo] = useState<Undo | null>(null);
   /** What was ticked on this visit stays where it was, so that a slip is undone where it happened. */
   const [kept, setKept] = useState<ReadonlyMap<string, Shelf[]>>(new Map());
@@ -125,18 +128,27 @@ export default function Actions() {
     return () => { clearTimeout(timer); clearTimeout(lost); };
   }, [undo]);
 
+  // The first action takes the button that was pressed with it: the focus goes to the one at the top.
+  useEffect(() => {
+    if (!added.current || editing || !header.current) return;
+    added.current = false;
+    if (document.activeElement === document.body) header.current.focus();
+  }, [editing, tasks, places]);
+
+  /** What is still open of an item in Trash waits there with it. */
+  const listed = useMemo(() => (tasks ?? []).filter((t) => t.done || !places?.get(t.docId)?.deleted), [tasks, places]);
   const shelves = useMemo(() => {
     const out: Record<Shelf, Task[]> = { today: [], habits: [], later: [], someday: [], done: [] };
-    for (const t of tasks ?? []) for (const s of kept.get(t.id) ?? shelvesOf(t, now)) out[s].push(t);
+    for (const t of listed) for (const s of kept.get(t.id) ?? shelvesOf(t, now)) out[s].push(t);
     out.today.sort(byDate);
     out.later.sort(byDate);
     out.someday.sort(byDate);
     out.habits.sort((a, b) => Number(!!a.paused) - Number(!!b.paused) || a.created - b.created);
     out.done.sort((a, b) => b.doneAt - a.doneAt || b.updatedAt - a.updatedAt);
     return out;
-  }, [tasks, kept, now]);
+  }, [listed, kept, now]);
 
-  if (!tasks) return <main className="wrap page actions" aria-busy="true"><h1>Actions</h1></main>;
+  if (!tasks || !places) return <main className="wrap page actions" aria-busy="true"><h1>Actions</h1></main>;
 
   const failed = (e: unknown) => toast(`Couldn’t save that. ${messageFor(e)}`, true);
   const change = (t: Task, patch: Partial<Task>) => updateTask(t.id, patch).catch(failed);
@@ -152,18 +164,21 @@ export default function Actions() {
   // An ended habit is a finished one. It isn't something done today, so it has no time of its own.
   const onEnd = (t: Task) => { moved(t); void change(t, { done: true, doneAt: 0, paused: false }).then(() => offer("Habit ended. It stays under Done", () => updateTask(t.id, { done: false, paused: !!t.paused }))); };
   const onRestart = (t: Task) => { void change(t, { done: false, doneAt: 0 }); };
-  const onYesterday = (t: Task) => {
-    const day = daysLater(Date.now(), -1);
-    void change(t, tickDay(t, day, true)).then(() => offer("Ticked for yesterday", () => updateTask(t.id, { log: t.log })));
-  };
+  // Undo takes back that one day from the habit as it is by then, not the ticks made since.
+  const tickFor = (t: Task, day: number, says: string) => void change(t, tickDay(t, day, true)).then(() => offer(says, async () => {
+    const is = (await allTasks()).find((x) => x.id === t.id);
+    if (is) await updateTask(t.id, tickDay(is, day, false));
+  }));
+  const onYesterday = (t: Task) => tickFor(t, daysLater(Date.now(), -1), "Ticked for yesterday");
+  const onLate = (t: Task) => tickFor(t, Date.now(), "Ticked for today");
 
   const from: Source = (t) => { const item = places.get(t.docId); return item && !item.deleted ? item.title : ""; };
   const copy = () => {
     const done = () => toast("Copied as a list"), no = () => toast("Your browser didn’t allow copying", true);
-    navigator.clipboard?.writeText(asList(tasks, from, Date.now())).then(done, no) ?? no();
+    navigator.clipboard?.writeText(asList(listed, from, Date.now())).then(done, no) ?? no();
   };
   const todoist = () => {
-    const out = todoistCsv(tasks, from, zoneHere());
+    const out = todoistCsv(listed, from, zoneHere());
     if (!out.rows) { toast("There is nothing open to take along"); return; }
     downloadBlob(new Blob([out.csv], { type: "text/csv" }), `paperdesk-actions-${stamp()}.csv`);
     if (out.left) toast(`The file holds ${TODOIST_MOST}, the most Todoist takes at once. ${out.left} more are not in it.`, true);
@@ -183,20 +198,21 @@ export default function Actions() {
   const section = (shelf: Exclude<Shelf, "done">, title: string) => shelves[shelf].length > 0 && (
     <section aria-labelledby={`act-${shelf}`}>
       <h2 id={`act-${shelf}`}>{title}</h2>
-      {rows(shelf, shelf === "habits" ? (t) => <Habit key={t.id} onYesterday={onYesterday} {...props(t)} /> : row(shelf))}
+      {rows(shelf, shelf === "habits" ? (t) => <Habit key={t.id} onYesterday={onYesterday} onLate={onLate} {...props(t)} /> : row(shelf))}
     </section>
   );
   const week = doneSince(tasks, weekStart(now)), month = doneSince(tasks, monthStart(now));
-  const add = <button type="button" className="btn primary" onClick={() => setEditing("new")}><Icon name="plus" />Add an action</button>;
+  const add = (ref?: typeof header) => <button ref={ref} type="button" className="btn primary" onClick={() => setEditing("new")}><Icon name="plus" />Add an action</button>;
+  const none = !listed.length && !month;
 
   return (
     <main className="wrap page actions">
-      <header className="act-head"><h1>Actions</h1>{tasks.length > 0 && add}</header>
-      {!tasks.length ? (
+      <header className="act-head"><h1>Actions</h1>{!none && add(header)}</header>
+      {none ? (
         <div className="empty">
           <b>Nothing to do yet</b>
           When something you read is worth trying, select the words and choose “Action”. Or write one here.
-          <div>{add}</div>
+          <div>{add()}</div>
         </div>
       ) : (
         <>
@@ -224,7 +240,7 @@ export default function Actions() {
       </div>
       {editing && (
         <TaskDialog key={editing === "new" ? "new" : editing.id} task={editing === "new" ? undefined : editing} from={editing === "new" ? "" : from(editing)}
-          now={now} onClose={() => setEditing(null)} onRemove={onRemove} onPause={onPause} onEnd={onEnd} />
+          now={now} onClose={() => setEditing(null)} onSaved={(t) => { if (t) moved(t); else added.current = true; }} onRemove={onRemove} onPause={onPause} onEnd={onEnd} />
       )}
     </main>
   );
