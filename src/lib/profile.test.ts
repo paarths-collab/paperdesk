@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aidName, aidsFor, changesFor, looksFor, reasonsFor, replacesOwn, withAnswers, type Answers } from "./profile";
+import { aidName, aidsFor, changesFor, looksFor, reasonsFor, replacesOwn, withAnswers, type Answers, leftOn } from "./profile";
 import { DEFAULT_COMFORT, DEFAULT_MODES, DEFAULT_RECALL, NEEDS } from "./reading";
 import { DEFAULT_SETTINGS } from "./repo";
 import type { ReadingNeed, Settings } from "./types";
@@ -121,6 +121,22 @@ describe("what the answers change", () => {
     expect(own({ goal: { minutes: 30 } }, { minutes: 5 })).toBe(true);
     expect(own({ width: "wide" }, { needs: ["letters"] })).toBe(true);
     expect(own({ modes: { ...DEFAULT_MODES, bionic: true } }, { needs: ["focus"] })).toBe(true);
+  });
+});
+
+describe("taking answers back", () => {
+  const had = settings({ setupAt: 1, needs: ["focus", "letters"], modes: { ...DEFAULT_MODES, guide: "sentence", spotlight: true, ruler: true }, comfort: { ...DEFAULT_COMFORT, letter: 0.03, word: 0.12 } });
+
+  it("names what came with them and is still on", () => {
+    expect(leftOn(had, answers({}))).toEqual(["guide", "spotlight", "ruler", "space"]);
+    expect(leftOn(had, answers({ needs: ["focus"] }))).toEqual(["ruler", "space"]);
+    expect(leftOn(had, answers({ needs: ["focus", "letters"] }))).toEqual([]);
+    expect(leftOn(had, answers({ aids: { guide: false, spotlight: false, ruler: false, space: false } }))).toEqual([]);
+    expect(leftOn(NEW, answers({}))).toEqual([]);
+  });
+
+  it("speaks of the space without pointing at words that aren’t there", () => {
+    expect(reasonsFor(had, answers({ minutes: 0 })).join(" ")).toContain("There is more space around letters and words and a ruler follows your line.");
   });
 });
 

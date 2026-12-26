@@ -177,6 +177,19 @@ describe("a second time", () => {
     expect(location.hash).toBe("#/settings?section=reading");
   });
 
+  it("says what is still on when answers are taken back, and offers to switch it off", async () => {
+    const had: Partial<Settings> = { setupAt: 9, needs: ["focus"], modes: { ...DEFAULT_MODES, guide: "sentence", spotlight: true } };
+    const s = await setup(had);
+    await s.pick("I lose focus", "Nothing", "Usual", "Next", "15 minutes a day");
+    expect(s.title()).toBe("Some of it is still on");
+    expect([...s.el.querySelectorAll(".setup-still li")].map((li) => li.textContent)).toEqual(["Mark the sentence you’re on", "Dim the rest"]);
+    await s.press("Switch them off");
+    expect(s.title()).toBe("Here’s what would change");
+    expect(s.el.querySelector(".setup-still")).toBeNull();
+    await s.press("Save changes");
+    expect(s.saved()[0]).toMatchObject({ needs: [], modes: { guide: "off", spotlight: false } });
+  });
+
   it("asks the first time too, when an answer would replace something they set themselves", async () => {
     const s = await setup({ size: 24, goal: { minutes: 30 } });
     await s.pick("Nothing", "Larger", "10 minutes a day");
