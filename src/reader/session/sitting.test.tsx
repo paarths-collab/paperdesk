@@ -560,7 +560,8 @@ describe("a short session", () => {
     expect(page()).toContain("That’s it for now");
     expect(jumped()).toBe(true); // the page was left far behind, and shouldn't fly past now
     await s.close();
-    expect((await rows())[0].modes).toEqual(["sentence"]);
+    // The view is named apart from marking the sentence on the page, so that the two can be told apart later.
+    expect((await rows())[0].modes).toEqual(["sentence", "one-sentence"]);
   });
 
   it("says once that the end is reached: such a view has its own last card, and the page says it afterwards", async () => {

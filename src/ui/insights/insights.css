@@ -1,0 +1,99 @@
+/* Insights: how reading is going. Quiet pages of sentences and small pictures. */
+.ui .insights { max-width: 760px; margin: 0 auto; --in-tall: 120px; }
+.ui .insights h1 { margin-bottom: 4px; }
+.ui .in-lead { margin: 0; }
+.ui .in-part { margin-top: 30px; }
+.ui .in-part h2 { margin: 0 0 6px; font-size: 14px; font-weight: 600; color: var(--muted); }
+.ui .in-part h3 { margin: 16px 0 4px; font-size: 14px; }
+.ui .in-part p { margin: 6px 0; }
+.ui .in-say { font-size: 19px; line-height: 1.4; text-wrap: balance; }
+.ui .insights .btns, .ui .in-home .btns { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 0 0; }
+
+/* What tells marks apart: solid, striped, or only outlined, never colour alone. */
+.ui .in-stack i.is-solid, .ui .in-split i.is-solid, .ui .in-key i.is-solid { background: var(--accent); }
+.ui .in-stack i.is-striped, .ui .in-split i.is-striped, .ui .in-key i.is-striped { background: repeating-linear-gradient(135deg, var(--accent) 0 3px, transparent 3px 6px); box-shadow: inset 0 0 0 1px var(--accent); }
+.ui .in-stack i.is-hollow, .ui .in-split i.is-hollow, .ui .in-key i.is-hollow { box-shadow: inset 0 0 0 1.5px var(--muted); }
+@media (forced-colors: active) { .ui :is(.in-stack i, .in-split i, .in-key i, .in-grid span[role="gridcell"]) { forced-color-adjust: none; } }
+
+.ui .in-plot { --in-under: 36px; position: relative; max-width: 520px; margin-top: 14px; }
+.ui .in-columns { display: flex; margin: 0; padding: 0; list-style: none; }
+.ui .in-columns li { flex: 1; min-width: 0; position: relative; display: flex; flex-direction: column; align-items: center; }
+.ui .in-hit { all: unset; position: absolute; inset: 0; cursor: pointer; border-radius: 8px; }
+.ui .in-hit:hover { background: color-mix(in srgb, var(--ink) 6%, transparent); }
+.ui .in-columns .in-hit:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
+.ui .in-stack { display: flex; flex-direction: column; justify-content: flex-end; align-items: center; gap: 2px; width: 100%; height: calc(var(--in-tall) + 24px); border-bottom: 1px solid var(--line); }
+.ui .in-stack b { font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.2; }
+.ui .in-stack i { display: block; flex: none; width: min(24px, 62%); min-height: 3px; }
+.ui .in-stack b + i { border-radius: 4px 4px 0 0; }
+.ui .in-label { display: block; height: var(--in-under); box-sizing: border-box; padding-top: 4px; font-size: 12px; line-height: 1.3; color: var(--muted); text-align: center; white-space: pre-line; }
+.ui .in-goal { position: absolute; left: 0; right: 0; border-top: 1.5px dashed var(--muted); pointer-events: none; }
+.ui .in-read { margin: 4px 0 0; min-height: 1.5em; font-size: 13.5px; color: var(--muted); }
+
+.ui .in-key { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
+.ui .in-key li { display: flex; align-items: center; gap: 6px; }
+.ui .in-key i { display: block; width: 12px; height: 12px; border-radius: 3px; }
+.ui .in-split { display: flex; gap: 2px; height: 14px; max-width: 520px; margin-top: 12px; }
+.ui .in-split i { display: block; flex-basis: 0; min-width: 4px; border-radius: 3px; }
+
+.ui .in-numbers { margin-top: 6px; font-size: 13.5px; }
+.ui .in-numbers summary { cursor: pointer; width: max-content; color: var(--muted); padding: 4px 0; }
+.ui .in-numbers table { border-collapse: collapse; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.ui .in-numbers :is(th, td) { padding: 4px 14px 4px 0; text-align: left; border-bottom: 1px solid var(--rule); font-weight: 400; }
+.ui .in-numbers thead th { font-weight: 600; }
+
+.ui .in-rows, .ui .in-list, .ui .in-reasons { margin: 6px 0 0; padding: 0; list-style: none; }
+.ui .in-rows li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px 14px; padding: 9px 0; border-bottom: 1px solid var(--rule); }
+.ui .in-rows li > span:first-child, .ui .in-rows li > a:first-child { flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere; }
+.ui .in-rows a:not(.btn), .ui .in-list a { color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
+.ui .in-reasons li { padding: 5px 0; color: var(--muted); }
+.ui .in-list li { padding: 9px 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+.ui .in-list li > :is(a, span):first-child { display: block; }
+.ui .in-list small { display: block; font-size: 13px; color: var(--muted); }
+
+.ui .in-tiles { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 0; padding: 0; list-style: none; }
+.ui .in-tiles a { display: flex; flex-direction: column; justify-content: center; min-width: 110px; min-height: 64px; padding: 8px 14px; box-sizing: border-box; border: 1px solid var(--rule); border-radius: 12px; font-size: 13px; color: var(--muted); text-decoration: none; }
+.ui .in-tiles a:hover { border-color: var(--muted); }
+.ui .in-tiles b { font-size: 24px; font-weight: 600; color: var(--ink); line-height: 1.15; }
+
+/* The year: a column for each week, Monday at the top. */
+.ui .in-year { margin-top: 10px; }
+.ui .in-months { display: grid; gap: 2px; font-size: 11px; color: var(--muted); white-space: nowrap; height: 16px; }
+.ui .in-months span { min-width: 0; overflow: visible; }
+.ui .in-grid { display: grid; gap: 2px; }
+.ui .in-grid [role="row"] { display: contents; }
+.ui .in-grid span { display: block; aspect-ratio: 1; border-radius: 3px; }
+.ui .in-grid span[tabindex] { cursor: pointer; }
+.ui .in-grid span[aria-selected="true"] { outline: 2px solid var(--ink); outline-offset: 0; position: relative; }
+.ui .in-grid span:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.ui :is(.in-grid span, .in-key i).is-0 { background: var(--rule); }
+.ui :is(.in-grid span, .in-key i).is-1 { background: color-mix(in srgb, var(--accent) 30%, var(--surface)); }
+.ui :is(.in-grid span, .in-key i).is-2 { background: color-mix(in srgb, var(--accent) 52%, var(--surface)); }
+.ui :is(.in-grid span, .in-key i).is-3 { background: color-mix(in srgb, var(--accent) 76%, var(--surface)); }
+.ui :is(.in-grid span, .in-key i).is-4 { background: var(--accent); }
+.ui .in-part .in-chosen { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+
+.ui .in-suggest > p:first-child { font-size: 17px; line-height: 1.45; margin-top: 0; }
+.ui .in-suggest > p.muted { font-size: 13.5px; }
+.ui .in-home { margin: 0 0 16px; padding: 14px 16px; border: 1px solid var(--rule); border-radius: 14px; }
+.ui .in-home h2 { margin: 0 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); }
+.ui .in-home > p { margin: 10px 0 0; font-size: 13.5px; }
+.ui .in-home > p a { color: var(--accent); }
+/* Only where the sidebar isn't there to carry it. */
+.ui .in-home-link { display: none; }
+@media (max-width: 639.98px) {
+  .ui .in-home-link { display: block; margin: 0 0 12px; }
+  .ui .in-home-link a { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 0 4px; font-size: 14px; color: var(--muted); text-decoration: none; }
+  .ui .in-home-link a .i:last-child { margin-left: auto; }
+}
+
+.ui .in-end { margin-top: 34px; }
+.ui .in-back { margin: 0 0 8px; }
+.ui .in-back a { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; color: var(--muted); text-decoration: none; }
+.ui .in-days { display: flex; gap: 8px; margin: 10px 0 18px; }
+.ui .in-note textarea { display: block; width: 100%; box-sizing: border-box; padding: 11px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font-size: 16px; line-height: 1.55; resize: vertical; }
+.ui .in-said { white-space: pre-line; }
+@media (pointer: coarse) {
+  :root .ui .in-numbers summary { min-height: 44px; }
+  :root .ui .in-back a { min-height: 44px; }
+  :root .ui .in-rows a:not(.btn), :root .ui .in-list a { display: flex; align-items: center; min-height: 44px; }
+}

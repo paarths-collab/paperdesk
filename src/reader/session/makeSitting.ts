@@ -96,7 +96,7 @@ export function makeSitting(reader: () => Reader, changed: () => void): Sitting 
     const heard = attention.heard, counts = mine();
     add(stay, seen, {
       now, at, top, doing, read: attention.read, heard: { ms: heard.ms + unticked, words: heard.words }, pending: pendingWords(r, top, still, speed()),
-      modes: [...modeNames(r.settings.modes), ...(r.window === "sentence" || r.window === "speed" ? [r.window] : [])], mood: r.visit?.preset.id ?? "",
+      modes: [...modeNames(r.settings.modes), ...(r.window === "sentence" || r.window === "speed" ? [r.window] : []), ...(r.window === "sentence" ? ["one-sentence"] : [])], mood: r.visit?.preset.id ?? "",
     }, counts);
     if (counts) advance(ms);
   }

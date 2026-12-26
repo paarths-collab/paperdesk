@@ -297,9 +297,20 @@ async function check() {
       await context.close();
       return `ready after ${(brought / 1000).toFixed(1)} s, never without an answer for more than ${Math.max(scrolling, jumping)} ms`;
     });
+    await step('what was read is under Insights, and a day takes a note', async () => {
+      const start = Date.now() - 3_600_000; // ten minutes of reading, which the steps above were too quick to add up to
+      await table(page, 'sessions', [{ id: 'e2e', kind: 'read', docId: item, start, end: start + 600_000, ms: 600_000, words: 900, from: 0, to: 0, modes: [], mood: '', goalMinutes: 0, asked: 0, right: 0, understood: 4, updatedAt: start, deleted: false }]);
+      await go('#/insights');
+      await page.reload();
+      await page.getByRole('heading', { name: 'The year' }).waitFor();
+      await page.getByRole('link', { name: 'Open this day' }).click();
+      await page.getByRole('textbox', { name: 'Anything to remember about today?' }).fill('Read by the window.');
+      await page.getByText('Saved to your notes').waitFor();
+      assert.match((await table(page, 'notes')).find((n) => n.id.startsWith('day:'))?.text ?? '', /\nRead by the window\.$/);
+    });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
-      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', ...settings, `#/item/${item}`, '#/recovery', '#/setup', read];
+      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/recovery', '#/setup', read];
       const over = { w: 'Ways to read', r: 'Reading help', c: 'Contents', t: 'Reading settings', o: 'One sentence at a time', q: 'Quick check', '?': 'Keyboard shortcuts', '\\': 'Side panel', l: 'Listening' };
       const wrong = new Map();
       let looked = 0;
