@@ -14,6 +14,7 @@
   :root .ui :is(.rail-profile, .note-tag button)::after { inset: -10px; }
   :root .ui .seg { row-gap: 14px; }
   :root .ui .seg.tabs { row-gap: 8px; }
+  :root .ui .hl-colors { row-gap: 14px; }
   :root .ui .seg.tabs :is(button, a)::after { inset: -4px 0; }
 
   /* The reader */

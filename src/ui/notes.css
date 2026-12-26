@@ -309,7 +309,7 @@
 .ui .hl-body { flex: 1; min-width: 0; padding: 8px 12px; border-left: 4px solid var(--q); border-radius: 4px 10px 10px 4px; background: color-mix(in srgb, var(--q) 26%, var(--bg)); }
 .ui .hl-body blockquote { margin: 0; font-family: var(--read-font); font-size: 16px; line-height: 1.5; color: var(--ink); overflow-wrap: anywhere; }
 .ui .hl-note { margin: 6px 0 0; font-size: 14px; color: var(--ink); opacity: .85; }
-.ui .hl-src { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+.ui .hl-src { display: flex; align-items: center; gap: 8px; margin: 4px 0 0; font-size: 13px; color: color-mix(in srgb, var(--muted) 65%, var(--ink)); }
 .ui .hl-src span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ui .hl-src a { flex: none; display: inline-flex; align-items: center; justify-content: center; min-width: 36px; min-height: 32px; border-radius: 8px; text-decoration: none; color: var(--ink); font-size: 16px; }
 .ui .hl-src a:hover { background: color-mix(in srgb, var(--ink) 10%, transparent); }

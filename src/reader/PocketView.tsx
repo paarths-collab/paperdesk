@@ -223,7 +223,7 @@ export function PocketView(props: ViewProps) {
             if (b === "ask") return <button key={b} className="ibtn" aria-label="Ask AI" onClick={() => panel.openPanel("ask")}><Icon name="sparkles" /></button>;
             if (b === "search") return <button key={b} className="ibtn" aria-label="Search" onClick={() => panel.openPanel("search")}><Icon name="search" /></button>;
             if (b === "notes") return (
-              <button key={b} className="ibtn" aria-label="Notes and highlights" aria-expanded={panel.open} onClick={() => (panel.open ? panel.close() : panel.openPanel())}>
+              <button key={b} className="ibtn" aria-label={`Notes and highlights${list.length ? `, ${list.length}` : ""}`} aria-expanded={panel.open} onClick={() => (panel.open ? panel.close() : panel.openPanel())}>
                 <Icon name="notepad" />
                 <span className="badge">{list.length || ""}</span>
               </button>

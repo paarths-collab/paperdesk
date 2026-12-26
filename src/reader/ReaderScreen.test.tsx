@@ -266,7 +266,7 @@ describe("ReaderScreen", () => {
   it("saves a note edited in the Highlights list through the repo", async () => {
     setWidth(375);
     await render(<ReaderScreen docId="d1" />);
-    await click(q('[aria-label="Notes and highlights"]'));
+    await click(q('[aria-label^="Notes and highlights"]'));
     expect(q(".rp-host.at-sheet.is-open")).not.toBeNull();
     await click(tab("Highlights"));
     await click(byText(".rp-note .kit-btn", "Add note"));
@@ -741,7 +741,7 @@ describe("Layouts", () => {
     repo.getSettings.mockResolvedValue({ ...SETTINGS, layouts: { ...defaultLayouts(), phone: { ...defaultLayouts().phone, bar: ["listen", "aa"] } } });
     setWidth(375);
     await render(<ReaderScreen docId="d1" />);
-    expect(q('.tabbar [aria-label="Notes and highlights"]')).toBeNull();
+    expect(q('.tabbar [aria-label^="Notes and highlights"]')).toBeNull();
     await click(q('.top [aria-label="More"]'));
     await click(byText(".rd-menu [role=menuitem]", "Notes and highlights"));
     expect(q(".rp-host.is-open")).not.toBeNull();
@@ -821,7 +821,7 @@ describe("Pocket sheets and focus", () => {
   it("the notes sheet opens at half height, grows, and Esc closes it", async () => {
     setWidth(375);
     await render(<ReaderScreen docId="d1" />);
-    await click(q('.tabbar [aria-label="Notes and highlights"]'));
+    await click(q('.tabbar [aria-label^="Notes and highlights"]'));
     expect(document.documentElement.dataset.panel).toBe("sheet");
     expect(q(".rp-host.is-full")).toBeNull();
     await click(q('.rp-grip [aria-label="Make the panel taller"]'));

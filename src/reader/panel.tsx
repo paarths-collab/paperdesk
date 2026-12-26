@@ -243,7 +243,7 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
         />
       </aside>
       {!open && (placement === "right" || placement === "left") && (
-        <button className={`rp-edge at-${placement}`} onClick={() => openPanel()} aria-label={`Open the side panel (${list.length} ${list.length === 1 ? "highlight" : "highlights"})`} title="Open the side panel (\)">
+        <button className={`rp-edge at-${placement}`} onClick={() => openPanel()} aria-label={`Open the side panel${list.length ? `, ${list.length} ${list.length === 1 ? "highlight" : "highlights"}` : ""}`} title="Open the side panel (\)">
           <Icon name="panel" />
           <span className="rp-edge-n">{list.length || ""}</span>
         </button>
