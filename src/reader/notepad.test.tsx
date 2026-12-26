@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 // The notepad's editor is a big part of its own. It comes when it is needed, and nothing that is meant for the notepad waits for it or gets lost on the way.
+import "fake-indexeddb/auto";
 import { act, createRef } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
@@ -16,17 +17,11 @@ const said = (nodes: PMNode[]) => docToMarkdown({ type: "doc", content: nodes })
 let root: Root, box: HTMLElement, note: Note | undefined, arrive: () => void, gone: boolean, full: boolean;
 const toast = vi.fn(), pad = createRef<NotepadApi>(), saveNote = vi.fn();
 let show: (shown: boolean) => Promise<void>;
-const settle = () => act(async () => { for (let i = 0; i < 4; i++) await new Promise((r) => setTimeout(r, 0)); });
+const settle = () => act(async () => { for (let i = 0; i < 12; i++) await new Promise((r) => setTimeout(r, 2)); });
+const docOf = (...lines: string[]) => ({ type: "doc", content: lines.map((t) => ({ type: "paragraph", content: [{ type: "text", text: t }] })) });
 const written = () => (note ? docToMarkdown(note.doc).trim() : "");
-const early = () => box.querySelector("textarea");
-async function write(words: string) {
-  const el = early()!;
-  await act(async () => {
-    el.focus();
-    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(el, words);
-    el.dispatchEvent(new Event("input", { bubbles: true }));
-  });
-}
+const waiting = () => box.querySelector("textarea");
+const press = (name: string) => act(async () => [...box.querySelectorAll<HTMLButtonElement>("[role=alert] button")].find((x) => x.textContent === name)!.click());
 
 beforeEach(async () => {
   vi.resetModules();
@@ -39,7 +34,8 @@ beforeEach(async () => {
     expect(o.expectedDoc).toEqual(note?.doc);
     return (note = { ...draft });
   });
-  vi.doMock("../lib/repo", () => ({ getArticleNote: async () => note, newArticleNote: (docId: string) => ({ id: "n1", docId, text: "" }) as Note, saveNote }));
+  vi.doMock("../lib/repo", () => ({ getArticleNote: async () => note, getNote: async (id: string) => (note?.id === id ? note : undefined), newArticleNote: (docId: string) => ({ id: "n1", docId, text: "" }) as Note, saveNote }));
+  localStorage.clear();
   vi.doMock("../ui/SaveFailed", () => ({ SaveFailed: () => null }));
   vi.doMock("../ui/NotesEditor", async () => {
     await here;
@@ -57,15 +53,26 @@ beforeEach(async () => {
 });
 afterEach(async () => { await act(async () => root.unmount()); box.remove(); vi.doUnmock("../ui/NotesEditor"); });
 
-it("opens the editor when the notepad is looked at, not before", async () => {
+it("opens the editor at once when the notepad is looked at", async () => {
   arrive();
   await show(false);
   expect(box.querySelector(".fake-editor")).toBeNull();
-  expect(early()!.placeholder).toContain("Start writing…");
   await show(true);
   expect(box.querySelector(".fake-editor")).toBeTruthy();
   expect([ed.opened, ed.added, ed.focused]).toEqual([[""], [], false]);
   expect(saveNote).not.toHaveBeenCalled(); // nothing typed: nothing stored
+});
+
+it("fetches the editor in an idle moment, before anyone looks", async () => {
+  let idle = () => {};
+  vi.stubGlobal("requestIdleCallback", (run: () => void) => { idle = run; return 1; });
+  vi.stubGlobal("cancelIdleCallback", () => {});
+  arrive();
+  await show(false);
+  await act(async () => idle());
+  await settle();
+  expect(box.querySelector(".fake-editor")).toBeTruthy();
+  vi.unstubAllGlobals();
 });
 
 it("stores what is put into it without the editor, one after the other", async () => {
@@ -82,59 +89,73 @@ it("stores what is put into it without the editor, one after the other", async (
   expect(saveNote).toHaveBeenCalledTimes(2);
 });
 
-it("takes along what is typed before the editor is there, and one can go on writing", async () => {
+it("holds the cursor while the editor is on its way, and hands it over", async () => {
   await show(true);
-  expect(box.querySelector(".rp-np-status")!.textContent).toBe("Opening your notepad…");
-  await write("Look for this\nlater");
+  const place = waiting()!;
+  expect([place.placeholder, place.readOnly]).toEqual(["Opening your notepad…", true]);
+  await act(async () => place.focus());
+  await act(async () => place.dispatchEvent(new FocusEvent("focusout", { bubbles: true }))); // only the window lost the focus
   arrive();
   await settle();
-  expect(early()).toBeNull();
-  expect([ed.added, ed.focused]).toEqual([["Look for this\n\nlater"], true]);
-  expect(saveNote).not.toHaveBeenCalled(); // the editor saves it
+  expect([waiting(), ed.added, ed.focused]).toEqual([null, [], true]);
 });
 
-it("waits for the end of a word that is still being put together", async () => {
+it("doesn't take the cursor from someone who is reading", async () => {
   await show(true);
-  await write("नम");
-  const say = (what: string) => act(async () => { early()!.dispatchEvent(new CompositionEvent(what, { bubbles: true })); });
-  await say("compositionstart");
+  await act(async () => { waiting()!.focus(); waiting()!.blur(); });
   arrive();
   await settle();
-  expect(early()).toBeTruthy();
-  await write("नमस्ते");
-  await say("compositionend");
-  expect([early(), ed.added]).toEqual([null, ["नमस्ते"]]);
+  expect(ed.focused).toBe(false);
 });
 
-it("keeps the words of someone who leaves before the editor is there", async () => {
-  await show(true);
-  await write("Don’t forget");
+it("starts from the words that were kept aside, and lets the copy go only once they are stored", async () => {
+  note = { id: "n1", docId: "d1", title: "Before", text: "Before", updatedAt: 1, doc: docOf("Before") } as unknown as Note;
+  localStorage.setItem("reader:unsaved-note:n1", JSON.stringify({ doc: docOf("Before", "Written last night"), text: "Before\nWritten last night", quotes: [], at: 5 }));
+  await show(false);
+  full = true;
+  await act(async () => { await pad.current!.clip("Milk").catch(() => {}); });
+  expect(localStorage.getItem("reader:unsaved-note:n1")).not.toBeNull();
+  full = false;
+  await act(async () => { await pad.current!.quote(MARK); });
+  expect(written()).toMatch(/^Before\n\nWritten last night\n\n> Sleep well/);
+  expect(localStorage.getItem("reader:unsaved-note:n1")).toBeNull();
+});
+
+it("lets the notepad that replaces it (a phone turned round) wait for what is still being stored", async () => {
+  let land!: () => void;
+  saveNote.mockImplementationOnce((draft: Note) => new Promise((done) => { land = () => done((note = { ...draft, updatedAt: 2 })); }));
+  await show(false);
+  let stored!: Promise<void>;
+  await act(async () => { stored = pad.current!.quote(MARK); });
+  await settle();
   await act(async () => root.unmount());
-  await settle();
-  expect(written()).toBe("Don’t forget");
   root = createRoot(box);
+  arrive();
+  await show(true);
+  expect(ed.opened).toEqual([]);
+  await act(async () => { land(); await stored; });
+  await settle();
+  expect(ed.opened).toEqual([written()]);
 });
 
-it("keeps the words when the editor can't be loaded, says so, and tries again", async () => {
-  note = { id: "n1", docId: "d1", text: "Before", doc: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Before" }] }, { type: "paragraph" }] } } as unknown as Note;
+it("says so when the editor can't be loaded, goes on taking quotes, and offers a reload once trying again didn't help", async () => {
+  note = { id: "n1", docId: "d1", text: "Before", doc: docOf("Before") } as unknown as Note;
   gone = true;
   await show(true);
-  await write("Typed meanwhile");
   arrive();
   await settle();
-  expect(box.querySelector('[role="alert"]')!.textContent).toContain("What you wrote is safe");
-  expect(document.activeElement).toBe(early()); // one can go on writing
+  const said = () => box.querySelector('[role="alert"]')!.textContent;
+  expect(said()).toContain("What’s in it is safe");
+  expect([waiting(), said()!.includes("reload")]).toEqual([null, false]);
   await act(async () => { await pad.current!.clip("Clipped"); });
   expect(written()).toBe("Before\n\nClipped");
-  await show(false); // closed: the words are stored without the editor
-  expect(written()).toBe("Before\n\nClipped\n\nTyped meanwhile");
-  expect(early()!.value).toBe("");
-  await show(true);
-  await write("And more");
-  gone = false;
-  await act(async () => box.querySelector<HTMLButtonElement>("[role=alert] button")!.click());
+  await press("Try again");
   await settle();
-  expect([ed.opened, ed.added]).toEqual([[written()], ["And more"]]);
+  expect(said()).toContain("or reload the page");
+  gone = false;
+  await press("Try again");
+  await settle();
+  expect([ed.opened, ed.focused]).toEqual([[written()], true]); // the cursor went along, not to the page
 });
 
 it("tells whoever asked when it can't be stored, and goes on with the next", async () => {

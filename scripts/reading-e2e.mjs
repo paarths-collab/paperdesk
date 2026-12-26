@@ -308,13 +308,15 @@ async function check() {
       await expectMark(other.page, 'kit-blue', /^What it has met a hundred times/);
       phone.other = other;
     });
-    await step('words typed into the notepad before its editor has come are kept', async () => {
+    await step('the notepad holds the cursor until its editor has come, and keeps every letter typed from then on', async () => {
       const { page, press } = phone.other;
-      await page.route(/\/assets\/NotesEditor-/, async (route) => { await new Promise((done) => setTimeout(done, 1500)); await route.continue(); });
+      await page.route(/\/assets\/NotesEditor-/, async (route) => { await new Promise((done) => setTimeout(done, 3000)); await route.continue(); });
+      await page.reload(); // (the editor may have come already)
       await press(/^Open the side panel/);
-      await page.getByRole('textbox', { name: 'Notepad' }).pressSequentially('Look ', { delay: 20 });
+      await page.getByPlaceholder('Opening your notepad…').click();
+      await page.keyboard.type('tof'); // keys that work the page, outside the notepad
       await page.getByRole('textbox', { name: 'Note', exact: true }).waitFor();
-      await page.keyboard.type('closer', { delay: 20 });
+      await page.keyboard.type('Look closer', { delay: 20 });
       await until(async () => assert.ok((await table(page, 'notes')).some((n) => n.text === 'Look closer'), 'the words are kept'));
       await page.locator('.rp').getByRole('button', { name: /^Close/ }).click();
     });

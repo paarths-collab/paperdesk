@@ -76,6 +76,7 @@
 /* While the notepad is on its way, or when it couldn't be loaded. */
 .rp-notepad > .rp-empty{flex:none;margin:0;padding:14px 16px;border-bottom:1px solid var(--rule)}
 .rp-notepad > .rp-empty p{margin:0 0 12px}
+.rp-notepad > .rp-empty button + button{margin-left:8px}
 .rp-notepad > .rp-empty button{min-height:44px;box-sizing:border-box;padding:8px 16px;border:1px solid var(--rule);border-radius:10px}
 .rp-notepad{flex:1;min-height:0;display:flex;flex-direction:column}
 .rp-np-head{flex:none;display:flex;align-items:center;gap:6px;flex-wrap:wrap;padding:6px 10px 6px 16px;border-bottom:1px solid var(--rule)}
