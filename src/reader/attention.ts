@@ -40,8 +40,11 @@ export interface Attention {
   here(): number;
   /** The same when it is known exactly (listening, a guide), else null. */
   exact(): number | null;
-  /** A part that knows exactly what is being read (a guide, one sentence at a time) says so while it is on. */
-  follow(place: () => number | null): () => void;
+  /** The same, only when the person put it there themselves: what may be saved as where they stopped. */
+  chosen(): number | null;
+  /** A part that knows exactly what is being read (a guide, one sentence at a time) says so while it is on.
+   *  `chosen` is for a part that can also put its mark somewhere by itself. */
+  follow(place: () => number | null, chosen?: () => number | null): () => void;
   /** Called about once a second while someone is reading or listening. */
   on(fn: () => void): () => void;
   stop(): void;
@@ -50,15 +53,16 @@ export interface Attention {
 export function makeAttention(api: Pick<KitApi, "position" | "text" | "narrator" | "progress">, o: { win?: Window; now?: () => number } = {}): Attention {
   const win = o.win ?? window, doc = win.document, now = o.now ?? Date.now;
   const read: Amount = { ms: 0, words: 0 }, heard: Amount = { ms: 0, words: 0 };
-  const sources: (() => number | null)[] = [], listeners = new Set<() => void>();
+  const sources: { place: () => number | null; chosen: () => number | null }[] = [], listeners = new Set<() => void>();
   let lastInput = now(), lastTick = now(), steadyAt: number | null = null, goodMs = 0;
   let recent: Amount[] = [];
   const playing = () => api.narrator.state().playing;
-  const exact = () => {
+  const marked = (how: "place" | "chosen") => {
     if (playing()) { const at = api.narrator.at(); if (at) return at[0]; }
-    for (let i = sources.length - 1; i >= 0; i--) { const at = sources[i](); if (at !== null) return at; }
+    for (let i = sources.length - 1; i >= 0; i--) { const at = sources[i][how](); if (at !== null) return at; }
     return null;
   };
+  const exact = () => marked("place");
   const here = () => exact() ?? api.position().offset;
   // The stretch being read: where it began, how long ago (reading time only), and by eye or by ear.
   let from = here(), ms = 0, ear = playing(), seen = from, movingFor = 0;
@@ -111,8 +115,8 @@ export function makeAttention(api: Pick<KitApi, "position" | "text" | "narrator"
     get read() { return ear ? { ...read } : { ms: read.ms + ms, words: read.words + tail() }; },
     get heard() { return ear ? { ms: heard.ms + ms, words: heard.words } : { ...heard }; },
     steady: () => steadyAt,
-    pace, active, here, exact,
-    follow(place) { sources.push(place); return () => { const i = sources.indexOf(place); if (i >= 0) sources.splice(i, 1); }; },
+    pace, active, here, exact, chosen: () => marked("chosen"),
+    follow(place, chosen = place) { const source = { place, chosen }; sources.push(source); return () => { const i = sources.indexOf(source); if (i >= 0) sources.splice(i, 1); }; },
     on(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     stop() { win.clearInterval(timer); kinds.forEach((k) => win.removeEventListener(k, touched, { capture: true })); doc.removeEventListener("visibilitychange", back); listeners.clear(); },
   };

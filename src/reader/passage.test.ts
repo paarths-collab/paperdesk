@@ -9,7 +9,7 @@ import { installDomStubs } from "./test-env";
 const page = (from: number, to: number, progress: number) => ({
   api: {
     progress, root: { getBoundingClientRect: () => ({ top: from, bottom: to, height: to - from, left: 0, width: 300 }) }, text: () => "x".repeat(((to - from) / 20) * 10),
-    textAt: (_x: number, y: number) => (y >= from && y < to ? Math.floor((y - from) / 20) * 10 : -1), position: () => ({ offset: Math.max(0, Math.floor((90 - from) / 20) * 10) }),
+    textAt: (_x: number, y: number) => (y >= from && y < to ? Math.floor((y - from) / 20) * 10 : -1), position: () => ({ offset: Math.max(0, Math.floor((90 - from) / 20) * 10) }), openedAt: () => null,
   } as unknown as KitApi,
   attention: null,
 });
@@ -54,5 +54,13 @@ describe("how far reading got, at a table or a piece of code", () => {
   it("is the end of the paragraph being read in a cell too big for one passage", () => {
     const cell = [1, 2, 3].map((i) => `<p>Part ${i}. ${"It goes on. ".repeat(500)}End ${i}.</p>`).join("");
     expect(read(`<table><tbody><tr><td>${cell}</td></tr></tbody></table><p>Still to come.</p>`, "Part 2").endsWith("End 2.")).toBe(true);
+  });
+});
+
+describe("where a page was opened at", () => {
+  it("is what someone is looking at until they scroll", () => {
+    const p = page(-2000, 5000, 0.2);
+    (p.api as { openedAt: () => number }).openedAt = () => 4321;
+    expect(lookingAt(p)).toBe(4321);
   });
 });

@@ -337,6 +337,15 @@ describe("section by section", () => {
 
 describe("the way back", () => {
   const pill = () => part.button("Back to where you were");
+  it("tells the engine when someone stays where they jumped to, so that this becomes their place", async () => {
+    await open({ html: `<p>A claim.<a href="#rd-f1">1</a></p>${chapters(4)}<p id="rd-f1">1. The source of the claim.</p>` });
+    const settled = vi.spyOn(part.api, "settled");
+    await part.act(() => followLink(part.api, "rd-f1"));
+    expect(settled).not.toHaveBeenCalled();
+    await part.press("Stay here");
+    expect(settled).toHaveBeenCalled();
+  });
+
   it("shows after a link in the text, and × puts it away", async () => {
     await open({ html: `<p>A claim.<a href="#rd-f1">1</a></p>${chapters(4)}<p id="rd-f1">1. The source of the claim.</p>` });
     await part.act(() => followLink(part.api, "rd-f1"));

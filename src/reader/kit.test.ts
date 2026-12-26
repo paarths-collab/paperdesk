@@ -648,6 +648,28 @@ describe("places", () => {
       page.off();
     });
 
+    it("still holds them after a key, as before the browser's zoom", async () => {
+      const page = layOut(); mount();
+      scroll(2000);
+      await vi.advanceTimersByTimeAsync(500);
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "+" }));
+      root.insertAdjacentHTML("afterbegin", taller); turn(400);
+      expect(page.y()).toBe(2000 + MORE);
+      page.off();
+    });
+
+    it("holds the sentence a guide marks when a picture above it arrives late", async () => {
+      root.insertAdjacentHTML("beforeend", "<img>");
+      const page = layOut(), a = mount();
+      a.markedPlace = () => a.text().indexOf("That habit");
+      scroll(a.text().indexOf("That habit") * 20 - 500);
+      await vi.advanceTimersByTimeAsync(500);
+      const before = page.y();
+      para(1).insertAdjacentHTML("afterend", taller); root.querySelector("img")!.dispatchEvent(new Event("load"));
+      expect(page.y()).toBe(before + MORE);
+      page.off();
+    });
+
     it("leaves the page to the keyboard: only another width moves the words", async () => {
       const page = layOut(); mount();
       scroll(2000);
@@ -658,6 +680,14 @@ describe("places", () => {
       expect(page.y()).toBe(2300);
       page.off();
     });
+  });
+
+  it("opens an item marked as not started at the beginning, whatever place it had", async () => {
+    const page = layOut();
+    mount({ position: { offset: 150, snippet: "", progress: 0 } });
+    await settle(60);
+    expect(page.y()).toBe(0);
+    page.off();
   });
 
   it("counts the very bottom of the page as all of it, however tall the window is", async () => {

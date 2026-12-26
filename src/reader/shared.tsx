@@ -24,7 +24,7 @@ export function Icon({ name, className = "" }: { name: string; className?: strin
 }
 
 /** A highlight, or a passage by its offset and first words, to go to (`n` changes for each request). */
-export interface Jump { n: number; id?: string; place?: SavedSpot }
+export interface Jump { n: number; id?: string; place?: SavedSpot; done?: boolean }
 
 /** What ReaderScreen hands to PocketView and StudioView. */
 export interface ViewProps {
@@ -39,8 +39,10 @@ export interface ViewProps {
   onPosition(p: SavedSpot & { progress: number }): void;
   onDone(done: boolean): void;
   onGoal(goal: string): void;
-  /** Where the Back/Library links go. */
+  /** Where the Library links go. */
   libraryHref?: string;
+  /** Where the arrow at the top leads: the screen the item was opened from. */
+  back?: { href: string; label: string };
   /** The engine is ready (or gone: null), e.g. for its toast. */
   onReady?(api: KitApi | null): void;
   /** The screen size (after ~1 s of stable size) and the window size it was measured at. */

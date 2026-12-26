@@ -82,7 +82,7 @@ export interface ReaderEvents {
 }
 
 /** `n` changes each time something is asked for. `h`: the highlight the link is about, when it is about one. */
-export interface Start { n: number; preset?: string; do?: CommandId; h?: string }
+export interface Start { n: number; preset?: string; do?: CommandId; h?: string; done?: boolean }
 
 const Context = createContext<Reader | null>(null);
 export const ReaderProvider = Context.Provider;
@@ -157,6 +157,8 @@ type Core = ReturnType<typeof useReaderCore>;
 /** What a view hands to its parts: its own state, plus what all parts share. */
 export function useReaderValue(core: Core, view: Pick<Reader, "doc" | "api" | "root" | "list" | "settings" | "onSettings" | "visit" | "setVisit" | "start" | "narr" | "progress" | "panel" | "look" | "size" | "toast">): Reader {
   const { api } = view, attention = useAttention(api), { actions, dispatch } = core;
+  // What a guide or a window marks is what gets saved as the place (kit.js).
+  useEffect(() => { if (api) api.markedPlace = () => attention?.chosen() ?? null; }, [api, attention]);
   useEffect(() => { api?.setActions([...actions].sort((a, b) => a.order - b.order).map((a) => a.action)); }, [api, actions]);
   return {
     ...view, attention, run: (id, arg) => (api ? api.run(id, arg) : dispatch(id, arg)),

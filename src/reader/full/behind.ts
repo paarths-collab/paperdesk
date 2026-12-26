@@ -76,6 +76,7 @@ export function useBehind(reached: RefObject<Reached | null>, onLeft: (at: Left)
       if (r.end) return;
       // The page is there already. This tells everyone else: a guide on the page goes along.
       api.goTo(at, { remember: false, share: shareOf(api, at) });
+      api.placed(at);
       flash(api, r);
     });
   }, [api, reached]);

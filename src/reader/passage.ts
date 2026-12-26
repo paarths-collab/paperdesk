@@ -32,6 +32,9 @@ export function lookingAt({ api, attention }: Eyes): number {
   if (!api) return 0;
   const exact = attention?.exact();
   if (exact != null) return exact;
+  // Just opened and nobody has scrolled: the place they stopped at is the line at the top, not one further down.
+  const opened = api.openedAt();
+  if (opened !== null) return opened;
   const box = api.root.getBoundingClientRect(), x = Math.max(0, Math.min(window.innerWidth - 1, box.left + Math.min(box.width / 2, 300)));
   // Lower towards the end, where the page can't scroll the last lines up any more.
   const y = window.innerHeight * (0.3 + 0.4 * Math.min(1, api.progress || 0));

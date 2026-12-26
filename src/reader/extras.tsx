@@ -71,11 +71,13 @@ function OnOpen() {
   const r = useReader();
   const { api, start } = r;
   useEffect(() => {
-    if (!api || !start) return;
+    if (!api || !start || start.done) return;
     let live = true;
     void (async () => {
       const preset = start.preset ? await findPreset(start.preset).catch(() => undefined) : undefined;
       if (!live) return;
+      // Followed once, not again when the view is built anew: what they have ended since stays ended.
+      start.done = true;
       if (preset) beginPreset(r, preset);
       // A link about one highlight ("Explain" in the list of highlights) means its words.
       const at = start.h ? api.get(start.h)?._pos : undefined;

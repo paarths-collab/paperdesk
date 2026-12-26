@@ -382,7 +382,7 @@ export function create(opts) {
     return best >= 0 ? [best, best + a.text.length] : null;
   }
   api.rangeOf = (h) => { const p = locate(h); h._pos = p; return p ? api.rangeAt(p[0], p[1]) : null; };
-  /** The parts under each heading (h2, or h3 when there are none), with what comes before the first one as "Introduction". */
+  /** The parts under each heading (h2, else h3, else h4), with what comes before the first one as "Introduction". */
   // Headings a text hasn't got, given from outside (a contents list the person had made). The HTML stays as it is.
   let given = [], givenKey = "[]";
   api.setSections = (list) => {
@@ -400,18 +400,17 @@ export function create(opts) {
     if (x.parts) return x.parts;
     let hs = [...root.querySelectorAll("h2")];
     if (!hs.length) hs = [...root.querySelectorAll("h3")];
+    if (!hs.length) hs = [...root.querySelectorAll("h4")];
     const out = hs.length || !given.length ? hs.map((el) => ({ title: el.textContent.trim(), start: api.offsetOf(el, 0), end: 0, el })).filter((p) => p.start >= 0)
       : given.map(({ title, start }) => ({ title, start, end: 0, el: paragraphAt(start) })).filter((p) => p.el);
     if (!out.length || x.text.slice(0, out[0].start).trim()) out.unshift({ title: "Introduction", start: 0, end: 0, el: null });
     out.forEach((p, i) => { p.end = i + 1 < out.length ? out[i + 1].start : x.text.length; });
     return (x.parts = out);
   };
-  // The last h2 at or before the offset (section starts are listed once per index).
+  // The part a place is in: the same parts as the contents, so every list names the same one.
   api.sectionAt = (offset) => {
-    const x = textIndex();
-    const hs = x.heads || (x.heads = [...root.querySelectorAll("h2")].map((h) => [api.offsetOf(h, 0), h.textContent.trim()]));
-    const k = firstWhere(0, hs.length, (i) => !(hs[i][0] <= offset));
-    return k ? hs[k - 1][1] : "Introduction";
+    const all = api.sections(), k = firstWhere(0, all.length, (i) => !(all[i].start <= offset));
+    return all[Math.max(0, k - 1)].title;
   };
 
   let marked = new Set();
@@ -564,14 +563,20 @@ export function create(opts) {
   // The places jumps started from, so there is always a way back.
   let trail = [], ahead = [];
   const spotKey = (p) => Math.round(p.offset / 200);
-  const emitTrail = () => emit("trail", { back: trail.length, forward: ahead.length });
-  /** Remembers this place before going somewhere else (a contents entry, a search result, a highlight). */
-  api.leave = () => {
-    const p = spotNow();
+  const emitTrail = () => emit("trail", { back: trail.length, forward: ahead.length, from: trail[trail.length - 1]?.offset });
+  // Looking something up isn't reading there. The place left stays the saved one until someone has come back to it,
+  // or has settled in the new place (nav/WayBack.tsx says so).
+  let parked = null;
+  const elsewhere = () => { const y = parked ? spotY(parked) : null; return y != null && Math.abs(y - LINE - win.scrollY) > win.innerHeight * 0.75; };
+  /** Remembers this place (or the one given) before going somewhere else (a contents entry, a search result, a highlight). */
+  api.leave = (p = spotNow()) => {
+    parked ||= p;
     if (trail.length && spotKey(trail[trail.length - 1]) === spotKey(p)) return;
     trail.push(p); if (trail.length > 30) trail.shift();
     ahead = []; emitTrail();
   };
+  /** Someone has settled where they are now, or wants to stay: from here on this is their place. */
+  api.settled = () => { if (!parked) return; parked = null; cancel(saveT); saveT = later(savePlace, 300); };
   const goBack = (from, to) => {
     const p = from.pop();
     if (!p) return false;
@@ -788,7 +793,7 @@ export function create(opts) {
   on(win, "resize", () => {
     if (selRange && toolbar.classList.contains("is-open")) place(toolbar, selRange.getBoundingClientRect());
     // (Only another width moves the words. Another height is mostly the keyboard, and the browser then brings the text field into view.)
-    if (win.innerWidth !== wide) { wide = win.innerWidth; turned = Date.now() + 500; if (held) settle(); }
+    if (win.innerWidth !== wide) { wide = win.innerWidth; turned = Date.now() + 500; if (hold()) settle(); }
     layoutMoved();
   });
 
@@ -850,16 +855,19 @@ export function create(opts) {
     const ta = pop.querySelector("textarea");
     ta.focus();
     // Save note keeps the passage even with no note. Closed any other way, only a typed note is kept.
+    // (made: the highlight saved when the app was put away with the words still here.)
+    let made = null;
     const saveNote = (closing) => {
-      const note = ta.value.trim();
-      if (closing && note === (existing ? existing.note || "" : "")) return;
-      if (existing) api.update(existing.id, { note });
-      else api.add(anchor, { note });
+      const note = ta.value.trim(), had = made ? api.get(made) : existing;
+      if (closing && note === (had ? had.note || "" : "")) return;
+      if (had) api.update(had.id, { note });
+      else made = api.add(anchor, { note }).id;
       toast(note ? "Note saved" : "Highlight saved");
     };
     keepDraft = () => saveNote(true);
     const save = () => { closePop(false); saveNote(false); };
-    pop.addEventListener("click", (e) => { const x = e.target.closest("[data-x]")?.dataset.x; if (x === "cancel") closePop(false); if (x === "save") save(); });
+    const cancelNote = () => { closePop(false); if (made) api.remove(made); };
+    pop.addEventListener("click", (e) => { const x = e.target.closest("[data-x]")?.dataset.x; if (x === "cancel") cancelNote(); if (x === "save") save(); });
     ta.addEventListener("keydown", (e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) save(); });
   }
   api.openNote = (anchor, rect) => openNote(anchor, rect || { top: 0, bottom: 0, left: 0, width: 0 });
@@ -1069,12 +1077,44 @@ export function create(opts) {
   /** Did the browser scroll by itself? It does so to make up for something above that became taller, and when a phone is turned. */
   const byItself = () => !!held && (Date.now() < turned || Math.abs((spotY(held.p) ?? held.y) - held.y) > 1);
   const reading = () => { const r = root.getBoundingClientRect(); return r.height > 0 && r.top < LINE && r.bottom > LINE; };
+  const inSight = (o) => { const y = o == null || o < 0 ? null : api.yOf(o); return y != null && y >= win.scrollY && y <= win.scrollY + win.innerHeight; };
+  /** What a guide or a window marks as being read, while it is in sight: that is where someone's eyes are. */
+  const inView = () => { const o = api.markedPlace?.(); return inSight(o) ? o : null; };
+  const spotAt = (o) => ({ offset: o, snippet: textIndex().text.slice(o, o + 40) });
   function keep() {
-    const p = !held && reading() ? spotNow() : null, y = p && spotY(p);
+    if (held || !reading()) return;
+    const o = inView(), p = o == null ? spotNow() : spotAt(o), y = spotY(p);
     if (y != null) held = { p, from: y - win.scrollY, y };
   }
-  function letGo() { held = null; cancel(restT); restT = later(keep, 400); }
+  // What a key or a click let go of: if nothing has scrolled when the page changes shape, they are still the words.
+  // (The browser's zoom is a key and then another width; the panel's button is a click and then a narrower column.)
+  let loose = null;
+  function letGo() { if (held) loose = { ...held, at: win.scrollY }; held = null; cancel(restT); restT = later(keep, 400); }
+  const hold = () => { if (!held && loose && Math.abs(loose.at - win.scrollY) < 1) held = loose; return !!held; };
   ["wheel", "touchstart", "touchmove", "pointerdown", "keydown"].forEach((t) => on(win, t, letGo, { passive: true }));
+  // The column gets another width (the window, the browser's zoom, the panel or the contents beside the text): the
+  // words at the reading line are put back in the same frame.
+  if (win.ResizeObserver) {
+    let width = root.clientWidth;
+    const watched = new win.ResizeObserver(() => {
+      if (root.clientWidth === width) return;
+      width = root.clientWidth;
+      turned = Date.now() + 500;
+      fitParts(root);
+      if (hold()) settle();
+    });
+    watched.observe(root);
+    offs.push(() => watched.disconnect());
+  }
+  // Tab only brings a button or a link into view. That isn't reading there: nothing is saved of it, and when it went
+  // far there is a way back. (tabbed: the place being read when Tab was pressed, until they do something else.)
+  let tabbed = null;
+  on(win, "keydown", (e) => {
+    if (e.key === "Tab") tabbed ||= spotNow();
+    else if (!["Shift", "Control", "Alt", "Meta"].includes(e.key)) tabbed = null;
+  }, true);
+  ["wheel", "touchstart", "pointerdown"].forEach((t) => on(win, t, () => { tabbed = null; }, { passive: true, capture: true }));
+  const strayed = () => { const y = spotY(tabbed); if (y != null && Math.abs(y - LINE - win.scrollY) > win.innerHeight * 0.75) api.leave(tabbed); };
   on(root, "load", pin, true); // pictures: this event only passes by on its way down
   if (doc.fonts && doc.fonts.addEventListener) on(doc.fonts, "loadingdone", () => { fitParts(root); if (held) settle(); });
   /** Call what this returns once the page has changed shape (text size, spacing, typeface): the words at the reading
@@ -1087,11 +1127,19 @@ export function create(opts) {
   };
   /** Where a saved spot is on the page, or null when it's so near the start that the page opens at the top. */
   const farY = (p) => { const y = p && +p.offset > 0 ? spotY(p) : null; return y == null || y - LINE < win.innerHeight / 2 ? null : y; };
-  /** The place the page was opened at, for as long as nobody has scrolled. */
+  /** The place the page was opened at (or a window left it at), for as long as nobody has scrolled. */
   api.openedAt = () => (placedAt >= 0 && win.scrollY === placedY ? placedAt : null);
+  /** A window has put the page at the sentence it reached: that is the place now, though it isn't the top line. */
+  api.placed = (offset) => { placedAt = offset; placedY = win.scrollY; savePlace(); };
   function resume(p) {
+    // Marked as not started: from the beginning. (Where they were stays in the row.)
+    if (p && p.progress === 0) return false;
     const y = farY(p);
-    if (y == null) return false;
+    if (y == null) {
+      // So near the start that the page opens at the top: it is still where they stopped.
+      if (p && +p.offset > 0) { placedAt = spotOffset(p); placedY = win.scrollY; }
+      return false;
+    }
     jumpTo(y - LINE);
     placedAt = spotOffset(p);
     held = { p, from: LINE, y };
@@ -1111,9 +1159,14 @@ export function create(opts) {
     return seen ? heard : -1;
   }
   let lastY = win.scrollY, ticking = false, moved = false, saveT = 0, savedAt = 0;
+  let lastSaved = opts.position ? +opts.position.offset : null;
   function savePlace() {
     cancel(saveT); saveT = 0; savedAt = Date.now();
-    const o = heardAt(), p = o < 0 ? spotNow() : { offset: o, snippet: textIndex().text.slice(o, o + 40) };
+    // (Heard: they asked for the voice there, so that is their place wherever they came from.)
+    if (!speaking && (tabbed || elsewhere())) return;
+    parked = null;
+    const heardNow = heardAt(), o = heardNow >= 0 ? heardNow : inView() ?? api.openedAt(), p = o == null ? spotNow() : spotAt(o);
+    lastSaved = p.offset;
     opts.onPosition && opts.onPosition({ ...p, progress: Math.round((api.progress || 0) * 1000) / 1000 });
   }
   api.savePosition = savePlace;
@@ -1133,6 +1186,7 @@ export function create(opts) {
   function onScroll(e) {
     if (e && win.scrollY !== placedY) {
       if (byItself()) pin();
+      else if (tabbed) { letGo(); placedAt = -1; strayed(); }
       else { letGo(); moved = true; placedAt = -1; still = false; }
     }
     if (ticking) return;
@@ -1147,15 +1201,32 @@ export function create(opts) {
       // Only when it changes: writing it again would make the browser draw all highlighted text anew, in every frame.
       if (html.dataset.scroll !== way) html.dataset.scroll = way;
       lastY = y;
-      tellProgress(heardShare() ?? pct);
+      tellProgress(tabbed ? api.progress ?? 0 : heardShare() ?? pct);
       if (moved) { moved = false; cancel(saveT); saveT = later(savePlace, 300); }
     });
   }
   on(win, "scroll", onScroll, { passive: true });
-  // Leaving or switching away: save a position that's still waiting to be saved.
-  const unsaved = () => !!saveT || speaking;
-  on(win, "pagehide", () => { if (unsaved()) savePlace(); });
-  on(doc, "visibilitychange", () => { if (doc.hidden && unsaved()) savePlace(); });
+  // Leaving or switching away: save a position that's still waiting to be saved (a guide or a window can have gone on
+  // without the page moving).
+  const unsaved = () => !!saveT || speaking || (inView() ?? lastSaved) !== lastSaved;
+  // (A note still being typed goes too: a phone may end the app while it is in the background.)
+  const putAway = () => { keepDraft?.(); if (unsaved()) savePlace(); };
+  on(win, "pagehide", putAway);
+  on(doc, "visibilitychange", () => { if (doc.hidden) putAway(); });
+
+  // A text that needs no scrolling is never saved by a scroll: once it has been in front of someone for as long as
+  // its words take, it has been read.
+  function readWhole() {
+    let seconds = Math.max(5, Math.ceil((totalWords / pace) * 60));
+    const tick = () => {
+      const r = root.getBoundingClientRect();
+      // (All of it on the first screen: what lies below it, its buttons, may still make the page scroll a little.)
+      if (dead || !r.height || r.bottom + win.scrollY > win.innerHeight || parked) return;
+      if (!doc.hidden && --seconds <= 0) { tellProgress(1); savePlace(); return; }
+      later(tick, 1000);
+    };
+    later(tick, 1000);
+  }
 
   /** New settings (from this tab or another device): the toolbar's colours, then a repaint. */
   api.setSettings = (s) => {
@@ -1203,6 +1274,7 @@ export function create(opts) {
     emitChange();
     if (held) settle();
     onScroll();
+    if (!(opts.position?.progress >= 1)) readWhole();
   });
   if (!hasHL) later(() => toast("This browser can’t draw highlights yet"), 800);
 

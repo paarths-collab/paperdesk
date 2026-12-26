@@ -56,6 +56,8 @@ export function makeGuide(host: GuideHost) {
   /** The page was moved by hand since the place was set, so the place may be out of sight. */
   let away = false;
   let scrolling = false, lookedAt = 0;
+  /** The mark was put there by scrolling or a new shape, not by someone: it says nothing about where they stopped. */
+  let guessed = false;
   let restTimer: ReturnType<typeof setTimeout> | undefined, moveTimer: ReturnType<typeof setTimeout> | undefined, shapeTimer: ReturnType<typeof setTimeout> | undefined;
   /** The page is on its way to where the guide sent it. */
   let glide: { to: number; until: number } | null = null;
@@ -83,7 +85,7 @@ export function makeGuide(host: GuideHost) {
     host.onChange(now);
   }
   /** Marks a place that was reached on purpose. */
-  function set(patch: Partial<Reading>) { away = false; held = gliding()?.to ?? window.scrollY; change(patch); }
+  function set(patch: Partial<Reading>) { guessed = false; away = false; held = gliding()?.to ?? window.scrollY; change(patch); }
 
   /** Where it is on the screen, or will be once the page has stopped gliding. Null when it can't be measured. */
   function boxOf(p: Place): Box | null {
@@ -181,13 +183,14 @@ export function makeGuide(host: GuideHost) {
     scrolling = false;
     if (!wanted() || speaking()) return;
     if (!guided()) look();
-    else if (!here()) { clearTimeout(moveTimer); set({ unit: at(eyes()), moving: false, voice: false }); }
+    else if (!here()) { clearTimeout(moveTimer); set({ unit: at(eyes()), moving: false, voice: false }); guessed = true; }
   }
   /** The spotlight without the guide: the paragraph at the reading place, also while scrolling. */
   function look() {
     lookedAt = Date.now();
     if (held !== null && Math.abs(window.scrollY - held) < window.innerHeight * 0.15) return;
     held = null;
+    guessed = true;
     change({ unit: at(eyes()), voice: false });
   }
 
@@ -212,7 +215,8 @@ export function makeGuide(host: GuideHost) {
   function tune() {
     const spoken = wanted() && speaking() ? api.narrator.at() : null, from = here()?.[0] ?? (wanted() ? eyes() : null);
     if (spoken) { hear(spoken); return; }
-    if (from !== null) set({ unit: at(from, now.voice), moving: now.moving && guided() });
+    const kept = !!here() && !guessed;
+    if (from !== null) { set({ unit: at(from, now.voice), moving: now.moving && guided() }); guessed = !kept; }
     wait();
   }
 
@@ -231,6 +235,8 @@ export function makeGuide(host: GuideHost) {
   return {
     /** Where someone is reading, as a text offset. */
     place: () => now.unit?.[0] ?? null,
+    /** The same, only when someone put it there: by stepping, pointing, listening or letting it move on. */
+    chosen: () => (guessed ? null : now.unit?.[0] ?? null),
     boxOf, step, put, play, pause, jump, hear, hush, tune, moved, taken, reshaped,
     toggle() { if (now.moving) pause(); else play(); },
     stop() { [restTimer, moveTimer, shapeTimer].forEach(clearTimeout); },

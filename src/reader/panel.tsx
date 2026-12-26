@@ -17,7 +17,6 @@ import "./panel.css";
 
 const EMPTY = new Set<string>();
 /** The sticky bar's height: the line kept in place when the panel opens or closes. */
-const LINE = 72;
 
 export interface Panel {
   open: boolean;
@@ -65,15 +64,12 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
   now.current = { open, placement, full, picker, size };
   const html = document.documentElement;
 
-  // Keep the line being read in place while the text reflows.
+  // Keep the line being read in place while the text reflows. (The engine puts it back again whenever the column
+  // changes width.)
   const keepPlace = useCallback((change: () => void) => {
-    const a = apiRef.current;
-    const spot = a && !a.isDestroyed() && window.scrollY > 40 ? a.position() : null;
+    const back = window.scrollY > 40 ? apiRef.current?.holdPlace() : undefined;
     change();
-    if (!spot || !a) return;
-    const back = () => { if (a.isDestroyed()) return; const y = a.positionY(spot); if (y != null) window.scrollTo(0, Math.max(0, y - LINE)); };
-    requestAnimationFrame(back);
-    setTimeout(back, 320);
+    if (back) requestAnimationFrame(back);
   }, [apiRef]);
 
   const setOpen = useCallback((v: boolean, justNow = false) => {
@@ -155,11 +151,13 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
   // A link to a highlight or a passage: once the page has settled, scroll there and flash it.
   useEffect(() => {
     const j = props.jump;
-    if (!j || !api) return;
+    // Followed once: a view built again (another look) has the same link, and the person has read on since.
+    if (!j || j.done || !api) return;
     let live = true;
     const fonts = (document as Document & { fonts?: { ready?: Promise<unknown> } }).fonts?.ready ?? Promise.resolve();
     fonts.then(() => setTimeout(() => {
       if (!live || api.isDestroyed()) return;
+      j.done = true;
       if (j.place) {
         const at = api.findSpot(j.place);
         onJump();
