@@ -1,5 +1,6 @@
 // Web page → article: Defuddle and Readability both run, and the better result wins on quality.
 import Defuddle from "defuddle";
+import { languageOf } from "../import/language";
 import { formulaText } from "./formula";
 import { Readability } from "@mozilla/readability";
 import { ReaderError, type ExtractResult } from "../types";
@@ -363,6 +364,7 @@ export function extractArticleDetailed(html: string, pageUrl: string): Extracted
     leadImage: /^https?:/i.test(leadImage) ? leadImage : "",
     previewOnly,
     extractor,
+    lang: languageOf(doc.documentElement.getAttribute("lang"), text) || undefined,
     notes,
     candidates: { defuddle: d, readability: r },
   };

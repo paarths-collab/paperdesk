@@ -46,6 +46,13 @@ describe("extractArticle", () => {
     expect(r.text).toContain("x²");
   });
 
+  it("gives an article and a pasted text their language, so that they are said in it", async () => {
+    const french = "<p>Le bateau est parti ce matin et la mer est calme dans le port pour la nuit qui vient avec nous.</p>".repeat(8);
+    expect((await extractArticle(`<html lang="fr"><body><article><h1>La mer</h1>${french}</article></body></html>`, "https://www.example.com/mer")).lang).toBe("fr");
+    expect((await extractPasted(french)).lang).toBe("fr");
+    expect(textToResult("नदी के किनारे एक पुराना घर था और उसमें एक बूढ़ा आदमी रहता था।").lang).toBe("hi");
+  });
+
   it("extracts the article with metadata from JSON-LD, the sponsored words and the real caption", async () => {
     const r = await extractArticle(page(), "https://www.example.com/world/island");
     expect(r.title).toBe("The Island Story");

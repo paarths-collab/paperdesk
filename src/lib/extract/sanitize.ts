@@ -9,6 +9,8 @@ const ALLOWED_TAGS = [
   "kbd", "samp", "var", "em", "strong", "b", "i", "u", "s", "del", "ins", "mark", "small", "sub", "sup", "abbr", "cite",
   "time", "dfn", "a", "img", "figure", "figcaption", "table", "caption", "colgroup", "col", "thead", "tbody", "tfoot",
   "tr", "th", "td", "div", "section", "details", "summary",
+  // Only for words in another language than the rest, so that they can be said right; without "lang" it is unwrapped.
+  "span",
 ];
 /** Pictures from a file: where one is in the original (reader/assets.ts fills it in from there) and the space it needs. */
 const PICTURE_ATTR = ["data-asset", "width", "height"];
@@ -245,6 +247,7 @@ function tidy(doc: Document): void {
   body.querySelectorAll("p, figure, figcaption, h2, h3, h4, h5, h6, li, blockquote, div, section").forEach((el) => {
     if (!(el.textContent || "").trim() && !el.querySelector("img, hr, br, table")) el.remove();
   });
+  body.querySelectorAll("span:not([lang])").forEach((s) => s.replaceWith(...Array.from(s.childNodes)));
   body.querySelectorAll("a:not([href])").forEach((a) => { if (!a.getAttribute("id")) a.replaceWith(...Array.from(a.childNodes)); });
 }
 

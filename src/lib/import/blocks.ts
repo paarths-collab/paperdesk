@@ -4,6 +4,7 @@
 // because highlights count letters.
 import { formulaText } from "../extract/formula";
 import { flat } from "../extract/text";
+import { guessLanguage } from "./language";
 
 export interface Block {
   /** For "h" and "p", `html` goes between their tags. Anything else is "whole". A "gap" is an empty line. */
@@ -13,6 +14,8 @@ export interface Block {
   html: string;
   text: string;
   ids: string[];
+  /** The language of a passage in another one than the whole ("" says it is in the same, inside such a passage). */
+  lang?: string;
   /** The title of the whole document, where a file says so. */
   title?: boolean;
 }
@@ -71,6 +74,15 @@ export function notesHtml(notes: { html: string; back?: boolean }[]): string {
 /** The small number in the text that leads to note `n`. `first` is false when the text has led there before. */
 export const noteMark = (n: number, first = true): string => `<sup><a${first ? ` id="ref${n}"` : ""} href="#note${n}">${n}</a></sup>`;
 
+const base = (lang: string) => lang.split("-")[0].toLowerCase();
+const saidLang = (el: Element) => (el.getAttribute("lang") || el.getAttribute("xml:lang") || "").replace(/_/g, "-");
+/** The language an element is marked with: "" when that is the whole's own, nothing when it isn't marked. */
+export const langOf = (el: Element, how: How): string | undefined => { const said = saidLang(el); return said ? (base(said) === base(how.lang) ? "" : said) : undefined; };
+/** A mark on a passage that plainly is in the language of the whole is a slip of whatever made the file. */
+export const marked = (b: Block, lang: string | undefined, how: Pick<How, "lang">): Block =>
+  (b.lang !== undefined || lang === undefined ? b : { ...b, lang: lang && how.lang && guessLanguage(b.text) === base(how.lang) ? "" : lang });
+const langAttr = (lang: string | undefined) => (lang ? ` lang="${escAttr(lang)}"` : "");
+
 interface Run { html: string; text: string; ids: string[] }
 
 /** The number or star of a note, which some books set apart only by its style. */
@@ -107,9 +119,9 @@ function runOf(nodes: Iterable<Node>, how: How, heading = false): Run {
     if (tag === "A") { link(n); return; }
     if (n.matches(BLOCKS) && !space) { put(" ", " "); space = true; }
     const tags = KEEP.has(tag) ? [tag.toLowerCase()] : SAME[tag] ? [SAME[tag]] : how.styled(n);
-    if (!tags.length) { n.childNodes.forEach(visit); return; }
-    const said = (n.getAttribute("lang") || n.getAttribute("xml:lang") || "").replace(/_/g, "-"), title = tag === "ABBR" && n.getAttribute("title");
-    const other = said && how.lang && said.split("-")[0].toLowerCase() !== how.lang.split("-")[0];
+    const said = saidLang(n), title = tag === "ABBR" && n.getAttribute("title"), other = said && how.lang && base(said) !== base(how.lang);
+    // Words in another language keep a mark even where nothing else is special about them.
+    if (!tags.length) { if (other) wrap(`<span lang="${escAttr(said)}">`, n, "</span>"); else n.childNodes.forEach(visit); return; }
     wrap(`<${tags[0]}${other ? ` lang="${escAttr(said)}"` : ""}${title ? ` title="${escAttr(title)}"` : ""}>${tags.slice(1).map((t) => `<${t}>`).join("")}`, n, [...tags].reverse().map((t) => `</${t}>`).join(""));
   }
   function picture(el: Element): void {
@@ -152,11 +164,12 @@ function listOf(el: Element, how: How, ids: string[]): Block | null {
   for (const li of own) {
     const name = nameOf(li), sub = name === "UL" || name === "OL" ? listOf(li, how, idsOf(li)) : null, inside = sub ? { html: blockHtml(sub, how), text: sub.text } : insideOf(li, how);
     if (!inside.html) continue;
+    const lang = sub ? "" : langAttr(langOf(li, how));
     text.push(inside.text);
     // A list straight inside a list belongs to the item before it.
     if (sub && items.length) { items[items.length - 1] = items[items.length - 1].replace(/<\/li>$/, () => `${inside.html}</li>`); continue; }
     const as = tag === "dl" ? (name === "DT" || name === "DD" ? name.toLowerCase() : "") : "li", [id] = idsOf(li);
-    items.push(as ? `<${as}${id && !sub ? ` id="${escAttr(how.id(id))}"` : ""}>${inside.html}</${as}>` : inside.html);
+    items.push(as ? `<${as}${id && !sub ? ` id="${escAttr(how.id(id))}"` : ""}${lang}>${inside.html}</${as}>` : inside.html);
   }
   const start = /^\d+$/.test(el.getAttribute("start") ?? "") ? ` start="${el.getAttribute("start")}"` : "", type = tag === "ol" ? countsIn(el) : "";
   return items.length ? whole(`<${tag}${type && ` type="${type}"`}${start}>${tag === "ol" ? numbered(items.join("")) : items.join("")}</${tag}>`, text.join("\n"), ids) : null;
@@ -170,7 +183,7 @@ function tableOf(el: Element, rows: Element[], how: How, ids: string[]): Block {
     text.push(cells.map((c) => c.text).join("\t"));
     return `<tr>${cells.map(({ c, html }) => {
       const spans = ["colspan", "rowspan"].map((a) => (Number(c.getAttribute(a)) > 1 ? ` ${a}="${Number(c.getAttribute(a))}"` : "")).join("");
-      return `<${nameOf(c).toLowerCase()}${spans}>${html}</${nameOf(c).toLowerCase()}>`;
+      return `<${nameOf(c).toLowerCase()}${spans}${langAttr(langOf(c, how))}>${html}</${nameOf(c).toLowerCase()}>`;
     }).join("")}</tr>`;
   };
   const caption = [...el.children].find((c) => nameOf(c) === "CAPTION"), title = caption && insideOf(caption, how).html;
@@ -226,6 +239,32 @@ export function* walk(root: Element, how: How, ids: string[]): Generator<Block> 
     // Only a line break leaves an empty line, not a place to link to or a picture that can't be shown.
     return block.kind === "gap" && !nodes.some((n) => isEl(n) && (nameOf(n) === "BR" || n.querySelector("br"))) ? [] : [block];
   };
+  /** The blocks of one element that stands among others. */
+  function* element(n: Element, tag: string): Generator<Block> {
+    if (/^H[1-6]$/.test(tag)) {
+      // A heading that is a picture: its description is the heading.
+      const alt = flat(n.textContent) ? "" : flat(n.querySelector("img")?.getAttribute("alt")), picture = alt ? null : pictureInHeading(n, how);
+      yield alt ? { kind: "h", level: Number(tag[1]), html: escText(alt), text: alt, ids: waiting() } : runBlock(n.childNodes, Number(tag[1]));
+      if (picture) yield picture;
+      return;
+    }
+    if (tag === "UL" || tag === "OL" || tag === "DL") { const b = listOf(n, how, waiting()); if (b) yield b; return; }
+    if (tag === "HR") { yield whole("<hr>", "", waiting()); return; }
+    if (tag === "PRE") {
+      const t = (n.textContent ?? "").replace(/^\n/, "").trimEnd();
+      if (t) yield whole(`<pre>${escText(t)}</pre>`, t, waiting());
+      return;
+    }
+    if (tag === "TABLE") {
+      const rows = [...n.querySelectorAll("tr")].filter((r) => r.closest("table") === n);
+      if (rows.some((r) => cellsOf(r).length > 1)) { yield tableOf(n, rows, how, waiting()); return; }
+      // Tables of one column only place things: what is in them reads better as ordinary paragraphs.
+      for (const cell of rows.flatMap(cellsOf)) { ids.push(...idsOf(cell)); yield* walk(cell, how, ids); }
+      return;
+    }
+    const special = isFigure(n) ? figureOf(n, how, [...ids]) : isQuote(n) ? quoteOf(n, how, [...ids]) : null;
+    if (special) { waiting(); yield special; } else if (tag === "P") yield runBlock(n.childNodes, how.heading(n)); else yield* walk(n, how, ids);
+  }
   for (const n of root.childNodes) {
     if (isInline(n)) { run.push(n); continue; }
     if (!isEl(n)) continue;
@@ -233,29 +272,8 @@ export function* walk(root: Element, how: How, ids: string[]): Generator<Block> 
     const tag = nameOf(n);
     if (DROP.has(tag) || isHidden(n)) continue;
     ids.push(...idsOf(n));
-    if (/^H[1-6]$/.test(tag)) {
-      // A heading that is a picture: its description is the heading.
-      const alt = flat(n.textContent) ? "" : flat(n.querySelector("img")?.getAttribute("alt")), picture = alt ? null : pictureInHeading(n, how);
-      yield alt ? { kind: "h", level: Number(tag[1]), html: escText(alt), text: alt, ids: waiting() } : runBlock(n.childNodes, Number(tag[1]));
-      if (picture) yield picture;
-      continue;
-    }
-    if (tag === "UL" || tag === "OL" || tag === "DL") { const b = listOf(n, how, waiting()); if (b) yield b; continue; }
-    if (tag === "HR") { yield whole("<hr>", "", waiting()); continue; }
-    if (tag === "PRE") {
-      const t = (n.textContent ?? "").replace(/^\n/, "").trimEnd();
-      if (t) yield whole(`<pre>${escText(t)}</pre>`, t, waiting());
-      continue;
-    }
-    if (tag === "TABLE") {
-      const rows = [...n.querySelectorAll("tr")].filter((r) => r.closest("table") === n);
-      if (rows.some((r) => cellsOf(r).length > 1)) { yield tableOf(n, rows, how, waiting()); continue; }
-      // Tables of one column only place things: what is in them reads better as ordinary paragraphs.
-      for (const cell of rows.flatMap(cellsOf)) { ids.push(...idsOf(cell)); yield* walk(cell, how, ids); }
-      continue;
-    }
-    const special = isFigure(n) ? figureOf(n, how, [...ids]) : isQuote(n) ? quoteOf(n, how, [...ids]) : null;
-    if (special) { waiting(); yield special; } else if (tag === "P") yield runBlock(n.childNodes, how.heading(n)); else yield* walk(n, how, ids);
+    const lang = langOf(n, how);
+    for (const b of element(n, tag)) yield marked(b, lang, how);
   }
   yield* flush();
 }
@@ -264,7 +282,7 @@ export function* walk(root: Element, how: How, ids: string[]): Generator<Block> 
 export function blockHtml(b: Block, how: Pick<How, "id">): string {
   if (b.kind === "gap") return "";
   const [first, ...more] = b.ids, id = first ? ` id="${escAttr(how.id(first))}"` : "";
-  if (b.kind !== "whole") { const tag = b.kind === "h" ? `h${b.level}` : "p"; return `<${tag}${id}>${anchors(more, how)}${b.html}</${tag}>`; }
+  if (b.kind !== "whole") { const tag = b.kind === "h" ? `h${b.level}` : "p"; return `<${tag}${id}${langAttr(b.lang)}>${anchors(more, how)}${b.html}</${tag}>`; }
   const html = more.length ? b.html.replace(/^(?:<(?:ul|ol|dl|blockquote|table|thead|tbody|tr)\b[^>]*>)*<(?:li|dt|dd|p|td|th|h\d|pre|figure|caption)\b[^>]*>/, (open) => open + anchors(more, how)) : b.html;
-  return html.replace(/^<\w+/, (open) => open + id);
+  return html.replace(/^<\w+/, (open) => open + id + langAttr(b.lang));
 }

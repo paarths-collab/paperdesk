@@ -2,7 +2,7 @@
 // somewhere, small pictures. Nothing in the book is run or fetched; every piece goes through sanitizeArticle.
 import { flat } from "../extract/text";
 import { ReaderError } from "../types";
-import { blockHtml, escAttr, escText, roleOf, walk, type Block, type How } from "./blocks";
+import { blockHtml, escAttr, escText, langOf, marked, roleOf, walk, type Block, type How } from "./blocks";
 import { checkLock, readBook, type Entry } from "./book";
 import { boldHeadings, chapter, holders, lettersIn, loose, scenes, takenBy, titleWords } from "./chapters";
 import { collector, type Converted } from "./collect";
@@ -90,7 +90,9 @@ export async function epubToResult(zip: Zip, file: File, work: Work): Promise<Co
       ...looks,
     };
     let blocks: Block[] = [];
-    for (const b of walk(page.body, how, [FILE])) { blocks.push(b); if (blocks.length % 25 === 0) await work.step(); }
+    // A whole file of the book can be in another language than the rest.
+    const own = langOf(page.body, how) ?? langOf(page.documentElement, how);
+    for (const b of walk(page.body, how, [FILE])) { blocks.push(marked(b, own, how)); if (blocks.length % 25 === 0) await work.step(); }
     const start = blocks.findIndex((b) => isStart(b.text)), end = blocks.findIndex((b) => isEnd(b.text));
     if (end >= 0) { over = true; blocks = blocks.slice(0, end); }
     blocks = scenes(dropContents(blocks.slice(start + 1), places, titles));

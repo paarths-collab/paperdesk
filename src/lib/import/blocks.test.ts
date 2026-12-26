@@ -21,6 +21,14 @@ describe("walk", () => {
     expect(html(`<p>x = <m:math>${half}</m:math></p>`)).toEqual(["<p>x = <code>1/2</code></p>"]);
   });
 
+  it("keeps the language of passages in another one, on blocks and on words", () => {
+    expect(html('<p lang="fr">Le bateau est parti.</p><blockquote xml:lang="de"><p>Das Meer ist still.</p></blockquote><div lang="fr"><p>Une nuit.</p><p lang="en">Back again.</p><ul><li>deux</li></ul></div><p lang="en-GB">Ours.</p>'))
+      .toEqual(['<p lang="fr">Le bateau est parti.</p>', '<blockquote lang="de"><p>Das Meer ist still.</p></blockquote>', '<p lang="fr">Une nuit.</p>', "<p>Back again.</p>", '<ul lang="fr"><li>deux</li></ul>', "<p>Ours.</p>"]);
+    expect(html('<p>She said <span lang="fr">bonne nuit</span> and <span class="x">left</span>.</p><ol><li lang="de">Eins</li></ol>')).toEqual(['<p>She said <span lang="fr">bonne nuit</span> and left.</p>', '<ol><li lang="de">Eins</li></ol>']);
+    // Some programs mark everything "fr". A paragraph that plainly is in the book's language is not believed to be French.
+    expect(html('<p lang="fr">The boats were in the harbour and it was not a night for them to go out to the sea.</p>')[0]).not.toContain("lang=");
+  });
+
   it("keeps the places links point to, on the block or on a small anchor", () => {
     expect(html('<section id="s"><div id="d"><p id="p">One <span id="m"></span>two</p></div></section>')).toEqual(['<p id="s"><a id="d"></a><a id="p"></a>One <a id="m"></a>two</p>']);
     expect(html('<div id="d"><ul id="u"><li id="l">x</li></ul></div>')).toEqual(['<ul id="d"><li id="l"><a id="u"></a>x</li></ul>']);

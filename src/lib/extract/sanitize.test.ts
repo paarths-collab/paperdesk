@@ -29,6 +29,11 @@ describe("sanitizeArticle", () => {
     // What stands in a formula is only ever words.
     expect(sanitizeArticle('<p><math><mtext>&lt;img src=x onerror=alert(1)&gt;</mtext></math></p>')).not.toContain("<img");
   });
+  it("keeps a span only for the language it names, and nothing else it carries", () => {
+    expect(sanitizeArticle('<p>Say <span lang="fr" onclick="x()" style="x" class="c">merci</span>, <span class="c" id="a">then</span> <span lang=\'"><img src=x onerror=alert(1)>\'>go</span>.</p>'))
+      .not.toMatch(/onclick|style|class|onerror=alert\(1\)>/);
+    expect(sanitizeArticle('<p>Say <span lang="fr" onclick="x()">merci</span> <span>now</span></p>')).toBe('<p>Say <span lang="fr">merci</span> now</p>');
+  });
   it("turns h1 into h2 and math into its TeX", () => {
     const b = dom(sanitizeArticle(`<h1>Title</h1><p>Let <math alttext="x^2"><mi>x</mi></math> be.</p>`));
     expect(b.querySelector("h1")).toBeNull();
