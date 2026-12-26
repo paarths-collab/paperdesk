@@ -18,7 +18,7 @@ import { choicesFor, type PartKind, type Spot } from "./part";
 import { askNow, isOver, missedIn, newRound, stepBack, withAnswer, without, type Answer, type Round } from "./round";
 import { comeBack, draftKey, draftsFor, earlier, keepDraft, keepWords, type Attempt, type Draft, type Drafts, type Undo } from "./save";
 import { compare, scoreOf, type Compared } from "./teach/compare";
-import { askFor, keptAsks, mayAsk } from "./written";
+import { askFor, keptAsks, lastPagesSent, mayAsk } from "./written";
 
 /** What was asked for when the window opened. */
 export interface Opening {
@@ -280,7 +280,7 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
     void panel.clip(`**${what} ${name}**\n\n${asWritten(written)}`).then(() => setNoted(true), () => toast("Couldn’t add it to the notepad", true));
   };
   /** Under “How did I do?”: what is sent, or why they compare it themselves. */
-  const sends = aiCompares ? "Your explanation and this part of the text are sent."
+  const sends = aiCompares ? (lastPagesSent(ai, part!) ? "Your explanation and the last two pages of this part are sent." : "Your explanation and this part of the text are sent.")
     : doc.noAi && ai.away ? "You keep this item away from AI, so you compare it yourself."
     : ai.ready ? "Your settings send only words you select, so you compare it yourself." : "";
 

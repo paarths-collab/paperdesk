@@ -2,6 +2,7 @@
 // that said the most, each a way back to its place; with AI, on request, a short summary, the points and the terms,
 // kept with the item. Nothing from beyond what was read is in either.
 import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { PART_MAX, pieceAround } from "../../lib/aiContext";
 import { digestKey, DIGEST, pointsMarkdown, type Digest, type DigestData } from "../../lib/digest";
 import { keySentences } from "../../lib/gist";
 import { meaningOf } from "../../lib/meanings";
@@ -29,13 +30,20 @@ const OLDER = 1500;
 export function PartPoints({ id, choice, moment, offset, ai, onLeave, onGo, onAway }: Omit<MainPointsProps, "id"> & { id: "recap" | "digest"; choice: ReactNode }) {
   const r = useReader(), { api, doc, settings, setSheet } = r;
   const part = useMemo(() => thisPart(api!, moment.at, doc.done ? api!.text().length : moment.upTo, offset), [api, doc.done, moment, offset]);
-  const kept = useDigests().find((d) => d.start === part.start && d.end <= part.end + 2);
+  // One made from the last pages only begins further on than the part does.
+  const theirs = useDigests().filter((d) => d.start >= part.start && d.end <= part.end + 2);
+  const kept = theirs.find((d) => d.start === part.start) ?? theirs.at(-1);
   const task = useAiTask<DigestData>(), [wrote, setWrote] = useState(false);
   const digest: (DigestData & { by: string }) | null = task.state === "done" ? { ...task.data, by: task.by } : kept ?? null;
   const older = !wrote && !!kept && part.end - kept.end > OLDER;
   const enough = part.text.length >= FEWEST_LETTERS;
+  /** When only "the part around it" may be sent, a long part is cut to its last pages. */
+  const from = ai.share === "part" ? pieceAround(part.text, part.text.length, PART_MAX).start : 0;
+  const lastOnly = task.state === "done" ? from > 0 : !!kept && kept.start > part.start;
 
-  const write = (fresh: boolean) => void task.run((signal) => askOnce("digest", { docId: doc.id, kind: DIGEST, key: digestKey(part.start, part.end, textKey(part.text), part.title) }, {
+  // Kept under what was really sent, and named so on the item's page.
+  const sent = () => digestKey(from ? part.back([from, from + 1])[0] : part.start, part.end, textKey(part.text.slice(from)), from ? `${part.title || "What you’ve read"}, the last pages` : part.title);
+  const write = (fresh: boolean) => void task.run((signal) => askOnce("digest", { docId: doc.id, kind: DIGEST, key: sent() }, {
     prompt: `Give me the main points${part.title ? ` of “${part.title}”` : ""}.`,
     context: ai.context({ text: part.text, at: part.text.length, upTo: part.text.length }), signal,
   }, fresh)).then((out) => { if (out) setWrote(true); });
@@ -77,8 +85,8 @@ export function PartPoints({ id, choice, moment, offset, ai, onLeave, onGo, onAw
                 <p className="dg-summary" lang={doc.lang}>{digest.summary}</p>
                 <ul className="rescue-places">{points.map((p, i) => link(i, p.at, p.text))}</ul>
                 {digest.terms.length > 0 && <dl className="dg-terms" lang={doc.lang}>{digest.terms.map((t) => <div key={t.term}><dt>{t.term}</dt><dd>{t.meaning}</dd></div>)}</dl>}
-                <AiBy by={digest.by}>{older && "Written when you had read less of it."}</AiBy>
-                {older && ai.ready && ai.mayReadAlong && <button type="button" className="rescue-link" onClick={() => write(true)}><Icon name="sparkles" />Write it again</button>}
+                <AiBy by={digest.by}>{[lastOnly && "It tells only the last pages you read of this part.", older && "Written when you had read less of it."].filter(Boolean).join(" ")}</AiBy>
+                {(older || (lastOnly && !from)) && ai.ready && ai.mayReadAlong && <button type="button" className="rescue-link" onClick={() => write(true)}><Icon name="sparkles" />Write it again</button>}
               </>
             )}
           </div>

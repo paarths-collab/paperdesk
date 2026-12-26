@@ -1,6 +1,7 @@
 // Questions and main points written by the AI: the kept ones first (they cost nothing and work offline), else asked for.
 // Each rests on words copied from the text. One whose words aren't there is left out, and so is a muddled one.
 import type { AiContext } from "../../lib/ai";
+import { PART_MAX } from "../../lib/aiContext";
 import type { DataOf, DataTask } from "../../lib/aiTasks";
 import { askOnce, readData, textKey } from "../../lib/once";
 import { findQuote } from "../../lib/quotes";
@@ -68,6 +69,8 @@ export async function keptAsks(kind: Kind, part: Part, docId: string, lang: stri
 const chosen = (part: Part) => part.kind === "marks" || part.kind === "picked";
 /** May the AI be asked about this part? When only picked words may be sent, that is the person's highlights or selection. */
 export const mayAsk = (ai: AiHelp, part: Part) => ai.ready && (ai.mayReadAlong || chosen(part));
+/** Only the last pages of this part go along, so what comes back is about those. */
+export const lastPagesSent = (ai: AiHelp, part: Part) => !chosen(part) && ai.share === "part" && part.text.length > PART_MAX;
 export const material = (ai: AiHelp, part: Part): AiContext[] => chosen(part) ? ai.context({ text: "", passage: { text: part.text, section: part.title } })
   : ai.context({ text: part.text, at: part.text.length, upTo: part.text.length });
 

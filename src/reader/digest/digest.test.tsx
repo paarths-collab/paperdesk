@@ -7,6 +7,8 @@ import { saveDoc } from "../../lib/repo";
 import { keep, listCards, listKept } from "../../lib/study";
 import type { Highlight } from "../../lib/types";
 import * as after from "../check/after";
+import { PART_MAX } from "../../lib/aiContext";
+import { digestsOf } from "../../lib/digest";
 import type { Section } from "../kit";
 import { Navigation } from "../nav/Navigation";
 import { useCommand, useReader, type CommandArg, type Reader } from "../reader";
@@ -125,6 +127,25 @@ describe("the main points of a part", () => {
     await s!.run("digest");
     expect(said()).toContain("your settings send only words you pick");
     expect(s!.button("Write a summary")).toBeNull();
+  });
+
+  it("say that they rest on the last pages only, when only a part may be sent", async () => {
+    ai.settings.share = "part";
+    await show({ html: `<h2>Springs</h2><p>The first pages are about rain.</p>${`<p>${filler(8)}</p>`.repeat(10)}<p>Testing yourself is the strongest of these habits.</p>`, at: "Testing yourself" });
+    s!.r.attention!.follow(() => s!.api.text().length);
+    await s!.run("digest");
+    await s!.press("Write a summary");
+    await seen(() => expect(said()).toContain("It tells only the last pages you read of this part."));
+    const req = ai.data.mock.calls[0][1] as AiRequest;
+    expect(req.context![0].text).not.toContain("about rain");
+    expect(req.context![0].text.length).toBeLessThanOrEqual(PART_MAX);
+    // Kept as what it is, also for the item's page.
+    const [kept] = digestsOf(await listKept(s!.r.doc.id, "digest"));
+    expect(kept.start).toBeGreaterThan(0);
+    expect(kept.title).toBe("Springs, the last pages");
+    await s!.press("Go on reading");
+    await s!.run("digest");
+    await seen(() => expect(said()).toContain("It tells only the last pages you read of this part."));
   });
 
   it("lead on to questions and to things to do", async () => {
