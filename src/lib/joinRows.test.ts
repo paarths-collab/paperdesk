@@ -64,6 +64,18 @@ describe("joining what the server had, this device and the server", () => {
     expect([rewritten.row.back, rewritten.row.reviews, rewritten.lost]).toEqual(["rewritten", 1, undefined]);
   });
 
+  it("takes a card's step and due date from the same answer, the later one", () => {
+    const card = (o: Partial<Card>) => ({ id: "c", kind: "basic", step: 1, due: 10, last: 5, history: [], updatedAt: 5, ...o }) as unknown as Card;
+    const easy = card({ step: 3, due: 3000, last: 100, updatedAt: 100 }), hard = card({ step: 1, due: 500, last: 200, updatedAt: 200 });
+    for (const [mine, theirs] of [[easy, hard], [hard, easy]]) {
+      const got = join("cards", card({}), mine, theirs);
+      expect(got.row).toMatchObject({ step: 1, due: 500, last: 200 });
+      expect(got.lost).toBeUndefined();
+    }
+    // Rewritten after that: the words are newer, the schedule is still the later answer's.
+    expect(join("cards", card({}), card({ step: 3, due: 3000, last: 100, back: "new", updatedAt: 900 }), hard).row).toMatchObject({ step: 1, due: 500, back: "new" });
+  });
+
   it("joins shared settings entry by entry", () => {
     const row = (yellow: string, mint: string) => ({ id: "k", kind: "settings", key: "meanings", data: { yellow, mint }, updatedAt: 1 });
     expect(join("kept", row("", ""), row("Central", ""), row("", "To do")).row.data).toEqual({ yellow: "Central", mint: "To do" });

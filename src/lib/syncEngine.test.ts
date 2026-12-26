@@ -462,6 +462,44 @@ it("says nothing of a lock it was never told of, so an older row passed on can't
   expect((await phone.docs.get("d"))!).not.toHaveProperty("noAi");
 });
 
+const removals = orders.flatMap(([name, phoneFirst]) => [[name, "the removal came first", phoneFirst], [name, "the removal came last", phoneFirst]] as const);
+it.each(removals)("never lets a removal take rewritten words away unseen, when %s and %s", async (_name, when, phoneFirst) => {
+  const { addCard, updateCard, removeCard, addTask, updateTask, removeTask } = await import("./study");
+  const { removeHighlight, putHighlight } = await import("./repo");
+  const card = await on(mac, () => addCard({ front: "Q", back: "old" })), task = await on(mac, () => addTask({ text: "old" }));
+  await together();
+  const remove = () => on(mac, async () => { await removeCard(card.id); await removeTask(task.id); await removeHighlight("h"); });
+  const rewrite = () => on(phone, async () => {
+    await updateCard(card.id, { back: "new answer" });
+    await updateTask(task.id, { text: "new words" });
+    await putHighlight({ ...(await phone.highlights.get("h"))!, note: "new remark" });
+  });
+  const removedFirst = when === "the removal came first";
+  await (removedFirst ? remove() : rewrite());
+  await new Promise(r => setTimeout(r, 5));
+  await (removedFirst ? rewrite() : remove());
+  expect(await settle(...(phoneFirst ? [phone, mac] : [mac, phone]) as [ReaderDB, ReaderDB])).toBe(3);
+  const revisions = [...await mac.revisions.toArray(), ...await phone.revisions.toArray()];
+  for (const [table, id, field, words] of [["cards", card.id, "back", "new answer"], ["tasks", task.id, "text", "new words"], ["highlights", "h", "note", "new remark"]] as const) {
+    const [a, b] = [await mac[table].get(id) as any, await phone[table].get(id) as any];
+    expect([a.deleted, a[field]]).toEqual([b.deleted, b[field]]);
+    // Either the new words are what is there, or they are the version that was set aside.
+    const kept = revisions.filter(r => r.table === table && r.reason === "sync-conflict").map(r => r.row as any);
+    expect(kept).toHaveLength(1);
+    expect(a.deleted ? kept[0][field] : a[field]).toBe(words);
+    // The small study rows go by what was done later.
+    if (table !== "highlights") expect(a.deleted).toBe(!removedFirst);
+  }
+});
+
+it("keeps an item removed that was marked as finished elsewhere", async () => {
+  await together();
+  await change(mac, "docs", { deleted: true });
+  await change(phone, "docs", { done: true });
+  expect(await settle(mac, phone)).toBe(0);
+  for (const d of [mac, phone]) expect(await d.docs.get("d")).toMatchObject({ deleted: true, done: true });
+});
+
 it("keeps an item that is too long on its device, tries it again only when it changes, and syncs the rest", async () => {
   const bytes = new Uint8Array(3_600_000);
   for (let i = 0; i < bytes.length; i += 65536) crypto.getRandomValues(bytes.subarray(i, i + 65536));

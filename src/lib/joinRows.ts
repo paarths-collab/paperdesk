@@ -51,7 +51,7 @@ function unflat(row: Row): Row {
 /** Says nothing about what the person wrote or chose: which side changed it can't be a clash. */
 const NOT_CONTENT = new Set(["updatedAt", "apart", "progress", "openedAt"]);
 export function hashes(table: Collection, row: object): Hashes {
-  return Object.fromEntries(Object.entries(flat(table, row as Row)).filter(([k]) => !NOT_CONTENT.has(k)).map(([k, v]) => [k, hash(v)]));
+  return Object.fromEntries(Object.entries(flat(table, row as Row)).filter(([k, v]) => v !== undefined && !NOT_CONTENT.has(k)).map(([k, v]) => [k, hash(v)]));
 }
 /** Whether two rows hold exactly the same. */
 export const identical = (a: object, b: object): boolean => stable(a) === stable(b);
@@ -76,7 +76,10 @@ const together = (table: Collection, a: Row, b: Row): string[][] => {
   if (table === "highlights") return [["start", "end", "text", "prefix", "suffix", "section"]];
   // Removing a note and writing in it clash: the words must not go into Trash unseen.
   if (table === "notes") return [["doc", "text", "title", "quotes", "deleted"]];
-  if (table === "cards" && (a.kind === "cloze" || b.kind === "cloze")) return [["kind", "front", "back"]];
+  if (table === "cards") {
+    const schedule = ["last", "step", "due"]; // one answer works out all three
+    return a.kind === "cloze" || b.kind === "cloze" ? [schedule, ["kind", "front", "back"]] : [schedule];
+  }
   return [];
 };
 /** Fields that are worked out, not written or chosen: nothing is lost with them that is worth showing. */
@@ -111,7 +114,18 @@ export function joinRows<T extends { updatedAt: number }>(table: Collection, min
   const later = quiet(table) && mine.updatedAt > theirs.updatedAt ? "mine" : "theirs";
   const out: Row = { ...b, updatedAt: Math.max(mine.updatedAt, theirs.updatedAt) };
   const fields = [...new Set([...Object.keys(a), ...Object.keys(b)])].filter((k) => !NOT_CONTENT.has(k));
-  const groups = together(table, a, b);
+  const changed = (row: Row, keys: string[]) => !base || keys.some((k) => hash(row[k]) !== (base[k] ?? hash(undefined)));
+  let groups = together(table, a, b);
+  // Removed on one side and written in on the other clashes, so that the words don't go away unseen. A removed
+  // item or folder keeps the new values itself, and taking the other side whole could bring it back.
+  if (table !== "docs" && table !== "folders" && table !== "notes" && !!a.deleted !== !!b.deleted) {
+    const kept = a.deleted ? b : a;
+    const written = fields.filter((k) => k !== "deleted" && !WORKED_OUT.has(k) && k in kept && (kept === a || k in said) && hash(a[k]) !== hash(b[k]) && changed(kept, [k]));
+    if (written.length) {
+      const whole = new Set(["deleted", ...written, ...groups.filter((g) => g.some((k) => written.includes(k))).flat()]);
+      groups = [...groups.filter((g) => !g.some((k) => whole.has(k))), [...whole]];
+    }
+  }
   const units = [...groups, ...fields.filter((k) => !groups.some((g) => g.includes(k))).map((k) => [k])];
   const dropped: string[] = [];
   const take = (keys: string[], from: Row) => { for (const k of keys) out[k] = from[k]; };
@@ -120,14 +134,15 @@ export function joinRows<T extends { updatedAt: number }>(table: Collection, min
     if (!differs.length) continue;
     // An older version says nothing about a field it doesn't have. Marks of one's own choices are only added.
     if (keys[0] !== "userSet" && differs.every((k) => !(k in said))) { take(keys, a); continue; }
-    const changed = (row: Row) => !base || keys.some((k) => hash(row[k]) !== (base[k] ?? hash(undefined)));
     if (keys[0] !== "userSet") {
-      if (!changed(a)) continue;
-      if (!changed(b)) { take(keys, a); continue; }
+      if (!changed(a, keys)) continue;
+      if (!changed(b, keys)) { take(keys, a); continue; }
     }
     const [field] = keys;
     // Kept away from AI stays on unless it was switched off on the one side that changed it.
     if (field === "noAi") { out.noAi = !!a.noAi || !!b.noAi; continue; }
+    // Both answered the card: the later answer says when it comes back.
+    if (field === "last") { if (Number(a.last) > Number(b.last)) take(keys, a); continue; }
     const joined = both(table, field, a[field], b[field], !!base);
     if (joined) { out[field] = joined.value; continue; }
     if (later === "mine") take(keys, a);
