@@ -151,7 +151,7 @@ export function App() {
       <div className="ui">
         <QuickKey reading={reading} />
         <FileDrop />
-        <UpdateToast />
+        <UpdateToast quiet={reading} />
         {/* The reader makes its own offer of a reminder (reader/actions). */}
         {!reading && <Reminding quiet={route.name === "home" || route.name === "actions"} />}
         <Toaster />
