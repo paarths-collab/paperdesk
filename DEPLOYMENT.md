@@ -43,6 +43,7 @@ Add these variables (the template is `.env.railway.example`):
 | `OPENAI_API_KEY` | Your OpenAI API key; optional until you enable AI/voice |
 | `OPENAI_TRANSCRIPTION_MODEL` | Optional server default for voice, normally `gpt-transcribe` |
 | `UNPAYWALL_EMAIL` | Optional contact email for Unpaywall DOI lookups; leave unset to skip Unpaywall. Use an address you are happy to share with a third party. |
+| `LOOKUP_CONTACT` | Optional. A web page or email address at which Wikimedia can reach you about word look-ups; it is put in the User-Agent sent to Wiktionary and Wikipedia. Use an address you are happy to share. |
 
 Open **Settings → AI and privacy** on a connected device to choose models, set a monthly tracking budget and enter your current [OpenAI credit balance](https://platform.openai.com/settings/organization/billing/overview). All devices using the same Railway backend share these settings and estimates in Neon. A Mac running its own localhost backend has separate AI settings and totals even when the library syncs. Leave the voice picker on Default to use the server variable.
 
@@ -160,6 +161,8 @@ Verify:
 7. Check headers on the deployed frontend: the page response has `Content-Security-Policy`; `/assets/<any built file>` has `Cache-Control: public, max-age=31536000, immutable`; `/assets/does-not-exist.js` returns 404 (not HTML); `/sw.js` has `Cache-Control: no-cache`. In the browser console there should be no CSP violations.
 8. `/api/free-copy` sends article links to archive.org and, with `UNPAYWALL_EMAIL` set, DOIs and that email to Unpaywall; leave the variable unset if you do not want that.
 9. An unauthenticated POST to `/api/sync` should return 401. After both devices sync, restart the backend and verify the shared library remains accessible.
+
+Looking up a word (`/api/lookup`, signed-in people only) sends the word, and nothing else, to `en.wiktionary.org` or to Wikipedia in the text’s language. Their text is shown with its source and the CC BY-SA 4.0 licence. Answers are kept in memory for an hour and the server asks at most 30 times a minute. Each person can switch look-ups off in Settings → AI and privacy.
 
 ## Local checks and troubleshooting
 

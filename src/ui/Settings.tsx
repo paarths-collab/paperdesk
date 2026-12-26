@@ -110,6 +110,10 @@ function AiSection({ settings, active }: { settings: SettingsT; active: boolean 
         <div><b>Use AI</b><p className="muted">{ai.enabled ? "On. Turn it off for a plain reader and notepad." : "Off. Paperdesk works fully without it; sorting uses simple keyword rules."}</p></div>
         <button type="button" className="switch" aria-pressed={ai.enabled} aria-label="Use AI" onClick={() => set({ enabled: !ai.enabled })} />
       </div>
+      <div className="set-row">
+        <div><b>Look up words in Wiktionary and Wikipedia</b><p className="muted">No AI. When you look a word up, only that word is sent there, through Paperdesk’s server. Never the sentence.</p></div>
+        <button type="button" className="switch" aria-pressed={settings.lookUp !== false} aria-label="Look up words in Wiktionary and Wikipedia" onClick={() => saveSettings({ lookUp: settings.lookUp === false })} />
+      </div>
       {ai.enabled && (
         <>
           <div className="set-row">
