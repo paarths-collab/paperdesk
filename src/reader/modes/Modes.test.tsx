@@ -170,6 +170,8 @@ describe("dynamic highlighting", () => {
     const state = vi.spyOn(s.api.narrator, "state").mockReturnValue({ ...s.api.narrator.state(), playing: false, active: true });
     await s.act(() => s.api.narrator.playAt(0));
     await s.act(() => s.api.narrator.pause());
+    // Scrolled away, the guide leads again, not the voice: only the player keeps its bar away now.
+    await scroll(420);
     expect(document.querySelector(".rm-bar")).toBeNull();
     state.mockRestore();
   });
