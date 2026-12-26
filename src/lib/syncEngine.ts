@@ -1,7 +1,7 @@
 import { type ReaderDB, type OutboxEntry, outboxVersion } from "./db";
 import { keepRevision } from "./recovery";
 import { isGone } from "./gone";
-import { clearCopies, eraseBelongings, eraseTables, markerOf } from "./forever";
+import { clearCopies, eraseTables, forgetEarlier, forgetItem, markerOf } from "./forever";
 import { bumpDocsRev, EMPTY_NOTE_DOC, queue, shareOwnDaily, showReading, usualShared, withReading } from "./repo";
 import { APART_FROM, lightDoc, putDoc, wholeDoc } from "./content";
 import { normalizeRow } from "./normalizeRow";
@@ -105,7 +105,7 @@ async function pull(d: ReaderDB, send: Transport) {
     if (JSON.stringify(current) !== JSON.stringify(start)) return { more: true, conflicts: 0 };
     if (!current.library) await enroll(d);
     let conflicts = 0, docsChanged = false, reread = false;
-    const after: After = await meta<After>(d, AFTER) ?? { items: [], held: [], unseen: [] };
+    const after: After = await meta<After>(d, AFTER) ?? { items: [], held: [] };
     for (const { change, raw, row, has } of incoming) {
       const { table, id, rev, v } = change;
       const key = table + ":" + id;
@@ -116,6 +116,8 @@ async function pull(d: ReaderDB, send: Transport) {
       }
       const pending = await d.outbox.get(key);
       const stored = await d[table].get(id);
+      // What was set aside for this row is out of date now.
+      after.held = after.held.filter((h) => h.table !== table || h.id !== id);
       // A push may have reached the server even though its response never arrived.
       // Recognize our own write and leave any newer typing queued.
       const ours = pending && (pending.v === v || base.sending === v);
@@ -133,11 +135,12 @@ async function pull(d: ReaderDB, send: Transport) {
         await queue(d, table, id);
         continue;
       }
-      // Erased along with an item, not chosen one by one: what becomes of it here is decided once everything has arrived.
+      // Erased along with an item: if the item was brought back, the row stays. That is known once everything has arrived.
       if (of && (isGone(row) || table === "sessions") && stored && !isGone(stored)) {
-        if (item(stored) === of) { after.held.push({ table, id, of }); after.items.push(of); continue; }
-        // It has been moved to another item since: the live row beats the marker.
-        if (isGone(row)) { await queue(d, table, id); continue; }
+        // Moved to another item here, and nobody has heard: the live row beats the marker.
+        if (isGone(row) && pending && item(stored) !== of) { await queue(d, table, id); continue; }
+        after.held.push({ table, id, of, row, base: base.base });
+        continue;
       }
       if (isGone(row)) {
         // A restore, or work on the item, that the deleting device hadn't seen: that wins.
@@ -146,9 +149,10 @@ async function pull(d: ReaderDB, send: Transport) {
           await tell(d, KEPT, await nameOf(d, table, stored));
           continue;
         }
-        if (stored && pending && await changedHere(d, table, stored, base, row.updatedAt)) await rescue(d, table, stored);
+        if (stored && pending && !isGone(stored)) await rescue(d, table, stored, base.base);
         if (table === "docs") { after.items.push(id); docsChanged = true; }
-        await d.revisions.where("[table+rowId]").equals([table, id]).delete();
+        await rescueLosers(d, table, id);
+        await forgetEarlier(d, table, id);
         await put(d, table, row);
         await d.outbox.delete(key);
         await d.meta.put({ key: ERASED, value: true });
@@ -159,17 +163,15 @@ async function pull(d: ReaderDB, send: Transport) {
         const live = !(row as { deleted?: boolean }).deleted;
         // The item was restored or changed elsewhere after it was trashed here: it stays, with what belongs to it.
         if (live && table === "docs") { await withdraw(d, id); reread = true; }
-        if (!live || (table !== "docs" && gone)) {
-          if (live) await rescue(d, table, row);
+        // Moved to another item by someone who hadn't heard: it was never part of what was chosen.
+        const from = (stored as { of?: string }).of, moved = !!from && item(row) !== from;
+        if (!live || (table !== "docs" && gone && !moved)) {
+          await rescue(d, table, row, base.base);
           await queue(d, table, id);
           continue;
         }
         if (table === "docs" || table === "notes" || table === "highlights") await tell(d, KEPT, await nameOf(d, table, row));
         await d.outbox.delete(key);
-      }
-      if (gone && table !== "docs") {
-        after.items.push(item(row));
-        if (!stored || isGone(stored)) after.unseen.push({ table, id });
       }
       if (table === "positions") {
         // The later place counts, and what was collected on both sides is kept.
@@ -222,10 +224,10 @@ async function pull(d: ReaderDB, send: Transport) {
   });
 }
 
-/** Set while there are copies to clear, rows to decide on once a pull is complete, and names to tell. */
+/** Set while there are copies to clear, items and rows to decide on once a pull is complete, and names to tell. */
 const ERASED = "syncErased", AFTER = "syncAfter", KEPT = "syncKept", RECOVERED = "syncRecovered";
-interface Ref { table: Collection; id: string }
-interface After { items: string[]; held: (Ref & { of: string })[]; unseen: Ref[] }
+/** `items`: erased for good elsewhere. `held`: markers for rows that went along with one, with what was last agreed. */
+interface After { items: string[]; held: { table: Collection; id: string; of: string; row: object; base?: Hashes }[] }
 const meta = async <T>(d: ReaderDB, key: string): Promise<T | undefined> => (await d.meta.get(key))?.value as T | undefined;
 const tell = async (d: ReaderDB, key: string, name: string) => d.meta.put({ key, value: [...new Set([...await meta<string[]>(d, key) ?? [], name])] });
 const put = (d: ReaderDB, table: Collection, row: unknown) => (d[table] as { put(row: unknown): Promise<unknown> }).put(row);
@@ -258,24 +260,49 @@ function blankLife(table: Collection, row: any): boolean {
   return table === "tasks" && !row.text;
 }
 
+/** The fields a person writes in. */
+const WORDS: Partial<Record<Collection, string[]>> = { notes: ["title", "text", "doc"], highlights: ["note"], bookmarks: ["note"], cards: ["front", "back"], tasks: ["text"], kept: ["data"] };
+/** What the person wrote on a row, or "" when there is nothing of theirs to lose. */
+function ownWords(table: Collection, row: any): string {
+  if (table === "notes" || table === "tasks") return row.text ?? "";
+  if (table === "highlights" || table === "bookmarks") return row.note ?? "";
+  // A card made from a highlight starts with the passage: only an answer makes it the person's.
+  if (table === "cards") return row.highlightId && !row.back?.trim() ? "" : [row.front, row.back].filter(Boolean).join("\n");
+  return table === "kept" && String(row.kind).startsWith("recall") ? String(row.data?.text ?? "") : "";
+}
+
 /**
- * Words the person wrote on something that another device deleted for good without having seen them: they are kept
- * as a note of their own, under an id that every device makes alike.
+ * Words written here that the device which deleted their row or item can't have seen: they are kept as a note of
+ * their own, under an id that every device makes alike. `base` is what this device and the server last agreed on:
+ * words that haven't changed since were seen, unless the row has since gone to another item.
  */
-async function rescue(d: ReaderDB, table: Collection, row: any): Promise<void> {
-  const own = table === "notes" || table === "tasks" ? row.text
-    : table === "highlights" ? row.note
-    : table === "cards" && !row.highlightId ? [row.front, row.back].filter(Boolean).join("\n") : "";
-  if (!own?.trim() || (table !== "notes" && row.deleted)) return;
-  const id = `recovered:${row.id}`;
+async function rescue(d: ReaderDB, table: Collection, row: any, base?: Hashes): Promise<void> {
+  const own = ownWords(table, row);
+  // Also from Trash: throwing something away is not asking for it to be erased.
+  if (!own.trim()) return;
+  if (base) {
+    const now = hashes(table, normalizeRow(table, row));
+    if (![...WORDS[table]!, "docId"].some((k) => now[k] !== base[k])) return;
+  }
+  const quoted = table === "highlights" ? row.words ?? row.text : table === "bookmarks" ? row.snippet : "";
+  const text = quoted ? `“${quoted}”\n${own}` : own;
+  // The words are part of the id: words written after an earlier rescue get a note of their own.
+  const id = `recovered:${row.id}:${hashes("notes", { text }).text}`;
   if (await d.notes.get(id)) return;
-  const text = table === "highlights" ? `“${row.words ?? row.text}”\n${own}` : own;
   const content = text.split("\n").filter(Boolean).map((t: string) => ({ type: "paragraph", content: [{ type: "text", text: t }] }));
   const title = `Recovered: ${row.title || own.trim().split("\n")[0].slice(0, 60)}`, now = Date.now();
   // It stays with its item's id, so that "kept away from AI" still covers it.
   await d.notes.put(normalizeRow("notes", { id, title, doc: table === "notes" ? row.doc : { type: "doc", content }, text, docId: row.docId ?? "", tags: row.tags ?? [], quotes: row.quotes ?? [], created: now, updatedAt: now }) as Note);
   await queue(d, "notes", id);
   await tell(d, RECOVERED, title);
+}
+
+/** Before a row's earlier versions go: words that lost a clash here are in them and nowhere else. A note already has its copy. */
+async function rescueLosers(d: ReaderDB, table: Collection, id: string) {
+  if (table === "notes") return;
+  for (const r of await d.revisions.where("[table+rowId]").equals([table, id]).toArray()) {
+    if (r.reason === "sync-conflict" && r.won?.some((field) => WORDS[table]?.includes(field.split(".")[0]))) await rescue(d, table, r.row);
+  }
 }
 
 /**
@@ -296,31 +323,35 @@ async function withdraw(d: ReaderDB, docId: string): Promise<void> {
 }
 
 /**
- * Once everything has arrived (not page by page: a moved highlight or a restored item may come later): rows that
- * were erased along with an item go only if the item is still gone and they are still on it. Nothing of this is
- * sent as a marker: the device where the person chose has sent its own.
+ * Once everything has arrived (not page by page: a restored item may come later). A row with a marker of its own
+ * goes, unless its item is in the library again. An item's marker erases no row: what else this device has on it
+ * stays, unseen, and words never sent are kept in sight.
  */
 async function sweep(d: ReaderDB) {
   const after = await meta<After>(d, AFTER);
-  if (!after || !(after.items.length || after.held.length || after.unseen.length)) return;
+  if (!after || !(after.items.length || after.held.length)) return;
   await d.transaction("rw", tables(d), async () => {
-    const changed = async (table: Collection, id: string) => {
-      const row = await d[table].get(id) as any;
-      if (row && !isGone(row) && await d.outbox.get(table + ":" + id) && await changedHere(d, table, row, await version(d, table + ":" + id), 0)) await rescue(d, table, row);
-    };
-    for (const { table, id, of } of after.held) {
-      if (isGone(await d.docs.get(of))) await changed(table, id);
-      else if (await d[table].get(id)) await queue(d, table, id);
-    }
-    for (const { table, id } of after.unseen) {
-      if (table === "notes") continue; // a live note stays as it is
-      const row = await d[table].get(id) as any;
-      if (row && isGone(await d.docs.get(row.docId))) await rescue(d, table, row);
+    for (const { table, id, of, row, base } of after.held) {
+      const mine = await d[table].get(id) as any;
+      if (!mine || isGone(mine)) continue;
+      if ((await d.docs.get(of))?.deleted === false) { await queue(d, table, id); continue; }
+      const key = table + ":" + id;
+      if (await d.outbox.get(key)) await rescue(d, table, mine, base);
+      await rescueLosers(d, table, id);
+      await forgetEarlier(d, table, id);
+      await put(d, table, row);
+      await d.outbox.delete(key);
+      await d.meta.put({ key: ERASED, value: true });
     }
     for (const id of new Set(after.items)) {
       if (!isGone(await d.docs.get(id))) continue;
-      for (const table of ["highlights", "cards", "tasks"] as const) for (const key of await d[table].where("docId").equals(id).primaryKeys()) await changed(table, key as string);
-      await eraseBelongings(d, id, true);
+      for (const table of ["highlights", "cards", "tasks", "bookmarks", "kept"] as const) {
+        for (const row of await d[table].where("docId").equals(id).toArray()) {
+          const key = table + ":" + row.id;
+          if (!isGone(row) && await d.outbox.get(key)) await rescue(d, table, row, (await version(d, key)).base);
+        }
+      }
+      await forgetItem(d, id);
       await d.meta.put({ key: ERASED, value: true });
     }
     await d.meta.delete(AFTER);

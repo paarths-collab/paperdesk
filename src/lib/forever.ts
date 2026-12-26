@@ -1,5 +1,7 @@
 // Deleting for good. The words, the files and every earlier copy go from this device; what stays is a marker that
 // tells the other devices to do the same. One step for the library itself, so it happens whole or not at all.
+// The rule: only what the person chose is erased. This device leaves one marker for each row it holds and counted;
+// another device erases the rows it gets a marker for, and nothing because of an item's marker.
 import { db, mapStorageError, notifyLocalWrite, withRoom, assertCurrentVersion, type ReaderDB, type SyncTable } from "./db";
 import { isGone } from "./gone";
 import { normalizeRow } from "./normalizeRow";
@@ -36,21 +38,19 @@ export function markerOf(table: SyncTable, id: string, updatedAt: number, noAi?:
   return { ...normalizeRow(table, { ...key, updatedAt }), ...UNSAID[table], deleted: true, gone: true, updatedAt, ...(noAi ? { noAi: true } : {}), ...(typeof of === "string" && of ? { of } : {}) };
 }
 
-/**
- * `of`: the item this goes along with. `derived`: another device's marker for that item said so, not the person
- * here, so nothing about it is sent: a row that lives on somewhere else must be able to win.
- */
-interface Why { of?: string; derived?: boolean }
-
-/** Puts a marker in a row's place and forgets its earlier versions. */
-async function blank(d: ReaderDB, table: SyncTable, id: string, { of, derived }: Why = {}): Promise<void> {
-  const old = await rows(d, table).get(id);
+/** What this device holds of a row beside the row itself: its earlier versions and what was dictated into it. */
+export async function forgetEarlier(d: ReaderDB, table: SyncTable, id: string): Promise<void> {
   await d.revisions.where("[table+rowId]").equals([table, id]).delete();
   if (table === "notes") await d.dictations.where("noteId").equals(id).delete();
+}
+
+/** Puts a marker in a row's place, forgets its earlier versions and sends the marker. `of`: the item it goes along with. */
+async function blank(d: ReaderDB, table: SyncTable, id: string, of?: string): Promise<void> {
+  const old = await rows(d, table).get(id);
+  await forgetEarlier(d, table, id);
   if (!old || isGone(old)) return;
   await rows(d, table).put(markerOf(table, id, Math.max(Date.now(), (old.updatedAt || 0) + 1), old.noAi, of));
-  if (derived) await d.outbox.delete(`${table}:${id}`);
-  else await queue(d, table, id);
+  await queue(d, table, id);
 }
 
 /** What the map of ideas worked out from the item's words. */
@@ -64,9 +64,9 @@ async function forgetIdeas(d: ReaderDB, docId: string): Promise<void> {
 }
 
 /** A letter that waited to be let in was held whole under its sender, not under the item it became. */
-async function forgetWaiting(d: ReaderDB, docId: string, derived: boolean): Promise<void> {
+async function forgetWaiting(d: ReaderDB, docId: string): Promise<void> {
   const rows = await d.kept.filter((k) => k.kind === "mail-waiting" && (k.data as { doc?: { id?: string } } | null)?.doc?.id === docId).primaryKeys();
-  for (const id of rows) await blank(d, "kept", id as string, { derived });
+  for (const id of rows) await blank(d, "kept", id as string);
 }
 
 /** What a followed source left on this device about the item: its text, and its line in the list, which stays put aside. */
@@ -84,36 +84,40 @@ async function forgetFeedItem(d: ReaderDB, docId: string): Promise<void> {
   }
 }
 
-/**
- * Everything that belongs to an item, but not the item's own row, and not the person's own notes on it: a note
- * that isn't in Trash itself stays. Inside a transaction over eraseTables.
- */
-export async function eraseBelongings(d: ReaderDB, docId: string, derived = false): Promise<void> {
-  const notes = new Set((await d.notes.where("docId").equals(docId).toArray()).filter((n) => !n.deleted).map((n) => n.id));
-  for (const table of OF_ITEM) {
-    for (const id of await d[table].where("docId").equals(docId).primaryKeys()) {
-      if (table !== "notes" || !notes.has(id as string)) await blank(d, table, id as string, { of: docId, derived });
-    }
-  }
-  if (await d.positions.get(docId)) await blank(d, "positions", docId, { of: docId, derived });
-  // The minutes read still count; which item they were is forgotten.
-  for (const s of await d.sessions.where("docId").equals(docId).toArray()) {
-    await d.sessions.put({ ...s, docId: "", of: docId, updatedAt: Math.max(Date.now(), s.updatedAt + 1) } as typeof s);
-    if (!derived) await queue(d, "sessions", s.id);
-  }
-  await d.revisions.filter((r) => r.row.docId === docId && !(r.table === "notes" && notes.has(r.rowId))).delete();
-  await d.dictations.filter((x) => x.docId === docId && !notes.has(x.noteId)).delete();
+/** What this device made or was given for an item that isn't a row of its own: its text, files and what was worked out. */
+export async function forgetItem(d: ReaderDB, docId: string): Promise<void> {
   await d.contents.delete(docId);
   await d.files.delete(docId);
   // Under names of their own: sound made for it, a recording added to it, photos and what was read off its pages.
   for (const kind of ["sound", "audio", "ocr"]) await d.files.where("docId").startsWith(`${kind}:${docId}:`).delete();
-  await forgetWaiting(d, docId, derived);
   await forgetFeedItem(d, docId);
   await forgetIdeas(d, docId);
 }
 
-async function erase(d: ReaderDB, { table, id }: Target): Promise<void> {
-  if (table === "docs") await eraseBelongings(d, id);
+/**
+ * Every row that belongs to an item, but not the item's own, and not the person's notes on it: a note that isn't
+ * in Trash itself stays. `seen`: what was counted when the question was asked; anything that arrived since stays.
+ */
+async function eraseBelongings(d: ReaderDB, docId: string, seen?: Set<string>): Promise<void> {
+  const notes = new Set((await d.notes.where("docId").equals(docId).toArray()).filter((n) => !n.deleted).map((n) => n.id));
+  for (const table of OF_ITEM) {
+    for (const id of await d[table].where("docId").equals(docId).primaryKeys() as string[]) {
+      if (seen && (COUNTED as readonly string[]).includes(table) && !seen.has(`${table}:${id}`)) continue;
+      if (table !== "notes" || !notes.has(id)) await blank(d, table, id, docId);
+    }
+  }
+  if (await d.positions.get(docId)) await blank(d, "positions", docId, docId);
+  // The minutes read still count; which item they were is forgotten.
+  for (const s of await d.sessions.where("docId").equals(docId).toArray()) {
+    await d.sessions.put({ ...s, docId: "", of: docId, updatedAt: Math.max(Date.now(), s.updatedAt + 1) } as typeof s);
+    await queue(d, "sessions", s.id);
+  }
+  await forgetWaiting(d, docId);
+  await forgetItem(d, docId);
+}
+
+async function erase(d: ReaderDB, { table, id }: Target, seen?: Set<string>): Promise<void> {
+  if (table === "docs") await eraseBelongings(d, id, seen);
   if (table === "highlights") {
     for (const [t, kind] of MADE) if ((await rows(d, t).get(`${id}:${kind}`))?.deleted) await blank(d, t, `${id}:${kind}`);
   }
@@ -123,13 +127,19 @@ async function erase(d: ReaderDB, { table, id }: Target): Promise<void> {
 /** What is still in Trash of these is deleted for good. */
 export async function deleteForGood(targets: Target[]): Promise<void> {
   const d = db(); assertCurrentVersion(d);
+  const seen = counted.get(targets), docs = new Set<string>();
   try {
     await withRoom(d, () => d.transaction("rw", eraseTables(d), async () => {
-      for (const target of targets) if ((await rows(d, target.table).get(target.id))?.deleted) await erase(d, target);
+      for (const target of targets) {
+        if (!(await rows(d, target.table).get(target.id))?.deleted) continue;
+        if (target.table === "docs") docs.add(target.id);
+        await erase(d, target, seen);
+      }
       await bumpDocsRev(d);
     }));
   } catch (e) { throw mapStorageError(e); }
   notifyLocalWrite();
+  await forgetLeftOvers(d, docs);
   await clearCopies();
 }
 
@@ -137,11 +147,13 @@ export async function deleteForGood(targets: Target[]): Promise<void> {
 export async function clearCopies(): Promise<void> {
   const { stripSnapshots } = await import("./recovery");
   const docs = await stripSnapshots();
-  await forgetLeftOvers(db(), new Set(docs));
   if (typeof caches !== "undefined") await (await import("./pictures")).removePictures(docs, true);
 }
 
-/** A reading goal, words that couldn't be saved and words typed in a sheet, of what has been deleted for good. */
+/**
+ * A reading goal, words that couldn't be saved and words typed in a sheet, of what the person just deleted here.
+ * Only here: on another device these are words nobody chose.
+ */
 async function forgetLeftOvers(d: ReaderDB, docs: Set<string>): Promise<void> {
   if (typeof localStorage === "undefined") return;
   const erased = new Set(docs);
@@ -159,6 +171,10 @@ async function forgetLeftOvers(d: ReaderDB, docs: Set<string>): Promise<void> {
 export interface Loss { names: string[]; items: number; highlights: number; notes: number; cards: number; actions: number; /** The person's notes on these items, which stay. */ stays?: number; /** There are files a backup wouldn't hold. */ files?: boolean }
 
 const nameOf = (row: any) => row.title || row.front || row.text?.slice(0, 80) || "Untitled";
+
+const COUNTED = ["highlights", "notes", "cards", "tasks"] as const;
+/** What each question counted, for the answer to it: a row that arrives while it is open was never chosen. */
+const counted = new WeakMap<Target[], Set<string>>();
 
 /** What would go, to be named before the question is asked. */
 export async function whatGoes(targets: Target[]): Promise<Loss> {
@@ -186,5 +202,6 @@ export async function whatGoes(targets: Target[]): Promise<Loss> {
       for (const [t, kind] of MADE) if ((await rows(d, t).get(`${id}:${kind}`))?.deleted) found[t].add(`${id}:${kind}`);
     }
   }
+  counted.set(targets, new Set(COUNTED.flatMap((t) => [...found[t], ...(t === "notes" ? stays : [])].map((id) => `${t}:${id}`))));
   return { names, items: found.docs.size, highlights: found.highlights.size, notes: found.notes.size, cards: found.cards.size, actions: found.tasks.size, stays: stays.size, files };
 }

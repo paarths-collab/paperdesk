@@ -11,7 +11,7 @@ import { DEFAULT_MEANINGS } from "./meanings";
 import { gather, KINDS } from "./export/base";
 import { restoreSnapshot, snapshotLibrary, listRevisions } from "./recovery";
 import { listDocs, listNotes, newNote, putHighlight, removeDoc, removeHighlight, removeNote, write, saveDoc, saveNote, setPosition, updateDoc, docPlaces, allHighlights, type NewDoc } from "./repo";
-import { addCard, saveSession, addTask, allCards, filesSize, getKept, keep, putFile, removeFile } from "./study";
+import { addBookmark, addCard, saveSession, addTask, allCards, filesSize, getKept, gradeCard, keep, putFile, removeCard, removeFile, updateBookmark, updateCard } from "./study";
 import { synchronize, type Transport } from "./syncEngine";
 import { packRow, unpackRow } from "./wire";
 import { COLLECTIONS, type Change, type SyncRequest } from "./syncProtocol";
@@ -238,7 +238,7 @@ describe("between devices", () => {
   const forGood = async (id: string) => { await removeAll(id); await deleteForGood([{ table: "docs", id }]); };
   const recovered = async () => (await listNotes()).filter((x) => x.title.startsWith("Recovered:")).map((x) => x.text);
 
-  it("takes the item from a device that was away without changing it, and keeps the remarks written there", async () => {
+  it("takes what was chosen from a device that was away, and keeps what was written there", async () => {
     const { send, rows } = server();
     const { doc, on, sync } = await two(send);
     on("b");
@@ -254,7 +254,9 @@ describe("between devices", () => {
     expect(await recovered()).toHaveLength(2);
     expect((await sync()).recovered).toBeUndefined();
     expect(isGone(await db().docs.get(doc.id))).toBe(true);
-    for (const id of ["late", "bare", "h1"]) expect(isGone(await db().highlights.get(id))).toBe(true);
+    expect(isGone(await db().highlights.get("h1"))).toBe(true);
+    // Never counted by the device that deleted, so never erased.
+    for (const id of ["late", "bare"]) expect((await db().highlights.get(id))?.text).toBe("SECRETWORD");
     expect((await recovered()).join()).toContain("written while away");
     expect((await recovered()).join()).toContain("a longer remark, offline");
     on("a");
@@ -347,7 +349,7 @@ describe("between devices", () => {
     expect((await recovered()).join()).toContain("a long remark written offline");
   });
 
-  it("takes along a highlight a third device sent before it heard, without sending a marker for it", async () => {
+  it("keeps a highlight another device sent before it heard, which was never counted", async () => {
     const { send, rows } = server();
     const { doc, on, sync } = await two(send);
     on("b");
@@ -356,10 +358,8 @@ describe("between devices", () => {
     on("a");
     await forGood(doc.id);
     await sync();
-    expect(isGone(await db().highlights.get("late"))).toBe(true);
-    expect(await holds(db())).not.toContain("SECRETWORD");
-    expect(rows.get("highlights:late")).toBeDefined();
-    expect((await db().outbox.get("highlights:late"))).toBeUndefined();
+    expect(await db().highlights.get("late")).toMatchObject({ text: "SECRETWORD", deleted: false });
+    expect((await unpackRow(rows.get("highlights:late")!) as { deleted?: boolean }).deleted).toBe(false);
   });
 
   it("sends an item before what belongs to it, so a backup brought back arrives whole", async () => {
@@ -424,5 +424,201 @@ describe("between devices", () => {
     await synchronize(db(), send);
     expect((await db().docs.get(doc.id))?.title).toBe("On rest");
     expect((await db().highlights.get("h1"))?.note).toBe("SECRETWORD note");
+  });
+
+  // ── Nothing the person did not choose is erased ──
+  const settle = async (on: (who: "a" | "b") => void, sync: () => Promise<unknown>, order: ("a" | "b")[] = ["a", "b", "a", "b"]) => { for (const who of order) { on(who); await sync(); } };
+  const notes = async () => (await listNotes()).map((x) => x.text).join("\n");
+  const bookIn = async (on: (who: "a" | "b") => void, sync: () => Promise<unknown>) => {
+    on("a");
+    const book = await saveDoc(newDoc({ title: "Book", sourceKey: "book" }));
+    await settle(on, sync);
+    on("a");
+    return book;
+  };
+  const move = async (to: string) => {
+    const h = (await db().highlights.get("h1"))!;
+    await write((d) => d.transaction("rw", MOVE_TABLES(d), async () => { await moveHighlights(d, [[h, { start: 0, end: 10, text: h.text, prefix: "", suffix: "", section: "" }]], to); }));
+  };
+
+  it("leaves a note that was promised to stay, though another device had since thrown it away", async () => {
+    for (const bSyncsFirst of [true, false]) {
+      n++;
+      const { send } = server();
+      const { doc, on, sync } = await two(send);
+      await removeDoc(doc.id);
+      await settle(on, sync);
+      on("b");
+      await removeNote("pad");
+      if (bSyncsFirst) await sync();
+      on("a");
+      await deleteForGood([{ table: "docs", id: doc.id }]);
+      await settle(on, sync);
+      for (const who of ["a", "b"] as const) {
+        on(who);
+        expect(await db().notes.get("pad"), who).toMatchObject({ title: "SECRETWORD pad", deleted: true });
+        expect((await listTrash()).map((x) => x.id)).toEqual(["pad"]);
+      }
+    }
+  });
+
+  it("brings everything back with an item that was retitled elsewhere, on every device", async () => {
+    const { send } = server();
+    const { doc, on, sync } = await two(send);
+    on("b");
+    await mark("late", doc.id, "added elsewhere");
+    await addCard({ id: "late-card", front: "Q", back: "A", docId: doc.id });
+    await sync();
+    await updateDoc(doc.id, { title: "Retitled" });
+    on("a");
+    await forGood(doc.id);
+    await settle(on, sync);
+    for (const who of ["a", "b"] as const) {
+      on(who);
+      expect(await db().docs.get(doc.id), who).toMatchObject({ title: "Retitled", deleted: false });
+      expect((await db().highlights.get("late")), who).toMatchObject({ note: "added elsewhere", deleted: false });
+      expect((await db().cards.get("late-card")), who).toMatchObject({ front: "Q", deleted: false });
+    }
+  });
+
+  it("keeps a highlight moved into a book that another device deletes without knowing", async () => {
+    for (const synced of [true, false]) {
+      n++;
+      const { send } = server();
+      const { on, sync } = await two(send);
+      const book = await bookIn(on, sync);
+      await move(book.id);
+      if (synced) await sync();
+      on("b");
+      await removeDoc(book.id);
+      await deleteForGood([{ table: "docs", id: book.id }]);
+      await settle(on, sync, ["b", "a", "b", "a"]);
+      for (const who of ["a", "b"] as const) {
+        on(who);
+        expect(await db().highlights.get("h1"), `${who}, moved ${synced ? "and sent" : "offline"}`).toMatchObject({ docId: book.id, note: "SECRETWORD note", deleted: false });
+      }
+      // Never sent, so certainly never counted: the remark is put in sight as well.
+      if (!synced) expect(await recovered()).toHaveLength(1);
+    }
+  });
+
+  it("keeps what was written offline on a bookmark, a card from a highlight and a card then thrown away", async () => {
+    const { send } = server();
+    const { doc, on, sync } = await two(send);
+    await addBookmark({ id: "b1", docId: doc.id, offset: 1, snippet: "there" });
+    await addCard({ id: "h1:card", front: "SECRETWORD", back: "", docId: doc.id, highlightId: "h1" });
+    await settle(on, sync);
+    on("b");
+    await updateBookmark("b1", { note: "words on a bookmark" });
+    await updateCard("h1:card", { back: "my own long answer" });
+    await updateCard("c1", { back: "rewritten, then thrown away" });
+    await removeCard("c1");
+    on("a");
+    await forGood(doc.id);
+    await settle(on, sync);
+    for (const words of ["words on a bookmark", "my own long answer", "rewritten, then thrown away"]) expect(await notes()).toContain(words);
+  });
+
+  it("keeps words another device had sent on a card it then threw away", async () => {
+    const { send } = server();
+    const { doc, on, sync } = await two(send);
+    on("b");
+    await updateCard("c1", { back: "sent, then thrown away" });
+    await removeCard("c1");
+    await sync();
+    on("a");
+    await forGood(doc.id);
+    await settle(on, sync);
+    expect(await notes()).toContain("sent, then thrown away");
+  });
+
+  it("makes no recovered note where nothing was written, and reaches the other device", async () => {
+    const { send } = server();
+    const { doc, on, sync } = await two(send);
+    on("b");
+    await putHighlight({ ...(await db().highlights.get("h1"))!, color: "blue" });
+    await gradeCard("c1", "good");
+    on("a");
+    await forGood(doc.id);
+    await settle(on, sync);
+    for (const who of ["a", "b"] as const) {
+      on(who);
+      expect([isGone(await db().highlights.get("h1")), isGone(await db().cards.get("c1"))]).toEqual([true, true]);
+      expect((await db().notes.toArray()).filter((x) => x.id.startsWith("recovered:"))).toEqual([]);
+    }
+  });
+
+  it("makes no recovered note of chosen words when the sending was cut off half way", async () => {
+    const { send } = server();
+    const { doc, on, sync } = await two(send);
+    for (let i = 0; i < 80; i++) await mark(`m${i}`, doc.id, "SECRETWORD remark");
+    await settle(on, sync);
+    on("a");
+    await forGood(doc.id);
+    let pushes = 0;
+    await expect(synchronize(db(), (async (request: SyncRequest) => {
+      if (request.action === "push" && pushes++) throw new Error("connection lost");
+      return send(request);
+    }) as Transport)).rejects.toThrow("connection lost");
+    on("b");
+    await sync();
+    expect(await recovered()).toEqual([]);
+    await settle(on, sync);
+    for (const who of ["a", "b"] as const) {
+      on(who);
+      expect((await db().highlights.toArray()).every(isGone), who).toBe(true);
+      expect(await recovered()).toEqual([]);
+    }
+  });
+
+  it("keeps words written after the item came back and was deleted again", async () => {
+    const { send } = server();
+    const { doc, on, sync } = await two(send);
+    const file = new File([await (await exportAll()).text()], "backup.json");
+    for (const words of ["first words", "second words"]) {
+      on("b");
+      await mark("h1", doc.id, words);
+      on("a");
+      await forGood(doc.id);
+      await settle(on, sync);
+      expect(await notes(), words).toContain(words);
+      on("a");
+      await importAll(file);
+      await settle(on, sync);
+    }
+  });
+
+  it("keeps a card's wording that lost a clash and was never seen by the device that deleted", async () => {
+    const { send } = server();
+    const { doc, on, sync } = await two(send);
+    await updateCard("c1", { back: "the mac’s answer" });
+    await new Promise((r) => setTimeout(r, 5));
+    on("b");
+    await updateCard("c1", { back: "the phone’s answer" });
+    on("a");
+    await sync();
+    await new Promise((r) => setTimeout(r, 5));
+    await updateCard("c1", { back: "the mac’s last answer" });
+    await sync();
+    on("b");
+    await sync();
+    on("a");
+    await sync();
+    await forGood(doc.id);
+    await settle(on, sync);
+    on("b");
+    expect(await notes()).toContain("the phone’s answer");
+  });
+
+  it("erases only what was counted when the question was asked", async () => {
+    const doc = await library();
+    await removeDoc(doc.id);
+    const targets = [{ table: "docs" as const, id: doc.id }];
+    await whatGoes(targets);
+    // Another device's highlight arrives while the question is open.
+    await db().highlights.put({ ...(await db().highlights.get("h1"))!, id: "since", note: "not counted" });
+    await deleteForGood(targets);
+    expect((await db().highlights.get("since"))?.note).toBe("not counted");
+    expect(isGone(await db().highlights.get("h1"))).toBe(true);
   });
 });
