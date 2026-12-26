@@ -7,7 +7,7 @@ import { flatten, folderOfDoc, NO_FOLDER, pathLabel } from "../lib/folders";
 import { canonColor, genreColor } from "../lib/palette";
 import { inMinutes } from "../lib/reading";
 import { Activity } from "./Activity";
-import { Empty } from "./common";
+import { Empty, otherLang } from "./common";
 import { Cover, StatusPill } from "./Cover";
 import { allHighlights, GENRES, getDoc, listDocs, listNotes, moveDocs, removeDoc, updateDoc, useLive } from "./deps";
 import { messageFor } from "./errors";
@@ -87,7 +87,7 @@ function ReadingCard({ doc: d, marks, keep }: { doc: Doc; marks: number; keep: R
           <span className="sp" />
           <StatusPill d={d} />
         </div>
-        <h1 className="feature-title">{d.title}</h1>
+        <h1 className="feature-title" lang={otherLang(d.lang)}>{d.title}</h1>
         {(d.author || d.siteName) && <p className="d-by">{d.author ? `by ${d.author}` : `from ${d.siteName}`}</p>}
         <dl className="d-stats">
           <Fact label="Length">{lengthLabel(d)}</Fact>
@@ -129,7 +129,7 @@ function Overview({ doc: d, marks, note, related, keep }: { doc: Doc; marks: Hig
       <div className="d-main">
         <ReadingCard doc={d} marks={marks.length} keep={keep} />
 
-        {d.summary && <section className="d-summary"><h2>Summary</h2><p>{d.summary}</p></section>}
+        {d.summary && <section className="d-summary"><h2>Summary</h2><p lang={otherLang(d.lang)}>{d.summary}</p></section>}
 
         <section className="card d-marks" aria-labelledby="marks-h">
           <h2 id="marks-h">Highlights and notes</h2>
@@ -139,7 +139,7 @@ function Overview({ doc: d, marks, note, related, keep }: { doc: Doc; marks: Hig
               <tbody>
                 {marks.map((h) => (
                   <tr key={h.id} style={{ "--hc": `var(--sw-${canonColor(h.color)})` } as CSSProperties}>
-                    <td><a href={`${hrefFor.read(d.id)}?h=${encodeURIComponent(h.id)}`} title="Open in the text"><span>{h.text}</span></a></td>
+                    <td><a href={`${hrefFor.read(d.id)}?h=${encodeURIComponent(h.id)}`} title="Open in the text"><span lang={otherLang(d.lang)}>{h.text}</span></a></td>
                     <td className={h.note ? undefined : "none"}><span className="sr">Your note: </span>{h.note || "None"}</td>
                     <td>{day(h.created)}</td>
                   </tr>
@@ -171,7 +171,7 @@ function Overview({ doc: d, marks, note, related, keep }: { doc: Doc; marks: Hig
             <ul>
               {related.map((r) => (
                 <li key={r.id} style={{ "--c": genreColor(r.genre) } as CSSProperties}>
-                  <a href={hrefFor.item(r.id, keep)}><Cover d={r} /><b>{r.title}</b><span className="muted">{kindLabel(r.kind)} · {lengthLabel(r)}</span></a>
+                  <a href={hrefFor.item(r.id, keep)}><Cover d={r} /><b lang={otherLang(r.lang)}>{r.title}</b><span className="muted">{kindLabel(r.kind)} · {lengthLabel(r)}</span></a>
                 </li>
               ))}
             </ul>
@@ -245,7 +245,7 @@ function Edit({ doc: d, done, back }: { doc: Doc; done: string; back: string }) 
     <form className="d-edit" onSubmit={save}>
       <div className="d-head">
         <Cover d={{ ...d, title: title || d.title, author, leadImage: cover }} />
-        <div><h1>{d.title}</h1><p className="meta">{d.author && <span>{d.author}</span>}{d.published && <span>{publishedLabel(d.published)}</span>}{!d.author && !d.published && <span>{d.siteName || kindLabel(d.kind)}</span>}</p></div>
+        <div><h1 lang={otherLang(d.lang)}>{d.title}</h1><p className="meta">{d.author && <span>{d.author}</span>}{d.published && <span>{publishedLabel(d.published)}</span>}{!d.author && !d.published && <span>{d.siteName || kindLabel(d.kind)}</span>}</p></div>
       </div>
       <h2 className="f-h">Basic info</h2>
       <Field id="e-title" label="Title"><input id="e-title" value={title} onChange={(e) => setTitle(e.target.value)} aria-invalid={!title.trim()} /></Field>

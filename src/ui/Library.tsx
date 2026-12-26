@@ -8,7 +8,7 @@ import { Icon } from "./icons";
 import { toast } from "./toast";
 import { messageFor } from "./errors";
 import { Welcome, LibraryActions, PickUp } from "./Dashboard";
-import { Empty, ShowMore } from "./common";
+import { Empty, ShowMore, otherLang } from "./common";
 import { hrefFor, navigate, type Route } from "./router";
 import { BackupReminder, ago } from "./backup";
 import { prefs, KEYS } from "./prefs";
@@ -443,9 +443,9 @@ function Item(props: {
       <Cover d={{ ...d, leadImage: imageFor(d) }} />
       <div className="body">
         <h3><a className="open" href={hrefFor.read(d.id)} draggable={false}
-          onClick={props.selecting ? (e) => { e.preventDefault(); props.onPick(); } : undefined}>{d.title}</a></h3>
-        {props.snippet.length ? <Snippet pieces={props.snippet} /> :
-          <p className="snippet">{d.text.slice(0, 220)}</p>}
+          lang={otherLang(d.lang)} onClick={props.selecting ? (e) => { e.preventDefault(); props.onPick(); } : undefined}>{d.title}</a></h3>
+        {props.snippet.length ? <div lang={otherLang(d.lang)}><Snippet pieces={props.snippet} /></div> :
+          <p className="snippet" lang={otherLang(d.lang)}>{d.text.slice(0, 220)}</p>}
         <div className="meta">
           {d.author && <span>{d.author}</span>}
           <span>{kindLabel(d.kind)}</span>

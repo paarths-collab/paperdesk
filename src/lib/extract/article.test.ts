@@ -182,3 +182,9 @@ it("gives both extractors whole addresses, also where the app's policy lets no p
     expect(html).not.toContain("localhost:3000/images");
   } finally { Object.defineProperty(Node.prototype, "baseURI", own); }
 });
+
+it("tells the language a page is in", async () => {
+  const hindi = "राम नदी के किनारे रहता था और वह हर दिन वहाँ जाता था। उसने पानी को देखा और सोचा कि यह कहाँ से आता है। ".repeat(8);
+  const r = await extractArticle(`<html lang="hi"><head><title>नदी</title></head><body><article><h1>नदी</h1><p>${hindi}</p><p>${hindi}</p></article></body></html>`, "https://news.example.com/nadi");
+  expect(r.lang).toBe("hi");
+});

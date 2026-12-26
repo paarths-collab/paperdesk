@@ -6,6 +6,9 @@ import { toast } from "./toast";
 import { messageFor } from "./errors";
 
 /** The saved settings, or null until they have loaded (so nothing is applied from defaults by mistake). */
+/** The `lang` for a title or a quote in a list: the item's, when it isn't the interface's own language. */
+export const otherLang = (lang?: string) => (lang && !/^en(-|$)/i.test(lang) ? lang : undefined);
+
 export function useLoadedSettings(): Settings | null {
   return useLive<Settings | null>(() => getSettings(), [], null);
 }

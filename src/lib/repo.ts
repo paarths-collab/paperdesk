@@ -252,7 +252,7 @@ export async function listDocs(): Promise<Doc[]> {
   return all.filter((d) => !d.deleted);
 }
 
-type Place = Pick<Doc, "id" | "title" | "folderId" | "noAi" | "deleted">;
+type Place = Pick<Doc, "id" | "title" | "folderId" | "noAi" | "deleted" | "lang">;
 let places: { db: ReaderDB; rev: unknown; all: Promise<Place[]> } | null = null;
 /** The title and folder of every item, whether it is kept away from AI and whether it is in Trash. Reading each row takes a quarter of a second with 2,000 items, so one
  *  look serves every count and list that needs no more than this, until an item changes in any tab (see bumpDocsRev).
@@ -260,14 +260,14 @@ let places: { db: ReaderDB; rev: unknown; all: Promise<Place[]> } | null = null;
 export async function docPlaces(): Promise<Place[]> {
   const d = db(), rev = (await d.meta.get("docsRev"))?.value ?? 0;
   if (!places || places.db !== d || places.rev !== rev) {
-    const out: Place[] = [], look = { db: d, rev, all: Promise.resolve(d.docs.each((x) => { out.push({ id: x.id, title: x.title, folderId: x.folderId, noAi: x.noAi, deleted: x.deleted }); })).then(() => out) };
+    const out: Place[] = [], look = { db: d, rev, all: Promise.resolve(d.docs.each((x) => { out.push({ id: x.id, title: x.title, folderId: x.folderId, noAi: x.noAi, lang: x.lang, deleted: x.deleted }); })).then(() => out) };
     places = look;
     look.all.catch(() => { if (places === look) places = null; });
   }
   return places.all;
 }
 /** The items that aren't in Trash, for lists that show no more of them than their title. */
-export const docTitles = async (): Promise<Pick<Doc, "id" | "title" | "noAi">[]> => (await docPlaces()).filter((x) => !x.deleted).map(({ id, title, noAi }) => ({ id, title, noAi }));
+export const docTitles = async (): Promise<Pick<Doc, "id" | "title" | "noAi" | "lang">[]> => (await docPlaces()).filter((x) => !x.deleted).map(({ id, title, noAi, lang }) => ({ id, title, noAi, lang }));
 /** Which folder each item is in, for the counts in the sidebar. */
 export const docFolders = async (): Promise<Pick<Doc, "id" | "folderId">[]> => (await docPlaces()).filter((x) => !x.deleted).map(({ id, folderId }) => ({ id, folderId }));
 

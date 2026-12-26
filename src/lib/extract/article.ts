@@ -10,6 +10,7 @@ import {
 import { revealImages, unwrapNoscriptImages } from "./images";
 import { cleanByline, readMeta, type PageMeta } from "./meta";
 import { absolutizeTree, sanitizeArticle } from "./sanitize";
+import { languageOf } from "../import/language";
 import { countWords, esc, flat, normalizeDate, textOfHtml, textToHTML } from "./text";
 import { absolutize, hostOf } from "./url";
 
@@ -361,6 +362,7 @@ export function extractArticleDetailed(html: string, pageUrl: string): Extracted
     previewOnly,
     extractor,
     notes,
+    lang: languageOf(doc.documentElement.getAttribute("lang"), text) || undefined,
     candidates: { defuddle: d, readability: r },
   };
 }

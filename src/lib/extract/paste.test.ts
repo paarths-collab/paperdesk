@@ -77,4 +77,8 @@ describe("plain text", () => {
     const wrapped = paragraphs(textToHTML(Array.from({ length: 220 }, () => wrap(LONG, 60)).join("\n")));
     expect(Math.max(...wrapped)).toBeLessThan(200);
   });
+  it("tells the language", async () => {
+    expect(textToResult("राम नदी के किनारे रहता था और वह हर दिन वहाँ जाता था। उसने पानी को देखा।").lang).toBe("hi");
+    expect((await extractPasted("<p>राम नदी के किनारे रहता था और वह हर दिन वहाँ जाता था। उसने पानी को देखा।</p>")).lang).toBe("hi");
+  });
 });

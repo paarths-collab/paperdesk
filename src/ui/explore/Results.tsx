@@ -2,7 +2,7 @@
 import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { KINDS, type CardHit, type FolderHit, type Found, type HighlightHit, type InsideHit, type ItemHit, type Kind, type NoteHit, type PlaceHit } from "../../lib/find";
 import { labelOf } from "../../lib/meanings";
-import { useSettings } from "../common";
+import { useSettings, otherLang } from "../common";
 import { folderHref } from "../Folders";
 import { Icon } from "../icons";
 import { hrefFor } from "../router";
@@ -87,7 +87,7 @@ function ItemRow({ hit }: { hit: ItemHit }) {
 function InsideRows({ hit, view }: { hit: InsideHit; view: View }) {
   const more = hit.total - hit.places.length;
   return <>
-    <h3 className="xp-of"><Thumb d={hit.doc} /><span dir="auto">{hit.doc.title || "Untitled"}</span></h3>
+    <h3 className="xp-of"><Thumb d={hit.doc} /><span dir="auto" lang={otherLang(hit.doc.lang)}>{hit.doc.title || "Untitled"}</span></h3>
     <Passages hit={hit} />
     {more > 0 && <a className="xp-more" data-hit href={linkTo({ q: view.q, kind: "inside", scope: { item: hit.id } })}>{more} more in this {noun(hit.doc.kind)}</a>}
   </>;
@@ -95,7 +95,7 @@ function InsideRows({ hit, view }: { hit: InsideHit; view: View }) {
 const sectionOf = (p: PlaceHit | undefined) => p?.section.map((x) => x.text).join("") ?? "";
 const HOW: Record<PlaceHit["rank"], string> = { 3: "Just as you typed it", 2: "The words close together", 1: "Some of the words" };
 /** The passages of an item, each section named once. As an index the sections are headings with their passages under them. */
-function Passages({ hit: { id, places }, index = false }: { hit: InsideHit; index?: boolean }) {
+function Passages({ hit: { id, places, doc: { lang } }, index = false }: { hit: InsideHit; index?: boolean }) {
   const mixed = index && places.some((p) => p.rank !== places[0].rank), Section = mixed ? "h4" : "h3";
   return (
     <ul className={index ? "xp-index" : "xp-places"}>
@@ -107,7 +107,7 @@ function Passages({ hit: { id, places }, index = false }: { hit: InsideHit; inde
             {named && index && <Section className="xp-section" dir="auto"><Marked pieces={p.section} /></Section>}
             <a className="xp-passage" data-hit href={hrefFor.passage(id, { offset: p.at, snippet: p.words })}>
               {named && !index && <small dir="auto"><Marked pieces={p.section} /></small>}
-              <span className="xp-text" dir="auto"><Marked pieces={p.text} /></span>
+              <span className="xp-text" dir="auto" lang={otherLang(lang)}><Marked pieces={p.text} /></span>
             </a>
           </li>
         );

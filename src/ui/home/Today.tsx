@@ -1,5 +1,6 @@
 // The top of Home: reading first, then how you feel, how the day goes, and what to do. One calm block that stays
 // within a phone's first screen. Each part shows only when it has something to show.
+import { otherLang } from "../common";
 import { useMemo, useState, type CSSProperties } from "react";
 import { ownPace } from "../../lib/habit";
 import { genreColor } from "../../lib/palette";
@@ -28,7 +29,7 @@ function Reading({ d, begun, pace }: { d: Doc; begun: boolean; pace: number }) {
       <Cover d={d} />
       <div>
         <h2>{begun ? "Continue reading" : "Next to read"}</h2>
-        <p className="today-title">{d.title}</p>
+        <p className="today-title" lang={otherLang(d.lang)}>{d.title}</p>
         {begun && <div className="bar" aria-hidden="true"><span style={{ width: `${Math.max(3, read)}%` }} /></div>}
         <p className="today-left">{begun && <span className="sr">{read}% read{left && ", "}</span>}{left}{begun && left && " left"}</p>
       </div>
@@ -88,7 +89,7 @@ export function Today({ docs, data: { now, settings, sessions, tasks, cards }, a
       {item && <Reading d={item} begun={begun.length > 0} pace={pace} />}
       {others.length > 0 && <ul className="today-others" aria-label="Also under way">
         {others.map((d) => <li key={d.id}><a className="today-line" href={hrefFor.read(d.id)}>
-          <span className="today-words">{d.title}</span>{d.words > 0 && <small><span className="sr">, </span>{timeLeft(d, pace)} left</small>}<Icon name="chevron" />
+          <span className="today-words" lang={otherLang(d.lang)}>{d.title}</span>{d.words > 0 && <small><span className="sr">, </span>{timeLeft(d, pace)} left</small>}<Icon name="chevron" />
         </a></li>)}
       </ul>}
       {item && <Moods d={item} begun={begun.length > 0} cards={due} />}

@@ -233,6 +233,13 @@ describe("ReaderScreen", () => {
     expect(document.querySelectorAll(".kit-toolbar").length).toBe(1); // the old engine is gone
   });
 
+  it.each([["studio", 1280], ["pocket", 375]])("tells an item saved without a language in the one its words are in, in %s", async (_, width) => {
+    setWidth(width);
+    repo.getDoc.mockResolvedValue({ ...DOC, title: "नदी", text: "राम नदी के किनारे रहता था और वह हर दिन वहाँ जाता था।", html: "<p>राम नदी के किनारे रहता था।</p>" });
+    await render(<ReaderScreen docId="d1" />);
+    expect(q(".article-body")!.getAttribute("lang")).toBe("hi");
+    expect(q("h1")!.getAttribute("lang")).toBe("hi");
+  });
   it("says where you go on when an item opens, and not again when only the look changes", async () => {
     // (jsdom has no layout: the saved words are far down the page.)
     Range.prototype.getClientRects = () => [{ top: 5000, bottom: 5020, left: 0, right: 10, width: 10, height: 20 }] as unknown as DOMRectList;

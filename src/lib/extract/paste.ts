@@ -1,4 +1,5 @@
 // Pasted articles and plain text.
+import { languageOf } from "../import/language";
 import { ReaderError, type ExtractResult } from "../types";
 import { nameAfterBy } from "./byline";
 import { removeHiddenLabels, unwrapSponsoredLinks } from "./clean";
@@ -123,7 +124,8 @@ function takeTitle(html: string, given?: string): { title: string; html: string 
   return { title: title || "Untitled", html: doc.body.innerHTML.trim() };
 }
 
-function build(html: string, title: string, link: string, extractor: string): ExtractResult {
+/** `said`: the language the page or program names, if any. */
+function build(html: string, title: string, link: string, extractor: string, said = ""): ExtractResult {
   const text = textOfHtml(html);
   const words = countWords(text);
   if (!words) throw new ReaderError("no-article", "There’s no text to save. Paste an article first.");
@@ -134,7 +136,7 @@ function build(html: string, title: string, link: string, extractor: string): Ex
   const img = html.match(/<img[^>]+src="([^"]+)"/i)?.[1]?.replace(/&amp;/g, "&") || "";
   return {
     title, author: "", siteName: (url && hostOf(url)) || "Pasted", published: "", url, html, text, words,
-    leadImage: /^https?:/i.test(img) ? img : "", previewOnly: false, extractor, notes: [],
+    leadImage: /^https?:/i.test(img) ? img : "", previewOnly: false, extractor, notes: [], lang: languageOf(said, text) || undefined,
   };
 }
 
@@ -146,7 +148,8 @@ export async function extractPasted(html: string, link?: string): Promise<Extrac
   }
   const clean = cleanPasted(html, base);
   const t = takeTitle(clean);
-  return build(t.html, t.title, link || "", "paste");
+  const said = /<(?:html|body)\b[^>]*\slang=["']?([\w-]+)/i.exec(html)?.[1];
+  return build(t.html, t.title, link || "", "paste", said);
 }
 
 /** Plain text (typed or pasted) → a result. */
