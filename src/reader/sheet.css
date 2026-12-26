@@ -118,14 +118,17 @@ textarea.rx-field{min-height:110px;resize:vertical}
   .rd-pocket .dock > .ln-phone{padding-block:2px;margin-bottom:0!important}
   .rd-pocket .dock > .ln-phone button{height:44px}
   .rx-offer{padding-block:8px 2px}
-  /* With one button there is room for it beside the words. */
-  .rx-offer:has(.rx-offer-acts button:first-child + .rx-offer-x){flex-wrap:nowrap;gap:8px;padding:2px 2px 2px 14px}
-  .rx-offer:has(.rx-offer-acts button:first-child + .rx-offer-x) .rx-offer-acts{flex:none;flex-wrap:nowrap;margin:0}
+  /* One button stands beside the words when both have room, and below them when it would squeeze them. */
+  .rx-offer:has(.rx-offer-acts button:first-child + .rx-offer-x){gap:0 8px;padding:2px 2px 2px 14px}
+  .rx-offer:has(.rx-offer-acts button:first-child + .rx-offer-x) > .rx-words{flex:1 1 180px;padding-block:6px}
+  .rx-offer:has(.rx-offer-acts button:first-child + .rx-offer-x) .rx-offer-acts{flex:none;margin:0 0 0 auto}
   .rx-offer:has(.rx-offer-acts button:first-child + .rx-offer-x) .rx-offer-x{position:static}
   /* An offer waits for nothing else; a way back, or a mood being said in full, stands for the small ones. */
   .rx-dock:has(.rx-offer) .rx-dock-item:not(:has(.rx-offer)){display:none}
   .rx-dock:has(:is(.nv-back,.ln-back,.ck-bar,.af-atonce)) .rx-dock-item:has(:is(.wy-pill,.wy-visit,.sn-pill)){display:none}
   .rx-dock:has(.wy-visit) .rx-dock-item:has(:is(.sn-pill,.rm-bar)){display:none}
+  /* A long name gives way (it ends in …) before the minutes are pushed to a row of their own. */
+  .rx-dock:has(.sn-pill) .rx-dock-item:has(.wy-pill){flex:1 1 150px;min-width:0;max-width:max-content}
 }
 /* The Layout sheet stays open after a reset, so the way to undo it lies over that sheet. */
 body:has(.lay-scrim) .rx-dock{z-index:96}
