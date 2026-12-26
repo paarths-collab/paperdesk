@@ -261,6 +261,21 @@ async function check() {
       await page.getByRole('heading', { name: /^Done\./ }).waitFor();
       assert.equal((await table(page, 'cards'))[0].reviews, 1);
     });
+    await step('a Hindi PDF comes in with its words whole, and the file itself can be opened', async () => {
+      const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true }), words = 'नदी के किनारे हर दिन धूप में नाव और चिट्ठी।';
+      const printer = await context.newPage();
+      await printer.setContent(`<meta charset="utf-8"><p>${words}</p>`);
+      const pdf = await printer.pdf();
+      await printer.close();
+      await go('#/add?tab=pdf');
+      await page.locator('main input[type=file]').first().setInputFiles({ name: 'river.pdf', mimeType: 'application/pdf', buffer: pdf });
+      await press('Save & read');
+      await page.waitForURL(/#\/read\//);
+      assert.equal((await page.locator('article p').first().innerText()).trim(), words);
+      await press('More');
+      await page.getByRole('menuitem', { name: 'Open the original file' }).waitFor();
+      await context.close();
+    });
     await step('a book of 250,000 words doesn’t hold up a slow phone', async () => {
       const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true });
       await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });

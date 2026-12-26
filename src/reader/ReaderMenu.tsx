@@ -1,8 +1,11 @@
 // The reader's ⋯ menu (Pocket's top bar, Studio's strip): what the bars have no button for, in short groups, then
-// Open original and Copy for ChatGPT. A button taken out of a bar (Layout) appears here, so nothing gets lost.
+// the original (the web page, or the file kept on this device) and Copy for ChatGPT. A button taken out of a bar (Layout) appears here, so nothing gets lost.
 import { Fragment, useEffect, useRef } from "react";
 import type { Doc } from "../lib/types";
 import { copyForChatGpt } from "../lib/ai";
+import { openOriginal } from "../lib/original";
+import { getFile } from "../lib/study";
+import { useLive } from "../lib/useLive";
 import { Icon } from "./shared";
 
 export interface MenuItem { label: string; icon: string; run(): void }
@@ -34,6 +37,7 @@ export function ReaderMenu({ doc, groups, articleText, toast, onClose }: { doc: 
   const pick = (fn: () => void) => () => { onClose(); fn(); };
   const shown = groups.map((g) => g.filter((it) => !!it)).filter((g) => g.length);
   const original = !!doc.url && /^https?:\/\//i.test(doc.url);
+  const file = useLive(() => getFile(doc.id).catch(() => undefined), [doc.id], undefined);
   return (
     <div className="rd-menu" role="menu" aria-label="More" ref={ref} onKeyDown={onKey}>
       {shown.map((items, i) => (
@@ -42,8 +46,9 @@ export function ReaderMenu({ doc, groups, articleText, toast, onClose }: { doc: 
           {items.map((it) => <button key={it.label} role="menuitem" type="button" onClick={pick(it.run)}><Icon name={it.icon} />{it.label}</button>)}
         </Fragment>
       ))}
-      {(original || !doc.noAi) && <hr role="separator" />}
+      {(original || file || !doc.noAi) && <hr role="separator" />}
       {original && <a role="menuitem" href={doc.url} target="_blank" rel="noopener noreferrer" onClick={onClose}><Icon name="external" />Open original</a>}
+      {file && <button role="menuitem" type="button" onClick={pick(() => openOriginal(file, doc.extractor === "pdf"))}><Icon name="external" />Open the original file</button>}
       {!doc.noAi && <button role="menuitem" type="button" onClick={pick(() => copyArticleForChatGpt(doc, articleText(), toast))}><Icon name="copy" />Copy for ChatGPT</button>}
     </div>
   );

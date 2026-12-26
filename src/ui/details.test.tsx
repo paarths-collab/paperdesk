@@ -72,6 +72,15 @@ describe("an item's page", () => {
     expect(el.innerHTML).not.toContain("javascript:");
   });
 
+  it("offers the original file only when it is on this device", async () => {
+    let el = await show();
+    expect(byText(el, "button", "Open the original file")).toBeFalsy();
+    cleanup();
+    vi.mocked(deps.getFile).mockResolvedValue({ docId: "a", name: "a.pdf", type: "application/pdf", size: 1, blob: new Blob(["x"]), addedAt: 1 });
+    el = await show();
+    expect(byText(el, "button", "Open the original file")).toBeTruthy();
+  });
+
   it("says so when the item is gone", async () => {
     const el = await show("#/item/zz", null);
     expect(el.textContent).toContain("isn’t in your library");

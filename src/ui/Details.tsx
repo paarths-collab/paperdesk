@@ -3,13 +3,14 @@
 import { useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { Doc, Highlight, Note } from "../lib/types";
 import { coverFromFile } from "../lib/cover-image";
+import { openOriginal } from "../lib/original";
 import { flatten, folderOfDoc, NO_FOLDER, pathLabel } from "../lib/folders";
 import { canonColor, genreColor } from "../lib/palette";
 import { inMinutes } from "../lib/reading";
 import { Activity } from "./Activity";
 import { Empty } from "./common";
 import { Cover, StatusPill } from "./Cover";
-import { allHighlights, GENRES, getDoc, listDocs, listNotes, moveDocs, removeDoc, updateDoc, useLive } from "./deps";
+import { allHighlights, GENRES, getDoc, getFile, listDocs, listNotes, moveDocs, removeDoc, updateDoc, useLive } from "./deps";
 import { messageFor } from "./errors";
 import { folderHref, UNFILED, useFolders } from "./Folders";
 import { Icon } from "./icons";
@@ -75,6 +76,7 @@ function ReadingCard({ doc: d, marks, keep }: { doc: Doc; marks: number; keep: R
   const { tree } = useFolders();
   const folder = folderOfDoc(tree, d);
   const link = webLink(d.url);
+  const file = useLive(() => getFile(d.id).catch(() => undefined), [d.id], undefined);
   const st = statusOf(d);
   const pct = st === "finished" ? 100 : Math.round((d.progress || 0) * 100);
   return (
@@ -110,6 +112,7 @@ function ReadingCard({ doc: d, marks, keep }: { doc: Doc; marks: number; keep: R
         <div className="d-actions">
           <a className="btn primary" href={hrefFor.read(d.id)}><Icon name="book" />{st === "reading" ? "Continue reading" : st === "finished" ? "Read again" : "Start reading"}</a>
           <a className="btn" href={hrefFor.item(d.id, { ...keep, tab: "edit" })}><Icon name="pencil" />Edit details</a>
+          {file && <button className="btn" type="button" onClick={() => openOriginal(file, d.extractor === "pdf")}><Icon name="external" />Open the original file</button>}
         </div>
       </div>
     </section>
