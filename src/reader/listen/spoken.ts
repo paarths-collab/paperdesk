@@ -266,6 +266,12 @@ const ADDRESS = /(?:https?:\/\/|www\.)[^\s<>"“”«»]+|\b[a-z0-9-]+(?:\.[a-z0
 const REFERENCE = /\s?\[\d{1,3}(?:\s?[,–-]\s?\d{1,3})*\]/g;
 /** Of a web address only the site is said. */
 const siteOf = (address: string) => address.replace(/^https?:\/\//i, "").replace(/^www\./i, "").split(/[/?#:]/)[0];
+/** Functions, units and letters of the Greeks that are written out and can carry a power: "sin² x", "five metres²". */
+const RAISABLE = "sin|cos|tan|cot|sec|csc|cosec|sinh|cosh|tanh|arcsin|arccos|arctan|log|exp|max|min|var|det|dim|mol|rad|bar|kpa|mpa|gpa|ohm|mph|rpm|" +
+  "inch|inches|foot|feet|yards?|miles?|acres?|(?:kilo|centi|milli|nano|micro)?(?:metres?|meters?)|mètres?|metros?|seconds?|alpha|beta|theta|lambda|sigma|tau|chi|phi|omega";
+/** The numbers of notes where only plain text can say so (a PDF): "quiet.¹", "others.³,⁴". After a unit, a letter or
+ *  the name of a function it is a power. */
+const NOTE_NUMBER = new RegExp(`(?=[⁰¹²³⁴⁵⁶⁷⁸⁹])(?<=\\p{L}{3}|[.,;:!?”"’])(?<!(?<!\\p{L})(?:${RAISABLE}))[⁰¹²³⁴⁵⁶⁷⁸⁹]+(?:(?:,\\s?|[⁻–-])[⁰¹²³⁴⁵⁶⁷⁸⁹]+)*(?![\\p{L}\\p{N}])`, "giu");
 
 function tidy(said: Said): Said {
   const put = (of: Said, pattern: RegExp, words: (found: string) => string): Said => {
@@ -282,7 +288,7 @@ function tidy(said: Said): Said {
     copy(last, of.text.length);
     return out;
   };
-  return put(put(put(said, ADDRESS, siteOf), REFERENCE, () => ""), DRAWN, () => "");
+  return put(put(put(put(said, ADDRESS, siteOf), REFERENCE, () => ""), NOTE_NUMBER, () => ""), DRAWN, () => "");
 }
 
 // ── The pieces ──

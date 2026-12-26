@@ -162,6 +162,7 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER 
             <Switch name="Keep the original file on this device" on={keepOriginal} onChange={setKeepOriginal} />
           </div>
         )}
+        {r.extractor === "pdf" && <p className="why">Pictures and tables stay in the PDF.{original?.keep && keepOriginal ? " You can open it from the reader’s ⋯ menu." : ""}</p>}
         {!!original?.left && !keepOriginal && <p className="why">{original.left === 1 ? "One picture is" : `${original.left} pictures are`} only in the original file. Without it you see a short note in {original.left === 1 ? "its" : "their"} place.</p>}
         <details className="adv optional-fields">
           <summary>Edit details and tags</summary>

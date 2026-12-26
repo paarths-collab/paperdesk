@@ -3,7 +3,7 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useState } from "react";
 import { db } from "../../lib/db";
-import { listBookmarks } from "../../lib/study";
+import { listBookmarks, putFile } from "../../lib/study";
 import { useCommand } from "../reader";
 import { settle } from "../test-env";
 import { selectWords, showPart, typeInto, type ShowOptions, type Shown } from "../test-reader";
@@ -119,6 +119,14 @@ describe("contents", () => {
     expect(document.activeElement).toBe(rows()[0]);
     await part.press("Close");
     expect(document.activeElement).toBe(part.button("More"));
+  });
+
+  it("offers the file on this device in the ⋯ menu", async () => {
+    const Menu = () => <ReaderMenu doc={part.r.doc} articleText={() => ""} toast={() => {}} onClose={() => {}} groups={[]} />;
+    await open({ html: chapters(1) }, <Menu />);
+    expect(part.button("Open the original file")).toBeFalsy();
+    await part.act(() => putFile({ docId: part.r.doc.id, name: "a.pdf", type: "application/pdf", blob: new Blob(["x"]) }));
+    await vi.waitFor(async () => { await part.act(() => {}); expect(part.button("Open the original file")).toBeTruthy(); });
   });
 
   it("opens and closes with the same key", async () => {

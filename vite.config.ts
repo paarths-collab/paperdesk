@@ -1,4 +1,5 @@
 import { licences } from "./scripts/licences.mjs";
+import { pdfWorker } from "./scripts/pdf-worker.mjs";
 import { localSyncEnv } from "./scripts/sync-env.mjs";
 import { defineConfig, loadEnv, type Plugin } from "vite";
 import react from "@vitejs/plugin-react";
@@ -65,7 +66,7 @@ function readerApi(): Plugin {
 const software = licences({ also: ["tailwindcss"] });
 
 export default defineConfig({
-  plugins: [react(), tailwindcss(), readerApi(), software],
+  plugins: [react(), tailwindcss(), readerApi(), pdfWorker(), software],
   worker: { plugins: () => [software.inWorkers()] },
   server: { host: "127.0.0.1", port: 5173, strictPort: true,
     fs: { deny: [".env", ".env.*", "*.{crt,pem}", "**/.git/**", "**/.reader-data/**", "**/.dev.vars",
