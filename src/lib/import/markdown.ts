@@ -6,7 +6,7 @@ import { loose, scenes } from "./chapters";
 import { collector, type Converted } from "./collect";
 import { languageOf } from "./language";
 import { inline, nameOf, type Around } from "./markdown-inline";
-import type { Work } from "./steps";
+import { startWork, type Work } from "./steps";
 import { authorUnder, dropRepeats, firstTitle } from "./title";
 import { parsePage, titleFromName } from "./xml";
 
@@ -215,6 +215,14 @@ class Markdown {
     for (const note of this.notes.values()) if (!note.n) out.push({ html: inner(this.blocks(note.lines), SAME_IDS).html, back: false });
     return notesHtml(out.filter((n) => n.html));
   }
+}
+
+/** Markdown that isn't a file, such as what a model wrote, as the HTML of an item. */
+export async function markdownHtml(raw: string): Promise<string> {
+  const md = new Markdown(), out = collector(startWork());
+  for (const b of md.each(md.gather(raw.replace(/\r\n?/g, "\n").split("\n").map(untab)))) await out.add(blockHtml(b, SAME_IDS));
+  await out.add(md.notesHtml());
+  return (await out.finish()).html;
 }
 
 export async function markdownToResult(raw: string, file: File, work: Work): Promise<Converted> {

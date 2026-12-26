@@ -2,7 +2,8 @@ import { useRef, useState, type ClipboardEvent as ReactClipboardEvent, type Form
 import type { Doc } from "../lib/types";
 import { useOnline } from "../lib/online";
 import { tidyPasted } from "../lib/extract/paste";
-import { textToHTML } from "../lib/extract/text";
+import { countWords, textOfHtml, textToHTML } from "../lib/extract/text";
+import { languageOf } from "../lib/import/language";
 import { extractArticle, extractPasted, fetchPage, findBySource, findFreeCopy, sanitizeArticle, sourceKeyForUrl } from "./deps";
 import { Icon } from "./icons";
 import { errorCode, messageFor } from "./errors";
@@ -39,8 +40,9 @@ const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\.
 const FREE_COPY_CODES = new Set(["blocked", "robots", "no-article", "timeout", "network", "not-html"]);
 
 /** An AI web summary as a draft: clearly labelled, with its sources listed at the end. */
-export function webSummaryResult(found: { title: string; html?: string; text?: string; sources: { title: string; url: string }[] }, link: string) {
-  const body = found.html ? found.html : textToHTML(found.text || "");
+export async function webSummaryResult(found: { title: string; html?: string; text?: string; sources: { title: string; url: string }[] }, link: string) {
+  // The model writes Markdown: it is read as a Markdown file is, so lists are lists and no signs are left standing.
+  const body = found.html ? found.html : await (await import("../lib/import/markdown")).markdownHtml(found.text || "");
   const box = document.createElement("div");
   if (found.sources.length) {
     const h = document.createElement("h2");
@@ -57,11 +59,11 @@ export function webSummaryResult(found: { title: string; html?: string; text?: s
     box.append(h, ul);
   }
   const html = sanitizeArticle(body + box.innerHTML);
-  const text = [found.text || new DOMParser().parseFromString(body, "text/html").body.textContent || "", ...found.sources.map((s) => `${s.title} ${s.url}`)].join("\n\n").trim();
+  const text = [textOfHtml(body), ...found.sources.map((s) => `${s.title} ${s.url}`)].join("\n\n").trim();
   return {
     title: `Web summary (AI): ${found.title || hostOf(link) || "this page"}`,
     author: "", siteName: "AI web summary", published: "", url: link, html, text,
-    words: text.split(/\s+/).filter(Boolean).length, leadImage: "", previewOnly: false, extractor: "web-summary",
+    words: countWords(text), leadImage: "", previewOnly: false, extractor: "web-summary", lang: languageOf("", text) || undefined,
     notes: ["This is an AI summary written from a web search, not the original article. Check the sources at the end."],
   };
 }
@@ -167,7 +169,7 @@ export function Add({ route }: { route: Route }) {
         show({ result: { ...result, url: link, notes: [...result.notes, `From ${where}: ${page.url}`] }, kind: "article", sourceKey: keyForLink(link), kick: `Article · ${found.kind === "wayback" ? "Wayback Machine" : "free copy"}` });
       } else {
         setLinkStatus({ text: "No free copy found, so here is an AI summary from a web search. It is labelled as a summary when saved." });
-        show({ result: webSummaryResult(found, link), kind: "web-summary", sourceKey: "", kick: "Web summary (AI) · not the original article" });
+        show({ result: await webSummaryResult(found, link), kind: "web-summary", sourceKey: "", kick: "Web summary (AI) · not the original article" });
       }
       setFailed("");
     } catch (err) {

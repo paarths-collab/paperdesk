@@ -364,12 +364,16 @@ describe("AI on save and Find a free copy", () => {
 
   it("falls back to a clearly labelled AI web summary with its sources", async () => {
     vi.mocked(deps.fetchPage).mockRejectedValueOnce(new ReaderError("no-article", "no article"));
-    vi.mocked(deps.findFreeCopy).mockResolvedValue({ kind: "web-summary", title: "Moon base plans", text: "Para one.\n\nPara two.", sources: [{ title: "NASA", url: "https://nasa.example/moon" }] });
+    vi.mocked(deps.findFreeCopy).mockResolvedValue({ kind: "web-summary", title: "Moon base plans", text: "## Key points\n- Small steps help.\n- See [a source](https://a.example/x)\n\n**Bold claim** here.", sources: [{ title: "NASA", url: "https://nasa.example/moon" }] });
     const el = await render(<Add route={parseHash("#/add")} />);
     await extractLink(el, "https://example.com/a");
     await click(byText(el, "button", "Find a free copy / AI summary"));
     expect(el.querySelector(".preview h2")?.textContent).toBe("Web summary (AI): Moon base plans");
     expect(el.textContent).toContain("not the original article");
+    expect([...el.querySelectorAll(".preview .prose li")].map((li) => li.textContent)).toContain("Small steps help.");
+    expect(el.querySelector('.preview a[href="https://a.example/x"]')?.textContent).toBe("a source");
+    expect(el.querySelector(".preview strong, .preview b")?.textContent).toBe("Bold claim");
+    expect(el.querySelector(".preview .prose")!.textContent).not.toMatch(/\*\*|\]\(|^- /);
     expect(el.querySelector('.preview a[href="https://nasa.example/moon"]')?.textContent).toBe("NASA");
     await click(byText(el, ".side button", "Save to library"));
     expect(vi.mocked(deps.saveDoc).mock.calls[0][0]).toMatchObject({ kind: "web-summary", sourceKey: "", extractor: "web-summary" });
