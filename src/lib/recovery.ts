@@ -152,7 +152,7 @@ export function stripSnapshots(): Promise<string[]> {
     const docs = [...gone.docs];
     if (!Object.values(gone).some((s) => s.size)) return docs;
     // An older version of the app keeps the words as an earlier version when the marker arrives.
-    await d.revisions.filter((r) => !!gone[r.table]?.has(r.rowId) || (r.table !== "notes" && gone.docs.has(r.row.docId))).delete();
+    await d.revisions.filter((r) => !!gone[r.table]?.has(r.rowId)).delete();
     const { checksum } = await import("./exporter");
     for (const id of await d.snapshots.toCollection().primaryKeys()) {
       const snapshot = await d.snapshots.get(id);
@@ -161,7 +161,7 @@ export function stripSnapshots(): Promise<string[]> {
       try { data = JSON.parse(snapshot.json); } catch { continue; }
       for (const [list, rows] of Object.entries(data)) {
         if (!Array.isArray(rows)) continue;
-        const kept = rows.filter((r: any) => !gone[list]?.has(list === "positions" ? r.docId : r.id) && !(r.docId && list !== "sessions" && list !== "notes" && gone.docs.has(r.docId)));
+        const kept = rows.filter((r: any) => !gone[list]?.has(list === "positions" ? r.docId : r.id));
         const next = list === "sessions" ? kept.map((r: any) => (gone.docs.has(r.docId) ? { ...r, docId: "" } : r)) : kept;
         if (next.length === rows.length && next.every((r, i) => r === rows[i])) continue;
         data[list] = next;
