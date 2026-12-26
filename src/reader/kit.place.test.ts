@@ -63,6 +63,19 @@ describe("what moves the saved place", () => {
     expect(saved().progress).toBeGreaterThan(was.progress);
   });
 
+  // (The way back leaves by itself after half a minute, and says the person has settled.)
+  it("the spot Tab left the page on is not saved by waiting there, until the page moves again", async () => {
+    const a = mount(), page = layOut(a);
+    page.scroll(600); await rest();
+    const was = saved().offset;
+    key("Tab"); page.scroll(3000); await rest();
+    a.settled(); await rest();
+    window.dispatchEvent(new Event("pagehide"));
+    expect(saved().offset).toBe(was);
+    page.scroll(3200); await rest();
+    expect(saved().offset).toBeGreaterThan(was);
+  });
+
   it("a sentence the person chose is saved even just after Tab", async () => {
     const a = mount(), page = layOut(a);
     page.scroll(600); await rest();

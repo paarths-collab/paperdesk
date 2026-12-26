@@ -1109,7 +1109,8 @@ export function create(opts) {
   // Tab only brings a button or a link into view. That isn't reading there: nothing is saved of it, and when it went
   // far there is a way back. (tabbed: the place being read when Tab was pressed, kept only while the page may still be
   // moving because of it. What moves the page later, a guide or a screen reader reading on, sends no key or touch.)
-  let tabbed = null, tabT = 0;
+  // (tabY: where that left the page. Waiting there isn't reading there either, until something else moves it.)
+  let tabbed = null, tabT = 0, tabY = -1;
   const tabDone = () => { cancel(tabT); tabbed = null; };
   // (The frame after the wait: a slow page hears of its scroll before that.)
   const tabWait = () => { cancel(tabT); tabT = later(() => frame(tabDone), 400); };
@@ -1135,7 +1136,7 @@ export function create(opts) {
   /** The place the page was opened at (or a window left it at), for as long as nobody has scrolled. */
   api.openedAt = () => (placedAt >= 0 && win.scrollY === placedY ? placedAt : null);
   /** A window has put the page at the sentence it reached: that is the place now, though it isn't the top line. */
-  api.placed = (offset) => { placedAt = offset; placedY = win.scrollY; tabDone(); savePlace(); };
+  api.placed = (offset) => { placedAt = offset; placedY = win.scrollY; tabDone(); tabY = -1; savePlace(); };
   function resume(p) {
     // Marked as not started: from the beginning. (Not told by progress 0: it says that for the first 1% too.)
     if (p?.restart) return false;
@@ -1170,8 +1171,8 @@ export function create(opts) {
     // (Heard: they asked for the voice there, so that is their place wherever they came from.)
     if (!speaking && elsewhere()) return;
     const heardNow = heardAt(), theirs = heardNow >= 0 ? heardNow : inView();
-    // Tab has only just moved the page: from there, only a sentence they hear or chose is saved.
-    if (tabbed && theirs == null) return;
+    // Tab moved the page here: from there, only a sentence they hear or chose is saved.
+    if ((tabbed || win.scrollY === tabY) && theirs == null) return;
     parked = null;
     const o = theirs ?? api.openedAt(), p = o == null ? spotNow() : spotAt(o);
     lastSaved = p.offset;
@@ -1194,8 +1195,8 @@ export function create(opts) {
   function onScroll(e) {
     if (e && win.scrollY !== placedY) {
       if (byItself()) pin();
-      else if (tabbed) { letGo(); placedAt = -1; strayed(); }
-      else { letGo(); moved = true; placedAt = -1; still = false; }
+      else if (tabbed) { letGo(); placedAt = -1; tabY = win.scrollY; strayed(); }
+      else { letGo(); moved = true; placedAt = -1; tabY = -1; still = false; }
     }
     if (ticking) return;
     ticking = true;
