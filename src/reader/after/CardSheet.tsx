@@ -12,6 +12,8 @@ import { useAiHelp } from "../aiHelp";
 import { useReader } from "../reader";
 import { Icon } from "../shared";
 import { Seg, Sheet } from "../sheet";
+import { mayLose, useAsksToLeave } from "../../ui/leave";
+import { parseHash } from "../../ui/router";
 import { GapMaker } from "./GapMaker";
 import { gapReady, hiddenWords } from "./gap";
 import { cardFor, contextOf, gapFor, questionFor, sentenceOf, textAround, wordCardFor } from "./make";
@@ -45,6 +47,11 @@ export function CardSheet({ about, onLookUp }: { about: Subject; onLookUp(): voi
   /** Written by the AI: the idea that was picked, or the card as it was. */
   const [byAi, setByAi] = useState<Sides | null>(card?.source === "ai" ? card : null);
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  // What it opened with: only what was changed from that is asked about.
+  const [was] = useState(() => ({ ...asked, gap }));
+  const typed = () => asked.front !== was.front || asked.back !== was.back || gap !== was.gap;
+  const mayClose = () => mayLose(typed());
+  useAsksToLeave(typed, (hash) => { const to = parseHash(hash); return to.name === "read" && to.id === r.doc.id; });
 
   const word = kind === "word", hiding = kind === "cloze";
   const ready = !busy && (hiding ? gapReady(gap, p.lang) : asked.front.trim() !== "" && (word || asked.back.trim() !== ""));
@@ -70,7 +77,7 @@ export function CardSheet({ about, onLookUp }: { about: Subject; onLookUp(): voi
 
   return (
     <Sheet
-      id="card" title={word ? "Word to learn" : "Flashcard"} lead={card ? undefined : "You’ll be asked tomorrow, then less and less often."}
+      id="card" mayClose={mayClose} title={word ? "Word to learn" : "Flashcard"} lead={card ? undefined : "You’ll be asked tomorrow, then less and less often."}
       footer={<>
         {card && <button type="button" className="rx-btn is-quiet" onClick={remove}>Remove</button>}
         <button type="button" className="rx-btn is-main" disabled={!ready} onClick={save}>Save</button>
@@ -90,7 +97,7 @@ export function CardSheet({ about, onLookUp }: { about: Subject; onLookUp(): voi
           <textarea id={`${field}a`} className="rx-field" rows={word ? 2 : 3} value={asked.back} data-first={!asked.back || undefined} onChange={(e) => setAsked({ ...asked, back: e.target.value })} />
         </div>
       )}
-      {word ? <button type="button" className="rx-btn is-quiet af-extra" onClick={onLookUp}><Icon name="search" />Look it up</button>
+      {word ? <button type="button" className="rx-btn is-quiet af-extra" onClick={() => { if (mayClose()) onLookUp(); }}><Icon name="search" />Look it up</button>
         : ideas.ready && (ideas.state === "idle" || ideas.state === "failed") && <button type="button" className="rx-btn is-quiet af-extra" onClick={() => void ideas.ask()}><Icon name="sparkles" />Suggest with AI</button>}
       {ideas.state === "asking" && <AiWait onStop={ideas.stop}>Thinking of questions about this passage…</AiWait>}
       {ideas.state === "failed" && <AiProblem error={ideas.error} />}

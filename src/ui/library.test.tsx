@@ -46,6 +46,19 @@ describe("search marks", () => {
     expect(m.snippet.filter((p) => p.mark).map((p) => p.text)).toEqual(["moon"]);
   });
 
+  it("starts the passage a few words before the find, so a phone's two lines show it", () => {
+    const filler = "Plain words that come long before anything worth finding. ".repeat(4);
+    const before = (m: ReturnType<typeof matchDoc>) => m!.snippet.slice(0, m!.snippet.findIndex((p) => p.mark)).map((p) => p.text).join("").length;
+    expect(before(matchDoc(makeDoc({ text: `${filler}Then comes quicksand.` }), { ...F, q: "quicksand" }))).toBeLessThan(40);
+    expect(before(matchDoc(makeDoc({ text: "Nothing of it here.", summary: `${filler}About quicksand.` }), { ...F, q: "quicksand" }))).toBeLessThan(40);
+  });
+
+  it("shows a find in the summary also when another search word is only in the title", () => {
+    const summary = `${"Plain words that come long before anything worth finding. ".repeat(4)}About quicksand.`;
+    const m = matchDoc(makeDoc({ title: "Gardens", text: "Nothing of it here.", summary }), { ...F, q: "gardens quicksand" })!;
+    expect(m.snippet.slice(0, m.snippet.findIndex((p) => p.mark)).map((p) => p.text).join("").length).toBeLessThan(40);
+  });
+
   it("shows the passage found inside a long book, whose text isn't in the list", () => {
     const book = makeDoc({ title: "A long book", text: "Only its beginning is here.", apart: true });
     expect(matchDoc(book, { ...F, q: "lighthouse" })).toBeNull();
@@ -156,12 +169,65 @@ describe("Library screen", () => {
     expect(byText(again, "button", /^Show more/)!.textContent).toBe("Show more (15)");
   });
 
+  it("says to a screen reader what a search or a filter leaves, and names each row's menu after its item", async () => {
+    vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "a", title: "Rockets" }), makeDoc({ id: "b", title: "Gardens" })]);
+    vi.mocked(deps.allHighlights).mockResolvedValue([]);
+    const el = await render(<Library route={parseHash("#/library")} />), said = () => el.querySelector('p.sr[role="status"]')!.textContent;
+    // The list filters a moment after the typing, and is told a moment after that.
+    const settle = async () => { for (const ms of [200, 800]) await act(async () => { await new Promise((r) => setTimeout(r, ms)); }); };
+    expect([...el.querySelectorAll(".more > button")].map((b) => b.getAttribute("aria-label")).sort()).toEqual(["More actions for “Gardens”", "More actions for “Rockets”"]);
+    await settle();
+    expect(said()).toBe("");
+    const box = el.querySelector('input[type="search"]');
+    await type(box, "rockets");
+    await settle();
+    expect(said()).toBe("1 item");
+    await type(box, "zzzz");
+    await settle();
+    expect(said()).toBe("Nothing matches");
+    expect(el.querySelector(".list .empty")!.textContent).toBe("Nothing matchesTry other words.");
+    await type(box, "");
+    await settle();
+    expect(said()).toBe("2 items");
+    await click(byText(el, ".inbox-tabs button", "Finished"));
+    await settle();
+    expect(said()).toBe("Nothing matches");
+    expect(el.querySelector(".list .empty")!.textContent).toContain("clear the filters");
+  }, 20_000);
+
+  it("goes on at the first new row after “Show more”, doubles each time, and draws everything for paper", async () => {
+    vi.mocked(deps.listDocs).mockResolvedValue(Array.from({ length: 400 }, (_, i) => makeDoc({ id: `m${i}`, title: `Item ${i}`, addedAt: 1000 - i })));
+    vi.mocked(deps.allHighlights).mockResolvedValue([]);
+    let near = () => {};
+    vi.stubGlobal("IntersectionObserver", class { constructor(fn: (es: { isIntersecting: boolean }[]) => void) { near = () => fn([{ isIntersecting: true }]); } observe() {} disconnect() {} });
+    const el = await render(<Library route={parseHash("#/library?folder=unfiled")} />), n = () => el.querySelectorAll(".item").length;
+    const more = () => byText(el, "button", /^Show more/) as HTMLElement;
+    // With the focus on it, the list doesn't grow by itself and carry the button away.
+    more().focus();
+    await act(async () => near());
+    expect(n()).toBe(60);
+    await click(more());
+    expect(n()).toBe(120);
+    expect(document.activeElement).toBe(el.querySelectorAll(".item")[60].querySelector("a.open"));
+    await click(more());
+    expect(n()).toBe(240);
+    await act(async () => { window.dispatchEvent(new Event("beforeprint")); });
+    expect(n()).toBe(400);
+    expect(more()).toBeFalsy();
+    vi.unstubAllGlobals();
+  });
+
   it("draws an item that was just added, however far down it stands", async () => {
     vi.mocked(deps.listDocs).mockResolvedValue(Array.from({ length: 150 }, (_, i) => makeDoc({ id: `m${i}`, title: `Item ${i}`, addedAt: 1000 - i })));
     vi.mocked(deps.allHighlights).mockResolvedValue([]);
     const el = await render(<Library route={parseHash("#/library?folder=nowhere&added=m140")} />);
     await flush();
     expect(el.querySelector('[data-id="m140"]')!.classList.contains("fresh")).toBe(true);
+    // Back from an item: as many rows as were drawn to show the new one, or the place isn't there to go back to.
+    window.dispatchEvent(new Event("scroll"));
+    cleanup();
+    const again = await render(<Library route={parseHash("#/library")} />);
+    expect(again.querySelectorAll(".item").length).toBe(141);
   });
 
   it("searches the full text and filters by status and genre", async () => {
@@ -198,7 +264,7 @@ describe("Library screen", () => {
 
   it("changes a genre from the ⋯ menu and marks it as the person's choice", async () => {
     const el = await show();
-    await click(el.querySelector('[data-id="a"] [aria-label="More actions"]'));
+    await click(el.querySelector('[data-id="a"] [aria-label^="More actions for"]'));
     const select = el.querySelector<HTMLSelectElement>('[data-id="a"] .menu select')!;
     select.value = "History";
     const { act } = await import("react");
@@ -221,7 +287,7 @@ describe("Library screen", () => {
   it("removes an item after confirming", async () => {
     window.confirm = vi.fn(() => true);
     const el = await show();
-    await click(el.querySelector('[data-id="a"] [aria-label="More actions"]'));
+    await click(el.querySelector('[data-id="a"] [aria-label^="More actions for"]'));
     await click(byText(el, ".menu button", "Remove from library"));
     expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("add the same link again"));
     expect(deps.removeDoc).toHaveBeenCalledWith("a");
@@ -333,7 +399,7 @@ describe("Library folders", () => {
 
   it("moves an item with “Move to folder…”", async () => {
     const el = await show();
-    await click(el.querySelector('[data-id="d3"] [aria-label="More actions"]'));
+    await click(el.querySelector('[data-id="d3"] [aria-label^="More actions for"]'));
     await click(byText(el, ".menu button", "Move to folder…"));
     const dlg = el.querySelector('[role="dialog"]')!;
     expect(dlg.getAttribute("aria-label")).toBe("Move to folder");
@@ -363,7 +429,7 @@ describe("Library folders", () => {
 
   it("makes a folder from the picker, inside the one chosen", async () => {
     const el = await show();
-    await click(el.querySelector('[data-id="d3"] [aria-label="More actions"]'));
+    await click(el.querySelector('[data-id="d3"] [aria-label^="More actions for"]'));
     await click(byText(el, ".menu button", "Move to folder…"));
     const dlg = el.querySelector<HTMLElement>('[role="dialog"]')!;
     await click(byText(dlg, ".prow", "Psychology"));

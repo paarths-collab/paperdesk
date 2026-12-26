@@ -7,7 +7,7 @@ import { coverFromFile, coverSize } from "../lib/cover-image";
 import type { Doc } from "../lib/types";
 import { Details, publishedLabel } from "./Details";
 import { parseHash } from "./router";
-import { byText, cleanup, click, makeDoc, makeFolder, makeNote, render, submit, type } from "./test-utils";
+import { byText, cleanup, click, makeDoc, makeFolder, makeNote, render, SETTINGS, submit, type } from "./test-utils";
 
 const doc = makeDoc({
   id: "a", title: "Moon notes", author: "Ann Writer", genre: "Science", folderId: "p", tags: ["space"], summary: "About the moon.",
@@ -43,12 +43,19 @@ describe("an item's page", () => {
     expect(el.querySelector(".d-facts")!.textContent).toContain("Psychology");
     expect(el.querySelector(".d-stats")!.textContent).toContain("Highlights2");
     const rows = [...el.querySelectorAll(".d-marks tbody tr")];
-    expect(rows.map((r) => r.querySelector("a")!.textContent)).toEqual(["moon", "far"]);
+    expect(rows.map((r) => r.querySelector("a")!.textContent)).toEqual(["Important moon", "Important far"]); // what it means stands beside its colour
     expect(rows[0].textContent).toContain("mine");
     expect(rows[0].querySelector("a")!.getAttribute("href")).toBe("#/read/a?h=h2");
     expect(el.querySelector(".d-note")!.textContent).toBe("Look this up");
     expect([...el.querySelectorAll(".d-related li b")].map((b) => b.textContent)).toEqual(["Tides"]);
     expect(byText(el, ".d-actions a", "Continue reading")!.getAttribute("href")).toBe("#/read/a");
+  });
+
+  it("calls a highlight what the person calls its colour", async () => {
+    vi.mocked(deps.getSettings).mockResolvedValue({ ...SETTINGS, meanings: { ...SETTINGS.meanings, coral: { label: "Ask Dr Rao", does: "confusing" } } });
+    vi.mocked(deps.allHighlights).mockResolvedValue([mark({ color: "coral" }), mark({ id: "h2", start: 20, color: "green" })] as never);
+    const el = await show();
+    expect([...el.querySelectorAll(".d-marks a b")].map((b) => b.textContent!.trim())).toEqual(["Ask Dr Rao", "Actionable"]);
   });
 
   it("goes back to the folder it was opened from", async () => {
@@ -140,6 +147,46 @@ describe("the Edit tab", () => {
   });
 });
 
+describe("leaving the form with changes", () => {
+  const to = async (hash: string) => { await act(async () => { location.hash = hash; await new Promise((ok) => setTimeout(ok, 50)); }); };
+
+  it("asks, stays when the answer is no, and says nothing when nothing was changed", async () => {
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+    location.hash = "#/item/a?tab=edit";
+    const el = await show("#/item/a?tab=edit");
+    await to("#/inbox");
+    expect(asked).not.toHaveBeenCalled();
+    await to("#/item/a?tab=edit");
+    await type(el.querySelector("#e-summary"), "Words of my own");
+    // What a screen that listens would read: it was there before the form, as the router is.
+    const read: string[] = [], hear = () => read.push(location.hash);
+    window.addEventListener("hashchange", hear);
+    await to("#/inbox");
+    window.removeEventListener("hashchange", hear);
+    expect(asked.mock.calls).toEqual([["Leave without saving what you wrote?"]]);
+    expect(read).toEqual(["#/item/a?tab=edit"]);
+    expect(location.hash).toBe("#/item/a?tab=edit");
+    expect((el.querySelector("#e-summary") as HTMLTextAreaElement).value).toBe("Words of my own");
+    // Closing the tab asks as well.
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+    asked.mockRestore();
+    location.hash = "";
+  });
+
+  it("doesn't ask after saving", async () => {
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+    location.hash = "#/item/a?tab=edit";
+    const el = await show("#/item/a?tab=edit");
+    await type(el.querySelector("#e-title"), "Moon notes, again");
+    await submit(el.querySelector("form.d-edit"));
+    await to(location.hash);
+    expect(asked).not.toHaveBeenCalled();
+    expect(location.hash).toBe("#/item/a");
+    asked.mockRestore();
+    location.hash = "";
+  });
+});
+
 describe("small parts", () => {
   it("tidies a full date and leaves the rest alone", () => {
     expect(publishedLabel("2025-03-14T09:00:00Z")).toMatch(/14/);
@@ -147,6 +194,11 @@ describe("small parts", () => {
     expect(publishedLabel(" 1928 ")).toBe("1928");
     expect(publishedLabel("Spring 1999")).toBe("Spring 1999");
     expect(publishedLabel("")).toBe("");
+    // Old books: every date before 1970 is a negative number.
+    expect(publishedLabel("1928-05-01")).toMatch(/1928/);
+    expect(publishedLabel("1887-03-02")).toMatch(/1887/);
+    // What some pages say when they have no date: nothing, not a day that was made up.
+    for (const none of ["0001-01-01", "0001-01-01T00:00:00", "0000-00-00", "1000-01-01", "2025-00-12", "2025-03-00"]) expect(publishedLabel(none)).toBe("");
   });
 
   it("shrinks a cover to 720px and never enlarges it", () => {

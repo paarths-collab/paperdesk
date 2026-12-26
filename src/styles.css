@@ -53,6 +53,9 @@
   .ui .tab .i { width: 22px; height: 22px; }
   .ui .content { padding-bottom: calc(76px + env(safe-area-inset-bottom)); }
   .ui .hide-sm { display: none !important; }
+  /* The browser scrolls a focused thing only to the window's edge: this says how much of the edge the bar covers. */
+  :root:not([data-view="reader"]) { scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+  :root:has(.ui .bulk) { scroll-padding-bottom: calc(212px + env(safe-area-inset-bottom)); }
 }
 @media (min-width: 640px) {
   .ui .shell { --side: 256px; --inset: 8px; }
@@ -318,6 +321,7 @@
 .ui .d-marks td:last-child, .ui .d-marks td.none { color: var(--muted); }
 .ui .d-marks td:last-child { width: 1%; white-space: nowrap; }
 .ui .d-marks a { display: block; padding-left: 12px; border-left: 3px solid var(--hc); text-decoration: none; }
+.ui .d-marks a b { display: block; color: var(--muted); font-size: 13px; font-weight: 600; }
 .ui .d-marks a span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .ui .d-marks a:hover { color: var(--accent); }
 .ui .d-side { display: grid; gap: 24px; align-content: start; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
@@ -555,6 +559,12 @@ body:has(.rd-undo) .ui .update { bottom: calc(96px + 64px + env(safe-area-inset-
 .ui .item .pick { width: 20px; height: 20px; margin: 0 8px; accent-color: var(--accent); cursor: pointer; }
 .ui .item.picked { background: var(--accent-soft); }
 .ui .bulk { position: sticky; bottom: 16px; z-index: 20; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 14px; padding: 10px 12px; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); box-shadow: 0 10px 30px rgba(var(--shade), .2); }
+@media (min-width: 640px) { :root:has(.ui .bulk) { scroll-padding-bottom: 96px; } }
+/* In a very small window (400 % zoom) the bar would leave no room at all: there it stands at the list's end. */
+@media (max-width: 639.98px) and (max-height: 480px) {
+  .ui .bulk { position: static; }
+  :root:has(.ui .bulk) { scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+}
 @media (max-width: 639.98px) { .ui .bulk { bottom: calc(78px + env(safe-area-inset-bottom)); } }
 
 .ui .folderpick { justify-content: flex-start; width: 100%; color: var(--ink); background: var(--bg); }
