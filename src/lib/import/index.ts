@@ -32,8 +32,13 @@ export interface Imported {
 
 /** Files that can't be read at all: moved away, a folder, or kept in a cloud that isn't reachable. */
 const unreadable = () => new ReaderError("network", "Paperdesk couldn’t read this file. If it is kept in a cloud folder, download it to this device first. If it is a folder, open it and choose the files inside.");
+/** Blocks nested thousands deep use up the stack, which browsers report in words of their own. */
+const tooDeep = () => new ReaderError("no-article", "This file is built in a way Paperdesk can’t read. Copy the text and use Paste instead.");
 async function reading<T>(work: () => Promise<T>): Promise<T> {
-  try { return await work(); } catch (e) { throw /^Not(Readable|Found)Error$/.test((e as Error)?.name) ? unreadable() : e; }
+  try { return await work(); } catch (e) {
+    const name = (e as Error)?.name;
+    throw /^Not(Readable|Found)Error$/.test(name) ? unreadable() : name === "RangeError" || name === "InternalError" ? tooDeep() : e;
+  }
 }
 
 /** Files are read whole to make their key, and a phone doesn't have room for more than this. PDFs are known by name and size instead. */
