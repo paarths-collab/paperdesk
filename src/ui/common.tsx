@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import type { Mode, Settings } from "../lib/types";
 import { DEFAULT_SETTINGS, getSettings, setSettings, useLive } from "./deps";
 import { Icon } from "./icons";
@@ -45,4 +45,18 @@ export function ModePicker({ mode, labels = false }: { mode: Mode; labels?: bool
 
 export function Empty({ title, children }: { title: string; children?: ReactNode }) {
   return <div className="empty"><b>{title}</b>{children}</div>;
+}
+
+/** The end of a long list that grows as someone scrolls, so thousands of rows open as fast as ten. It adds the next ones
+ *  when it comes near the screen; the button is for the keyboard, and for browsers that can't tell. */
+export function ShowMore({ left, onMore }: { left: number; onMore(): void }) {
+  const button = useRef<HTMLButtonElement>(null), more = useRef(onMore);
+  more.current = onMore;
+  useEffect(() => {
+    if (typeof IntersectionObserver === "undefined") return;
+    const o = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) more.current(); }, { rootMargin: "900px" });
+    o.observe(button.current!);
+    return () => o.disconnect();
+  }, [left]);
+  return <p className="btns show-more"><button className="btn" type="button" ref={button} onClick={onMore}>Show more ({left.toLocaleString()})</button></p>;
 }

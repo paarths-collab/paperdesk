@@ -141,7 +141,6 @@
 .ui .pr-meta { display: flex; flex-wrap: wrap; margin-top: 6px !important; gap: 0 14px; font-size: 14px; line-height: 1.6; color: var(--muted); }
 .ui .pr-meta a { min-width: 0; max-width: 100%; margin: -11px 0; padding: 11px 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: inherit; text-decoration: underline; text-decoration-color: var(--line); text-underline-offset: 3px; }
 .ui .pr-meta a:hover { color: var(--ink); }
-.ui .pr-more { justify-content: center; margin: 20px 0; }
 .ui .practice .note-undo { position: fixed; z-index: 70; left: 50%; transform: translateX(-50%); bottom: calc(88px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 8px; max-width: calc(100vw - 24px); padding: 6px 6px 6px 16px; box-sizing: border-box; border: 1px solid var(--rule); border-radius: 14px; background: var(--surface); color: var(--ink); box-shadow: var(--lift-2); font: 500 15px/1.3 var(--ui-font); }
 .ui .practice .note-undo span { white-space: nowrap; }
 .ui .pr-list .empty { padding-block: 32px; }

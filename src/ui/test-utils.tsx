@@ -57,8 +57,10 @@ export function makeDeps() {
     }, deps);
     return v;
   }
+  const listDocs = vi.fn(async () => [] as Doc[]);
   return {
-    listDocs: vi.fn(async () => [] as Doc[]),
+    listDocs,
+    docTitles: vi.fn(async () => (await listDocs()).map(({ id, title, noAi }) => ({ id, title, noAi }))),
     docFolders: vi.fn(async () => [] as Pick<Doc, "id" | "folderId">[]),
     getDoc: vi.fn(async () => undefined),
     findBySource: vi.fn(async (_key: string): Promise<Doc | undefined> => undefined),

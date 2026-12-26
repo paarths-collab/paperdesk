@@ -164,6 +164,7 @@
 .ui .empty.big { padding: 72px 20px; }
 .ui .empty .btn { margin-top: 18px; }
 .ui .loading { padding: 24px 0; }
+.ui .show-more { justify-content: center; margin: 20px 0; }
 
 /* Banners: backup reminder, install hint */
 .ui .banner, .ui .install { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; padding: 12px 16px; margin: 6px 0 18px; }

@@ -8,7 +8,7 @@ import { Icon } from "./icons";
 import { toast } from "./toast";
 import { messageFor } from "./errors";
 import { Welcome, LibraryActions, PickUp } from "./Dashboard";
-import { Empty } from "./common";
+import { Empty, ShowMore } from "./common";
 import { hrefFor, navigate, type Route } from "./router";
 import { BackupReminder, ago } from "./backup";
 import { prefs, KEYS } from "./prefs";
@@ -31,8 +31,10 @@ export function Snippet({ pieces }: { pieces: Piece[] }) {
 }
 
 const NOT_READY = Symbol("loading");
-/** How far down each folder's list was, so coming back from an item lands in the same place. */
-const places = new Map<string, number>();
+/** This many rows at a time: the list grows as someone scrolls. */
+const PAGE = 60;
+/** How far down each folder's list was and how many rows it had, so coming back from an item lands in the same place. */
+const places = new Map<string, { y: number; many: number }>();
 /** Dragging items onto folders is for mouse and trackpad; on touch it would fight with scrolling. */
 const CAN_DRAG = typeof matchMedia === "function" && matchMedia("(pointer: fine)").matches;
 
@@ -71,10 +73,15 @@ export function Library({ route }: { route: Route }) {
   const [resorting, setResorting] = useState(false);
   const [fresh, setFresh] = useState<string | null>(null);
   const searchRef = useRef<HTMLInputElement>(null);
+  // Another folder has its own number of rows; other filters or another search start again.
+  const [grown, setGrown] = useState({ scope, filters, many: places.get(scope)?.many ?? PAGE });
+  const many = grown.scope !== scope ? places.get(scope)?.many ?? PAGE : grown.filters !== filters ? PAGE : grown.many;
+  const manyNow = useRef(many);
+  manyNow.current = many;
 
   // Typing settles for a moment before the list filters.
   useEffect(() => {
-    const t = setTimeout(() => setFilters((f) => ({ ...f, q: query })), 120);
+    const t = setTimeout(() => setFilters((f) => (f.q === query ? f : { ...f, q: query })), 120);
     return () => clearTimeout(t);
   }, [query]);
 
@@ -95,8 +102,8 @@ export function Library({ route }: { route: Route }) {
   const shown = Array.isArray(loaded) && foldersReady;
   useLayoutEffect(() => {
     if (!shown) return;
-    document.documentElement.scrollTop = places.get(scope) || 0;
-    const keep = () => places.set(scope, window.scrollY);
+    document.documentElement.scrollTop = places.get(scope)?.y ?? 0;
+    const keep = () => places.set(scope, { y: window.scrollY, many: manyNow.current });
     window.addEventListener("scroll", keep, { passive: true });
     return () => window.removeEventListener("scroll", keep);
   }, [shown, scope]);
@@ -165,6 +172,9 @@ export function Library({ route }: { route: Route }) {
     return matched.sort((a, b) => order.get(a.d.id)! - order.get(b.d.id)!);
   }, [scoped, filters, inside]);
 
+  // What was just added is always drawn, wherever it stands in the list.
+  const upTo = Math.max(many, fresh ? rows.findIndex((r) => r.d.id === fresh) + 1 : 0);
+
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
   const activeFilters = (filters.type !== "all" ? 1 : 0) + (filters.status !== "any" ? 1 : 0) + (filters.genre !== "all" ? 1 : 0);
   const panelOpen = showFilters;
@@ -230,7 +240,7 @@ export function Library({ route }: { route: Route }) {
     } else if (scope === UNFILED) list = <Empty title="Everything is in a folder">Nice and tidy.</Empty>;
     else list = null;
   } else {
-    list = rows.map(({ d, m }) => {
+    list = rows.slice(0, upTo).map(({ d, m }) => {
       const where = folderOfDoc(tree, d);
       return (
         <Item key={d.id} d={d} details={hrefFor.item(d.id, scope ? { folder: scope } : undefined)} snippet={m!.snippet} hl={counts.get(d.id)} fresh={fresh === d.id}
@@ -342,6 +352,7 @@ export function Library({ route }: { route: Route }) {
         {rows.length > 0 && <div className="lhead" aria-hidden="true"><span>Title</span><span>Genre</span><span>Length</span><span>Status</span></div>}
         {list}
       </div>
+      {rows.length > upTo && <ShowMore left={rows.length - upTo} onMore={() => setGrown({ scope, filters, many: upTo + PAGE })} />}
     </div>
   );
 

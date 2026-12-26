@@ -1,10 +1,11 @@
 // The Highlights view in Notes: every highlight in the library, filterable by colour and article.
 // Select several and make a note from them (quote cards), optionally with an AI first draft.
 import { useMemo, useState } from "react";
-import type { Doc, Highlight } from "../lib/types";
+import type { Highlight } from "../lib/types";
 import { docToText, quoteHref, quotesInDoc, titleFromText } from "../lib/notesMarkdown";
-import { allHighlights, listDocs, newNote, saveNote, useLive } from "./notesDeps";
+import { allHighlights, docTitles, newNote, saveNote, useLive } from "./notesDeps";
 import { HL_COLORS, canonColor } from "../lib/palette";
+import { ShowMore } from "./common";
 import { cardColor, quoteAttrs } from "./quoteCard";
 import { useAiOn } from "./NotesAiUi";
 import { hrefFor, navigate } from "./router";
@@ -12,6 +13,9 @@ import { toast } from "./toast";
 import { Icon } from "./icons";
 
 export interface HlRow { h: Highlight; title: string; docGone: boolean }
+/** This many at a time: the list grows as someone scrolls. */
+const PAGE = 100;
+const byName = new Intl.Collator().compare;
 
 /** Filter by colour, article and words; reading order inside one article, else newest first. */
 export function filterHighlights(rows: HlRow[], f: { color: string; docId: string; q: string }): HlRow[] {
@@ -45,7 +49,7 @@ export function noteFromHighlights(rows: HlRow[]): { doc: unknown; text: string;
 
 export function HighlightsView() {
   const hs = useLive(() => allHighlights(), [], undefined as Highlight[] | undefined);
-  const docs = useLive(() => listDocs(), [], [] as Doc[]);
+  const docs = useLive(() => docTitles(), [], [] as Awaited<ReturnType<typeof docTitles>>);
   const aiOn = useAiOn();
   const [color, setColor] = useState("");
   const [docId, setDocId] = useState("");
@@ -59,9 +63,11 @@ export function HighlightsView() {
   const shown = useMemo(() => filterHighlights(rows, { color, docId, q }), [rows, color, docId, q]);
   const colors = useMemo(() => HL_COLORS.filter(({ id }) => rows.some((r) => canonColor(r.h.color) === id)), [rows]);
   const articles = useMemo(() => {
-    const ids = [...new Set(rows.map((r) => r.h.docId))];
-    return ids.map((id) => ({ id, title: titles.get(id) || "Removed article", n: rows.filter((r) => r.h.docId === id).length })).sort((a, b) => a.title.localeCompare(b.title));
+    const count = new Map<string, number>();
+    for (const { h } of rows) count.set(h.docId, (count.get(h.docId) ?? 0) + 1);
+    return [...count].map(([id, n]) => ({ id, title: titles.get(id) || "Removed article", n })).sort((a, b) => byName(a.title, b.title));
   }, [rows, titles]);
+  const asked = `${color}\n${docId}\n${q}`, [grown, setGrown] = useState({ asked, many: PAGE }), many = grown.asked === asked ? grown.many : PAGE;
   const chosen = rows.filter((r) => picked.has(r.h.id));
   const allShownPicked = shown.length > 0 && shown.every((r) => picked.has(r.h.id));
 
@@ -134,7 +140,7 @@ export function HighlightsView() {
             </div>
           ) : (
             <ul className="hl-rows">
-              {shown.map(({ h, title, docGone }) => (
+              {shown.slice(0, many).map(({ h, title, docGone }) => (
                 <li key={h.id} className={`hl-row${picked.has(h.id) ? " is-picked" : ""}`} style={{ "--q": cardColor(h.color) } as React.CSSProperties}>
                   <label className="hl-pick">
                     <input type="checkbox" checked={picked.has(h.id)} onChange={() => toggle(h.id)} aria-label={`Select: ${h.text.slice(0, 60)}`} />
@@ -151,6 +157,7 @@ export function HighlightsView() {
               ))}
             </ul>
           )}
+          {shown.length > many && <ShowMore left={shown.length - many} onMore={() => setGrown({ asked, many: many + PAGE })} />}
         </>
       )}
       {chosen.length ? (

@@ -264,6 +264,20 @@ describe("tags, article notepads and the Highlights view", () => {
     expect(docToMarkdown(made.doc)).toContain('> Early bit\n>\n> *Note:* good\n>\n> — First article [↗](#/read/d1?h=y "mint")');
   });
 
+  it("draws a long list of highlights in steps, and selects all of them, drawn or not", async () => {
+    vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "d1", title: "First article" })]);
+    vi.mocked(deps.allHighlights).mockResolvedValue(Array.from({ length: 230 }, (_, i) => hl({ id: `h${i}`, docId: "d1", text: `Bit ${i}`, start: i * 10, created: 230 - i, color: i % 2 ? "mint" : "yellow" })) as never);
+    const el = await render(<Screen />), n = () => el.querySelectorAll(".hl-row").length;
+    await go("#/notes?view=highlights");
+    expect(n()).toBe(100);
+    await click(byText(el, "button", "Show more (130)"));
+    expect(n()).toBe(200);
+    await click(byText(el, ".hl-colors .chip", "Mint"));
+    expect(n()).toBe(100); // another list starts from the top
+    await click(byText(el, "button", "Select all shown"));
+    expect(el.querySelector(".hl-bar")?.textContent).toContain("115 selected");
+  });
+
   it("Ask this note sends the note to the AI and shows the answer", async () => {
     vi.mocked(deps.askAi).mockImplementation((async (_req: unknown, onText?: (s: string) => void) => { onText?.("It says"); return { text: "It says **milk**.", sources: [], engine: "openai", modelName: "GPT-6 Luna" }; }) as never);
     await store("q1", "Groceries", "milk");

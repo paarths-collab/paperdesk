@@ -128,6 +128,39 @@ describe("Library screen", () => {
     expect(el.querySelector(".count")!.textContent).toContain("3 items");
   });
 
+  it("draws a long list in steps, keeps what is drawn when an item changes, and starts again with other words", async () => {
+    const many = Array.from({ length: 150 }, (_, i) => makeDoc({ id: `m${i}`, title: `Item ${i}`, text: i % 2 ? "odd" : "even", addedAt: 1000 - i }));
+    vi.mocked(deps.listDocs).mockResolvedValue(many);
+    vi.mocked(deps.allHighlights).mockResolvedValue([]);
+    const el = await render(<Library route={parseHash("#/library")} />), n = () => el.querySelectorAll(".item").length, more = () => byText(el, "button", /^Show more/);
+    expect(el.querySelector(".count")!.textContent).toContain("150 items");
+    expect(n()).toBe(60);
+    expect(more()!.textContent).toBe("Show more (90)");
+    await click(more());
+    expect(n()).toBe(120);
+    await new Promise((r) => setTimeout(r, 150)); // the search box settles without a search: nothing starts again
+    await flush();
+    expect(n()).toBe(120);
+    // Coming back from an item: as many rows as before, or the place in the list would be gone.
+    window.dispatchEvent(new Event("scroll"));
+    cleanup();
+    const again = await render(<Library route={parseHash("#/library")} />);
+    expect(again.querySelectorAll(".item").length).toBe(120);
+    await type(again.querySelector('input[type="search"]'), "odd");
+    await new Promise((r) => setTimeout(r, 150));
+    await flush();
+    expect(again.querySelectorAll(".item").length).toBe(60);
+    expect(byText(again, "button", /^Show more/)!.textContent).toBe("Show more (15)");
+  });
+
+  it("draws an item that was just added, however far down it stands", async () => {
+    vi.mocked(deps.listDocs).mockResolvedValue(Array.from({ length: 150 }, (_, i) => makeDoc({ id: `m${i}`, title: `Item ${i}`, addedAt: 1000 - i })));
+    vi.mocked(deps.allHighlights).mockResolvedValue([]);
+    const el = await render(<Library route={parseHash("#/library?folder=nowhere&added=m140")} />);
+    await flush();
+    expect(el.querySelector('[data-id="m140"]')!.classList.contains("fresh")).toBe(true);
+  });
+
   it("searches the full text and filters by status and genre", async () => {
     const el = await show();
     await type(el.querySelector('input[type="search"]'), "carthage");

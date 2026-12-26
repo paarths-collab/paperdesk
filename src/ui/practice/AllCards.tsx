@@ -3,6 +3,7 @@ import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type RefO
 import { searchWords } from "../../lib/search";
 import type { Card } from "../../lib/types";
 import { removeCard, updateCard } from "../deps";
+import { ShowMore } from "../common";
 import { messageFor } from "../errors";
 import { Icon } from "../icons";
 import { markPieces } from "../library-logic";
@@ -146,16 +147,3 @@ const Line = memo(function Line({ row: { card, ask, answer, title }, words, sent
     </li>
   );
 });
-
-/** Adds the next ones when it comes near the screen; the button is for the keyboard, and for browsers that can't tell. */
-function ShowMore({ left, onMore }: { left: number; onMore(): void }) {
-  const button = useRef<HTMLButtonElement>(null), more = useRef(onMore);
-  more.current = onMore;
-  useEffect(() => {
-    if (typeof IntersectionObserver === "undefined") return;
-    const o = new IntersectionObserver((es) => { if (es.some((e) => e.isIntersecting)) more.current(); }, { rootMargin: "900px" });
-    o.observe(button.current!);
-    return () => o.disconnect();
-  }, [left]);
-  return <p className="btns pr-more"><button className="btn" type="button" ref={button} onClick={onMore}>Show more ({left.toLocaleString()})</button></p>;
-}

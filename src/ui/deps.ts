@@ -2,6 +2,7 @@
 // Screens import from here, so tests can replace all of it with one vi.mock("./deps").
 export {
   listDocs,
+  docTitles,
   docFolders,
   getDoc,
   findBySource,

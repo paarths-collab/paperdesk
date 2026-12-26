@@ -24,7 +24,7 @@ const useAiSettingsHook: SettingsHook = pick<SettingsHook>("useAiSettings") ?? (
 export const useAiOn = () => useAiSettingsHook()?.enabled !== false;
 
 /** The items that are kept away from the AI. */
-export const keptAway = async (): Promise<ReadonlySet<string>> => new Set((await nd.listDocs()).filter((d) => d.noAi).map((d) => d.id));
+export const keptAway = async (): Promise<ReadonlySet<string>> => new Set((await nd.docTitles()).filter((d) => d.noAi).map((d) => d.id));
 
 /** What goes along with a question about a note: the note, and as much of its article as the person allows. */
 export async function aboutNote(docId: string, title: string, doc: unknown): Promise<AiContextPart[]> {
