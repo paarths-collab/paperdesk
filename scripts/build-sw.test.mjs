@@ -124,7 +124,7 @@ test("still caches real assets on first fetch, and treats /boot.js as an offline
 
 // ---- the worker's life: install, take over, answer the page ----
 /** Runs public/sw.js as a browser does, stamped like a build, and sends it events. */
-function startWorker({ caches, fetch = offline, stamp = {}, windows = 1 }) {
+function startWorker({ caches, fetch = offline, stamp = {}, windows = 1, globals = {} }) {
   const on = {}, channels = {}, seen = { claimed: 0, skipped: 0 };
   const self = {
     location: { origin: O },
@@ -134,7 +134,7 @@ function startWorker({ caches, fetch = offline, stamp = {}, windows = 1 }) {
   class SiteRequest extends Request { constructor(input, init) { super(typeof input === "string" ? new URL(input, O).href : input, init); } }
   class BroadcastChannel { constructor(name) { channels[name] = this; } }
   const source = Object.entries(stamp).reduce((text, [name, value]) => text.replace(new RegExp(`const ${name} = .*?;`), `const ${name} = ${JSON.stringify(value)};`), SW);
-  vm.runInContext(source, vm.createContext({ caches, fetch, Response, Request: SiteRequest, URL, BroadcastChannel, setTimeout, clearTimeout, self }));
+  vm.runInContext(source, vm.createContext({ caches, fetch, Response, Request: SiteRequest, URL, BroadcastChannel, setTimeout, clearTimeout, self, ...globals }));
   const send = async (type, about = {}) => {
     const waits = []; let answer;
     on[type]({ ...about, waitUntil: (p) => waits.push(p), respondWith: (p) => { answer = p; } });
@@ -301,6 +301,18 @@ test("the worker in charge never keeps a newer page: it would name scripts that 
 test("a file opened in a tab of its own is not answered with the app", async () => {
   const worker = startWorker({ caches: fakeCaches(), stamp: NEW });
   for (const path of ["/licences.txt", "/typefaces.txt", "/extension/paperdesk-extension.zip"]) assert.equal(await worker.send("fetch", { request: { ...page, url: O + path } }), undefined, path);
+});
+
+test("a refresh that gets no answer is given up, or a new version could never take over", { timeout: 3000 }, async () => {
+  const caches = fakeCaches(), given = [];
+  await (await caches.open("reader-shell-NEW")).put("/boot.js", basic("installed"));
+  // Never answers, and listens to nothing but the signal it was given.
+  const fetch = (request, init) => new Promise((_, fail) => init?.signal?.addEventListener("abort", () => fail(init.signal.reason)));
+  // The real one's timer doesn't keep Node running, and five seconds is long for a test.
+  const AbortSignals = { timeout: (ms) => { given.push(ms); const stop = new AbortController(); setTimeout(() => stop.abort(), 5); return stop.signal; } };
+  const worker = startWorker({ caches, fetch, stamp: NEW, globals: { AbortSignal: AbortSignals } });
+  assert.equal(await (await worker.send("fetch", { request: file("/boot.js") })).text(), "installed"); // send waits for all the worker holds open
+  assert.deepEqual(given, [5000]);
 });
 
 test("covers and icons are there without a connection", async () => {

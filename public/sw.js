@@ -111,7 +111,10 @@ async function cacheFirst(request) {
 async function staleWhileRevalidate(request, event) {
   const cache = await caches.open(SHELL_CACHE).catch(() => null);
   const hit = await cache?.match(request);
-  const update = fetch(request).then(async (res) => {
+  // With a copy at hand the refresh gets a few seconds and no more: a new version can't take over while this worker
+  // still has a request open, so on a line that never answers "Reload" would do nothing.
+  const limit = hit && typeof AbortSignal !== "undefined" && AbortSignal.timeout ? { signal: AbortSignal.timeout(5000) } : undefined;
+  const update = fetch(request, limit).then(async (res) => {
     if (res.ok && res.type === "basic" && !isHtml(res)) await cache?.put(request, res.clone()).catch(() => {});
     return res;
   });

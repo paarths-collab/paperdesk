@@ -77,6 +77,20 @@ it.each(["activating", "activated"])("reloads at once when another window alread
   vi.unstubAllGlobals();
 });
 
+it("reloads by itself when no change of worker follows", async () => {
+  const reload = vi.fn();
+  vi.stubGlobal("location", { reload });
+  const { el, told } = await open({ same: false });
+  vi.useFakeTimers({ toFake: ["setTimeout"], shouldAdvanceTime: true });
+  await click(byText(el, "button", "Reload"));
+  expect(told.at(-1)).toEqual({ type: "SKIP_WAITING" });
+  await act(async () => { await vi.advanceTimersByTimeAsync(9000); });
+  expect(reload).not.toHaveBeenCalled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(1000); });
+  expect(reload).toHaveBeenCalledTimes(1);
+  vi.unstubAllGlobals();
+});
+
 it("takes the message away when a still newer version replaces the one that waited", async () => {
   const { el, become } = await open({ same: false });
   await become("redundant");

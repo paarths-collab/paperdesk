@@ -60,6 +60,9 @@ export function applyUpdate() {
   if (waiting?.state !== "installed") return location.reload();
   wantReload = true;
   waiting.postMessage({ type: "SKIP_WAITING" });
+  // The new one can't take over while the old one has a request open, and Chrome can miss the moment when it is free.
+  // Loading the page again settles that, so the button is never without an answer.
+  setTimeout(() => location.reload(), 10_000);
 }
 
 /** `quiet`: someone is reading. The message would lie over a bar or a sheet, so it waits until they leave. */
