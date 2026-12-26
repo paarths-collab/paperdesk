@@ -6,7 +6,7 @@ import { inMinutes } from "../lib/reading";
 import type { Doc, Note } from "../lib/types";
 import type { NewDoc } from "../lib/repo";
 import { titleFromText } from "../lib/notesMarkdown";
-import { findBySource, listDocs, listNotes, newNote, saveDoc, saveNote, useLive } from "./deps";
+import { findBySource, listDocs, listHearts, listNotes, newNote, saveDoc, saveNote, setHeart, useLive } from "./deps";
 import { editions, imageFor } from "./editions";
 import { Icon } from "./icons";
 import { hrefFor, navigate } from "./router";
@@ -26,14 +26,6 @@ import { InstallHint } from "./pwa";
 
 type Post = { key: string; time: number; article: Doc | NewDoc } | { key: string; time: number; note: Note };
 const modes = ["For you", "Reading", "Finish tonight", "Notes", "Liked", "Recommended"] as const;
-const likesKey = "reader:home-likes";
-function getLikes(): string[] {
-  try {
-    const ids: unknown = JSON.parse(prefs.get(likesKey) || "[]");
-    return Array.isArray(ids) ? ids.filter(id => typeof id === "string") : [];
-  } catch { return []; }
-}
-
 /** What was typed into the box and not saved yet. Written at every change, as a phone may end the tab without warning. */
 const draftKey = "reader:home-draft";
 
@@ -116,13 +108,17 @@ export function Home() {
   const feed = useRef<HTMLLabelElement>(null);
   const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState<typeof modes[number]>("For you");
-  const [likes, setLikes] = useState(getLikes);
+  const hearts = useLive<string[]>(() => listHearts().catch(() => []), [], []);
+  // A press shows at once, before it is saved.
+  const [pressed, setPressed] = useState<Record<string, boolean>>({});
+  const isLiked = (key: string) => pressed[key] ?? hearts.includes(key);
   const [limit, setLimit] = useState(15);
 
-  function toggleLike(key: string) {
-    const next = likes.includes(key) ? likes.filter(k => k !== key) : [...likes, key];
-    prefs.set(likesKey, JSON.stringify(next));
-    setLikes(next);
+  async function toggleLike(key: string) {
+    const on = !isLiked(key);
+    setPressed(p => ({ ...p, [key]: on }));
+    try { await setHeart(key, on); }
+    catch (e) { setPressed(p => ({ ...p, [key]: !on })); toast(messageFor(e), true); }
   }
   function open(d: NewDoc) {
     if (d.id) { navigate(hrefFor.read(d.id)); return; }
@@ -159,7 +155,7 @@ export function Home() {
       case "For you": return true;
       case "Reading": return "article" in p;
       case "Notes": return "note" in p;
-      case "Liked": return likes.includes(p.key);
+      case "Liked": return isLiked(p.key);
       case "Recommended": return "article" in p && samples.includes(p.article);
     }
   });
@@ -196,7 +192,7 @@ export function Home() {
             const edition = article?.sourceKey.startsWith("edition:");
             const label = article ? (edition ? article.genre : article.author || article.siteName || "Library") : "Personal";
             const image = article && imageFor(article);
-            const liked = likes.includes(p.key);
+            const liked = isLiked(p.key);
             const text = article?.text || note?.text || "";
             const left = mode === "Finish tonight" && tonight.find(x => x.d === article);
             // One thing to do with a post besides the heart. On a phone it stands beside the heart, away from the AI button.
@@ -220,7 +216,7 @@ export function Home() {
                 </div>}
                 {note && <a className="feed-text" href={hrefFor.notes(note.id)}>{text || note.title || "Untitled note"}</a>}
                 <footer>
-                  <button title="Like" aria-label="Like" aria-pressed={liked} onClick={() => toggleLike(p.key)}><Icon name="heart" /></button>
+                  <button title="Like" aria-label="Like" aria-pressed={liked} onClick={() => void toggleLike(p.key)}><Icon name="heart" /></button>
                   {phone && action}
                   <button title="Write a note" aria-label="Write a note" onClick={() => setDraft((article?.title || note?.title || "") + "\n")}><Icon name="bubble" /></button>
                   <button title="Copy text" aria-label="Copy text" onClick={() => void copy(text)}><Icon name="copy" /></button>

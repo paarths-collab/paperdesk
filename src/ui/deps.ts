@@ -41,6 +41,7 @@ export {
   listTasks, addTask, updateTask, removeTask, listSessions, saveSession, removeSession,
   listBookmarks, listPresets, savePreset, removePreset, getKept, listKept, keep, removeKept, putFile, getFile, removeFile, filesSize,
 } from "../lib/study";
+export { listHearts, setHeart } from "../lib/hearts";
 export { useLive } from "../lib/useLive";
 export { exportAll, exportNotesMarkdown, importAll } from "../lib/exporter";
 export {

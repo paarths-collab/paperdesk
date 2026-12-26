@@ -58,7 +58,10 @@ export function makeDeps() {
     return v;
   }
   const listDocs = vi.fn(async () => [] as Doc[]);
+  const hearts = new Set<string>();
   return {
+    listHearts: vi.fn(async () => [...hearts]),
+    setHeart: vi.fn(async (key: string, on: boolean) => { if (on) hearts.add(key); else hearts.delete(key); }),
     listDocs,
     docTitles: vi.fn(async () => (await listDocs()).map(({ id, title, noAi }) => ({ id, title, noAi }))),
     docFolders: vi.fn(async () => [] as Pick<Doc, "id" | "folderId">[]),
