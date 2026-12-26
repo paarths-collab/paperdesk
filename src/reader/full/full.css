@@ -53,8 +53,11 @@
 .fw-copy pre{margin:0;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.55 ui-monospace,monospace;background:var(--chrome);border-radius:10px}
 
 /* ── One sentence at a time ── */
-.fw-before{overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:10px;opacity:.9;-webkit-mask-image:linear-gradient(transparent,#000 90px);mask-image:linear-gradient(transparent,#000 90px)}
+.fw-before{overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:10px;-webkit-mask-image:linear-gradient(transparent,#000 90px);mask-image:linear-gradient(transparent,#000 90px)}
 .fw-before .fw-piece{font-size:var(--fs);color:var(--muted)}
+/* Muted or faded words on a highlight's colour are too faint to read: marked ones have the full colour, and their step isn't faded. */
+.fw-before .fw-piece:not(:has(.fw-hl)){opacity:.9}
+.fw-before .fw-hl{color:var(--ink)}
 .fw-before .fw-piece.is-heading{font-weight:600}
 .fw-in{animation:fw-in .16s ease-out}
 @keyframes fw-in{from{opacity:.15}}
