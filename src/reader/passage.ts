@@ -33,6 +33,8 @@ export function lookingAt({ api, attention }: Eyes): number {
     const offset = api.textAt(x, at);
     if (offset >= 0) return offset;
   }
+  // The text ends high up in the window: the last words are the nearest to where the eyes are.
+  if (box.height && box.bottom < y) return Math.max(0, api.text().trimEnd().length - 1);
   return api.position().offset;
 }
 

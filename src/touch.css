@@ -23,10 +23,9 @@
   :root .rp .rp-link { min-height: 44px; }
   :root .rp .chat-input textarea { min-height: 44px; padding-block: 11px; }
   :root .rd-pocket .pocket-goal summary { margin-block: 4px -12px; padding-block: 12px; }
-  :root .rd-pocket .ibtn, :root .rd-pocket .mini :is(.x, .ctl), :root .rp :is(.rp-iconbtn, .rp-link) { position: relative; }
-  :root .rd-pocket .ibtn::after, :root .rd-pocket .mini :is(.x, .ctl)::after, :root .rp :is(.rp-iconbtn, .rp-link)::after { content: ""; position: absolute; inset: -5px -4px; }
-  :root .rd-pocket .ibtn.ring::after, :root .rd-pocket .mini .x::after, :root .rp .rp-link::after { inset: -11px; }
-  :root .rd-pocket .mini .rate::after { inset: -4px -8px; }
+  :root .rd-pocket .ibtn, :root .rp :is(.rp-iconbtn, .rp-link) { position: relative; }
+  :root .rd-pocket .ibtn::after, :root .rp :is(.rp-iconbtn, .rp-link)::after { content: ""; position: absolute; inset: -5px -4px; }
+  :root .rd-pocket .ibtn.ring::after, :root .rp .rp-link::after { inset: -11px; }
   :root .chat-tools .chat-round { min-width: 44px; min-height: 44px; }
 }
 /* Where all four tabs and two whole buttons fit beside each other. */

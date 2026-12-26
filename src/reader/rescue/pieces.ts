@@ -3,8 +3,6 @@
 import { keyTerms } from "../../lib/gist";
 import type { Place } from "../../lib/search";
 import { sentences, words } from "../../lib/sentences";
-import type { KitApi } from "../kit";
-import { unitsOf } from "../units";
 
 /** A piece of this many words is read in one go; a shorter one than LEAST isn't an idea by itself. */
 const ENOUGH = 9, LEAST = 3;
@@ -73,19 +71,4 @@ export function cutAt(text: string, terms: string[]): string[] {
   let at = 0;
   for (const m of text.matchAll(finder(terms))) { out.push(text.slice(at, m.index), m[0]); at = m.index + m[0].length; }
   return [...out, text.slice(at)];
-}
-
-/** A part of the item with every paragraph on its own line (its own text runs on without breaks), and the way back to places in the item. */
-export function linesOf(api: KitApi, from: number, to: number, headings = false): { text: string; back(p: Place): Place } {
-  const all = api.text(), starts: number[] = [], places: number[] = [];
-  let text = "";
-  for (const b of unitsOf(api).blocks) {
-    if ((b.heading && !headings) || b.end <= from || b.start >= to) continue;
-    const a = Math.max(from, b.start), line = all.slice(a, Math.min(to, b.end)).replace(/\n/g, " ");
-    if (!line.trim()) continue;
-    starts.push(text.length); places.push(a);
-    text += `${line}\n`;
-  }
-  const at = (o: number) => { let i = starts.length - 1; while (i > 0 && starts[i] > o) i--; return places[i] + o - starts[i]; };
-  return { text, back: ([a, b]) => [at(a), at(b - 1) + 1] };
 }

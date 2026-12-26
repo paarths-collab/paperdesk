@@ -3,14 +3,15 @@
 // way back to places in the item. Nothing from beyond what was read is in it, so no question gives anything away.
 import type { CommandArg } from "../../lib/commands";
 import type { Place } from "../../lib/search";
-import { firstWhere } from "../../lib/values";
 import { countWords, type EngineHighlight, type KitApi } from "../kit";
+import { gather, linesOf, type Lines } from "../lines";
 import { justRead, lookingAt, readSoFar, selected, sectionHere, type Here } from "../passage";
 import type { Reader } from "../reader";
 import { unitsOf } from "../units";
 
 export type PartKind = "picked" | "here" | "all" | "marks";
-export interface Part {
+/** `text` has its paragraphs, one to a line. */
+export interface Part extends Lines {
   kind: PartKind;
   /** What it is called on the screen. */
   name: string;
@@ -19,10 +20,6 @@ export interface Part {
   /** From where to where it goes in the item. */
   start: number;
   end: number;
-  /** Its paragraphs, one to a line. */
-  text: string;
-  /** A place in `text` as a place in the item. */
-  back(p: Place): Place;
 }
 /** A part to choose; its text is only put together once it is chosen. */
 export interface Choice extends Pick<Part, "kind" | "name" | "start" | "end"> { make(): Part }
@@ -65,28 +62,6 @@ export function spotNow(r: Eyes, arg: CommandArg = {}): Spot {
     at, picked: picked && countWords(api.text().slice(...picked)) >= FEWEST_PICKED ? picked : null, fresh: !moved && !looked,
     upTo: doc.done ? api.text().length : Math.max(readSoFar(r), unitsOf(api).blockAt(at)?.end ?? 0),
   };
-}
-
-/** Pieces of the item, one to a line, and the way from a place in them back to the item. */
-function gather(pieces: { at: number; words: string }[]): Pick<Part, "text" | "back"> {
-  const from: number[] = [], to: number[] = [];
-  let text = "";
-  for (const { at, words } of pieces) {
-    if (!words.trim()) continue;
-    from.push(text.length); to.push(at);
-    text += `${words.replace(/\s/g, " ")}\n`;
-  }
-  const back = (o: number) => { const i = Math.max(0, firstWhere(0, from.length, (k) => from[k] > o) - 1); return to[i] + o - from[i]; };
-  return { text, back: ([a, b]) => [back(a), back(Math.max(a, b - 1)) + 1] };
-}
-/** The paragraphs of these stretches (only those are walked through, also in a long book). */
-function linesOf(api: KitApi, spans: readonly Place[]): Pick<Part, "text" | "back"> {
-  const all = api.text(), units = unitsOf(api);
-  return gather(spans.flatMap(([from, to]) => {
-    const out: { at: number; words: string }[] = [];
-    for (let b = units.blockAt(from); b && b.start < to; b = units.blocks[b.index + 1] ?? null) { const at = Math.max(from, b.start); out.push({ at, words: all.slice(at, Math.min(to, b.end)) }); }
-    return out;
-  }));
 }
 
 /** The part just read. When a section has only just begun, that is the one before it; a very short one that is over goes together with what came before. */

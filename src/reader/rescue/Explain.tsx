@@ -8,6 +8,7 @@ import { AiBy, AiProblem, AiWait, useAiTask } from "../../ui/AiTask";
 import { Answer } from "../../ui/Answer";
 import type { AiHelp } from "../aiHelp";
 import type { KitApi } from "../kit";
+import { linesOf } from "../lines";
 import { sectionHere, type Here } from "../passage";
 import { useReader } from "../reader";
 import { Icon } from "../shared";
@@ -17,7 +18,7 @@ import { besides, type Moment } from "./about";
 import { asNote, explainAsk, explainSpot, PASSAGE_MAX, SOON, WAYS, type Way } from "./ask";
 import { Quote, WithoutAi } from "./bits";
 import { isKeptForLater, keepForLater, noteOn } from "./keepsake";
-import { cutAt, inPieces, keyWords, linesOf } from "./pieces";
+import { cutAt, inPieces, keyWords } from "./pieces";
 import { useSlowly, type Slowly } from "./slowly";
 
 type Answers = Partial<Record<Way["id"], Known<string>>>;
@@ -118,9 +119,9 @@ function NoteButton({ done, onSave }: { done: boolean; onSave(): void }) {
 function Slow({ here, slowly }: { here: Here; slowly: Slowly }) {
   const { api, doc } = useReader();
   const { before, sentences, back, text, keys } = useMemo(() => {
-    const { lang } = unitsOf(api!), { text, back } = linesOf(api!, here.start, Math.min(here.end, here.start + PASSAGE_MAX), true);
+    const { lang } = unitsOf(api!), { text, back } = linesOf(api!, [[here.start, Math.min(here.end, here.start + PASSAGE_MAX)]]);
     // What its part and the titles over it talk about shows which words matter.
-    const s = sectionHere({ api, attention: null }, here.start), around = `${doc.title}\n${s ? linesOf(api!, s.start, Math.min(s.end, s.start + 40_000), true).text : text}`;
+    const s = sectionHere({ api, attention: null }, here.start), around = `${doc.title}\n${s ? linesOf(api!, [[s.start, Math.min(s.end, s.start + 40_000)]]).text : text}`;
     return { text, back, sentences: inPieces(text, lang), keys: keyWords(text, around, lang), before: sentenceBefore(api!, here.start) };
   }, [api, doc.title, here]);
   const reading = (p: Place) => { const [a, b] = back(p), at = slowly.word?.[0] ?? -1; return at >= a && at < b; };

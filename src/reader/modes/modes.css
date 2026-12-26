@@ -53,8 +53,6 @@
 .rd .article-body table ::highlight(kit-dim){color:currentColor}
 [data-dimmed] :is(.rd-pocket .page > h1,.rd-studio .head h1):not(:hover){opacity:.5}
 [data-dimmed] :is(.rd-pocket .page > :is(.kicker,.meta,.pocket-goal),.rd-studio .head :is(.kick,.dek,.tags,.preview-note),.rd-studio main > .goalcard):not(:hover):not(:focus-within){opacity:.68}
-/* Studio fades the other paragraphs while listening. The spotlight already does that. */
-[data-modes~="spotlight"] .rd-studio .article-body :is(p,h2,li,figure,aside){opacity:1!important}
 /* Browsers that can't draw on text: whole paragraphs. What lies in a quote or a list that has faded doesn't fade again. */
 @supports not selector(::highlight(kit-dim)){
   .article-body .kit-guide{background:color-mix(in srgb,var(--ink) 9%,transparent)}

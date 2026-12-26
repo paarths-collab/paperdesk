@@ -4,10 +4,10 @@ import type { CommandArg } from "../../lib/commands";
 import type { Place } from "../../lib/search";
 import type { Highlight } from "../../lib/types";
 import type { KitApi } from "../kit";
+import { linesOf } from "../lines";
 import { justRead, lookingAt, passageHere, readSoFar, sectionHere, selected, type Here } from "../passage";
 import type { Reader } from "../reader";
 import { unitsOf, type Block } from "../units";
-import { linesOf } from "./pieces";
 
 type Eyes = Pick<Reader, "api" | "attention">;
 export interface Moment {
@@ -29,7 +29,7 @@ function paragraphFrom({ blocks }: { blocks: Block[] }, from: Block): Block {
 }
 
 /** A passage with its paragraphs on lines of their own (words selected in a table or a caption have none). */
-const passageOf = (api: KitApi, p: Here): Here => ({ ...p, text: linesOf(api, p.start, p.end, true).text.replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").trim() || p.text });
+const passageOf = (api: KitApi, p: Here): Here => ({ ...p, text: linesOf(api, [[p.start, p.end]]).text.replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").trim() || p.text });
 const whole = (api: KitApi, b: Block): Here | null => { const p = passageHere({ api, attention: null }, { offset: b.start, end: b.end }); return p?.text ? passageOf(api, p) : null; };
 
 /** Null when there is no text to help with. `held` are words that were selected when the button was pressed (some browsers let go of them then). */

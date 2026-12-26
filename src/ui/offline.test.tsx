@@ -82,6 +82,8 @@ describe("without a connection", () => {
   it("an answer that didn't come is explained, not reported as a fault", async () => {
     const problem = { code: "network" as const, message: "Couldn't reach Paperdesk's server for AI." };
     expect(explainProblem(problem).title).not.toContain("offline");
+    expect(explainProblem({ ...problem, message: `${problem.message} Check your internet connection and try again.` })).toMatchObject({ title: "Couldn’t reach Paperdesk’s server", detail: "Check your internet connection and try again." }); // not the same words twice
+    expect(explainProblem({ code: "server", message: "The AI is busy." }).detail).toBe("The AI is busy.");
     online = false;
     expect(explainProblem(problem)).toEqual({ title: "You’re offline", detail: "AI works again when you’re connected.", retry: true });
     expect(explainProblem({ code: "limit", message: "" }).title).not.toContain("offline");

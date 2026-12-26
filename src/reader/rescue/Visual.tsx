@@ -6,6 +6,7 @@ import { askOnce, known, readData } from "../../lib/once";
 import { AiBy, AiProblem, AiWait, useAiTask } from "../../ui/AiTask";
 import type { AiHelp } from "../aiHelp";
 import type { KitApi } from "../kit";
+import { linesOf } from "../lines";
 import { sectionHere, type Here } from "../passage";
 import { useReader } from "../reader";
 import { Icon } from "../shared";
@@ -17,13 +18,12 @@ import { PASSAGE_MAX, SOON, visualAsk, visualSpot } from "./ask";
 import { WithoutAi } from "./bits";
 import { Diagram } from "./Diagram";
 import { outline } from "./outline";
-import { linesOf } from "./pieces";
 
 /** The part being read, up to where they are. Null when that is hardly more than the passage itself. */
 function partOf(api: KitApi, moment: Moment): Here | null {
   const s = sectionHere({ api, attention: null }, moment.passage.start);
   if (!s) return null;
-  const end = Math.min(s.end, Math.max(moment.upTo, moment.passage.end)), start = Math.max(s.start, end - PASSAGE_MAX), { text } = linesOf(api, start, end);
+  const end = Math.min(s.end, Math.max(moment.upTo, moment.passage.end)), start = Math.max(s.start, end - PASSAGE_MAX), { text } = linesOf(api, [[start, end]], false);
   return text.trim().length > moment.passage.text.length * 1.2 ? { start, end, text: text.trim(), section: s.el ? s.title : "" } : null;
 }
 

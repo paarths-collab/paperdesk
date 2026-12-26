@@ -71,8 +71,10 @@ const SETTINGS_HREF = "#/settings?section=ai";
 export function explainProblem(p: Problem): { title: string; detail: string; retry: boolean; link?: { href: string; label: string } } {
   if (p.code === "network" && !isOnline()) return { title: "You’re offline", detail: "AI works again when you’re connected.", retry: true };
   const code: AiErrorCode = TITLE[p.code] ? p.code : "server", title = TITLE[code]!;
+  // A message that begins with what the title says would say it twice.
+  const straight = (s: string) => s.replace(/’/g, "'"), said = p.message && !straight(p.message).startsWith(straight(title)) ? p.message : "";
   return {
-    title, detail: p.message && p.message !== title ? p.message : DETAIL[code] ?? DETAIL.server, retry: code === "network" || code === "server",
+    title, detail: said || (DETAIL[code] ?? DETAIL.server), retry: code === "network" || code === "server",
     ...(code === "off" || code === "not-set-up" ? { link: { href: SETTINGS_HREF, label: "Open Settings" } } : code === "unauthorized" ? { link: { href: "#/settings?section=devices", label: "API access settings" } } : {}),
   };
 }

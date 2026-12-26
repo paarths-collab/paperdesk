@@ -4,7 +4,7 @@ import { create, type KitApi } from "../kit";
 import { installDomStubs } from "../test-env";
 import { layout, type Look } from "./diagram";
 import { outline, short } from "./outline";
-import { cutAt, inPieces, keyWords, linesOf, strongTerms } from "./pieces";
+import { cutAt, inPieces, keyWords, strongTerms } from "./pieces";
 
 const cut = (text: string, lang?: string) => inPieces(text, lang).map((s) => s.map((p) => text.slice(...p)));
 
@@ -77,27 +77,5 @@ describe("an outline without AI", () => {
     expect(short("People who close the book and try to remember do better, although rereading feels more useful.", 70)).toBe("People who close the book and try to remember do better…");
     expect(short("short  one")).toBe("short one");
     expect(short("x".repeat(300))).toHaveLength(151);
-  });
-});
-
-describe("a part of the item on lines", () => {
-  let api: KitApi;
-  beforeEach(() => {
-    installDomStubs();
-    document.body.innerHTML = "<article><p>One stops.</p><p>Two goes on.</p><h2>Title</h2><ul><li>Three</li><li>  </li></ul></article>";
-    api = create({ root: document.querySelector("article")!, docId: "d" });
-  });
-  afterEach(() => api.destroy());
-  it("puts every paragraph on its own line and knows the way back", () => {
-    const { text, back } = linesOf(api, 0, 1000);
-    expect(text).toBe("One stops.\nTwo goes on.\nThree\n");
-    const at = text.indexOf("goes");
-    expect(api.text().slice(...back([at, at + 4]))).toBe("goes");
-    expect(api.text().slice(...back([text.indexOf("Three"), text.indexOf("Three") + 5]))).toBe("Three");
-    expect(linesOf(api, 0, 1000, true).text).toContain("\nTitle\n");
-  });
-  it("takes only what is asked for", () => {
-    const from = api.text().indexOf("Two") + 4;
-    expect(linesOf(api, from, from + 4).text).toBe("goes\n");
   });
 });
