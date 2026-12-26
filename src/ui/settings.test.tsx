@@ -106,10 +106,10 @@ describe("Settings", () => {
     expect(deps.setSettings).toHaveBeenCalledWith({ mode: "eyesafe" });
     await click(byText(el, '[aria-label="Reading look"] button', "Studio"));
     expect(deps.setSettings).toHaveBeenCalledWith({ look: "studio" });
-    await click(el.querySelector('.pick[aria-label^="Lavender"]')); // remove one of the five
+    await click(byText(el, ".pick", "Lavender 5")); // remove one of the five
     expect(deps.setSettings).toHaveBeenCalledWith({ colors: ["yellow", "mint", "blue", "pink"] });
     vi.mocked(deps.setSettings).mockClear();
-    await click(el.querySelector('.pick[aria-label="Coral"]')); // there is room for a sixth
+    await click(byText(el, ".pick", "Coral")); // there is room for a sixth
     expect(deps.setSettings).toHaveBeenCalledWith({ colors: ["yellow", "mint", "blue", "pink", "purple", "coral"] });
   });
 

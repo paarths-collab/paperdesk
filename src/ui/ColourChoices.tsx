@@ -20,7 +20,7 @@ export function ToneCards({ tones, value, label, onPick }: { tones: Tone[]; valu
   );
 }
 
-/** All ten highlighters as marked words; tap to add or remove from the menu (1 to 5, in the order picked). */
+/** All ten highlighters as marked words; tap to add or remove from the menu (numbered in the order picked). */
 export function HighlightPicker({ colors, onColors, toast }: { colors: string[] | undefined; onColors(colors: string[]): void; toast(message: string): void }) {
   const chosen = validColors(colors);
   return (
@@ -29,7 +29,7 @@ export function HighlightPicker({ colors, onColors, toast }: { colors: string[] 
         {HL_COLORS.map(({ id, name }) => {
           const at = chosen.indexOf(id);
           return (
-            <button key={id} type="button" className="pick" aria-pressed={at >= 0} aria-label={at < 0 ? name : `${name}, ${at + 1}`}
+            <button key={id} type="button" className="pick" aria-pressed={at >= 0}
               style={{ "--hl": `var(--hl-${id})`, "--sw": `var(--sw-${id})` } as CSSProperties}
               onClick={() => {
                 const r = toggleColor(chosen, id);
@@ -37,7 +37,7 @@ export function HighlightPicker({ colors, onColors, toast }: { colors: string[] 
                 else onColors(r.colors);
               }}>
               <span>{name}</span>
-              {at >= 0 && <b>{at + 1}</b>}
+              {at >= 0 && <>{" "}<b>{at + 1}</b></>}
             </button>
           );
         })}
