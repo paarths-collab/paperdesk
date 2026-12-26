@@ -63,17 +63,39 @@ export function answersFor(text: string): number {
 export class WrongParts extends Error {}
 export const numbered = (parts: readonly string[]) => parts.map((p, i) => `[${i + 1}] ${p}`).join("\n\n");
 
+/** So many requests one selection may take: about 8,000 words. */
+export const MOST_ANSWERS = 10;
+/** How many requests are still to be made for a text whose earlier pieces may have been kept. */
+export async function answersLeft(docId: string, target: Target, text: string): Promise<number> {
+  const pieces = piecesOf(text);
+  let waiting: { text: string }[] = [], n = 0;
+  for (const piece of pieces) if (pieces.length === 1 || !(await keptPart(docId, target, piece))) waiting.push({ text: piece });
+  for (; waiting.length; n++) waiting = waiting.slice(batchOf(waiting).length);
+  return n;
+}
+
 /** One answer for each paragraph, asked once more when the number is wrong. `context` builds what may be sent. A very long
- *  paragraph may take more than one request, so that nothing is cut off on the way. */
-export async function askParts(texts: readonly string[], target: Target, context: (quoted: string) => AiContext[], signal: AbortSignal, lang?: string): Promise<{ parts: string[]; by: string }> {
-  const cut = texts.map((t) => piecesOf(t, lang)), answers: string[] = [];
-  let waiting = cut.flat().map((text) => ({ text })), by = "";
+ *  paragraph may take more than one request, so that nothing is cut off on the way. With `docId`, each piece of such a
+ *  text is kept as it comes: when a later request fails, trying again goes on from there. */
+export async function askParts(texts: readonly string[], target: Target, context: (quoted: string) => AiContext[], signal: AbortSignal, lang?: string, docId?: string): Promise<{ parts: string[]; by: string }> {
+  const cut = texts.map((t) => piecesOf(t, lang)), all = cut.flat(), answers: string[] = [];
+  const keeping = docId !== undefined && all.length > texts.length;
+  let by = "", waiting: { text: string; at: number }[] = [];
+  for (const [at, text] of all.entries()) {
+    const old = keeping ? await keptPart(docId, target, text) : undefined;
+    if (old) { answers[at] = old.text; by = old.by; } else waiting.push({ text, at });
+  }
   while (waiting.length) {
-    const some = batchOf(waiting).map((w) => w.text);
-    waiting = waiting.slice(some.length);
+    const batch = batchOf(waiting), some = batch.map((w) => w.text);
+    waiting = waiting.slice(batch.length);
     for (let attempt = 0; ; attempt++) {
       const out = await askData("translate", { prompt: promptFor(target), context: context(numbered(some)), signal });
-      if (out.data.parts.length === some.length && out.data.parts.every((p) => p.trim())) { answers.push(...out.data.parts); by = out.by; break; }
+      if (out.data.parts.length === some.length && out.data.parts.every((p) => p.trim())) {
+        by = out.by;
+        batch.forEach((w, i) => { answers[w.at] = out.data.parts[i]; });
+        if (keeping) await keepParts(docId, target, batch.map((w, i) => [w.text, out.data.parts[i]]), by).catch(() => {});
+        break;
+      }
       if (attempt) throw new WrongParts("The AI didn’t give an answer for each paragraph.");
     }
   }

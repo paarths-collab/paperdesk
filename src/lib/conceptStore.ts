@@ -26,6 +26,8 @@ export type MapItem = Pick<Doc, "id" | "title" | "kind" | "lang" | "tags" | "noA
 interface Entry { v: number; t: string[]; r?: number }
 /** So much more of a story is read before it is looked at again. */
 const MORE = 0.1;
+/** Gone back further than this in a story: what was taken from beyond is put away. */
+const BACK = 0.02;
 
 let seen: { db: ReaderDB; rev: unknown; all: Promise<MapItem[]> } | null = null;
 /** Every item, without its text: read again only when an item has changed, in this tab or another. */
@@ -60,7 +62,7 @@ export function termsOf(text: string, lang?: string): string[] {
 
 /** Are its words still to be picked out: it is new or changed, or a story has been read a good deal further. */
 const isStale = (i: MapItem, e: Entry | undefined) =>
-  !e || e.v !== i.updatedAt || (canSpoil(i) ? e.r === undefined || i.progress - e.r >= MORE : e.r !== undefined);
+  !e || e.v !== i.updatedAt || (canSpoil(i) ? e.r === undefined || i.progress - e.r >= MORE || e.r - i.progress > BACK : e.r !== undefined);
 /** The words of an item. Those of a story only come from what has been read, so that none of them gives it away. */
 function entryOf(doc: Doc): Entry {
   if (!canSpoil(doc)) return { v: doc.updatedAt, t: termsOf(doc.text, doc.lang) };
@@ -117,17 +119,21 @@ async function index() {
 }
 
 /** The kept rows of the map in one look: those of the whole library, and by item what the AI said and how much of the
- *  item it was given. */
-async function keptRows(): Promise<{ rows: Kept[]; ai: Map<string, AiIdeas>; readAt: Map<string, number> }> {
-  const rows: Kept[] = [], ai = new Map<string, AiIdeas>(), readAt = new Map<string, number>();
+ *  item it was given (`readAt`) and where the person was then (`place`). */
+async function keptRows() {
+  const rows: Kept[] = [], ai = new Map<string, AiIdeas>(), readAt = new Map<string, number>(), place = new Map<string, number>();
   await db().kept.each((k) => {
     if (k.kind !== KIND || k.deleted) return;
     if (!k.docId) return void rows.push(k);
-    if (k.key === "read") return void readAt.set(k.docId, Number((k.data as { upTo?: unknown })?.upTo));
+    if (k.key === "read") {
+      const { upTo, at } = (k.data ?? {}) as { upTo?: unknown; at?: unknown };
+      readAt.set(k.docId, Number(upTo));
+      return void place.set(k.docId, Number(at ?? upTo));
+    }
     const data = k.data as AiIdeas;
     if (!k.key && Array.isArray(data?.concepts) && Array.isArray(data?.links)) ai.set(k.docId, { concepts: data.concepts, links: data.links, by: k.by });
   });
-  return { rows, ai, readAt };
+  return { rows, ai, readAt, place };
 }
 const editsOf = (rows: Kept[]) => new Map(rows.filter((r) => r.key.startsWith("edit:")).map((r) => [r.key.slice(5), r.data as IdeaEdit]));
 
@@ -147,7 +153,7 @@ export interface MapData {
 }
 /** The map as it can be drawn from what is kept now. */
 export async function readMap(): Promise<MapData> {
-  const items = await mapItems(), { rows, ai, readAt } = await keptRows(), highlights = await allHighlights(), notes = await listNotes();
+  const items = await mapItems(), { rows, ai, readAt, place } = await keptRows(), highlights = await allHighlights(), notes = await listNotes();
   // Picking the words out of thousands of passages is done in small steps, so the screen stays awake.
   let since = Date.now();
   for (const text of [...highlights.map(wordsOfMark), ...notes.map(wordsOfNote)]) {
@@ -155,8 +161,12 @@ export async function readMap(): Promise<MapData> {
     if (Date.now() - since > 40) { await Dexie.waitFor(pause()); since = Date.now(); }
   }
   const have = indexOf(rows), edits = editsOf(rows);
+  // In a story, what the AI found further on than the person is now (gone back, or marked unread) waits until they are
+  // there again. It stays kept, and counts as asked.
+  const shown = new Map(ai);
+  for (const i of items) if (canSpoil(i) && (place.get(i.id) ?? 1) - i.progress > BACK) shown.delete(i.id);
   const input: Input = {
-    items, ai, highlights, edits,
+    items, ai: shown, highlights, edits,
     terms: new Map([...have].map(([id, e]) => [id, e.t])),
     notes: notes.map((n) => ({ id: n.id, title: n.title, text: n.text, tags: n.tags, links: linksInDoc(n.doc) })),
   };
@@ -195,7 +205,7 @@ export async function findIdeas(docId: string, signal?: AbortSignal, fresh?: boo
   if (share === "passage") throw Object.assign(new Error(SELECTION_ONLY), { code: "off" });
   if (reading.upTo === 0 || !doc.text.trim()) return "skipped"; // a story not begun: nothing of it has been read
   const { kept } = await askOnce("concepts", { docId, key: "" }, { prompt: "List the ideas in this text.", context: articleContext(share, reading), signal }, fresh);
-  if (!kept) await keep(docId, KIND, "read", { upTo: reading.upTo === undefined ? 1 : reading.upTo / reading.text.length }).catch(() => {});
+  if (!kept) await keep(docId, KIND, "read", { upTo: reading.upTo === undefined ? 1 : reading.upTo / reading.text.length, at: doc.done ? 1 : doc.progress }).catch(() => {});
   return "found";
 }
 

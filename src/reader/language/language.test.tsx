@@ -2,7 +2,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../../lib/db";
-import { askParts, batchOf, keepParts, keptPart, piecesOf, translatedByBrowser, WrongParts, type Target } from "../../lib/translate";
+import { answersFor, answersLeft, askParts, batchOf, keepParts, keptPart, piecesOf, translatedByBrowser, WrongParts, type Target } from "../../lib/translate";
 import { getKept, keep } from "../../lib/study";
 import { selectWords, showPart, typeInto, type Shown, type ShowOptions } from "../test-reader";
 import { besideOf, put, takeAll } from "./beside";
@@ -222,6 +222,32 @@ describe("translations beside the text", () => {
 });
 
 describe("what is sent and kept", () => {
+  const long = Array.from({ length: 400 }, (_, i) => `Sentence number ${i} says something about reading.`).join(" ");
+  const quoted = (q: string) => [{ label: "", title: "", text: q }];
+  it("keeps each piece of a long selection, and goes on from there after a failure", async () => {
+    const all = answersFor(long);
+    expect(all).toBeGreaterThan(3);
+    let n = 0;
+    ai.asked.mockImplementation(async () => { if (++n === all) throw new Error("network"); return { by: "T", data: { parts: [`fr ${n}`] } }; });
+    const go = () => askParts([long], HINDI, quoted, new AbortController().signal, undefined, "long");
+    await expect(go()).rejects.toThrow("network");
+    expect(await answersLeft("long", HINDI, long)).toBe(1);
+    ai.asked.mockClear().mockResolvedValue({ by: "T", data: { parts: ["end"] } });
+    expect((await go()).parts).toEqual([[...Array.from({ length: all - 1 }, (_, i) => `fr ${i + 1}`), "end"].join(" ")]);
+    expect(ai.asked).toHaveBeenCalledTimes(1);
+  });
+  it.each([
+    ["more than one press may take", 0, 3000, "is the most"],
+    ["more than is left today", 98, 400, "you have 2 left today"],
+  ])("does not start on %s", async (_what, used, sentences, says) => {
+    ai.used = used;
+    await show({ html: `<p>${"This is one sentence of a long passage to translate. ".repeat(sentences).trim()}</p>` });
+    await s!.act(() => selectWords(s!.page, s!.api.text()));
+    await s!.run("translate");
+    await wait();
+    expect(document.body.textContent).toContain(says);
+    expect(document.querySelector("[role=\"dialog\"] .rx-btn.is-main")).toBeNull();
+  });
   it("cuts a very long paragraph into sentences and joins the answers again", async () => {
     const long = "This is one sentence of a long paragraph. ".repeat(300).trim();
     expect(piecesOf(long).length).toBeGreaterThan(2);

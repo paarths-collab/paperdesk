@@ -33,6 +33,11 @@ const NOT = new Set(("i the a an he she it its they them we you yes no oh ah but
 
 /** A name's words without the titles: "Mrs. Long" is "Long". */
 export const partsOf = (name: string): string[] => name.split(/\s+/).filter((w) => w && !ONLY_TITLE.test(w.replace(/\.$/, "")));
+const isTitle = (w: string) => ONLY_TITLE.test(w.replace(/\.$/, ""));
+/** A name's own words: those of `partsOf` without "de", "van" and the like. */
+export const ownWords = (name: string): string[] => partsOf(name).filter((w) => !/^\p{Ll}/u.test(w));
+/** What two ways of writing one name have in common: case, accents, kind of apostrophe and the dot after a title don't count. */
+export const nameKey = (name: string): string => fold(name).trim().split(/\s+/).map((w) => (w.endsWith(".") && new RegExp(`^(?:${TITLE})\\.$`, "iu").test(w) ? w.slice(0, -1) : w)).join(" ");
 
 const bare = (s: string) => s.replace(/[’']s$/u, "").replace(/\s+/g, " ");
 /** Does a sentence begin here? Only spaces and opening marks lie between it and the end of the one before. */
@@ -117,25 +122,56 @@ export async function findPeople(text: string, blocks: readonly Span[], upTo: nu
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 const capitals = /[\p{Lu}\p{Lt}]/u;
-/** A name as it may be written: as picked, all in capitals, and (picked from a heading in capitals) as usual. */
+/** Without accents and with straight apostrophes, capitals kept, and as long as before: places stay where they were. */
+const unmarked = (s: string) => s.replace(/[\u00c0-\u024f\u1e00-\u1eff]/g, (c) => c.normalize("NFD")[0]).replace(/[\u2018\u2019\u02bc]/g, "'");
+/** A name as it may be written: as picked, with a capital first ("Van Gogh" begins a sentence), all in capitals, and (picked from a heading in capitals) as usual. */
 function spellings(name: string): string[] {
-  const loud = name.toUpperCase(), usual = name === loud ? name.toLowerCase().replace(/(?<![\p{L}\p{M}’'])\p{L}/gu, (c) => c.toUpperCase()) : name;
-  return [...new Set([name, loud, usual])];
+  const loud = name.toUpperCase(), usual = name === loud ? name.toLowerCase().replace(/(?<![\p{L}\p{M}'])\p{L}/gu, (c) => c.toUpperCase()) : name;
+  return [...new Set([name, name.charAt(0).toUpperCase() + name.slice(1), loud, usual])];
+}
+/** Scripts written without spaces between words, or with endings stuck to names: a name there has no word edges. */
+const JOINED = "[\\p{scx=Han}\\p{scx=Hiragana}\\p{scx=Katakana}\\p{scx=Hangul}\\p{scx=Thai}\\p{scx=Lao}\\p{scx=Khmer}\\p{scx=Myanmar}]";
+const joined = new RegExp(JOINED, "u"), letter = `(?!${JOINED})[\\p{L}\\p{M}]`;
+function pattern(name: string): string {
+  const body = name.split(/\s+/).map((w) => (isTitle(w) ? `${escape(w.replace(/\.$/, ""))}\\.?` : escape(w))).join("\\s+");
+  return `${joined.test(name.charAt(0)) ? "" : `(?<!${letter})`}${body}${joined.test(name.slice(-1)) ? "" : `(?!${letter})`}`;
 }
 /**
  * Every mention of any of these names before `upTo`: how a name someone picked is looked for, in any script. A name
  * with a capital is only found with it, so that Will is not "it will". One without (another script, or picked in small
- * letters) is found either way.
+ * letters) is found either way. Accents, kind of apostrophe and the dot after a title make no difference.
  */
 export function mentionsOf(text: string, names: readonly string[], upTo: number): Span[] {
-  const list = names.map((n) => n.trim()).filter((n) => /\p{L}/u.test(n)).sort((a, b) => b.length - a.length);
-  const read = text.slice(0, Math.max(0, upTo));
+  const list = names.map((n) => unmarked(n).trim()).filter((n) => /\p{L}/u.test(n)).sort((a, b) => b.length - a.length);
+  const read = unmarked(text.slice(0, Math.max(0, upTo)));
   const find = (some: readonly string[], flags: string): Span[] => (some.length
-    ? Array.from(read.matchAll(new RegExp(`(?<![\\p{L}\\p{M}])(?:${some.map((n) => escape(n).replace(/\s+/g, "\\s+")).join("|")})(?![\\p{L}\\p{M}])`, flags)), (m) => ({ start: m.index, end: m.index + m[0].length }))
+    ? Array.from(read.matchAll(new RegExp(some.map(pattern).join("|"), flags)), (m) => ({ start: m.index, end: m.index + m[0].length }))
     : []);
   const found = [...find(list.filter((n) => capitals.test(n)).flatMap(spellings), "gu"), ...find(list.filter((n) => !capitals.test(n)), "giu")];
   let end = 0;
   return found.sort((a, b) => a.start - b.start || b.end - a.end).filter((m) => m.start >= end && (end = m.end) > 0);
+}
+
+/**
+ * The words before `upTo` that look like this one with another ending, as names have in Russian or Finnish: it begins
+ * the same, all but the last two letters, and is not much longer. Only for a word with a capital and four letters or more.
+ */
+export function formsOf(text: string, word: string, upTo: number): string[] {
+  const base = fold(word);
+  if (base.length < 4 || !/^\p{Lu}/u.test(word)) return [];
+  const stem = base.slice(0, Math.max(3, base.length - 2)), forms = new Set<string>();
+  for (const [w] of text.slice(0, upTo).matchAll(/(?<![\p{L}\p{M}])\p{Lu}[\p{L}\p{M}]*/gu)) if (w.length <= base.length + 3 && fold(w).startsWith(stem)) forms.add(w);
+  return [...forms];
+}
+
+/** What a full name the text never writes as it is goes by there: without its title, the first name, the surname, or one of those with another ending. */
+export function standsFor(text: string, name: string, upTo: number): string[] {
+  const own = ownWords(name), first = own[0], last = own[own.length - 1];
+  if (!first) return [];
+  const found = [partsOf(name).join(" "), first, last].find((n) => mentionsOf(text, [n], upTo).length);
+  if (found) return [found];
+  const surname = formsOf(text, last, upTo);
+  return surname.length ? surname : formsOf(text, first, upTo);
 }
 
 /** The sentence a mention stands in. */
@@ -177,17 +213,17 @@ export function appearsWith(person: Person, all: readonly Person[], blocks: read
 export interface ByHand { joins: string[][]; apart: string[] }
 export function byHand(people: readonly Person[], text: string, upTo: number, { joins, apart }: ByHand): Person[] {
   let out: Person[] = people.map((p) => ({ ...p, also: [...p.also], mentions: [...p.mentions] }));
-  const names = (p: Person) => [p.name, ...p.also].map(fold);
+  const names = (p: Person) => [p.name, ...p.also].map(nameKey);
   for (const name of apart) {
-    const owner = out.find((p) => p.also.some((n) => fold(n) === fold(name)));
+    const owner = out.find((p) => p.also.some((n) => nameKey(n) === nameKey(name)));
     if (!owner) continue;
     const taken = mentionsOf(text, [name], upTo), starts = new Set(taken.map((m) => m.start));
-    owner.also = owner.also.filter((n) => fold(n) !== fold(name));
+    owner.also = owner.also.filter((n) => nameKey(n) !== nameKey(name));
     owner.mentions = owner.mentions.filter((m) => !starts.has(m.start));
     out.push({ name, also: [], mentions: taken });
   }
   for (const group of joins) {
-    const same = out.filter((p) => names(p).some((n) => group.some((g) => fold(g) === n)));
+    const same = out.filter((p) => names(p).some((n) => group.some((g) => nameKey(g) === n)));
     if (same.length < 2) continue;
     const [into, ...rest] = same.sort((a, b) => b.mentions.length - a.mentions.length);
     rest.forEach((p) => join(into, p));
