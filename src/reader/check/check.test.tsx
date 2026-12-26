@@ -2,6 +2,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AiError, type AiRequest } from "../../lib/ai";
+import { db } from "../../lib/db";
 import { moodOf } from "../../lib/presets";
 import { firstReview } from "../../lib/recall";
 import * as study from "../../lib/study";
@@ -416,6 +417,8 @@ describe("with AI", () => {
 
 describe("the flashcards that are due", () => {
   const DAY = 86_400_000;
+  // Cards answered today count against today's share, whichever item they are from: each test starts with none.
+  beforeEach(() => db().cards.clear());
   const due = async () => {
     const old = { docId: s.r.doc.id, due: Date.now() - DAY, step: 1, reviews: 2, right: 1 };
     await study.addCards([
@@ -479,6 +482,19 @@ describe("the flashcards that are due", () => {
     expect(words(".pc-ask")).toBe("clauses");
   });
 
+  it("shows two buttons for a missed card asked once more, also with the plan that adapts", async () => {
+    await show(<Check />, { settings: { recall: { ...SETTINGS.recall, plan: "adaptive" } } });
+    await due();
+    for (const id of ["b", "c", "d"]) await study.removeCard(`${s.r.doc.id}-${id}`);
+    await s.run("check", { text: "due" });
+    await key(" ");
+    await key("1");
+    await press("Ask me the missed one again");
+    await key(" ");
+    expect(buttons().slice(-2)).toEqual(["Again10 min1", expect.stringMatching(/^Got it/)]);
+    expect(s.button("Hard")).toBeFalsy();
+  });
+
   it("says when none are due, and offers the part just read instead", async () => {
     await show(<Check />);
     await s.run("check", { text: "due" });
@@ -487,14 +503,23 @@ describe("the flashcards that are due", () => {
     expect(title()).toBe("What do you remember?");
   });
 
-  it("follows the plan for reviews that was chosen, and asks a few at a time", async () => {
+  it("asks no more than the most cards a day, and leaves the rest for another day", async () => {
     await show(<Check />, { settings: { recall: { ...SETTINGS.recall, perDay: 3 } } });
     await due();
     await s.run("check", { text: "due" });
     expect(words(".ck-at")).toBe("1 of 3");
     for (let i = 0; i < 3; i++) { await key(" "); if (!s.button("Good")) await press("Show the answer"); await key("3"); }
-    await press("One more is waiting");
-    expect(words(".ck-at")).toBe("1 of 1");
+    expect(s.button("One more is waiting")).toBeNull();
+    await s.run("check", { text: "due" });
+    expect(title()).toBe("No flashcards are due now.");
+  });
+
+  it("asks no more than what is left of today’s share, also of cards answered somewhere else", async () => {
+    await show(<Check />, { settings: { recall: { ...SETTINGS.recall, perDay: 3 } } });
+    await due();
+    await study.addCards([1, 2, 3].map((i) => ({ id: `other-${i}`, docId: "other", front: "Q", back: "A", last: Date.now(), reviews: 1, due: Date.now() + DAY })));
+    await s.run("check", { text: "due" });
+    expect(title()).toBe("No flashcards are due now.");
   });
 
   it("goes on when a card was removed elsewhere", async () => {

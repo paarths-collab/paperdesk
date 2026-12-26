@@ -113,4 +113,11 @@ describe("the answer buttons", () => {
     expect(onGrade).toHaveBeenCalledWith("easy");
     expect(el.querySelector('[role="group"]')!.getAttribute("aria-label")).toBe("How well did you know it?");
   });
+
+  it("are two when Hard, Good and Easy would do the same", async () => {
+    const onGrade = vi.fn(), el = await render(<GradeButtons one when={(g) => (g === "again" ? "today" : "tomorrow")} main="hard" onGrade={onGrade} />);
+    expect([...el.querySelectorAll("button")].map((b) => [text(b.querySelector("b")), text(b.querySelector("small")), b.getAttribute("aria-keyshortcuts"), b.className])).toEqual([["Again", "today", "1", ""], ["Got it", "tomorrow", "2 3 4", "is-main"]]);
+    await click(byText(el, "button", "Got it"));
+    expect(onGrade).toHaveBeenCalledWith("good");
+  });
 });

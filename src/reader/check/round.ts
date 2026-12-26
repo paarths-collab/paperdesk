@@ -23,6 +23,8 @@ export interface Round {
   /** The answer to the one that is asked now is showing. */
   shown: boolean;
   tried: string[];
+  /** The missed flashcards, asked once more straight away. */
+  onceMore?: boolean;
 }
 
 export const newRound = (kind: Round["kind"], asks: Ask[]): Round => ({ kind, asks, answers: [], shown: false, tried: [] });

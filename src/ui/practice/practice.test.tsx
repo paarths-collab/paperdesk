@@ -4,6 +4,10 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../deps", async () => (await import("./test-practice")).realDeps());
 import { db } from "../../lib/db";
+import type { Highlight } from "../../lib/types";
+import { makeCards, takeBack } from "../../reader/after/made";
+import { plainPassage } from "../../reader/after/make";
+import { passageIn } from "./FromHighlights";
 import { daysLater } from "../../lib/recall";
 import { byText, cleanup, click, render, type } from "../test-utils";
 import * as deps from "../deps";
@@ -87,7 +91,7 @@ describe("before", () => {
 
   it("says what to do when there is nothing for a choice", async () => {
     await put([card()], [{ id: "d1", title: "Why we sleep" }]);
-    for (const [hash, title, how] of [["only=words", "No words yet", "Look up a word while you read"], ["only=missed", "Nothing missed lately", "Cards you didn’t know in the last week show up here."], ["doc=d1", "No cards from here yet", "Highlight something worth remembering in it"]]) {
+    for (const [hash, title, how] of [["only=words", "No words yet", "Look up a word while you read"], ["only=missed", "Nothing missed lately", "Cards you didn’t know in the last week show up here."], ["doc=d1", "No cards from here yet", "mark something and choose “New”"]]) {
       const el = await open(`#/practice?${hash}`);
       expect(text(el.querySelector("h2"))).toBe(title);
       expect(text(el.querySelector(".pr-now"))).toContain(how);
@@ -117,11 +121,78 @@ describe("before", () => {
     expect(at(el)).toBe("1 of 10");
   });
 
+  it("makes flashcards from what is marked already, when there are no cards yet", async () => {
+    const words = "Sleep matters. During deep sleep the brain replays what happened during the day. Then it rests.", quote = "During deep sleep the brain replays what happened during the day.";
+    await put([], [{ id: "d1", title: "Why we sleep", text: words, openedAt: 5 }]);
+    const mark = (id: string, color: string, extra = {}) => ({ id, docId: "d1", color, text: quote, start: words.indexOf(quote), end: words.indexOf(quote) + quote.length, note: "", prefix: "", suffix: "", created: 1, updatedAt: 1, deleted: false, ...extra });
+    await db().highlights.bulkPut([mark("h1", "yellow"), mark("h2", "coral"), mark("h3", "yellow", { docId: "gone" })]);
+    const el = await open();
+    await until(() => button(el, "Make flashcards from your highlights"));
+    await click(button(el, "Make flashcards from your highlights"));
+    await until(() => el.querySelector(".note-undo"));
+    const cards = await db().cards.toArray();
+    expect(cards.map((c) => [c.id, c.kind, c.highlightId, c.due > now()])).toEqual([["h1:card", "cloze", "h1", true]]);
+    expect(cards[0].context).toContain("Sleep matters.");
+    expect(text(el.querySelector(".note-undo"))).toContain("1 flashcard made");
+    await click(button(el, "Undo"));
+    await until(() => el.textContent!.includes("1 flashcard removed"));
+    expect((await db().cards.get("h1:card"))!.deleted).toBe(true);
+  });
+
+  it("takes every card back, however long a batch took to work out", async () => {
+    const marks = [1, 2, 3].map((i) => ({ id: `s${i}`, docId: "d1" }) as Highlight);
+    const p = (h: Highlight) => ({ ...plainPassage(`Sleep keeps memory number ${h.id}.`, "", "en"), before: "", after: "" });
+    // Each card takes three seconds to work out, as a batch does on a slow phone.
+    const done = await makeCards(marks, (h) => { later(3000); return { does: "new", p: p(h) }; }, "Why we sleep");
+    expect((await Promise.all(done.map(takeBack))).filter((m) => m.card)).toHaveLength(3);
+    expect((await db().cards.toArray()).map((c) => c.deleted)).toEqual([true, true, true]);
+  });
+
+  it("says how many it really took back", async () => {
+    const words = "Sleep matters. The brain replays the day. Then it rests.", quotes = ["The brain replays the day.", "Then it rests."];
+    await put([], [{ id: "d1", title: "Why we sleep", text: words, openedAt: 5 }]);
+    await db().highlights.bulkPut(quotes.map((q, i) => ({ id: `h${i}`, docId: "d1", color: "yellow", text: q, start: words.indexOf(q), end: words.indexOf(q) + q.length, note: "", prefix: "", suffix: "", created: 1, updatedAt: 1, deleted: false })));
+    const el = await open();
+    await until(() => button(el, "Make flashcards from your highlights"));
+    await click(button(el, "Make flashcards from your highlights"));
+    await until(() => el.querySelector(".note-undo"));
+    await db().cards.update("h0:card", { reviews: 1 }); // answered somewhere else meanwhile
+    await click(button(el, "Undo"));
+    await until(() => el.textContent!.includes("1 flashcard removed"));
+  });
+
+  it("takes the sentence that was marked, not another one with the same words", () => {
+    const paras = Array.from({ length: 100 }, (_, i) => `In paragraph ${i + 1} the harbour master spoke about tides. Working memory number ${i + 1} was what he called it.`);
+    // The page has one line break between two paragraphs, the saved text two.
+    const page = paras.join("\n"), start = page.indexOf("Working memory number 80 "), end = start + "Working memory".length;
+    const h = { id: "h", docId: "d", text: "Working memory", start, end, prefix: page.slice(start - 32, start), suffix: page.slice(end, end + 32) } as Highlight;
+    const doc = { text: paras.join("\n\n"), lang: "en" };
+    expect(passageIn(doc, h).tail).toBe(" number 80 was what he called it.");
+    // Words whose surroundings are nowhere any more are not given somebody else's sentence.
+    expect(passageIn(doc, { ...h, prefix: "a lighthouse stood there. ", suffix: " is a phrase of old keepers" })).toMatchObject({ head: "", tail: "", before: "" });
+    // Without surroundings (brought in from another app) the nearest place is taken.
+    expect(passageIn(doc, { ...h, prefix: "", suffix: "", start: doc.text.indexOf("Working memory number 7 ") }).tail).toBe(" number 7 was what he called it.");
+  });
+
+  it("finds a marked part of a word, and words written without spaces, where they were marked", () => {
+    const marked = "Sleep is when the brain remembers the day.", other = "You need not remember every dream.";
+    /** A highlight as the page saves it: the words with what stood around them. */
+    const mark = (page: string, words: string) => { const start = page.indexOf(words), end = start + words.length; return { id: "h", docId: "d", text: words, start, end, prefix: page.slice(Math.max(0, start - 32), start), suffix: page.slice(end, end + 32) } as Highlight; };
+    for (const paras of [[`${marked} It sorts what matters.`, `${other} Rest is enough.`], ["A short note on sleep.", `${marked} It sorts what matters.`, `${other} Rest is enough.`]]) {
+      expect(passageIn({ text: paras.join("\n\n"), lang: "en" }, mark(paras.join("\n"), "remember"))).toMatchObject({ head: "Sleep is when the brain ", tail: "s the day." });
+    }
+    const ja = ["はじめに。", "私たちは毎日よく眠ると記憶が強くなります。犬は走る。"];
+    expect(passageIn({ text: ja.join("\n\n"), lang: "ja" }, mark(ja.join("\n"), "記憶が強く"))).toMatchObject({ head: "私たちは毎日よく眠ると", tail: "なります。" });
+    // The one place left with these words is not taken when something else stands around it.
+    expect(passageIn({ text: other, lang: "en" }, mark(marked, "remember"))).toMatchObject({ head: "", tail: "" });
+  });
+
   it("explains where cards come from while there are none, and where to try it", async () => {
     await put([], [{ id: "d1", title: "Why we sleep", openedAt: 5 }]);
     const el = await open(), text1 = text(el.querySelector(".pr-now"));
     expect(text1).toContain("No cards yet");
-    expect(text1).toContain("Paperdesk then asks you tomorrow, and again after 3, 7 and 30 days");
+    expect(text1).toContain("To make a card, mark something and choose “New”, or look up a word and add it to your words. Paperdesk then asks you tomorrow, and again after 3, 7 and 30 days");
+    expect(button(el, "Make flashcards from your highlights")).toBeNull();
     expect(link(el, "Try it now").getAttribute("href")).toBe("#/read/d1");
     expect(el.querySelector(".pr-rows")).toBeNull();
     await click(button(el, "Write a card yourself"));
@@ -164,7 +235,11 @@ describe("one card at a time", () => {
     await answer(3);
     await answer(4);
     expect([at(el), asked(el)]).toEqual(["Once more", (await stored("a")).front]);
-    await answer(3);
+    // Every grade would bring it tomorrow now, so there is nothing to choose between but knowing it or not.
+    await key(" ");
+    expect([...el.querySelectorAll(".pc-grades button")].map((b) => text(b))).toEqual(["Againtoday1", "Got ittomorrow2"]);
+    later(2000);
+    await key("3");
     await until(() => el.querySelector(".pr-done"));
     expect(text(el.querySelector("h1"))).toBe("Done. 3 cards, 2 remembered.");
     expect(document.activeElement).toBe(el.querySelector("h1"));

@@ -4,6 +4,7 @@ import { db, setCurrentUser, type Revision } from "./db";
 import {
   DEFAULT_SETTINGS, getDoc, getPosition, getSettings, listDocs, listHighlights, putHighlight, removeDoc, saveDoc, saveNote, setPosition, setSettings, updateDoc, type NewDoc,
 } from "./repo";
+import { listHearts, setHeart } from "./hearts";
 import { exportAll, exportNotesMarkdown, htmlToText, importAll, importPrototype, prototypeSettings } from "./exporter";
 
 let n = 0;
@@ -18,6 +19,16 @@ const newDoc = (over: Partial<NewDoc> = {}): NewDoc => ({
 const fileOf = (data: unknown, name = "backup.json") => new File([typeof data === "string" ? data : JSON.stringify(data)], name, { type: "application/json" });
 
 describe("backup", () => {
+  it("brings the hearts on Home back into another library", async () => {
+    await setHeart("edition:alone", true);
+    await setHeart("doc:a", true);
+    await setHeart("doc:a", false);
+    const json = JSON.parse(await (await exportAll()).text());
+    setCurrentUser(`exp-hearts-${n++}`);
+    await importAll(fileOf(json));
+    expect(await listHearts()).toEqual(["edition:alone"]);
+  });
+
   it("round-trips docs, highlights, positions and settings into another library", async () => {
     const a = await saveDoc(newDoc());
     const b = await saveDoc(newDoc({ title: "Second", sourceKey: "url:b", kind: "pdf" }));

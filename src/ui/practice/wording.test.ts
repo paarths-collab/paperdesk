@@ -8,7 +8,7 @@ import { rememberedLine, stagesLine, weeks } from "./going";
 import { quizSides } from "./grade";
 import { filtered, rowsOf, stageOf } from "./list";
 import { langFor, spoken } from "./speak";
-import { cardsText, doneLine, fromLine, inDays, named, nextLine, onlyLine, whenText } from "./wording";
+import { cardsText, doneLine, fromLine, inDays, named, nextLine, nextShort, onlyLine, whenText } from "./wording";
 
 const now = new Date(2026, 2, 11, 12).getTime(), DAY = 86_400_000; // a Wednesday
 const card = (more: Partial<Card> = {}) => normalizeCard({ id: "c", front: "Q", back: "A", due: now, created: 1, ...more });
@@ -20,6 +20,7 @@ describe("the sentences", () => {
     expect([0, 1, 2, 30].map(inDays)).toEqual(["later today", "tomorrow", "in 2 days", "in 30 days"]);
     expect(nextLine({ days: 1, count: 1 })).toBe("The next one comes tomorrow.");
     expect(nextLine({ days: 3, count: 6 })).toBe("The next 6 come in 3 days.");
+    expect([nextShort({ days: 1, count: 1 }), nextShort({ days: 0, count: 6 })]).toEqual(["next one tomorrow", "next 6 later today"]);
     expect([card(), card({ due: now + 1 }), card({ due: daysLater(now, 1) }), card({ suspended: true })].map((c) => whenText(c, now))).toEqual(["ready to practise", "later today", "tomorrow", "not asked for now"]);
   });
 

@@ -1,6 +1,8 @@
 // The setup questions: what someone finds hard about reading, and the ways to read that are worth trying for it.
 // Nothing here is a test or a label. It only decides what is switched on first, says why, and everything can be
 // changed or switched off again.
+import { colorFor, shortLabelOf } from "./meanings";
+import { canonColor } from "./palette";
 import { DEFAULT_COMFORT, DEFAULT_GOAL, DEFAULT_MODES, DEFAULT_RECALL, DEFAULT_VOICE } from "./reading";
 import type { ReadingNeed, Settings } from "./types";
 
@@ -138,6 +140,14 @@ export function withAnswers(now: Settings, { needs, look, aids, minutes }: Answe
   if (on.slower !== undefined && on.slower !== had.slower) s.voice = { ...now.voice, rate: on.slower ? all.voice.rate : 1 };
   return s;
 }
+/** The aids that came with answers now taken back and are still on: nothing switches them off unasked, so they are said. */
+export function leftOn(now: Settings, answers: Answers): AidId[] {
+  const gone = now.needs.filter((n) => !answers.needs.includes(n));
+  if (!gone.length) return [];
+  const on = aidsOn(withAnswers(now, answers)), came = aidsOn(wanted(gone)), stays = aidsOn(wanted(answers.needs));
+  // Not one that was switched on by hand a moment ago.
+  return AID_IDS.filter((id) => on[id] && came[id] && !stays[id] && !answers.aids[id]);
+}
 /** The settings the answers change, ready to save. */
 export const changesFor = (now: Settings, answers: Answers): Partial<Settings> => differences(now, withAnswers(now, answers));
 
@@ -165,9 +175,14 @@ export function reasonsFor(now: Settings, answers: Answers): string[] {
     if (does) out.push(upper(why ? `${why}, so ${does}.` : `${does}.`));
   };
   say(["focus", "language", "slow"], [MARKS[s.modes.guide], on.spotlight && (on.guide ? "the rest is dimmed" : "everything but the paragraph you’re on is dimmed")]);
-  say(["letters"], [on.space && "there is more space around them", change.font && "the letters are easier to tell apart", on.ruler && "a ruler follows your line"]);
+  say(["letters"], [on.space && (answers.needs.includes("letters") ? "there is more space around them" : "there is more space around letters and words"), change.font && "the letters are easier to tell apart", on.ruler && "a ruler follows your line"]);
   say(["tired"], [change.mode === "eyesafe" && "the colours are warm", change.size !== undefined && `the text is larger${change.leading ? ", with more space" : ""}`]);
   say(["meaning", "memory"], [on.questions && "a short question comes after each section"]);
+  // Marking alone makes no card: whoever forgets is told the one step that does.
+  if (answers.needs.includes("memory")) {
+    const color = colorFor("new", now.meanings, now.colors), inMenu = color && now.colors.map(canonColor).includes(color);
+    out.push(`To remember a passage, ${inMenu ? `mark it and choose “${shortLabelOf(color, now.meanings)}”` : "select it and choose “Flashcard”"}: it comes back as a flashcard.`);
+  }
   say([], [on.slower && "reading aloud goes a little slower"]);
   if (answers.needs.includes("tired")) out.push("When your eyes have had enough, Listen reads the page to you.");
   say(["habit"], [s.goal.minutes > 0 && `your goal is ${s.goal.minutes} minutes a day`]);

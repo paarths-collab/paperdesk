@@ -1,11 +1,18 @@
 // What a flashcard asks, what its answer is, and how kindly a typed answer is judged. Plain functions, without a
 // screen or a database, because cards are asked on the Practice screen and in the reader.
-import { fillGap, hasGap, hideGap } from "../../lib/recall";
+import { fillGap, hasGap, hideGap, nextLabel } from "../../lib/recall";
 import { fold } from "../../lib/search";
 import type { Card, Grade } from "../../lib/types";
 
 /** The four answers, in the order of the buttons and of the keys 1 to 4. */
 export const ANSWERS: readonly (readonly [Grade, string])[] = [["again", "Again"], ["hard", "Hard"], ["good", "Good"], ["easy", "Easy"]];
+
+/**
+ * Would Hard, Good and Easy bring this card back on the same day? Then there is nothing to choose between them. With a
+ * plan that adapts, the grade still counts for later waits, so there that is only so for a card asked once more.
+ */
+export const oneWayOn = (card: Card, plan: "fixed" | "adaptive", onceMore: boolean, now = Date.now()): boolean =>
+  (plan === "fixed" || onceMore) && new Set((["hard", "good", "easy"] as const).map((g) => nextLabel(card, g, now, plan))).size === 1;
 
 // ── What is on a card ──
 export type Piece = { text: string } | { gap: string };

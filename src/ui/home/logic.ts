@@ -9,15 +9,13 @@ import type { Doc, Session, Task } from "../../lib/types";
 import { statusOf } from "../library-logic";
 import { hrefFor } from "../router";
 
-/** This many words read is a start, even when it is hardly a hundredth of a long book. */
-const STARTED = 200;
-const begun = (d: Doc) => statusOf(d) === "reading" || (statusOf(d) === "unread" && d.progress * d.words >= STARTED);
+const begun = (d: Doc) => statusOf(d) === "reading";
 
 /** Begun and not finished, the one opened last first. */
 export const underWay = (docs: readonly Doc[]): Doc[] => docs.filter(begun).sort((a, b) => b.openedAt - a.openedAt);
 /** The unread item that was added last. */
 export const newestUnread = (docs: readonly Doc[]): Doc | undefined =>
-  docs.reduce<Doc | undefined>((best, d) => (statusOf(d) === "unread" && !begun(d) && (!best || d.addedAt > best.addedAt) ? d : best), undefined);
+  docs.reduce<Doc | undefined>((best, d) => (statusOf(d) === "unread" && (!best || d.addedAt > best.addedAt) ? d : best), undefined);
 
 const wordsToGo = (d: Pick<Doc, "words" | "progress">): number => d.words * (1 - Math.min(1, d.progress));
 /** Minutes to the end at the person's own pace (0 = not known yet: an ordinary one). */

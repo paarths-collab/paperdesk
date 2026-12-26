@@ -138,6 +138,11 @@ async function check() {
       await page.getByRole('link', { name: 'Get started' }).click();
       await press('I lose focus'); await press('Next');
       await press(/^Easier letters/);
+      // On a small phone, what can be switched off here is in sight above the button that goes on.
+      await page.setViewportSize({ width: 375, height: 553 });
+      const [lowest, goOn] = await page.evaluate(() => [Math.max(...[...document.querySelectorAll('.setup-aids button')].map((b) => b.getBoundingClientRect().bottom)), document.querySelector('.setup-foot .btn').getBoundingClientRect().top]);
+      assert.ok(lowest > 0 && lowest <= goOn, `a switch ends at ${lowest} px, the button begins at ${goOn} px`);
+      await page.setViewportSize(PHONE);
       await press('Next');
       await press('10 minutes a day');
       await page.getByRole('heading', { name: 'You’re all set' }).waitFor();
@@ -180,6 +185,14 @@ async function check() {
       assert.equal((await marks(page))['kit-blue'], undefined);
       await page.keyboard.press('Control+Shift+z');
       await until(async () => assert.deepEqual(await kept(), [1, 1]));
+    });
+    await step('Home leads to the flashcards on a phone, also while none is due', async () => {
+      await go('#/');
+      // A post’s button stands beside its heart there, not in the corner where the AI button floats.
+      await page.locator('.feed-body footer .feed-link').first().waitFor();
+      await page.getByRole('link', { name: /^Flashcards.*next one tomorrow/ }).click();
+      await page.getByRole('heading', { name: 'Nothing to do today' }).waitFor();
+      await go(`#/read/${item}`);
     });
     await step('the place is kept, on a phone and on a wide window', async () => {
       for (const size of [PHONE, DESK, PHONE]) {

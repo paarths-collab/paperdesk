@@ -87,7 +87,7 @@ export function CheckWindow({ opening, memory, voice, onEnd }: Props) {
     const press = (b: HTMLButtonElement | null | undefined) => { if (!b || b.disabled) return false; if (!e.repeat) b.click(); return true; };
     const find = (q: string) => e.currentTarget.querySelector<HTMLButtonElement>(q);
     if (key === " " || key === "enter") return !el.closest("button, a") && press(find("[data-main]"));
-    if (/^[1-9u]$/.test(key)) return press(find(`[aria-keyshortcuts="${key}"]`) ?? e.currentTarget.querySelectorAll<HTMLButtonElement>(".pc-options button:not(:disabled)")[Number(key) - 1]);
+    if (/^[1-9u]$/.test(key)) return press(find(`[aria-keyshortcuts~="${key}"]`) ?? e.currentTarget.querySelectorAll<HTMLButtonElement>(".pc-options button:not(:disabled)")[Number(key) - 1]);
     return false;
   };
 

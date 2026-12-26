@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aidName, aidsFor, changesFor, looksFor, reasonsFor, replacesOwn, withAnswers, type Answers } from "./profile";
+import { aidName, aidsFor, changesFor, looksFor, reasonsFor, replacesOwn, withAnswers, type Answers, leftOn } from "./profile";
 import { DEFAULT_COMFORT, DEFAULT_MODES, DEFAULT_RECALL, NEEDS } from "./reading";
 import { DEFAULT_SETTINGS } from "./repo";
 import type { ReadingNeed, Settings } from "./types";
@@ -124,6 +124,22 @@ describe("what the answers change", () => {
   });
 });
 
+describe("taking answers back", () => {
+  const had = settings({ setupAt: 1, needs: ["focus", "letters"], modes: { ...DEFAULT_MODES, guide: "sentence", spotlight: true, ruler: true }, comfort: { ...DEFAULT_COMFORT, letter: 0.03, word: 0.12 } });
+
+  it("names what came with them and is still on", () => {
+    expect(leftOn(had, answers({}))).toEqual(["guide", "spotlight", "ruler", "space"]);
+    expect(leftOn(had, answers({ needs: ["focus"] }))).toEqual(["ruler", "space"]);
+    expect(leftOn(had, answers({ needs: ["focus", "letters"] }))).toEqual([]);
+    expect(leftOn(had, answers({ aids: { guide: false, spotlight: false, ruler: false, space: false } }))).toEqual([]);
+    expect(leftOn(NEW, answers({}))).toEqual([]);
+  });
+
+  it("speaks of the space without pointing at words that aren’t there", () => {
+    expect(reasonsFor(had, answers({ minutes: 0 })).join(" ")).toContain("There is more space around letters and words and a ruler follows your line.");
+  });
+});
+
 describe("saying it back", () => {
   const say = (a: Partial<Answers>, now = NEW) => reasonsFor(now, answers(a));
 
@@ -137,7 +153,10 @@ describe("saying it back", () => {
     ]);
     expect(say({ needs: ["tired"], look: "warm", minutes: 0 })[0]).toBe("Your eyes get tired, so the colours are warm and the text is larger.");
     expect(say({ needs: ["habit"], minutes: 5 })).toEqual(["You don’t get round to it, so your goal is 5 minutes a day."]);
-    expect(say({ needs: ["meaning", "memory"], minutes: 0 })).toEqual(["You read it but don’t take it in and you forget what you’ve read, so a short question comes after each section."]);
+    expect(say({ needs: ["meaning", "memory"], minutes: 0 })).toEqual([
+      "You read it but don’t take it in and you forget what you’ve read, so a short question comes after each section.",
+      "To remember a passage, mark it and choose “New”: it comes back as a flashcard.",
+    ]);
   });
 
   it("claims nothing that isn't switched on", () => {

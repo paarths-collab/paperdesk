@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Visit } from "../../lib/presets";
 import { hideGap } from "../../lib/recall";
-import { dueCards, gradeCard, undoGrade, updateCard } from "../../lib/study";
+import { gradeCard, listCards, undoGrade, updateCard } from "../../lib/study";
+import { todays } from "../../ui/practice/sitting";
 import type { Grade } from "../../lib/types";
 import { messageFor } from "../../ui/errors";
 import { useAiTask } from "../../ui/AiTask";
@@ -77,17 +78,18 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
   leave.current = () => { tell.current(); keepMine(); memory.current.draft = part && written && step === "words" ? { kind: part.kind, start: part.start, end: part.end, text: written, since: since.current } : null; };
   useLayoutEffect(() => () => leave.current(), []); // (while the other parts still listen, also when the item is closed)
 
-  const begin = (what: Round["kind"], asks: Ask[]) => {
+  const begin = (what: Round["kind"], asks: Ask[], onceMore = false) => {
     tell.current();
     told.current = 0;
     cameUp(before.current, asks);
-    setRound(asks.length ? newRound(what, asks) : null);
+    setRound(asks.length ? { ...newRound(what, asks), onceMore } : null);
     setStep(asks.length ? "round" : "little");
   };
 
   // ── The flashcards that are due ──
   const cards = useCallback(async () => {
-    const all = await dueCards(Date.now(), doc.id), now = all.slice(0, Math.min(CARDS, r.settings.recall.perDay));
+    // What is left of today's share, as in Practice (all cards: what was answered elsewhere today counts too).
+    const all = todays(await listCards(), r.settings.recall.perDay, Date.now(), { docId: doc.id }).cards, now = all.slice(0, CARDS);
     setMore(all.length - now.length);
     return now.map((card): Ask => ({ card, at: null }));
   }, [doc.id, r.settings.recall.perDay]);
@@ -209,7 +211,7 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
     choices, part, step, round, over, note, more, lang, task, wanted,
     mine: (kind && mine[kind]) ?? "", write: (text: string) => { if (kind) setMine((m) => ({ ...m, [kind]: text })); },
     mayAsk: !!part && mayAsk(ai, part), choose, points, sumUp, questions, gaps: () => gaps(), askCards, answer, grade, undo, dontBring,
-    askMissed: () => { if (round) begin("due", round.answers.flatMap((a) => (!a.right && a.card ? [{ card: a.card, at: null }] : []))); },
+    askMissed: () => { if (round) begin("due", round.answers.flatMap((a) => (!a.right && a.card ? [{ card: a.card, at: null }] : [])), true); },
     show: (tried?: string[]) => setRound((x) => x && { ...x, shown: true, tried: tried ?? x.tried }),
     setTried: (tried: string[]) => setRound((x) => x && { ...x, tried }),
     /** Goes on where it was, when a request to the AI is stopped or failed. */
