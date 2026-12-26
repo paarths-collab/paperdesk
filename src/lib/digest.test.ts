@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { validItem, type Item } from "./syncProtocol";
 import { addToNote, beforeReading, digestKey, digestsMarkdown, digestsOf, firstWords, gistOf, isStory, readContents, stretches } from "./digest";
 import { nextToRead, saidNumbers } from "../ui/item/numbers";
 import type { Doc, Kept } from "./types";
@@ -12,6 +13,14 @@ describe("kept digests", () => {
     expect(list.map((d) => [d.start, d.title, d.summary])).toEqual([[0, "One", "All of the first."], [500, "Two", "Second."]]);
     expect(digestsMarkdown("Book", list)).toContain("**One**\n\nAll of the first.\n\n- A point.");
     expect(digestsMarkdown("Book", list)).toContain("*Written by AI (Test).*");
+  });
+  it("have a key a sync server takes, however the heading is written", () => {
+    const sent = (title: string) => validItem({ table: "kept", id: `${"d".repeat(36)}:digest:${digestKey(0, 9, "a", title)}`, v: "v", checksum: "a".repeat(64), payload: "x" } as Item);
+    expect(sent("How light\n bends\tin water")).toBe(true);
+    expect(sent("long ".repeat(130))).toBe(true);
+    expect(digestsOf([row(digestKey(0, 9, "a", "How light\n bends"), "Said.")])[0].title).toBe("How light bends");
+    // One kept under the key as it used to be is still found.
+    expect(digestsOf([row("0-a#9~How light\n bends", "Said.")])).toHaveLength(1);
   });
   it("show their first sentence in the contents", () => {
     expect(gistOf("Attention is small. It tires easily.", "en")).toBe("Attention is small.");

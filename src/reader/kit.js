@@ -390,6 +390,8 @@ export function create(opts) {
     if (key === givenKey) return;
     given = list; givenKey = key; textIndex().parts = undefined;
   };
+  /** A heading may be written over several lines in the HTML. */
+  const oneLine = (s) => s.replace(/\s+/g, " ").trim();
   /** The paragraph a place is in. */
   const paragraphAt = (offset) => {
     const at = api.rangeAt(offset, offset + 1)?.startContainer.parentElement, el = at?.closest("p,li,blockquote,pre,h1,h4,h5,h6,dt,dd,td,figcaption,div");
@@ -400,7 +402,7 @@ export function create(opts) {
     if (x.parts) return x.parts;
     let hs = [...root.querySelectorAll("h2")];
     if (!hs.length) hs = [...root.querySelectorAll("h3")];
-    const out = hs.length || !given.length ? hs.map((el) => ({ title: el.textContent.trim(), start: api.offsetOf(el, 0), end: 0, el })).filter((p) => p.start >= 0)
+    const out = hs.length || !given.length ? hs.map((el) => ({ title: oneLine(el.textContent), start: api.offsetOf(el, 0), end: 0, el })).filter((p) => p.start >= 0)
       : given.map(({ title, start }) => ({ title, start, end: 0, el: paragraphAt(start) })).filter((p) => p.el);
     if (!out.length || x.text.slice(0, out[0].start).trim()) out.unshift({ title: "Introduction", start: 0, end: 0, el: null });
     out.forEach((p, i) => { p.end = i + 1 < out.length ? out[i + 1].start : x.text.length; });
@@ -409,7 +411,7 @@ export function create(opts) {
   // The last h2 at or before the offset (section starts are listed once per index).
   api.sectionAt = (offset) => {
     const x = textIndex();
-    const hs = x.heads || (x.heads = [...root.querySelectorAll("h2")].map((h) => [api.offsetOf(h, 0), h.textContent.trim()]));
+    const hs = x.heads || (x.heads = [...root.querySelectorAll("h2")].map((h) => [api.offsetOf(h, 0), oneLine(h.textContent)]));
     const k = firstWhere(0, hs.length, (i) => !(hs[i][0] <= offset));
     return k ? hs[k - 1][1] : "Introduction";
   };

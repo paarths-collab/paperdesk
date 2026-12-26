@@ -19,8 +19,11 @@ export interface Digest extends DigestData {
   title: string;
   by: string;
 }
+/** A heading in a key: the key is part of the row's id, which a sync server refuses with a line break or past 512 letters. */
+const TITLE_MOST = 120;
 /** `words` is textKey of what was summed up. */
-export const digestKey = (start: number, end: number, words: string, title: string) => `${start}-${words}#${end}~${title}`;
+export const digestKey = (start: number, end: number, words: string, title: string) =>
+  `${start}-${words}#${end}~${[...title.replace(/[\s\u0000-\u001f]+/g, " ").trim()].slice(0, TITLE_MOST).join("")}`;
 const KEY = /^(\d+)-\w+#(\d+)~([\s\S]*)$/;
 
 /** The digests of parts, in the order of the text. Of two for the same part, the one that goes further, then the newer. */
