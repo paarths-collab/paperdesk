@@ -171,6 +171,13 @@ describe("the record of a visit", () => {
     expect(all.find((x) => x.kind === "read")).toMatchObject({ asked: 0, right: 0, understood: 0 });
   });
 
+  it("keeps their own answer to how much they followed, whatever is worked out afterwards", async () => {
+    await open();
+    await pass(20);
+    await s.act(() => { s.r.emit("understood", { level: 2 }); s.r.emit("understood", { level: 4, own: true }); s.r.emit("understood", { level: 1 }); });
+    expect(await rows()).toMatchObject([{ understood: 4 }]);
+  });
+
   it("keeps time on questions apart, so it doesn’t slow down the reading speed", async () => {
     await open({}, <Full id="check" title="Questions">…</Full>);
     const place = guide(0);

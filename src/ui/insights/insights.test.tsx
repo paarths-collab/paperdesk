@@ -37,6 +37,14 @@ describe("Insights", () => {
     expect(el.textContent).not.toContain("%");
   });
 
+  it("doesn’t say they told it, when a level may have been worked out for them", async () => {
+    const start = Date.now() - 3_600_000;
+    await saveSession({ id: "hard", kind: "read", docId: "gone", start, end: start + 600_000, ms: 600_000, words: 2000, modes: [], understood: 2 });
+    const el = await show();
+    await until(() => expect(el.textContent).toContain("Following all of it was hard in 1 sitting."));
+    expect(el.textContent).not.toMatch(/told us|you rated/);
+  });
+
   it("shows the week, what was followed, what helps and the year, and keeps the aid on when asked", async () => {
     for (let i = 0; i < 20; i++) await sitting(i);
     const el = await show();

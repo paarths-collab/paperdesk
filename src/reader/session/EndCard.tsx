@@ -34,7 +34,7 @@ export function EndCard({ ending, sitting }: { ending: Ending; sitting: Sitting 
   const next = api && ending.next && short(unitsOf(api).text(ending.next), 90), finished = !ending.next && !doc.done;
   const questions = r.can("check"), simpler = r.can("sentence"), telling = r.can("teach");
   const done = () => { sitting.close(); r.setSheet(null); };
-  const answer = (n: number) => { setLevel(n); r.emit("understood", { level: n }); };
+  const answer = (n: number) => { setLevel(n); r.emit("understood", { level: n, own: true }); };
   /** Leaves for another part of the reader, or says so when that isn't there. */
   const go = (id: "sentence" | "check" | "teach", offset?: number) => { if (!r.run(id, { offset })) r.toast("That can’t be opened for this item."); };
   return (
