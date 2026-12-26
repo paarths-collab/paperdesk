@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Visit } from "../../lib/presets";
 import { hideGap } from "../../lib/recall";
-import { dueCards, gradeCard, undoGrade, updateCard } from "../../lib/study";
+import { gradeCard, listCards, undoGrade, updateCard } from "../../lib/study";
+import { todays } from "../../ui/practice/sitting";
 import type { Grade } from "../../lib/types";
 import { messageFor } from "../../ui/errors";
 import { useAiTask } from "../../ui/AiTask";
@@ -87,7 +88,8 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
 
   // ── The flashcards that are due ──
   const cards = useCallback(async () => {
-    const all = await dueCards(Date.now(), doc.id), now = all.slice(0, Math.min(CARDS, r.settings.recall.perDay));
+    // What is left of today's share, as in Practice (all cards: what was answered elsewhere today counts too).
+    const all = todays(await listCards(), r.settings.recall.perDay, Date.now(), { docId: doc.id }).cards, now = all.slice(0, CARDS);
     setMore(all.length - now.length);
     return now.map((card): Ask => ({ card, at: null }));
   }, [doc.id, r.settings.recall.perDay]);

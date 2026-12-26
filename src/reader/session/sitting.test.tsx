@@ -646,6 +646,15 @@ describe("coming back", () => {
     expect(asked).toEqual([["recap", {}], ["check", { text: "due" }]]);
   });
 
+  it("asks nothing once today’s share of flashcards is answered", async () => {
+    await read(26 * HOUR); await card(EVENING - HOUR);
+    await addCards([{ front: "Q", back: "A", docId: "other", last: EVENING - HOUR, reviews: 1, due: EVENING + 26 * HOUR }]);
+    await open({ settings: { recall: { plan: "fixed", questions: false, perDay: 1 } } }, <Others />);
+    expect(offers()).toEqual(["Welcome back. Quick recap first?"]);
+    await s.press("Not now");
+    expect(offers()).toEqual([]);
+  });
+
   it("goes on to the questions when the recap is waved away, but asks nothing more of someone who just reads", async () => {
     await read(26 * HOUR); await card(EVENING - HOUR);
     await open({}, <Others />);

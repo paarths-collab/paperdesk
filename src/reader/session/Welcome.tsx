@@ -2,7 +2,8 @@
 // is opened again after a while. Whoever just starts reading isn't asked a second time.
 import { useEffect, useRef } from "react";
 import { getPosition } from "../../lib/repo";
-import { dueCards, listSessions } from "../../lib/study";
+import { listCards, listSessions } from "../../lib/study";
+import { todays } from "../../ui/practice/sitting";
 import { useReader } from "../reader";
 import type { Sitting } from "./makeSitting";
 import { questionsSaid, whatHelps, type Help } from "./comingBack";
@@ -41,10 +42,11 @@ export function Welcome({ sitting }: { sitting: Sitting }) {
       });
     };
     void (async () => {
-      const [sessions, due] = await Promise.all([listSessions(now - MONTH_MS), dueCards(now, doc.id)]), place = await getPosition(doc.id);
+      const [sessions, cards] = await Promise.all([listSessions(now - MONTH_MS), listCards()]), place = await getPosition(doc.id);
       if (!live || stay.greeted) return;
       stay.greeted = true;
       if (quiet) return;
+      const due = todays(cards, latest.current.settings.recall.perDay, now, { docId: doc.id }).cards;
       const mine = new Set(Object.values(stay.parts).map((p) => p.id)), ends = sessions.filter((s) => s.docId === doc.id && !mine.has(s.id)).map((s) => s.end);
       // Someone who has scrolled by now has just saved their place again: that says nothing about the last time.
       const saved = place && place.updatedAt < now && !stay.before ? place.updatedAt : 0;
