@@ -127,6 +127,8 @@
 .rp-host.at-sheet .rp-composer{display:contents}
 .rp-host.at-sheet .rp-entry{position:sticky;bottom:-24px;margin:8px -20px 0;padding:10px 16px;background:var(--surface);border-top:1px solid var(--rule)}
 .rp-host.at-sheet .rp-composer .rp-foot{margin:0 -20px -24px;padding:0 16px 14px}
+/* In a low tab (a small window, the panel below the text) a field that stays put would lie over the question and its answer. */
+@container (max-height:320px){.rp-composer{position:static}}
 .rp-input{display:block;width:100%;resize:vertical;min-height:52px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--ink);padding:10px 12px;font:16px/1.4 var(--ui-font);box-sizing:border-box}
 .rp-input{min-height:44px;resize:none;margin:0 0 10px}
 .rp-input:focus-visible,.rp-search-box input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
