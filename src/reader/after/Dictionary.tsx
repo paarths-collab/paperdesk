@@ -30,7 +30,9 @@ export function useDictionary(p: Passage, word: string): DictionaryState {
   useEffect(() => {
     const stop = new AbortController();
     const name = looksLikeName(word, p.head);
-    const ask = async (what: What) => (on ? lookUpWord(doc.id, word, lang, what, stop.signal) : keptLookup(doc.id, word, lang, what)).then((x) => x ?? undefined);
+    // A capital that only begins a sentence is not asked for: "Reading" is not the town. German writes its nouns so.
+    const small = !name && lang !== "de" && /^\p{Lu}[^\p{Lu}]*$/u.test(word) ? word.toLocaleLowerCase(lang) : word;
+    const ask = async (what: What) => { const w = what === "word" ? small : word; return (on ? lookUpWord(doc.id, w, lang, what, stop.signal) : keptLookup(doc.id, w, lang, what)).then((x) => x ?? undefined); };
     void (async () => {
       let why = "", meant: Found | undefined, about: Found | undefined;
       try {

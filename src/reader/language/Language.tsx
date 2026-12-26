@@ -2,6 +2,7 @@
 // selected words, and taking more time over hard passages. It offers; the person decides.
 import { useCallback, useEffect, useRef, useState } from "react";
 import { codeOf, targetName, type Target } from "../../lib/translate";
+import { wordsOf } from "../../lib/words";
 import { useAiHelp } from "../aiHelp";
 import { InDock } from "../dock";
 import { lookingAt } from "../passage";
@@ -25,7 +26,7 @@ export function Language() {
   const open = (m: Target["mode"]) => { if (!api) return false; setPassage(""); setMode(m); r.setSheet("translate"); };
   useCommand("translate", () => open("translate"));
   useCommand("simpler", () => open("simpler"));
-  usePassageAction({ id: "translate", label: "Translate", icon: "globe", title: "Translate these words", more: true, run: (a) => { setPassage(a.text.replace(/\s+/g, " ").trim().slice(0, 4000)); r.setSheet("translate"); } }, 24);
+  usePassageAction({ id: "translate", label: "Translate", icon: "globe", title: "Translate these words", more: true, run: (a) => { setPassage((wordsOf(api!.root, a.start, a.end) || a.text).replace(/\s+/g, " ").trim()); r.setSheet("translate"); } }, 24);
 
   useTapToShow(on?.show === "tap", beside);
   useAdapts(on, () => open("simpler"), (s) => { setMode("simpler"); setOn(s); });
@@ -53,14 +54,16 @@ function Bar({ on, beside, reading, onStop, onOff, onChange }: { on: Now; beside
   const note = beside.problem ? beside.problem.message || "That didn’t work." : beside.held ? `Stopped: only ${beside.left} AI answers left today.`
     : beside.asking ? "Writing…" : beside.failed ? "Some paragraphs stayed as they are." : !help.ready ? "Only what was made before is shown." : "";
   const here = () => { const b = unitsOf(api).blockAt(lookingAt(r)); if (b) beside.toggle(b); };
+  // While it is read aloud the bar keeps to one line, so as not to cover more of what is followed.
+  const oneLine = reading && !beside.problem && !beside.held;
   return (
-    <div className="rx-bar lg-bar" role="group" aria-label={name}>
+    <div className="rx-bar lg-bar" role="group" aria-label={name} data-reading={oneLine || undefined}>
       <button type="button" onClick={onChange}><Icon name="globe" /><span>{name}</span></button>
       {note && <span className="lg-note" role="status">{note}</span>}
       {beside.problem && <button type="button" onClick={beside.retry}>Try again</button>}
       {beside.held && <button type="button" onClick={beside.goOn}>Go on</button>}
-      {reading && <button type="button" onClick={onStop}><Icon name="pause" />Stop reading</button>}
-      {on.show === "tap" && <button type="button" onClick={here}>This paragraph</button>}
+      {reading && <button type="button" aria-label="Stop reading" onClick={onStop}><Icon name="pause" />Stop</button>}
+      {on.show === "tap" && !reading && <button type="button" onClick={here}>This paragraph</button>}
       <button type="button" aria-label={`Switch off ${name}`} onClick={onOff}><Icon name="x" /></button>
     </div>
   );

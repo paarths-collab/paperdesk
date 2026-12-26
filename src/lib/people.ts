@@ -31,6 +31,9 @@ const NOT = new Set(("i the a an he she it its they them we you yes no oh ah but
   "later soon meanwhile finally suddenly today tomorrow yesterday again always never often sometimes " +
   "english french german american british indian chinese european asian african roman greek latin god christmas easter internet").split(" "));
 
+/** A name's words without the titles: "Mrs. Long" is "Long". */
+export const partsOf = (name: string): string[] => name.split(/\s+/).filter((w) => w && !ONLY_TITLE.test(w.replace(/\.$/, "")));
+
 const bare = (s: string) => s.replace(/[’']s$/u, "").replace(/\s+/g, " ");
 /** Does a sentence begin here? Only spaces and opening marks lie between it and the end of the one before. */
 function begins(line: string, at: number): boolean {
@@ -113,12 +116,26 @@ export async function findPeople(text: string, blocks: readonly Span[], upTo: nu
 }
 
 const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-/** Every mention of any of these names before `upTo`: how a name someone picked is looked for, in any script. */
+const capitals = /[\p{Lu}\p{Lt}]/u;
+/** A name as it may be written: as picked, all in capitals, and (picked from a heading in capitals) as usual. */
+function spellings(name: string): string[] {
+  const loud = name.toUpperCase(), usual = name === loud ? name.toLowerCase().replace(/(?<![\p{L}\p{M}’'])\p{L}/gu, (c) => c.toUpperCase()) : name;
+  return [...new Set([name, loud, usual])];
+}
+/**
+ * Every mention of any of these names before `upTo`: how a name someone picked is looked for, in any script. A name
+ * with a capital is only found with it, so that Will is not "it will". One without (another script, or picked in small
+ * letters) is found either way.
+ */
 export function mentionsOf(text: string, names: readonly string[], upTo: number): Span[] {
-  const list = names.filter((n) => /\p{L}/u.test(n)).sort((a, b) => b.length - a.length);
-  if (!list.length) return [];
-  const re = new RegExp(`(?<![\\p{L}\\p{M}])(?:${list.map((n) => escape(n.trim()).replace(/\s+/g, "\\s+")).join("|")})(?![\\p{L}\\p{M}])`, "giu");
-  return [...text.slice(0, Math.max(0, upTo)).matchAll(re)].map((m) => ({ start: m.index, end: m.index + m[0].length }));
+  const list = names.map((n) => n.trim()).filter((n) => /\p{L}/u.test(n)).sort((a, b) => b.length - a.length);
+  const read = text.slice(0, Math.max(0, upTo));
+  const find = (some: readonly string[], flags: string): Span[] => (some.length
+    ? Array.from(read.matchAll(new RegExp(`(?<![\\p{L}\\p{M}])(?:${some.map((n) => escape(n).replace(/\s+/g, "\\s+")).join("|")})(?![\\p{L}\\p{M}])`, flags)), (m) => ({ start: m.index, end: m.index + m[0].length }))
+    : []);
+  const found = [...find(list.filter((n) => capitals.test(n)).flatMap(spellings), "gu"), ...find(list.filter((n) => !capitals.test(n)), "giu")];
+  let end = 0;
+  return found.sort((a, b) => a.start - b.start || b.end - a.end).filter((m) => m.start >= end && (end = m.end) > 0);
 }
 
 /** The sentence a mention stands in. */

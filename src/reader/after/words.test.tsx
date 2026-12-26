@@ -39,6 +39,11 @@ describe("the dictionary in the word sheet", () => {
     await s.press("Add to my words");
     expect(await db().cards.toArray()).toMatchObject([{ front: "spotlight", back: "A strong, narrow beam of light.", source: "auto" }]);
   });
+  it("asks for a word that only begins a sentence in small letters", async () => {
+    s = await showPart(<AfterHighlight />, { html: "<p>Reading is slow work. We went to Reading by train.</p>" });
+    await look("Reading");
+    expect(lookups()).toEqual(["/api/lookup?word=reading&lang=en&what=word"]);
+  });
   it("sends nothing when looking up is switched off", async () => {
     s = await showPart(<AfterHighlight />, { settings: { lookUp: false } });
     await look("spotlight");

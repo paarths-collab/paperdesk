@@ -98,7 +98,10 @@ async function define(word: string, lang: string, env: Env): Promise<Lookup> {
   const look = async (w: string) => sensesOf(await get(new URL(`https://en.wiktionary.org/api/rest_v1/page/definition/${encodeURIComponent(w.replace(/ /g, "_"))}`), env), lang);
   const answer = (w: string, senses: Sense[], form?: string): Lookup =>
     ({ found: true, source: "wiktionary", word: w, url: `https://en.wiktionary.org/wiki/${encodeURIComponent(w.replace(/ /g, "_"))}`, senses, ...(form && { form }) });
-  const tries = [...new Set([word, word.toLocaleLowerCase(lang), ...(lang === "en" ? baseForms(word) : [])])];
+  // As asked, then in small letters, then with a capital (the app asks in small letters for a word that only begins a
+  // sentence, and some words are only ever written with one).
+  const capital = word.charAt(0).toLocaleUpperCase(lang) + word.slice(1);
+  const tries = [...new Set([word, word.toLocaleLowerCase(lang), capital, ...(lang === "en" ? baseForms(word) : [])])];
   for (const w of tries) {
     const senses = await look(w);
     if (!senses.length) continue;

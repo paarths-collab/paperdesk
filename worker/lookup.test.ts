@@ -39,6 +39,10 @@ describe("/api/lookup", () => {
     resetLookup(); delete pages.running;
     expect((await ask("word=runs")).body).toMatchObject({ found: true, word: "run" });
   });
+  it("falls back to the capital for a word asked in small letters", async () => {
+    pages.Monday = { en: [{ partOfSpeech: "Proper noun", definitions: [{ definition: "The day after Sunday." }] }] };
+    expect((await ask("word=monday")).body).toMatchObject({ found: true, word: "Monday" });
+  });
   it("finds a Hindi word among the languages of its page", async () => {
     pages["पानी"] = PANI;
     expect((await ask(`word=${encodeURIComponent("पानी")}&lang=hi`)).body.senses).toEqual([{ pos: "Noun", meaning: "water" }]);

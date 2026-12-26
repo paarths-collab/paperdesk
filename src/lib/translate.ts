@@ -52,6 +52,13 @@ export function batchOf<T extends { text: string }>(waiting: readonly T[]): T[] 
   return out;
 }
 
+/** How many requests a text takes by itself. */
+export function answersFor(text: string): number {
+  let waiting = piecesOf(text).map((t) => ({ text: t })), n = 0;
+  for (; waiting.length; n++) waiting = waiting.slice(batchOf(waiting).length);
+  return n;
+}
+
 /** The AI didn't give one answer for each paragraph, twice over. */
 export class WrongParts extends Error {}
 export const numbered = (parts: readonly string[]) => parts.map((p, i) => `[${i + 1}] ${p}`).join("\n\n");

@@ -74,12 +74,16 @@ export function otherService(env: ServiceEnv): OtherService {
   if (!quick) throw wrong("AI_MODEL_QUICK doesn’t name a model.");
   const form = env.AI_FORM?.trim().toLowerCase();
   if (form && form !== "chat" && form !== "responses") throw wrong("AI_FORM has to be “responses” or “chat”.");
-  const set = Number(env.AI_CONTEXT_CHARS?.trim() || NaN);
   return {
     name: serviceName(env), base: trimmed(url), key: env.AI_API_KEY?.trim() ?? "", form: (form || undefined) as Form | undefined,
     quick, deeper: env.AI_MODEL_DEEPER?.trim() || quick,
-    contextChars: Number.isInteger(set) && set >= 1000 ? set : isPrivateHost(url.hostname) ? LOCAL_CONTEXT_CHARS : undefined,
+    contextChars: contextCharsOf(env, url),
   };
+}
+
+function contextCharsOf(env: ServiceEnv, url: URL): number | undefined {
+  const set = Number(env.AI_CONTEXT_CHARS?.trim() || NaN);
+  return Number.isInteger(set) && set >= 1000 ? set : isPrivateHost(url.hostname) ? LOCAL_CONTEXT_CHARS : undefined;
 }
 
 export function textReady(env: ServiceEnv): boolean {
@@ -113,9 +117,11 @@ export function ownVoice(env: ServiceEnv): VoiceService | null {
 export const speechReady = (env: ServiceEnv) => !!env.SPEECH_MODEL?.trim() && !!env.OPENAI_API_KEY?.trim();
 
 /** What the app is told, so that it names the right service. Undefined: all of it is OpenAI's, as ever. */
-export function serviceInfo(env: ServiceEnv): { name: string; openAi: boolean; webSearch: boolean; priced: boolean; voice?: string } | undefined {
+export function serviceInfo(env: ServiceEnv): { name: string; openAi: boolean; webSearch: boolean; priced: boolean; voice?: string; contextChars?: number } | undefined {
   let voice: string | undefined;
   try { voice = ownVoice(env)?.name; } catch { voice = ""; }
   if (!usesOther(env)) return voice === undefined ? undefined : { name: "OpenAI", openAi: true, webSearch: true, priced: true, voice };
-  return { name: serviceName(env), openAi: false, webSearch: false, priced: false, voice: voice ?? "" };
+  // How much it keeps of a request, so that the app can send a long text in steps that fit.
+  const url = serviceUrl(env.AI_BASE_URL), contextChars = url ? contextCharsOf(env, url) : undefined;
+  return { name: serviceName(env), openAi: false, webSearch: false, priced: false, voice: voice ?? "", ...(contextChars ? { contextChars } : {}) };
 }

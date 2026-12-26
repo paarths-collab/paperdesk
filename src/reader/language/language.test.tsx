@@ -3,8 +3,8 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../../lib/db";
 import { askParts, batchOf, keepParts, keptPart, piecesOf, translatedByBrowser, WrongParts, type Target } from "../../lib/translate";
-import { getKept } from "../../lib/study";
-import { selectWords, showPart, type Shown, type ShowOptions } from "../test-reader";
+import { getKept, keep } from "../../lib/study";
+import { selectWords, showPart, typeInto, type Shown, type ShowOptions } from "../test-reader";
 import { besideOf, put, takeAll } from "./beside";
 import { extraFor, slowFactor } from "./hard";
 import { Language } from "./Language";
@@ -125,6 +125,60 @@ describe("translations beside the text", () => {
       expect(said.map((x) => x.text)).toEqual(["अनुवाद 1", "अनुवाद 2", "अनुवाद 3", "अनुवाद 4"]);
       expect(said[0].lang).toBe("hi");
     } finally { vi.unstubAllGlobals(); }
+  });
+  it("keeps the bar to one line while reading aloud", async () => {
+    vi.stubGlobal("SpeechSynthesisUtterance", class { constructor(public text: string) {} });
+    vi.stubGlobal("speechSynthesis", { getVoices: () => [], cancel: () => {}, speak: () => {}, addEventListener: () => {}, removeEventListener: () => {} });
+    try {
+      await show();
+      await start();
+      await s!.run("translate");
+      await wait();
+      await s!.press("Read it in Hindi");
+      await wait();
+      const bar = document.querySelector(".lg-bar")!;
+      expect(bar.hasAttribute("data-reading")).toBe(true);
+      expect(bar.querySelector('[aria-label="Stop reading"]')!.textContent).toBe("Stop");
+    } finally { vi.unstubAllGlobals(); }
+  });
+  it("saves no language until one has been typed, and takes an empty one as none", async () => {
+    await show();
+    await s!.run("translate");
+    await wait();
+    const select = () => document.querySelector<HTMLSelectElement>(".lg-pick select")!;
+    const choose = () => s!.act(() => { select().value = "Other…"; select().dispatchEvent(new Event("change", { bubbles: true })); });
+    await choose();
+    expect((await getKept<{ lang?: string }>(s!.r.doc.id, "translate", "choice"))?.data.lang).toBeUndefined();
+    const field = () => document.querySelector<HTMLInputElement>(".lg-pick input")!;
+    await s!.act(() => typeInto(field(), "Swe"));
+    await wait();
+    expect((await getKept<{ lang?: string }>(s!.r.doc.id, "translate", "choice"))?.data.lang).toBeUndefined();
+    expect(s!.saved).not.toContainEqual(expect.objectContaining({ translateTo: "Swe" }));
+    await s!.act(() => typeInto(field(), "Swedish"));
+    await s!.press("Show it");
+    await wait();
+    expect((await getKept<{ lang?: string }>(s!.r.doc.id, "translate", "choice"))!.data.lang).toBe("Swedish");
+  });
+  it("shows the usual language where an empty one was kept", async () => {
+    await show();
+    await keep(s!.r.doc.id, "translate", "choice", { lang: "" });
+    await s!.run("translate");
+    await wait();
+    expect(document.querySelector<HTMLSelectElement>(".lg-pick select")!.value).toBe("Hindi");
+    expect((s!.button("Show it") as HTMLButtonElement).disabled).toBe(false);
+  });
+  it("translates the whole of a long selection", async () => {
+    const text = "This is one sentence of a long passage to translate. ".repeat(180).trim();
+    await show({ html: `<p>${text}</p>` });
+    await s!.act(() => selectWords(s!.page, text));
+    await s!.run("translate");
+    await wait();
+    expect(document.querySelector(".lg-quote")!.textContent).toBe(text);
+    expect(document.body.textContent).toContain("in about 3 AI answers");
+    await s!.press("Translate");
+    await wait();
+    const asked = ai.asked.mock.calls.map((c) => sent(c).replace(/^\[\d+\] /gm, "")).join(" ");
+    expect(asked.length).toBeGreaterThanOrEqual(text.length);
   });
   it("offers simpler words after several asks for help, once, and switches nothing on by itself", async () => {
     await show();

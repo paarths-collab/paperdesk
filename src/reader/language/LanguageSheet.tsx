@@ -19,15 +19,16 @@ const SAYS: Record<Show, string> = {
   tap: "Tap a paragraph to see its new words. This uses the fewest answers.",
 };
 
-export function LanguagePick({ value, onChange }: { value: string; onChange(v: string): void }) {
+/** `done` is false while a name is still being typed: nothing is saved as the usual language yet. */
+export function LanguagePick({ value, onChange }: { value: string; onChange(v: string, done: boolean): void }) {
   const id = useId(), listed = LANGUAGES.some((l) => l.name === value), [other, setOther] = useState(!listed && !!value);
   return (
     <div className="lg-pick">
       <label htmlFor={id}>Language</label>
-      <select id={id} className="rx-field" value={other ? OTHER : value} onChange={(e) => { const v = e.target.value; setOther(v === OTHER); onChange(v === OTHER ? "" : v); }}>
+      <select id={id} className="rx-field" value={other ? OTHER : value} onChange={(e) => { const v = e.target.value; setOther(v === OTHER); onChange(v === OTHER ? "" : v, v !== OTHER); }}>
         {[...LANGUAGES.map((l) => l.name), OTHER].map((n) => <option key={n}>{n}</option>)}
       </select>
-      {other && <input className="rx-field" aria-label="Which language?" placeholder="Which language?" maxLength={40} value={value} onChange={(e) => onChange(e.target.value)} />}
+      {other && <input className="rx-field" aria-label="Which language?" placeholder="Which language?" maxLength={40} value={value} onChange={(e) => onChange(e.target.value, false)} onBlur={(e) => onChange(e.target.value, true)} />}
     </div>
   );
 }
@@ -41,20 +42,25 @@ export function LanguageSheet({ mode, on, beside, reading, onStart, onShow, onSt
   const [choice, setChoice] = useState<Choice | null>(null), [kept, setKept] = useState<string[]>([]);
   useEffect(() => {
     let live = true;
-    void Promise.all([loadChoice(doc.id).catch(() => ({} as Choice)), listKept(doc.id, "translate").catch(() => [])]).then(([c, rows]) => { if (live) { setChoice(c); setKept(rows.map((x) => x.key)); } });
+    void Promise.all([loadChoice(doc.id).catch(() => ({} as Choice)), listKept(doc.id, "translate").catch(() => [])]).then(([c, rows]) => {
+      if (!live) return;
+      // What is on is what the list shows. An empty language is none chosen.
+      setChoice({ ...c, lang: on?.target.mode === "translate" ? on.target.lang : c.lang?.trim() ? c.lang : undefined });
+      setKept(rows.map((x) => x.key));
+    });
     return () => { live = false; };
   }, [doc.id]);
   const title = mode === "translate" ? "Show a translation" : "Simpler words";
   if (!choice) return <Sheet id="translate" title={title} at="side">{null}</Sheet>;
 
-  const lang = active?.target.mode === "translate" ? active.target.lang : choice.lang ?? (settings.translateTo || "Hindi");
+  const lang = choice.lang ?? (settings.translateTo || "Hindi");
   const level = active?.target.mode === "simpler" ? active.target.level : choice.level ?? 1;
   const show = active?.show ?? choice.show ?? "both";
   const target: Target = mode === "translate" ? { mode, lang: lang.trim() } : { mode, level };
   const pick = (patch: Choice) => {
     const next = { ...choice, ...patch };
     setChoice(next);
-    void saveChoice(doc.id, next).catch(() => {});
+    void saveChoice(doc.id, next.lang?.trim() ? next : { ...next, lang: undefined }).catch(() => {});
     if (patch.lang?.trim() && patch.lang !== settings.translateTo) r.onSettings({ translateTo: patch.lang });
     // What is on changes at once.
     if (active) {
@@ -78,7 +84,7 @@ export function LanguageSheet({ mode, on, beside, reading, onStart, onShow, onSt
     >
       <div className="lg-seg">
       {mode === "translate"
-        ? <LanguagePick value={lang} onChange={(v) => pick({ lang: v })} />
+        ? <LanguagePick value={lang} onChange={(v, done) => (done ? pick({ lang: v }) : setChoice({ ...choice, lang: v }))} />
         : <Seg name="How much simpler" value={level} options={[[1, "Simpler"], [2, "Much simpler"]]} onPick={(v) => pick({ level: v })} />}
       <h3 className="lg-h">Show</h3>
       <Seg name="Show" value={show} options={SHOWS} onPick={(v) => pick({ show: v })} />
