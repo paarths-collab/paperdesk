@@ -334,8 +334,9 @@ export function pdfBlocks(input: PdfPageInput[]): PdfBlock[] {
   let prevLine: Line | null = null;
   let prevPage = -1;
   let code: Line[] = [];
-  /** The line the point of a list began with. */
+  /** The line the point of a list began with, how far in from the margin of its page or column, and where that ended. */
   let point: Line | null = null;
+  let pointIn = 0, pointFar = 0;
   const flush = () => {
     if (code.length) {
       // A lone sign or the figures beside a chart are set in the letters of code too, but are no code.
@@ -358,6 +359,9 @@ export function pdfBlocks(input: PdfPageInput[]): PdfBlock[] {
     shapeLines(lines, { body, lineGap, allMono, before: foot }, far);
     // How far it reaches counts against its own page, not against the next one.
     foot = lines.length ? { ...lines.at(-1)!, colRight: lines.at(-1)!.colRight ?? pageRight } : undefined;
+    // Margins differ from page to page in a book, so a place is measured from where its own page or column begins.
+    const from = new Map<string, number>();
+    for (const l of lines) from.set(l.flow!, Math.min(l.x, from.get(l.flow!) ?? l.x));
     lines.forEach((l) => {
       const t = l.mark ? l.mark.rest : l.text;
       const samePage = pi === prevPage && !!prevLine;
@@ -384,8 +388,10 @@ export function pdfBlocks(input: PdfPageInput[]): PdfBlock[] {
       const follows = (a: Line, b: Line) => a.y > b.y && a.y - b.y <= lineGap * 1.45;
       // An indented first line that begins with a number or a dash: the rest stands further out than the sign. It is one
       // paragraph, with its sign, unless that first line ended a sentence or had room for the next word.
-      const indentedSign = cur?.t === "li" && !!point && was === point && !l.mark && sameFlow && follows(point, l) && Math.abs(l.h - point.h) < body * 0.1 && l.x < point.x - body * 0.3 && !endedSentence &&
-        point.right + (l.right - l.x) * (/^\S+/.exec(l.text)![0].length / l.text.length) + body >= (point.colRight ?? far);
+      // The rest may stand at the top of the next page. Between columns a margin can't be told: a column may hold one line.
+      const into = l.x - from.get(l.flow!)!;
+      const indentedSign = cur?.t === "li" && !!point && was === point && !l.mark && (sameFlow ? follows(point, l) : !point.flow && !l.flow) && Math.abs(l.h - point.h) < body * 0.1 && into < pointIn - body * 0.3 && !endedSentence &&
+        point.right + (l.right - l.x) * (/^\S+/.exec(l.text)![0].length / l.text.length) + body >= (point.colRight ?? pointFar);
       if (indentedSign) { cur = { t: "p", s: `${point!.mark!.sign} ${cur!.s}` }; point = null; }
       // A point ends where a line stands further out than its sign, or under the sign after a sentence or a line that
       // stops far short.
@@ -393,7 +399,7 @@ export function pdfBlocks(input: PdfPageInput[]): PdfBlock[] {
         (l.x < point.x + body * 0.4 && (endedSentence || was!.right < (was!.colRight ?? far) - body * 12)));
       const newPara = !cur || !!l.mark || pastPoint || (l.as === "row" ? !goesOn || gap > lineGap * 3 : was?.as === "row") || (sameFlow && gap > lineGap * 1.45) || spanGap ||
         (l.as === "verse" || was?.as === "verse" ? sameFlow && !goesOn : l.stop || (endedSentence && (shortPrev || indented)) || (!sameFlow && endedSentence && indented));
-      if (newPara) { flush(); cur = l.mark ? { t: "li", s: t, mark: l.mark } : { t: "p", s: t }; point = l.mark ? l : null; }
+      if (newPara) { flush(); cur = l.mark ? { t: "li", s: t, mark: l.mark } : { t: "p", s: t }; point = l.mark ? l : null; pointIn = into; pointFar = far; }
       else cur!.s = lined && goesOn ? `${cur!.s}\n${t}` : join(cur!.s, t);
       tail = t;
     });

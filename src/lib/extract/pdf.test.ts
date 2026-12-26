@@ -183,6 +183,32 @@ describe("lines that stay lines", () => {
     const list = page(wide, item("– warm coat", 60, 720), item("– good boots", 60, 706), full("— take the bus that goes to the old harbour and get off at the", 670, 60), piece("last stop.", 72, 656, 60), full("— walk along the wall to the lighthouse and wait there for the", 642, 60), piece("others.", 72, 628, 40));
     expect(pdfBlocks([list]).filter((b) => b.t === "li")).toHaveLength(4);
   });
+  it.each([["short points", "– a warm coat;", "– good boots;", "– a torch."], ["points that nearly fill their line",
+    "– a warm coat with a hood for the long way home over the hill at night ;", "– good boots with thick soles to get over the wall behind the harbour ;", "– a torch."]])("keeps the last point of a list that ends with a full stop: %s", (_, a, b, c) => {
+    const long = (s: string, y: number) => (s.length > 40 ? full(s, y, 60) : item(s, 60, y));
+    const blocks = pdfBlocks([page(wide, long(a, 720), long(b, 706), long(c, 692))]);
+    expect(blocks.filter((o) => o.t === "li").map((o) => o.s)).toEqual([a, b, c].map((s) => s.slice(2)));
+  });
+  // The second page's margin stands where the first one's does, or not: the inner and outer margins of a book.
+  it.each([0, 30, -30])("keeps speech whole that begins on the last line of a page (margin moved by %i)", (by) => {
+    const first = page(full("The old man looked at the sea for a long time before he gave her", 756, 66), full("an answer to the question that she had asked him by the old wall of the", 742),
+      full("harbour, where the boats lay all night while the wind came down from the", 728), full("hills and nobody at all came out of the houses to look for any of them,", 714),
+      full("although the lamps were lit and the dogs barked in every yard, and the", 700),
+      full("children were called in from the lanes and the doors were shut against", 686), full("the cold, so that the whole village seemed to be holding its breath and", 672),
+      full("waiting for something that did not come for an hour or more.", 658),
+      full("— Il fait froid, dit-elle.", 644, 66),
+      full("— Tu sais bien, répondit le vieux, que la mer monte et que la porte restera", 630, 66));
+    const next = page(piece("fermée.", 50 + by, 728, 40), full("— Alors, dit-elle enfin, il faudra passer par le jardin avant la nuit et", 714, 66 + by), piece("ne rien dire.", 50 + by, 700, 90));
+    expect(texts(first, next).slice(2)).toEqual(["— Tu sais bien, répondit le vieux, que la mer monte et que la porte restera fermée.",
+      "— Alors, dit-elle enfin, il faudra passer par le jardin avant la nuit et ne rien dire."]);
+  });
+  it.each([0, 30, -30])("keeps a numbered paragraph whole over a page break (margin moved by %i)", (by) => {
+    const first = page(full("19. The tenant shall keep the garden in good order and shall not cut down any", 714, 66), piece("tree without asking.", 50, 700, 130),
+      full("20. The tenant shall leave the house clean and hand back every key before the day on", 686, 66));
+    const next = page(piece("which the tenancy is to end.", 50 + by, 728, 180), full("21. The landlord shall return the deposit within a month of that day unless the", 714, 66 + by), piece("house is damaged.", 50 + by, 700, 120));
+    expect(texts(first, next)[1]).toBe("20. The tenant shall leave the house clean and hand back every key before the day on which the tenancy is to end.");
+    expect(texts(first, next)).toHaveLength(3);
+  });
   it("keeps a numbered paragraph with an indented first line whole", () => {
     const law = page(full("1. The tenant shall keep the garden in good order and shall not cut down any", 714, 66), piece("tree without asking.", 50, 700, 130),
       full("2. The tenant shall pay the rent on the first day of each month and shall give", 686, 66), piece("notice in writing.", 50, 672, 120));
