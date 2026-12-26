@@ -53,6 +53,12 @@ describe("search marks", () => {
     expect(before(matchDoc(makeDoc({ text: "Nothing of it here.", summary: `${filler}About quicksand.` }), { ...F, q: "quicksand" }))).toBeLessThan(40);
   });
 
+  it("shows a find in the summary also when another search word is only in the title", () => {
+    const summary = `${"Plain words that come long before anything worth finding. ".repeat(4)}About quicksand.`;
+    const m = matchDoc(makeDoc({ title: "Gardens", text: "Nothing of it here.", summary }), { ...F, q: "gardens quicksand" })!;
+    expect(m.snippet.slice(0, m.snippet.findIndex((p) => p.mark)).map((p) => p.text).join("").length).toBeLessThan(40);
+  });
+
   it("shows the passage found inside a long book, whose text isn't in the list", () => {
     const book = makeDoc({ title: "A long book", text: "Only its beginning is here.", apart: true });
     expect(matchDoc(book, { ...F, q: "lighthouse" })).toBeNull();

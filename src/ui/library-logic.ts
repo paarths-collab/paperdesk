@@ -68,7 +68,8 @@ export function matchDoc(d: Doc, f: Filters, inside?: string): Match | null {
   const here = words.filter((w) => folded.includes(w) && !about.includes(w));
   const [at] = here.length ? findPlaces(folded, here, 1) : [];
   if (at) return { snippet: fromFind(body, at, words) };
-  const [told] = findPlaces(fold(d.summary || ""), words, 1);
+  const summary = fold(d.summary || "");
+  const [told] = findPlaces(summary, words.filter((w) => summary.includes(w)), 1);
   return { snippet: told ? fromFind(d.summary, told, words) : markPieces(d.summary || "", words) };
 }
 
