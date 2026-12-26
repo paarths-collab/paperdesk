@@ -613,7 +613,7 @@ describe("Ask AI", () => {
   });
 
   it.each([
-    ["not-set-up", "AI isn’t set up yet", "Open Settings"],
+    ["not-set-up", "AI isn’t set up here yet", "Open Settings"],
     ["off", "AI is switched off", "Open Settings"],
     ["limit", "You’ve reached today’s limit", "Web 4 of 4"],
     ["network", "Couldn’t reach Paperdesk’s server", "Try again"],
@@ -746,7 +746,7 @@ describe("Layouts", () => {
     await render(<ReaderScreen docId="d1" />);
     await click(q('.rail [aria-label="Layout"]'));
     const sheet = () => q('[role="dialog"][aria-labelledby="lay-title"]')!;
-    expect(sheet().textContent).toContain("Wide (1024px and up)");
+    expect(sheet().textContent).toContain("Wide screen");
     await click(byText(".lay-seg button", "Research", sheet()));
     let saved = repo.setSettings.mock.calls.at(-1)![0].layouts;
     expect(saved.wide).toMatchObject({ preset: "research", side: 0.38, tabs: ["ask", "search", "notepad", "highlights"], contents: true });
@@ -774,8 +774,8 @@ describe("Layouts", () => {
     await click(q('.top [aria-label="More"]'));
     await click(byText(".rd-menu [role=menuitem]", "Layout…"));
     const sheet = q('[role="dialog"][aria-labelledby="lay-title"]')!;
-    expect([...sheet.querySelectorAll('[aria-label="Preset"] button')].map((b) => b.textContent)).toEqual(["Default", "Focus"]);
-    await click(byText(".lay-seg button", "Margins S", sheet));
+    expect([...sheet.querySelectorAll('[aria-label="Ready-made"] button')].map((b) => b.textContent)).toEqual(["Default", "Focus"]);
+    await click(byText(".lay-seg button", "Small", sheet));
     expect(repo.setSettings.mock.calls.at(-1)![0].layouts.phone.textWidth).toBe("wide");
     expect(document.documentElement.dataset.width).toBe("wide");
   });

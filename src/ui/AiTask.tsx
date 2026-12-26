@@ -49,9 +49,9 @@ export function problemOf(e: unknown): Problem {
 const TITLE: Partial<Record<AiErrorCode, string>> & { server: string } = {
   off: "AI is switched off",
   away: "Kept away from AI",
-  "not-set-up": "AI isn’t set up yet",
+  "not-set-up": "AI isn’t set up here yet",
   limit: "You’ve reached today’s limit",
-  unauthorized: "API access needed",
+  unauthorized: "Please sign in again",
   network: "Couldn’t reach Paperdesk’s server",
   "too-long": "That’s too long to send",
   server: "Something went wrong",
@@ -59,7 +59,7 @@ const TITLE: Partial<Record<AiErrorCode, string>> & { server: string } = {
 const DETAIL: Partial<Record<AiErrorCode, string>> & { server: string } = {
   off: "Nothing was sent.",
   away: "You keep this item away from AI, so nothing was sent.",
-  "not-set-up": "Paperdesk’s server has no OpenAI key yet, so nothing was sent. Copy for ChatGPT still works.",
+  "not-set-up": "Nothing was sent. Everything else works, and so does Copy for ChatGPT.",
   limit: "The daily limits keep the bill small. They reset tomorrow.",
   unauthorized: "Sign in to Paperdesk again to use AI.",
   network: "Check your internet connection and try again.",
@@ -70,12 +70,15 @@ const SETTINGS_HREF = "#/settings?section=ai";
 /** What went wrong, what it means, and what can be done about it. */
 export function explainProblem(p: Problem): { title: string; detail: string; retry: boolean; link?: { href: string; label: string } } {
   if (p.code === "network" && !isOnline()) return { title: "You’re offline", detail: "AI works again when you’re connected.", retry: true };
-  const code: AiErrorCode = TITLE[p.code] ? p.code : "server", title = TITLE[code]!;
+  const code: AiErrorCode = TITLE[p.code] ? p.code : "server";
+  // "network" also stands for an answer that stopped half-way and for OpenAI not answering: the server was reached then.
+  const title = code !== "network" ? TITLE[code]! : /cut off|dropped while/i.test(p.message) ? "The answer was cut off" : /OpenAI/.test(p.message) ? "OpenAI didn’t answer" : TITLE.network!;
   // A message that begins with what the title says would say it twice.
-  const straight = (s: string) => s.replace(/’/g, "'"), said = p.message && !straight(p.message).startsWith(straight(title)) ? p.message : "";
+  const straight = (s: string) => s.replace(/’/g, "'"), twice = !!p.message && straight(p.message).startsWith(straight(title));
+  const said = !twice ? p.message : title === TITLE[code] ? "" : p.message.slice(title.length).replace(/^[.:,\s]+/, "");
   return {
     title, detail: said || (DETAIL[code] ?? DETAIL.server), retry: code === "network" || code === "server",
-    ...(code === "off" || code === "not-set-up" ? { link: { href: SETTINGS_HREF, label: "Open Settings" } } : code === "unauthorized" ? { link: { href: "#/settings?section=devices", label: "API access settings" } } : {}),
+    ...(code === "off" || code === "not-set-up" ? { link: { href: SETTINGS_HREF, label: "Open Settings" } } : code === "unauthorized" ? { link: { href: "#/settings?section=devices", label: "Open Settings" } } : {}),
   };
 }
 

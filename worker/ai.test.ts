@@ -224,13 +224,14 @@ describe("building the request", () => {
 });
 
 describe("POST /api/ai", () => {
-  it("without a key answers not-set-up with how to add it, and never calls OpenAI", async () => {
+  it("without a key answers not-set-up in a reader's words, and never calls OpenAI", async () => {
     const f = installFetch({});
     const res = await handleRequest(post("/api/ai", { task: "ask", prompt: "hi" }), {});
     expect(res.status).toBe(503);
     const b = (await res.json()) as { code: string; error: string };
     expect(b.code).toBe("not-set-up");
-    expect(b.error).toMatch(/OPENAI_API_KEY/);
+    // How to add the key is for whoever set it up, and is said in Settings → AI.
+    expect(b.error).toBe("AI isn't set up here yet. Everything else works.");
     expect(f.calls).toHaveLength(0);
   });
 

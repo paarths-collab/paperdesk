@@ -7,7 +7,7 @@ import type { Layouts, PanelTabId, ScreenLayout, ScreenSize, Settings } from "..
 export type { Layouts, PanelTabId, ScreenLayout, ScreenSize };
 
 export const SIZES: ScreenSize[] = ["phone", "middle", "wide"];
-export const SIZE_LABEL: Record<ScreenSize, string> = { phone: "Phone (under 640px)", middle: "Middle (640–1023px, e.g. iPad upright)", wide: "Wide (1024px and up)" };
+export const SIZE_LABEL: Record<ScreenSize, string> = { phone: "Phone", middle: "Middle-sized screen", wide: "Wide screen" };
 export const SIZE_SHORT: Record<ScreenSize, string> = { phone: "phone", middle: "middle", wide: "wide" };
 
 /**
@@ -34,7 +34,7 @@ export const BAR_LABEL: Record<string, string> = { listen: "Listen", ways: "Ways
 export const PHONE_BAR_MAX = 5;
 
 export const PANEL_CHOICES: Record<ScreenSize, ScreenLayout["panel"][]> = { phone: ["sheet"], middle: ["below", "over"], wide: ["right", "left", "over"] };
-export const PANEL_LABEL: Record<ScreenLayout["panel"], string> = { sheet: "Sheet", below: "Below", over: "Overlay", right: "Right", left: "Left" };
+export const PANEL_LABEL: Record<ScreenLayout["panel"], string> = { sheet: "Sheet", below: "Below", over: "Over the text", right: "Right", left: "Left" };
 
 export type PresetId = Exclude<ScreenLayout["preset"], "custom">;
 export const PRESETS: Record<ScreenSize, PresetId[]> = { phone: ["default", "focus"], middle: ["default", "focus", "research", "notes"], wide: ["default", "focus", "research", "notes"] };
