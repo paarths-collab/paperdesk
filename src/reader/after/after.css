@@ -54,3 +54,12 @@
 .rx-bar.af-atonce i{display:inline-block;flex:none;width:12px;height:12px;border-radius:50%;box-shadow:0 0 0 1px color-mix(in srgb,var(--ink) 30%,transparent)}
 .rx-bar.af-atonce .rx-say{display:inline-flex;align-items:center;gap:8px;min-width:0;font-weight:600}
 .rx-bar.af-atonce.is-open{flex-wrap:wrap;justify-content:center;border-radius:20px}
+
+/* A word from “my words”, met again: faint and dotted, so it never looks like a link or a highlight. */
+::highlight(rd-met){text-decoration-line:underline;text-decoration-style:dotted;text-decoration-thickness:2px;text-underline-offset:.25em;text-decoration-color:#8886}
+.rx-body .af-dict{margin:0;padding:0 0 0 20px}
+.rx-body .af-dict li{margin:0 0 8px;overflow-wrap:break-word}
+.rx-body .af-dict small{display:block;color:var(--muted);font-size:14px}
+.rx-body .af-from{margin:6px 0 14px;font-size:14px;color:var(--muted)}
+.rx-body .af-from a{display:inline-flex;align-items:center;min-height:44px;color:var(--accent)}
+.rx-body .af-h{margin:14px 0 6px;font:600 17px/1.3 var(--read-font)}

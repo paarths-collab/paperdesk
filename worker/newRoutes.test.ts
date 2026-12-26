@@ -5,7 +5,7 @@ import { envFrom } from "../server/index";
 const cloud: Env = { READER_ACCESS_KEY: "k".repeat(43), REQUIRE_AUTH: "true" };
 const ask = (path: string, method: string, env: Env = {}) => handleRequest(new Request(`http://localhost${path}`, { method }), env);
 
-describe.each([["/api/lookup?word=run", "GET", "POST"], ["/api/speech", "POST", "GET"]])("%s", (path, method, wrong) => {
+describe.each([["/api/speech", "POST", "GET"]])("%s", (path, method, wrong) => {
   it("is for signed-in people, takes one method and says it isn’t there yet", async () => {
     expect((await ask(path, wrong)).status).toBe(405);
     expect((await ask(path, method, cloud)).status).toBe(401);

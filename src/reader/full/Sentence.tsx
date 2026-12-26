@@ -2,6 +2,7 @@
 // their own typeface and colours, with the one before it faint above so the thread isn't lost. Everything in the
 // item has its turn, in order. It goes on by a tap, a swipe or a key, by itself, or with the voice that reads it.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
+import { slowFactor } from "../language/hard";
 import { useCommand, useReader } from "../reader";
 import { Icon } from "../shared";
 import { useGivesBack } from "../waiting";
@@ -79,7 +80,7 @@ export function Sentence({ start, known, onLeft }: { start: number; /** Someone 
   useEffect(() => {
     if (!moving || !step || ended) return;
     const el = room.current, pages = el && el.clientHeight ? Math.max(1, Math.ceil(el.scrollHeight / el.clientHeight - 0.1)) : 1;
-    const timer = setTimeout(() => { go(1); setTurns((n) => n + 1); }, stepMs(steps, api.text(), step, modes.wpm) / pages);
+    const timer = setTimeout(() => { go(1); setTurns((n) => n + 1); }, stepMs(steps, api.text(), step, modes.wpm) * (modes.slowHard ? slowFactor(api, step.start) : 1) / pages);
     return () => clearTimeout(timer);
   }, [moving, step, ended, turns, modes.wpm]); // eslint-disable-line react-hooks/exhaustive-deps
   useLayoutEffect(() => {

@@ -43,7 +43,7 @@ describe("the aids to try", () => {
     expect(ids(["focus"])).toEqual(["guide", "spotlight"]);
     expect(ids(["letters"])).toEqual(["ruler", "space"]);
     expect(ids(["memory"])).toEqual(["questions"]);
-    expect(ids([...NEEDS])).toEqual(["guide", "spotlight", "ruler", "space", "questions", "slower"]);
+    expect(ids([...NEEDS])).toEqual(["guide", "spotlight", "ruler", "space", "questions", "slower", "hard"]);
   });
 
   it("names the mark for what it marks", () => {
@@ -76,13 +76,13 @@ describe("what the answers change", () => {
 
   it("follows each answer", () => {
     expect(change({ needs: ["focus"] })).toEqual({ needs: ["focus"], modes: { ...DEFAULT_MODES, guide: "sentence", spotlight: true } });
-    expect(change({ needs: ["slow"] })).toEqual({ needs: ["slow"], modes: { ...DEFAULT_MODES, guide: "phrase" } });
+    expect(change({ needs: ["slow"] })).toEqual({ needs: ["slow"], modes: { ...DEFAULT_MODES, guide: "phrase", slowHard: true } });
     expect(change({ needs: ["letters"] })).toEqual({
       needs: ["letters"], modes: { ...DEFAULT_MODES, ruler: true }, comfort: { ...DEFAULT_COMFORT, letter: 0.03, word: 0.12, para: "loose" }, leading: "loose", width: "narrow",
     });
     expect(change({ needs: ["tired"] })).toEqual({ needs: ["tired"] }); // only the look they picked changes colours and size
     expect(change({ needs: ["tired"], look: "warm" })).toMatchObject({ mode: "eyesafe", size: 21 });
-    expect(change({ needs: ["meaning"] })).toEqual({ needs: ["meaning"], recall: { ...DEFAULT_RECALL, questions: true } });
+    expect(change({ needs: ["meaning"] })).toEqual({ needs: ["meaning"], modes: { ...DEFAULT_MODES, slowHard: true }, recall: { ...DEFAULT_RECALL, questions: true } });
     expect(change({ needs: ["memory"] })).toEqual({ needs: ["memory"], recall: { ...DEFAULT_RECALL, questions: true } });
     expect(change({ needs: ["habit"], minutes: 5 })).toEqual({ needs: ["habit"], goal: { minutes: 5 } });
     expect(change({ needs: ["language"] })).toEqual({ needs: ["language"], modes: { ...DEFAULT_MODES, guide: "phrase" }, voice: { name: "", rate: 0.8 } });
@@ -154,7 +154,7 @@ describe("saying it back", () => {
     expect(say({ needs: ["focus"], minutes: 10 })).toEqual([
       "You lose focus, so the sentence you’re on is marked and the rest is dimmed.", "Your goal is 10 minutes a day.",
     ]);
-    expect(say({ needs: ["focus", "slow"], minutes: 0 })).toEqual(["You lose focus and you read slowly, so a few words are marked at a time and the rest is dimmed."]);
+    expect(say({ needs: ["focus", "slow"], minutes: 0 })).toEqual(["You lose focus and you read slowly, so a few words are marked at a time and the rest is dimmed.", "You read slowly, so what moves or reads by itself takes more time over hard passages."]);
     expect(say({ needs: ["letters"], look: "letters", minutes: 0 })).toEqual([
       "Letters or lines run together, so there is more space around them, the letters are easier to tell apart and a ruler follows your line.",
     ]);
@@ -163,6 +163,7 @@ describe("saying it back", () => {
     expect(say({ needs: ["meaning", "memory"], minutes: 0 })).toEqual([
       "You read it but don’t take it in and you forget what you’ve read, so a short question comes after each section.",
       "To remember a passage, mark it and choose “New”: it comes back as a flashcard.",
+      "You read it but don’t take it in, so what moves or reads by itself takes more time over hard passages.",
     ]);
   });
 

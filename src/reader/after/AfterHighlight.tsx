@@ -13,6 +13,7 @@ import { DefineSheet } from "./DefineSheet";
 import { findWord } from "./define";
 import { useEffects } from "./effects";
 import { useMarksOnPage } from "./hide";
+import { useMetWords } from "./met";
 import { isPhrase, passageAt, passageOf, plainPassage, type Passage } from "./make";
 import { madeFrom, type Made } from "./made";
 import type { Subject } from "./subject";
@@ -29,6 +30,7 @@ export function AfterHighlight() {
   const open = (what: What, p: Passage, h: Highlight | null, made: Made = {}) => { setAbout({ n: ++count.current, p, h, ...made }); setSheet(what); };
   useEffects(open);
   useMarksOnPage();
+  useMetWords();
 
   /** Opens a sheet about a passage: with what was made of it before, if it is a highlight that led somewhere. */
   const begin = async (what: What, p: Passage, h: Highlight | null) => {

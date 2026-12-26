@@ -221,6 +221,9 @@ describe("Look up", () => {
     ai.asked.mockResolvedValue({ by: "Test", data: EFFECT });
     await show();
     await use("define", "testing effect");
+    // The AI is asked only on request.
+    expect(ai.asked).not.toHaveBeenCalled();
+    await s!.press("What it means here");
     expect(ai.asked).toHaveBeenCalledTimes(1);
     expect(ai.asked.mock.calls[0][0]).toBe("define");
     expect(ai.asked.mock.calls[0][1].prompt).toContain("“testing effect” mean in its sentence?");
@@ -241,6 +244,7 @@ describe("Look up", () => {
     ai.asked.mockResolvedValue({ by: "Test", data: EFFECT });
     await show({ settings: { ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "passage", sort: false } } });
     await use("define", "testing effect");
+    await s!.press("What it means here");
     expect(ai.asked.mock.calls[0][1].context.map((c: { label: string }) => c.label)).toEqual(["Selected passage"]);
   });
   it("without AI there is room for a meaning of one’s own", async () => {
@@ -259,6 +263,7 @@ describe("Look up", () => {
     const known = await addCard({ docId: "d1", highlightId: "y", kind: "word", front: "clauses", back: "Parts of a sentence", source: "me" });
     await show({ html: "<p>Attention works like a spotlight in the dark.</p><p>A sentence with several clauses is long.</p>" });
     await use("define", "spotlight");
+    await s!.press("What it means here");
     expect((await db().cards.get(waiting.id))).toMatchObject({ back: EFFECT.meaning, source: "ai" });
     await s!.press("Close");
     await use("define", "clauses");
@@ -274,6 +279,7 @@ describe("Look up", () => {
     ai.asked.mockImplementationOnce(() => new Promise((r) => { answer = r; }));
     await show();
     await use("define", "testing effect");
+    await s!.press("What it means here");
     expect(sheet()!.textContent).toContain("Looking up what it means here…");
     expect(disabled("Add to my words")).toBe(true);
     await s!.press("Stop");
@@ -281,7 +287,7 @@ describe("Look up", () => {
     expect(sheet()!.textContent).not.toContain(EFFECT.here);
     ai.asked.mockRejectedValueOnce(new AiError("network", ""));
     await db().kept.clear();
-    await s!.press("What does it mean here?");
+    await s!.press("What it means here");
     expect(sheet()!.querySelector('[role="alert"]')!.textContent).toContain("Couldn’t reach Paperdesk’s server");
     ai.asked.mockResolvedValueOnce({ by: "Test", data: EFFECT });
     await s!.press("Try again");

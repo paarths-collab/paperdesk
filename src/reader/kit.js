@@ -18,6 +18,7 @@ import { mdQuote, mdRemark } from "../lib/mdLines";
 import { makeNarrator, pieces, readingBlocks } from "./narrator";
 import { keepMarkRules } from "./markRules";
 import { fitParts } from "./parts";
+import { translatedByBrowser } from "../lib/translate";
 export { pieces, readingBlocks };
 
 // ── Small helpers ─────────────────────────────────────────────────────
@@ -578,9 +579,12 @@ export function create(opts) {
     return { start: s, end: e, text: text.slice(s, e), ...(words ? { words } : {}), prefix: text.slice(Math.max(0, s - 32), s), suffix: text.slice(e, e + 32), section: api.sectionAt(s) };
   }
   api.anchorFrom = anchorFrom;
+  // With the browser's own page translation on, places in the text are not the item's own: nothing is saved at them.
+  const changed = () => translatedByBrowser(root) && (toast("Your browser has translated this page, so nothing can be highlighted. Turn its translation off first.", true), true);
   api.add = (anchor, patch = {}) => {
     const now = Date.now();
     const h = { id: uid(), docId: opts.docId || "", color: chosen[0] || "yellow", note: "", created: now, ...anchor, ...patch, updatedAt: now, deleted: false };
+    if (changed()) return h;
     commit({ add: h, id: h.id, at: now }); return api.get(h.id) || h;
   };
   api.update = (id, patch) => { const now = Date.now(); commit({ id, patch: { ...(patch || {}), updatedAt: now }, at: now }); return api.get(id); };
@@ -867,6 +871,7 @@ export function create(opts) {
     const anchor = anchorFrom(r);
     if (!anchor) return;
     const clear = () => { win.getSelection()?.removeAllRanges(); toolbar.classList.remove("is-open"); selRange = null; };
+    if ((color || act === "note" || act === "tonotepad" || act === "sendnote") && changed()) { clear(); return; }
     // Same words again: change the colour instead of stacking a second highlight.
     const same = api.highlights.find((h) => h._pos && h._pos[0] === anchor.start && h._pos[1] === anchor.end);
     if (color) {
@@ -1250,7 +1255,7 @@ export function create(opts) {
     parked = null;
     const o = theirs ?? api.openedAt(), p = o == null ? spotNow() : spotAt(o);
     lastSaved = p.offset;
-    opts.onPosition && opts.onPosition({ ...p, progress: Math.round((api.progress || 0) * 1000) / 1000 });
+    if (!translatedByBrowser(root)) opts.onPosition && opts.onPosition({ ...p, progress: Math.round((api.progress || 0) * 1000) / 1000 });
   }
   api.savePosition = savePlace;
   function tellProgress(pct) {
@@ -1325,7 +1330,7 @@ export function create(opts) {
 
   // ── Wire up ──
   api.narrator = makeNarrator({
-    root, win, hasHighlights: hasHL, offsetOf: api.offsetOf, rangeAt: api.rangeAt, toast, later, cancel,
+    root, win, hasHighlights: hasHL, slow: (offset) => api.slow?.(offset) ?? 1, offsetOf: api.offsetOf, rangeAt: api.rangeAt, toast, later, cancel,
     text: () => textIndex().text, words: () => totalWords, here: () => api.openedAt() ?? spotNow().offset,
     onState(state) {
       // A passage read as help leaves their place, and the progress, where they are.

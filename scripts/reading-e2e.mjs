@@ -595,6 +595,28 @@ async function check() {
       await page.locator('.map-picture a.is-item').first().waitFor();
       await press('List');
     });
+    await step('a translation stands beside the words and moves none of them (the AI is a stand-in)', async () => {
+      const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true });
+      const answer = (body) => ({ parts: Array.from({ length: JSON.stringify(body).match(/(?:\\n\\n|":")\[\d+\] /g).length }, () => 'नमस्ते') });
+      await page.route('**/api/ai', (r) => r.fulfill({ status: 200, headers: { 'content-type': 'text/event-stream' }, body: [{ t: JSON.stringify(answer(r.request().postDataJSON())) }, { done: true, sources: [], model: 'Stand-in' }].map((o) => `data: ${JSON.stringify(o)}\n\n`).join('') }));
+      const count = { used: 1, limit: 80 };
+      await page.route('**/api/ai/usage', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ available: true, day: '2026-01-01', quick: count, deeper: count, web: count, voice: count }) }));
+      await go('#/');
+      await table(page, 'docs', [{ id: 'beside', kind: 'article', title: 'Two lines', author: '', siteName: '', url: '', sourceKey: '', html: '<p>The first line stays where it is.</p><p>So does the second.</p>', text: 'The first line stays where it is.\n\nSo does the second.', words: 11, leadImage: '', published: '', summary: '', genre: 'General', tags: [], userSet: {}, previewOnly: false, folderId: '', extractor: 'test', addedAt: Date.now(), openedAt: 0, progress: 0, done: false, updatedAt: Date.now(), deleted: false }]);
+      await page.reload();
+      await go('#/read/beside');
+      const words = () => page.locator('article').evaluate((el) => el.textContent);
+      const before = await words();
+      await press('Ways to read');
+      await press(/^Show a translation/);
+      await press('Show it');
+      await page.locator('rd-beside').first().waitFor();
+      assert.equal(await page.locator('rd-beside').count(), 2);
+      assert.equal(await words(), before);
+      await press(/^Switch off/);
+      assert.equal(await page.locator('rd-beside').count(), 0);
+      await context.close();
+    });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
       const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/explore?ask=street', `#/explore?compare=${item}`, '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/map', '#/map?c=attention', '#/bring', '#/recovery', '#/setup', `${read}?do=overview`, read];
@@ -617,6 +639,15 @@ async function check() {
         await look(page, `Explain it back (${size})`);
         await page.keyboard.press('Escape');
         await page.waitForTimeout(350);
+        // A translation and who is who have no key either.
+        for (const [key, names, name] of [['w', [/^Show a translation/], 'Translation'], ['r', [/I forgot/, /Who is who/], 'Who is who']]) {
+          await page.keyboard.press(key);
+          for (const n of names) await page.getByRole('button', { name: n }).first().click();
+          await page.waitForTimeout(700);
+          await look(page, `${name} (${size})`);
+          await page.keyboard.press('Escape');
+          await page.waitForTimeout(350);
+        }
         // Over the list of highlights: a passage as a picture.
         await go('#/notes?view=highlights');
         await page.getByRole('button', { name: /^More for/ }).first().click();

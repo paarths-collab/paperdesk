@@ -101,6 +101,8 @@ export interface NarratorHost {
   onState(s: NarrationState): void;
   /** The word being read, as text offsets (null when none is). */
   onWord(place: Place | null): void;
+  /** How much longer this place is to take (1: as long as the speed says). */
+  slow?(offset: number): number;
 }
 
 export function makeNarrator(host: NarratorHost): Narrator {
@@ -262,7 +264,7 @@ export function makeNarrator(host: NarratorHost): Narrator {
     };
     if (v) u.voice = v;
     u.lang = v?.lang?.replace("_", "-") || want;
-    u.rate = rate;
+    u.rate = rate / (host.slow?.(p.sentence[0]) ?? 1);
     u.onstart = () => { if (my !== token) return; begun(); expect(); };
     u.onboundary = (e) => {
       if (my !== token || (e.name && e.name !== "word")) return;
@@ -297,7 +299,7 @@ export function makeNarrator(host: NarratorHost): Narrator {
       reached = a;
       tell(placeOf(p, a, b));
       // A steady pace, with more time for a long word than for a short one.
-      if (my === token) timer = later(step, (60_000 / (SILENT_WPM * rate)) * Math.min(1.8, 0.6 + (b - a) / 13));
+      if (my === token) timer = later(step, (60_000 / (SILENT_WPM * rate)) * (host.slow?.(p.sentence[0]) ?? 1) * Math.min(1.8, 0.6 + (b - a) / 13));
     };
     step();
   }

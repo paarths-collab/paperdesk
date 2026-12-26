@@ -33,6 +33,7 @@ export function recommend(needs: readonly ReadingNeed[], now: Pick<Settings, "si
   const has = (n: ReadingNeed) => needs.includes(n), out: Recommended = {}, modes = { ...DEFAULT_MODES };
   if (has("focus")) { modes.guide = "sentence"; modes.spotlight = true; }
   if (has("language") || has("slow")) modes.guide = "phrase";
+  if (has("meaning") || has("slow")) modes.slowHard = true;
   if (has("letters")) {
     modes.ruler = true;
     out.comfort = { ...DEFAULT_COMFORT, letter: 0.03, word: 0.12, para: "loose" };
@@ -83,14 +84,14 @@ export function looksFor(now: Settings, needs: readonly ReadingNeed[]): Look[] {
 
 // ── What helps while reading: tried out in the third step, one switch each ──
 
-export type AidId = "guide" | "spotlight" | "ruler" | "space" | "questions" | "slower";
-const AID_IDS: readonly AidId[] = ["guide", "spotlight", "ruler", "space", "questions", "slower"];
+export type AidId = "guide" | "spotlight" | "ruler" | "space" | "questions" | "slower" | "hard";
+const AID_IDS: readonly AidId[] = ["guide", "spotlight", "ruler", "space", "questions", "slower", "hard"];
 const MARKS = { off: "", sentence: "the sentence you’re on is marked", phrase: "a few words are marked at a time", paragraph: "the paragraph you’re on is marked" } as const;
 type Aided = Pick<Settings, "modes" | "comfort" | "recall" | "voice">;
 
 const aidsOn = (s: Aided): Record<AidId, boolean> => ({
   guide: s.modes.guide !== "off", spotlight: s.modes.spotlight, ruler: s.modes.ruler,
-  space: s.comfort.letter > 0 || s.comfort.word > 0, questions: s.recall.questions, slower: s.voice.rate < 1,
+  space: s.comfort.letter > 0 || s.comfort.word > 0, questions: s.recall.questions, slower: s.voice.rate < 1, hard: !!s.modes.slowHard,
 });
 /** The aids recommended for these answers, as if nothing were switched on yet. */
 const wanted = (needs: readonly ReadingNeed[]): Aided & Pick<Settings, "leading" | "width"> =>
@@ -107,7 +108,7 @@ const markFor = (needs: readonly ReadingNeed[], now: Settings) =>
 export const aidName = (id: AidId, needs: readonly ReadingNeed[], now: Settings): string => ({
   guide: { off: "", sentence: "Mark the sentence you’re on", phrase: "Mark a few words at a time", paragraph: "Mark the paragraph you’re on" }[markFor(needs, now)],
   spotlight: "Dim the rest", ruler: "A ruler that follows your line", space: "More space around letters and words",
-  questions: "A short question after each section", slower: "Read aloud a little slower",
+  questions: "A short question after each section", slower: "Read aloud a little slower", hard: "Take more time over hard passages",
 })[id];
 
 /** The aids to try for these answers, and those already in use; each with whether it starts switched on. */
@@ -133,7 +134,8 @@ export function withAnswers(now: Settings, { needs, look, aids, minutes }: Answe
   const s: Settings = { ...now, ...looksFor(now, needs).find((l) => l.id === look)?.change, needs, goal: minutes === null ? now.goal : { minutes } };
   const all = wanted(needs), had = aidsOn(now);
   const on = Object.fromEntries(aidsFor(needs, now).map((a) => [a.id, aids[a.id] ?? a.on])) as Partial<Record<AidId, boolean>>;
-  const modes = { ...now.modes, guide: on.guide ? markFor(needs, now) : on.guide === false ? "off" : now.modes.guide, spotlight: on.spotlight ?? now.modes.spotlight, ruler: on.ruler ?? now.modes.ruler } as const;
+  const modes: Settings["modes"] = { ...now.modes, guide: on.guide ? markFor(needs, now) : on.guide === false ? "off" : now.modes.guide, spotlight: on.spotlight ?? now.modes.spotlight, ruler: on.ruler ?? now.modes.ruler };
+  if (on.hard !== undefined && on.hard !== had.hard) modes.slowHard = on.hard || undefined;
   if (!same(modes, now.modes)) { s.modes = modes; s.preset = ""; } // a preset stands for exactly its own ways to read
   if (on.space && !had.space) { s.comfort = { ...now.comfort, letter: all.comfort.letter, word: all.comfort.word, para: all.comfort.para }; s.leading = all.leading; s.width = all.width; }
   // The reader goes by a screen size's own width where there is one, so that one gives way too.
@@ -187,6 +189,7 @@ export function reasonsFor(now: Settings, answers: Answers): string[] {
     out.push(`To remember a passage, ${inMenu ? `mark it and choose “${shortLabelOf(color, now.meanings)}”` : "select it and choose “Flashcard”"}: it comes back as a flashcard.`);
   }
   say([], [on.slower && "reading aloud goes a little slower"]);
+  say(answers.needs.includes("slow") || answers.needs.includes("meaning") ? ["meaning", "slow"] : [], [on.hard && "what moves or reads by itself takes more time over hard passages"]);
   if (answers.needs.includes("tired")) out.push("When your eyes have had enough, Listen reads the page to you.");
   say(["habit"], [s.goal.minutes > 0 && `your goal is ${s.goal.minutes} minutes a day`]);
   return out;

@@ -2,6 +2,7 @@
 import { useState } from "react";
 import { WPM_MAX, WPM_MIN } from "../../lib/reading";
 import type { ReadingModes } from "../../lib/types";
+import { SlowHard } from "../language/SlowHard";
 import { useReader } from "../reader";
 import { Icon } from "../shared";
 import { Group, Seg, Slide, Toggle } from "../sheet";
@@ -23,6 +24,7 @@ export function AidSwitches({ onSave }: { onSave(): void }) {
         {modes.guide === "phrase" && <Slide name={PHRASE} min={3} max={5} value={phrase} onChange={setPhrase} />}
         {modes.guide !== "off" && <Slide name={SPEED} min={WPM_MIN} max={WPM_MAX} step={10} value={wpm} show={aMinute} onChange={setWpm} />}
       </div>
+      <SlowHard />
       {AIDS.map((a) => <Toggle key={a.id} name={a.name} about={a.about} icon={a.icon} on={modes[a.id]} onChange={(on) => change({ [a.id]: on })} />)}
       <div className="wy-acts">
         {anyOn(modes) ? <button type="button" className="rx-btn" onClick={() => { r.onSettings({ modes: allOff(modes) }); setBefore(modes); }}>All off</button>

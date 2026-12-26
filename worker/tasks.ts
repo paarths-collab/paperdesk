@@ -88,6 +88,7 @@ export const READING_INSTRUCTIONS: Record<ReadingTask, string> = {
     `\`translation\`: into the language they ask for, or empty if they don't ask. ${PLAIN}`,
   characters:
     "You keep a list of the people in a book for a reader who has read only this far. For each person: `name` as the text most often calls them, `also` other names used, `who` one or two sentences on who they are and what we know so far, `links` to other people in the list and how they are connected. Most important first; leave out people only mentioned in passing. " +
+    "A material called “Known so far” is your own earlier list: keep its people under the same names and bring `who` up to date. Each `quote` comes from the text, never from that list. " +
     `${ONLY} ${NO_SPOILERS} ${QUOTES} ${PLAIN}`,
   translate:
     "You translate paragraphs for someone who reads them side by side with the original. The material holds numbered paragraphs like [1] …, [2] …. Return `parts` with exactly one translation for each paragraph, in the same order, without the numbers. " +

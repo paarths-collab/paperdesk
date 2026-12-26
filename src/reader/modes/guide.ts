@@ -8,6 +8,7 @@ import { unitsOf, type UnitKind } from "../units";
 import { bringBy, glideBy, inReach, restOf, type Box, type View } from "./band";
 import { makeEyes } from "./eyes";
 import { timeFor } from "./timing";
+import { slowFactor } from "../language/hard";
 
 export interface Reading {
   /** What is being read, or null when nothing was marked yet. */
@@ -116,7 +117,7 @@ export function makeGuide(host: GuideHost) {
     const u = unitsOf(api), block = u.blockAt(p[0])!, list = u.of(block, kind(), host.modes().phrase), b = boxOf(p), v = freeView();
     // Something taller than the window is read a windowful at a time.
     const parts = b ? Math.max(1, Math.ceil((b.bottom - b.top) / Math.max(1, v.bottom - v.top))) : 1;
-    const ms = timeFor(u.text(p), host.modes().wpm, { lang: u.lang, heading: block.heading, last: p === list[list.length - 1] });
+    const ms = timeFor(u.text(p), host.modes().wpm, { lang: u.lang, heading: block.heading, last: p === list[list.length - 1] }) * (host.modes().slowHard ? slowFactor(api, p[0]) : 1);
     moveTimer = setTimeout(goOn, ms / parts + extra);
   }
   function goOn() {
