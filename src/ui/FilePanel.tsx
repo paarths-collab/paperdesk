@@ -105,7 +105,7 @@ export function FilePanel({ folder, onDraft, onFiles }: { folder: string; onDraf
       )}
       <StatusLine status={status} />
       {letters && (
-        <label className="field">Letters look wrong?
+        <label className="field" style={{ marginTop: 12 }}>Letters look wrong?
           <select value={letters.encoding} onChange={(e) => void one(letters.file, e.target.value)}>{ENCODINGS.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
         </label>
       )}
