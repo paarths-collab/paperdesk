@@ -1,6 +1,7 @@
 import { expect, it } from "vitest";
+import { nameAfterBy } from "../extract/byline";
 import type { Block } from "./blocks";
-import { authorUnder, dropRepeats, nameAfterBy } from "./title";
+import { authorUnder, dropRepeats } from "./title";
 
 it.each([
   ["By Ada Brook", "Ada Brook"], ["by Ada Brook,", "Ada Brook"], ["Written by Vincent van Gogh", "Vincent van Gogh"], ["Von Käthe Kollwitz und Émile Zola", "Käthe Kollwitz und Émile Zola"],

@@ -1,5 +1,6 @@
 // Clean-up around the extractors: before (sponsored links, hidden labels, real captions) and after
 // (junk at the start and end of the article, captions put back, a repeated title).
+import { nameAfterBy } from "./byline";
 import { flat } from "./text";
 import { absolutize } from "./url";
 
@@ -186,7 +187,7 @@ export function isJunkBlock(el: Element, edge: "start" | "end"): boolean {
   const legal = /privacy|privacidad|confidentialit|datenschutz|protecci[oó]n de datos|cookie/i.test(text);
   if (text.length <= (legal ? 900 : 350) && JUNK.some((re) => re.test(text))) return true;
   if (text.length <= 120 && WEAK_JUNK.some((re) => re.test(text))) return true;
-  if (edge === "start" && text.length <= 120 && START_JUNK.some((re) => re.test(text))) return true;
+  if (edge === "start" && text.length <= 120 && (START_JUNK.some((re) => re.test(text)) || (el.tagName === "P" && nameAfterBy(text)))) return true;
   // A list of headline links ("related stories") at the end.
   if (edge === "end" && /^(UL|OL)$/.test(el.tagName)) {
     const items = Array.from(el.children).filter((li) => flat(li.textContent));

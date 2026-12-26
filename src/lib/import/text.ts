@@ -1,5 +1,6 @@
 // Plain text → a reading item. There are no headings or paragraphs in it, only lines: text-lines.ts puts those back
 // together, text-headings.ts finds the chapters. Books from Project Gutenberg lose their notice and licence.
+import { nameAfterBy } from "../extract/byline";
 import { flat } from "../extract/text";
 import { blockHtml, escText, GAP, SAME_IDS, whole, type Block } from "./blocks";
 import { loose, scenes, titleWords } from "./chapters";
@@ -9,7 +10,6 @@ import { guessLanguage } from "./language";
 import type { Work } from "./steps";
 import { isTitleLine, outline, type Part } from "./text-headings";
 import { columnsIn, countLines, groupsOf, isProse, isVerse, joinLines, layoutOf, listIn, type Group } from "./text-lines";
-import { nameAfterBy } from "./title";
 import { titleFromName } from "./xml";
 
 // ── Title and author ─────────────────────────────────────────────────
