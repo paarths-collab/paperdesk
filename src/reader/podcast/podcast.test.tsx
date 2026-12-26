@@ -115,6 +115,20 @@ describe("the player", () => {
     vi.advanceTimersByTime(5 * 60_000);
     expect(e.state()).toMatchObject({ playing: false, stopAfter: 0 });
   });
+  it("takes only its own words out of the device’s queue", () => {
+    vi.useFakeTimers();
+    const cancel = vi.mocked(window.speechSynthesis.cancel), e = events(), p = makeLinePlayer(LINES, deviceVoice(() => twoVoices(VOICES.filter((v) => v.lang.startsWith("en")))), 1, e.on);
+    p.play();
+    p.stopAfter(5);
+    cancel.mockClear();
+    p.pause();
+    expect(cancel).toHaveBeenCalledTimes(1);
+    // Someone else reads now: neither the time running out nor closing it may cut them off.
+    cancel.mockClear();
+    vi.advanceTimersByTime(5 * 60_000);
+    p.close();
+    expect(cancel).not.toHaveBeenCalled();
+  });
   it("tells two speakers apart with one voice by pitch, and moves on silently with none", () => {
     expect(twoVoices([voice("Only", "hi-IN")]).pitch).toEqual([0.95, 1.3]);
     expect(twoVoices([VOICES[0]]).voices).toBeNull();

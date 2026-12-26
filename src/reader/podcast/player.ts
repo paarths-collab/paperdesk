@@ -26,11 +26,15 @@ export interface Voice {
 
 /** The device's voices. Without one, the words move on by themselves at a reading pace. */
 export function deviceVoice(pair: () => Pair, synth: SpeechSynthesis | undefined = window.speechSynthesis, lang = ""): Voice {
-  let run = 0, started = 0, skipped = 0, timer = 0;
-  const stop = () => { run++; clearTimeout(timer); synth?.cancel(); };
+  let run = 0, started = 0, skipped = 0, timer = 0, speaking = false;
+  // The device has one queue for every voice on the page: only what this one put there is taken back out. Closing a
+  // paused conversation, or its time running out, mustn't cut off whoever is reading by then.
+  const stop = () => { run++; clearTimeout(timer); if (speaking) synth?.cancel(); speaking = false; };
   const self: Voice = {
     say(line, rate, from, _next, on) {
       stop();
+      // It is about to speak, so nothing else may be waiting in front of it.
+      synth?.cancel();
       const mine = run, pieces = splitLine(line.text, lang), { voices, pitch } = pair(), who = line.who === "A" ? 0 : 1;
       let i = 0;
       skipped = 0;
@@ -39,7 +43,7 @@ export function deviceVoice(pair: () => Pair, synth: SpeechSynthesis | undefined
       const guard = (seconds: number, run_: () => void) => { clearTimeout(timer); timer = window.setTimeout(() => mine === run && run_(), seconds * 1000); };
       const next = () => {
         if (mine !== run) return;
-        if (i >= pieces.length) { clearTimeout(timer); on.done(); return; }
+        if (i >= pieces.length) { clearTimeout(timer); speaking = false; on.done(); return; }
         const text = pieces[i++];
         if (!synth || !voices) { guard(secondsFor(text, rate), next); return; }
         const u = new SpeechSynthesisUtterance(text);
@@ -48,7 +52,8 @@ export function deviceVoice(pair: () => Pair, synth: SpeechSynthesis | undefined
         u.rate = rate;
         u.pitch = pitch[who];
         u.onend = next;
-        u.onerror = () => { if (mine === run) on.stopped(); };
+        u.onerror = () => { if (mine === run) { speaking = false; on.stopped(); } };
+        speaking = true;
         synth.speak(u);
         // A voice that never says it has finished (the device took the sound away) mustn't leave it "playing" for good.
         guard(secondsFor(text, rate) * 3 + 8, () => on.stopped());

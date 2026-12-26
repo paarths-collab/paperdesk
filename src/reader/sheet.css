@@ -100,6 +100,7 @@ textarea.rx-field{min-height:110px;resize:vertical}
 .rx-offer-acts button:hover{background:var(--chip)}
 .rx-offer-acts .is-main{color:var(--accent)}
 .rx-offer-acts .rx-offer-x{width:40px;padding:0;color:var(--muted)}
+@media (pointer:coarse){.rx-offer-acts .rx-offer-x{width:44px}}
 /* Phones: the buttons go under the words, the × into the corner, so two longer names still fit next to each other. */
 @media (max-width:639px){
   .rx-offer{position:relative;flex-wrap:wrap;padding:14px 50px 8px 16px}

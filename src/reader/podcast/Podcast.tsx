@@ -67,6 +67,7 @@ export function Podcast() {
       pause: () => p.pause(),
       resume: () => { if (player.current === p) play(); },
       stopAfter: (minutes) => p.stopAfter(minutes ?? 0),
+      outdone: () => { if (p.state().stopAfter) p.stopAfter(0); },
       skip: (by) => p.skip(by),
     };
     sound.current = mine;
@@ -137,7 +138,7 @@ export function Podcast() {
       </Sheet>
       {talk && line && state && !r.sheet && (
         <InDock place="voice">
-          <div className="pc-bar" role="group" aria-label="Conversation">
+          <div className="pc-bar" role="group" aria-label="Conversation" data-playing={state.playing || undefined}>
             <button type="button" className="pc-words" onClick={() => r.setSheet("podcast")} title="Show all lines">
               <b data-who={line.who}>{SPEAKER[line.who]}</b><span>{line.text}</span>
             </button>
@@ -147,7 +148,7 @@ export function Podcast() {
               <button type="button" className="pc-play" aria-label={state.playing ? "Pause" : "Play"} onClick={toggle}><Icon name={state.playing ? "pause" : "play"} /></button>
               <button type="button" aria-label="On 15 seconds" onClick={() => player.current?.jump(15)}>+15</button>
               <button type="button" aria-label="Next line" onClick={() => player.current?.skip(1)}><Icon name="sentence-on" /></button>
-              <button type="button" aria-label="Close the conversation" onClick={() => setTalk(null)}><Icon name="x" /></button>
+              <button type="button" className="pc-x" aria-label="Close the conversation" onClick={() => setTalk(null)}><Icon name="x" /></button>
             </div>
           </div>
         </InDock>
