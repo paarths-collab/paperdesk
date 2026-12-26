@@ -251,7 +251,7 @@ export async function markdownToResult(raw: string, file: File, work: Work): Pro
   const { html, text, words } = await out.finish(), lost = md.lostPictures;
   return {
     result: {
-      title, author, siteName: file.name, published: normalizeDate(said("date", "published", "created")[0]), url: "", html, text, words, leadImage: "", previewOnly: false, extractor: "markdown",
+      title, author, siteName: file.name, published: normalizeDate(said("date", "published", "created")[0]).slice(0, 10), url: "", html, text, words, leadImage: "", previewOnly: false, extractor: "markdown",
       lang: languageOf(said("lang", "language")[0], text) || undefined,
       notes: lost ? [lost === 1 ? "One picture is in a file of its own, so it couldn’t come along." : `${lost} pictures are in files of their own, so they couldn’t come along.`] : [],
     },

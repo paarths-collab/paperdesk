@@ -15,7 +15,7 @@ const ALLOWED_TAGS = [
 ];
 /** Pictures from a file: where one is in the original (reader/assets.ts fills it in from there) and the space it needs. */
 const PICTURE_ATTR = ["data-asset", "width", "height"];
-const ALLOWED_ATTR = ["href", "src", "alt", "title", "id", "colspan", "rowspan", "scope", "headers", "start", "reversed", "type", "lang", "dir", "datetime", ...PICTURE_ATTR];
+const ALLOWED_ATTR = ["href", "src", "alt", "title", "id", "colspan", "rowspan", "scope", "headers", "start", "value", "reversed", "type", "lang", "dir", "datetime", ...PICTURE_ATTR];
 const CONFIG: Config = {
   ALLOWED_TAGS,
   ALLOWED_ATTR,
@@ -23,7 +23,7 @@ const CONFIG: Config = {
   ALLOW_ARIA_ATTR: false,
   ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#)/i,
   // DOMPurify tests every other attribute's value against the URI rule unless it is marked URI-safe.
-  ADD_URI_SAFE_ATTR: ["colspan", "rowspan", "scope", "headers", "start", "reversed", "type", "lang", "dir", "datetime", ...PICTURE_ATTR],
+  ADD_URI_SAFE_ATTR: ["colspan", "rowspan", "scope", "headers", "start", "value", "reversed", "type", "lang", "dir", "datetime", ...PICTURE_ATTR],
   FORBID_TAGS: ["script", "style", "iframe", "form", "object", "embed", "svg", "math", "input", "button", "textarea", "select", "video", "audio", "source", "track", "canvas", "noscript", "template", "link", "meta", "base"],
   KEEP_CONTENT: true,
 };
@@ -111,6 +111,9 @@ function prepare(doc: Document, base: string): void {
 
   // Pictures that are only there to tell their site who is reading. Here their sizes can still be seen.
   body.querySelectorAll("img:not([data-asset])").forEach((img) => { if (isTrackingPixel(img)) img.remove(); });
+
+  // "value" is let through for the number of one item in a numbered list, and for nothing else.
+  body.querySelectorAll("[value]").forEach((el) => { if (el.tagName !== "LI" || !/^\d+$/.test(el.getAttribute("value")!)) el.removeAttribute("value"); });
 
   // Math: keep the formula as a line of text (its TeX source when there is one).
   body.querySelectorAll("math").forEach((m) => {

@@ -40,6 +40,11 @@ describe("sanitizeArticle", () => {
     expect(dom(out).querySelector("img")!.getAttribute("src")).toBe("https://a.example/1.jpg");
     expect([...dom(sanitizeArticle('<img src="javascript:alert(1)"><img src="HTTP://a.example/&quot; onerror=&quot;x">')).querySelectorAll("img")].map((i) => i.hasAttribute("onerror"))).toEqual([false]);
   });
+  it("keeps the number of a list item, and no other value", () => {
+    const out = sanitizeArticle('<ol><li value="7">a</li><li value="javascript:alert(1)">b</li></ol><p value="3">c</p><data value="4">d</data>');
+    expect(out).toContain('<li value="7">a</li><li>b</li>');
+    expect(out).not.toMatch(/javascript|value="[34]"/);
+  });
   it("turns h1 into h2 and math into its TeX", () => {
     const b = dom(sanitizeArticle(`<h1>Title</h1><p>Let <math alttext="x^2"><mi>x</mi></math> be.</p>`));
     expect(b.querySelector("h1")).toBeNull();

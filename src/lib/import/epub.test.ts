@@ -117,6 +117,16 @@ describe("epubToResult", () => {
     expect(c.genre).toBe("Fiction");
   });
 
+  it("sets apart what the style sheet sets apart, leaves out what it hides, and keeps an item's number and a plain date", async () => {
+    const c = await open({
+      meta: "<dc:date>1887-03-02T00:00:00+00:00</dc:date>",
+      css: ".line{display:block} .gone { display: none } .at{position:absolute} .dropcap{position:absolute} @media amzn-kf8 { .e { display: none } } .x .y{display:none}",
+      pages: { "1.xhtml": `<p><span class="line">the lamp is lit,</span><span class="line">the wall is wet;</span></p><p><span class="at">morning</span><span class="at">tide</span></p><p><span class="dropcap">T</span>he boat.</p><p class="gone">HIDDEN</p><p><span class="gone">HIDDEN</span> <span class="e">Every</span> <span class="y">screen</span>.</p><p><span style="position:absolute">high</span><span style="position:absolute">water</span></p><ol><li value="7">seven</li><li>eight</li></ol>${P(1)}` },
+    });
+    expect(c.result.html).toContain("<p>the lamp is lit,<br>the wall is wet;</p>\n<p>morning tide</p>\n<p>The boat.</p>\n<p>Every screen.</p>\n<p>high water</p>\n<ol><li value=\"7\">seven</li><li>eight</li></ol>");
+    expect(c.result.published).toBe("1887-03-02");
+  });
+
   it("uses the style sheet for slanted words and headings, and turns scene breaks into lines", async () => {
     const many = Array.from({ length: 12 }, (_, i) => P(i)).join("");
     const c = await open({

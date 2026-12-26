@@ -31,6 +31,8 @@ export interface How {
   styled(el: Element): string[];
   /** The heading level of a paragraph that is set as a heading, else 0. */
   heading(el: Element): number;
+  /** What the style sheet does with an element: not shown, on a line of its own, or placed by itself. */
+  layout?(el: Element): "" | "hidden" | "block" | "apart";
   /** The language of the whole, so that only words in another one are marked. */
   lang: string;
 }
@@ -51,7 +53,8 @@ const nameOf = (n: Element) => n.tagName.toUpperCase();
 /** What a book says an element is for: "footnote", "pagebreak", "epigraph"… */
 export const roleOf = (el: Element) => `${el.getAttribute("epub:type") ?? ""} ${(el.getAttribute("role") ?? "").replace("doc-", "")}`.trim();
 const isInline = (n: Node) => n.nodeType === 3 || (isEl(n) && (INLINE.has(nameOf(n)) || /[:-]/.test(n.tagName)) && !n.querySelector(BLOCKS));
-const isHidden = (el: Element) => (el.hasAttribute("hidden") || /display\s*:\s*none/i.test(el.getAttribute("style") ?? "")) && !/note/.test(roleOf(el));
+const isHidden = (el: Element, how: How) =>
+  (el.hasAttribute("hidden") || /display\s*:\s*none/i.test(el.getAttribute("style") ?? "") || how.layout?.(el) === "hidden") && !/note/.test(`${roleOf(el)} ${el.getAttribute("class") ?? ""}`);
 const idsOf = (el: Element) => (el.getAttribute("id") ? [el.getAttribute("id")!] : []);
 const anchors = (ids: string[], how: Pick<How, "id">) => ids.map((id) => `<a id="${escAttr(how.id(id))}"></a>`).join("");
 
@@ -106,7 +109,18 @@ function runOf(nodes: Iterable<Node>, how: How, heading = false): Run {
       if (t) { put(escText(t), t); space = /[ \u00a0]$/.test(t); }
       return;
     }
-    if (!isEl(n) || DROP.has(nameOf(n)) || isHidden(n)) return;
+    if (!isEl(n) || DROP.has(nameOf(n)) || isHidden(n, how)) return;
+    const layout = how.layout?.(n);
+    // A line or a word the style sheet sets apart has no space of its own in the file.
+    const apart = () => {
+      if (space || (layout !== "block" && layout !== "apart")) return;
+      if (layout === "block" && !heading) { put("<br>", "\n"); space = true; } else { put(" ", " "); space = true; }
+    };
+    apart();
+    element(n);
+    apart();
+  }
+  function element(n: Element): void {
     const tag = nameOf(n), id = n.getAttribute("id") || (tag === "A" && n.getAttribute("name")) || "";
     if (id && !text.length) ids.push(id); else if (id) out.push(anchors([id], how));
     if (/\bpagebreak\b/.test(roleOf(n)) || tag === "RP") return;
@@ -158,7 +172,7 @@ const countsIn = (el: Element): string => /^[aAiI]$/.exec(el.getAttribute("type"
 export const numbered = (items: string): string => items.replace(/<ol(?! type=)/g, '<ol type="1"');
 
 function listOf(el: Element, how: How, ids: string[]): Block | null {
-  const tag = nameOf(el).toLowerCase(), items: string[] = [], text: string[] = [], own = [...el.children].filter((c) => !isHidden(c));
+  const tag = nameOf(el).toLowerCase(), items: string[] = [], text: string[] = [], own = [...el.children].filter((c) => !isHidden(c, how));
   // A list around nothing but another list only moves it to the right.
   if (own.length === 1 && /^[UO]L$/.test(nameOf(own[0]))) return listOf(own[0], how, [...ids, ...idsOf(own[0])]);
   for (const li of own) {
@@ -169,7 +183,9 @@ function listOf(el: Element, how: How, ids: string[]): Block | null {
     // A list straight inside a list belongs to the item before it.
     if (sub && items.length) { items[items.length - 1] = items[items.length - 1].replace(/<\/li>$/, () => `${inside.html}</li>`); continue; }
     const as = tag === "dl" ? (name === "DT" || name === "DD" ? name.toLowerCase() : "") : "li", [id] = idsOf(li);
-    items.push(as ? `<${as}${id && !sub ? ` id="${escAttr(how.id(id))}"` : ""}${lang}>${inside.html}</${as}>` : inside.html);
+    // A number the book gives one item of its own.
+    const value = as === "li" && tag === "ol" && /^\d+$/.test(li.getAttribute("value") ?? "") ? ` value="${li.getAttribute("value")}"` : "";
+    items.push(as ? `<${as}${id && !sub ? ` id="${escAttr(how.id(id))}"` : ""}${value}${lang}>${inside.html}</${as}>` : inside.html);
   }
   const start = /^\d+$/.test(el.getAttribute("start") ?? "") ? ` start="${el.getAttribute("start")}"` : "", type = tag === "ol" ? countsIn(el) : "";
   return items.length ? whole(`<${tag}${type && ` type="${type}"`}${start}>${tag === "ol" ? numbered(items.join("")) : items.join("")}</${tag}>`, text.join("\n"), ids) : null;
@@ -270,7 +286,7 @@ export function* walk(root: Element, how: How, ids: string[]): Generator<Block> 
     if (!isEl(n)) continue;
     yield* flush();
     const tag = nameOf(n);
-    if (DROP.has(tag) || isHidden(n)) continue;
+    if (DROP.has(tag) || isHidden(n, how)) continue;
     ids.push(...idsOf(n));
     const lang = langOf(n, how);
     for (const b of element(n, tag)) yield marked(b, lang, how);

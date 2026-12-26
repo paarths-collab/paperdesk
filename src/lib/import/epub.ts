@@ -9,7 +9,7 @@ import { collector, type Converted } from "./collect";
 import { dropContents } from "./contents";
 import { isEnd, isStart, sourceLine } from "./gutenberg";
 import { languageOf, languageTag } from "./language";
-import { looksOf, preparePage } from "./page";
+import { layoutOf, looksOf, preparePage } from "./page";
 import { coverOf, drawing, picturesIn, type Pictures } from "./pictures";
 import type { Work } from "./steps";
 import { attr, parsePage, resolve, textIn, titleFromName } from "./xml";
@@ -63,7 +63,7 @@ export function depths(contents: Entry[], parts: Part[]): Map<Entry, number> {
 export async function epubToResult(zip: Zip, file: File, work: Work): Promise<Converted> {
   await checkLock(zip);
   const book = await readBook(zip), pics = picturesIn(zip), out = collector(work), total = book.files.length, lang = languageTag(book.lang);
-  const looks = looksOf((await Promise.all(book.styles.slice(0, 20).map((s) => textIn(zip, s)))).join("\n"));
+  const css = (await Promise.all(book.styles.slice(0, 20).map((s) => textIn(zip, s)))).join("\n"), looks = looksOf(css);
   const number = new Map(book.files.map((f, i) => [f, i + 1]));
   const place = (n: number, id: string) => (id && id !== FILE ? `c${n}-${id.replace(/[^\p{L}\p{N}_.:-]+/gu, "_")}` : `c${n}`);
   // Contents with a single line ("Start"), or that only name files, say nothing about the chapters.
@@ -87,7 +87,8 @@ export async function epubToResult(zip: Zip, file: File, work: Work): Promise<Co
         const at = resolve(path, href), to = at && number.get(zip.find(at.path));
         return to ? `#${place(to, at.hash)}` : at || !/^(https?|mailto):/i.test(href.trim()) ? "" : href.trim();
       },
-      ...looks,
+      // A page may bring style rules of its own.
+      ...looks, layout: layoutOf([css, ...[...page.querySelectorAll("style")].map((s) => s.textContent)].join("\n")),
     };
     let blocks: Block[] = [];
     // A whole file of the book can be in another language than the rest.

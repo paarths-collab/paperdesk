@@ -131,7 +131,7 @@ export async function readBook(zip: Zip): Promise<Book> {
   const cover = list.find((i) => i.is.includes("cover-image"))?.path || items.get(attr(metas.find((m) => attr(m, "name") === "cover"), "content"))?.path ||
     [...items].find(([id, i]) => /^image\//.test(i.type) && /cover/i.test(id + i.path.replace(/^.*\//, "")))?.[1].path || await pictureOn(zip, page ? zip.find(page.path) : "");
   const dates = all(meta, "date"), date = dates.find((d) => /publication/i.test(attr(d, "event"))) ?? dates.find((d) => !attr(d, "event"));
-  const gutenberg = /gutenberg\.org\/(?:ebooks\/)?(\d+)/.exec([...said("identifier"), ...said("source")].join(" "))?.[1] ?? "", published = gutenberg ? "" : normalizeDate(date?.textContent);
+  const gutenberg = /gutenberg\.org\/(?:ebooks\/)?(\d+)/.exec([...said("identifier"), ...said("source")].join(" "))?.[1] ?? "", published = gutenberg ? "" : normalizeDate(date?.textContent).slice(0, 10);
   return {
     title: subtitle && !fold(title).includes(fold(subtitle)) ? `${title}: ${subtitle}` : title,
     author: authorOf(meta, about), people: [...said("creator"), ...said("contributor")].join(" "), lang: said("language")[0] ?? "", published: Number(published.slice(0, 4)) > 1000 ? published : "",
