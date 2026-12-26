@@ -2,7 +2,7 @@
 
 **Read anything. Read your way. Remember what matters.**
 
-Paperdesk is a reader for articles, books and documents, made for people who find reading hard: who lose focus, get tired, don’t take it in, or forget. Everything is kept on your own device. Localhost works without sign-in; the hosted app requires your Paperdesk password. OpenAI is optional: every feature does something useful without it.
+Paperdesk is a reader for articles, books and documents, made for people who find reading hard: who lose focus, get tired, don’t take it in, or forget. Everything is kept on your own device. Localhost works without sign-in; the hosted app requires your Paperdesk password. OpenAI is optional: all of reading, listening and remembering works without it.
 
 - **Bring in anything:** articles by link or from the browser, EPUB, PDF, Word, Markdown and text files.
 - **Read your way:** dynamic highlighting, spotlight, bold word beginnings, a ruler, finger tracking, one sentence at a time, speed reading, and typefaces, spacing and colours that are easier on the eyes. Each has its own switch, and your own mix can be saved.
@@ -86,7 +86,7 @@ Paperdesk uses the following services depending on your settings.
 - **Keep an item away from AI:** open the item’s page, choose **Edit** and switch on **Keep away from AI** (or use the link in its **Ask AI** panel). Its text, highlights and notepad are then never sent, whatever the other settings say. The choice syncs to your other devices.
 - **Pictures in articles:** the server downloads the pictures of what you save or open, and the app keeps them on your device (500 MB at most; see **Settings → Backup and storage**). Their sites then don’t see when you read. A picture that isn’t kept loads from its own site.
 - **Typefaces** come with the app, so no font service is contacted. Their licences are in [public/typefaces.txt](./public/typefaces.txt).
-- **Open-source software:** the build lists every package the app contains, with its licence, in `licences.txt` (linked in **Settings → Backup and storage**). It stops when a package is shared under terms that don’t suit an app that may be sold (`scripts/licences.mjs`).
+- **Open-source software:** the build lists every package in the app’s pages and web workers, with its licence, in `licences.txt` (linked in **Settings → Backup and storage**). The server’s packages are checked but not listed. The build stops when a package is shared under terms that don’t suit an app that may be sold (`scripts/licences.mjs`).
 
 ## Local API protection and usage limits
 

@@ -28,7 +28,7 @@ This is the honest list. Every feature that was asked for is here, with where it
 | EPUB books | ✅ | Chapters, footnotes, links, pictures, cover and language. 🚫 Copy-protected books are recognised and explained; Paperdesk doesn’t get around the protection. |
 | Books from Leanpub and other shops without copy protection | ✅ | Download the EPUB or PDF there and drop it here. |
 | Word (DOCX), Markdown, plain text, saved web pages | ✅ | Headings, lists, tables, pictures and footnotes. Read on the device; nothing is sent to an AI unless you ask. |
-| Choose how to read right after saving | ✅ | Read now, listen, one sentence at a time, or save for later: the same choice after a link, in the browser button and in the share menu. A quick overview joins them in milestone 2. |
+| Choose how to read right after saving | 🟡 | Read now, listen, one sentence at a time, or save for later: the same choice in the browser button and in the share menu. After a link on the Add page the choice is still Save & read or Save to library. A quick overview joins them in milestone 2. |
 | Several files at once, drag and drop | ✅ | Drop them anywhere in the window. A list says how each one went. |
 | Doubles are noticed | ✅ | When you add a link, a text or a file, and for the whole library under Settings → Backup and storage. |
 | Kindle, Kobo and Google Play books | 🟡 | "Add" explains for each shop what can come in and how: books without a lock, and highlights by copy and paste. The full guide, with highlight files read by Paperdesk, comes in milestone 2. |
@@ -96,9 +96,10 @@ Every way to read has its own switch and can be combined with the others.
 | Highlights stay in place when fonts and layout change | ✅ | Checked in a browser with every typeface, size and both looks. |
 | Old libraries upgrade without loss | ✅ | Checked with a library made by the version before this work. |
 | Complete data export | ✅ | One file with everything, and Markdown for highlights and notes. More formats come in milestone 4. |
-| Control over what AI may see | ✅ | Off, only what I select, the part I'm in, or the whole text; single items can be kept away from AI altogether. AI never runs without being asked. |
+| Control over what AI may see | ✅ | Off, only what I select, the part I'm in, or the whole text; single items can be kept away from AI altogether. AI never runs without being asked, except in libraries that already sorted new articles with AI: they keep doing so. |
 | Right-to-left texts and other languages | ✅ | Hindi and Arabic were tried. The app's own words are English. |
 | Works with the keyboard, a screen reader's names, large text, reduced motion | ✅ | Checked by tools and in Chromium; real screen readers and iPhones still need a person. |
+| The browser's own text-size setting | ⏭️ | Not yet: the app's buttons and lists don't grow with it. The browser's zoom works, and the text of an item has its own size in Paperdesk. |
 
 ## Milestone 2 · Remember and act
 
@@ -172,18 +173,18 @@ Everything not named here works without an account, a key or a payment. Checked 
 | All AI help (explain, questions, recap, translation, chat, pictures, teach-back …) | the owner of this Paperdesk | an OpenAI API key (`OPENAI_API_KEY`) on the server | paid by use; daily limits are built in | the whole core: reading modes, read-aloud, highlights, flashcards, sessions, search, offline |
 | Voice dictation | the same key | — | paid by use | typing; the device's own dictation |
 | Sync between devices | the owner | the server and database this repository describes (Railway, Neon, Vercel; free or small plans) | see DEPLOYMENT.md | everything on one device, backup files |
-| A personal e-mail address for newsletters | the owner | a mail receiver: Cloudflare Email Routing with a domain of its own, or Resend's ready-made address | about $10 a year for a domain; or free up to 100 letters a day | saved `.eml` letters, forwarding by copy and paste, the newsletter's feed |
-| "Choose from Dropbox" button | the owner | a free Dropbox app key (`DROPBOX_APP_KEY`) | none stated | the device's own file window (shows Dropbox when its app is installed), Dropbox share links |
-| "Choose from Google Drive" button | the owner | a free Google Cloud project with a client id and secret; Google checks the brand before it is open to everyone | none stated | the device's own file window, public Google Docs links |
-| Automatic Kindle sync | Amazon | written permission: there is no public way to a reader's own highlights | — | importing the files a Kindle or its app exports |
-| Opening books bought from Kindle, Kobo or Google Play | the shops | a partnership; most of these books are copy-protected | — | highlights and notes, files without protection, a link back to the shop's reader |
-| The list of books bought on Google Play | the owner | a Google Cloud project with access to Google Books, and Google's written permission as soon as the app charges money. It gives titles only, never the books' text | none stated | the books' own files where the shop offers them, their highlights |
+| A personal e-mail address for newsletters | the owner | a mail receiver: Cloudflare Email Routing with a domain of its own, or Resend's ready-made address | about $10 a year for a domain; or free up to 100 letters a day | forwarding by copy and paste; saved `.eml` letters and the newsletter's feed (milestone 4) |
+| "Choose from Dropbox" button | the owner | a free Dropbox app key (`DROPBOX_APP_KEY`) | none stated | the device's own file window (shows Dropbox when its app is installed); Dropbox share links (milestone 4) |
+| "Choose from Google Drive" button | the owner | a free Google Cloud project with a client id and secret; Google checks the brand before it is open to everyone | none stated | the device's own file window; public Google Docs links (milestone 4) |
+| Automatic Kindle sync | Amazon | written permission: there is no public way to a reader's own highlights | — | copy and paste; importing the files a Kindle or its app exports (milestone 2) |
+| Opening books bought from Kindle, Kobo or Google Play | the shops | a partnership; most of these books are copy-protected | — | highlights by copy and paste, files without protection; a link back to the shop's reader (milestone 2) |
+| The list of books bought on Google Play | the owner | a Google Cloud project with access to Google Books, and Google's written permission as soon as the app charges money. It gives titles only, never the books' text | none stated | the books' own files where the shop offers them, their highlights by copy and paste |
 | Extension in the Chrome, Edge, Firefox and Safari stores | the owner | a developer account for each store and their review | Chrome: 5 US dollars once. Safari: Apple's developer membership, 99 US dollars a year. Edge and Firefox: free | loading the extension by hand, the bookmarklet, the share menu |
-| Readwise by its own connection | the owner | Readwise's written permission (its terms exclude competing apps) | — | its CSV file in both directions |
-| Zapier by webhook | the person | a paid Zapier plan | from $19.99 a month | Zapier's free plan through the private feed |
-| Standard Ebooks' full catalogue | the person | their own Patrons Circle membership | from $15 a month | its new releases, Project Gutenberg, Open Library, the Internet Archive |
+| Readwise by its own connection | the owner | Readwise's written permission (its terms exclude competing apps) | — | its CSV file in both directions (milestones 2 and 4) |
+| Zapier by webhook | the person | a paid Zapier plan | from $19.99 a month | Zapier's free plan through the private feed (milestone 4) |
+| Standard Ebooks' full catalogue | the person | their own Patrons Circle membership | from $15 a month | its new releases, Project Gutenberg, Open Library, the Internet Archive (all milestone 4) |
 | Library books with Readium LCP protection | the owner | a licence and certification from EDRLab | on request | the library's own app |
-| Buttons in shops (Shopify, WooCommerce), publishers, codes in printed books | the owner and the shops | partner accounts, and accounts for many people in Paperdesk itself | — | the book's file, a link that opens "Add" with the book filled in |
+| Buttons in shops (Shopify, WooCommerce), publishers, codes in printed books | the owner and the shops | partner accounts, and accounts for many people in Paperdesk itself | — | the book's file; a link that opens "Add" with the book filled in (milestone 4) |
 
 ## What became of the features in the linked projects
 
@@ -209,11 +210,11 @@ The number in brackets is the milestone.
 
 - **Understanding counts, not only minutes.** Marking a passage teaches little by itself; being asked about it, and asked again later, does. So every colour leads somewhere, and the numbers Paperdesk shows are about what stayed.
 - **No guilt.** No streaks to lose, no unread counters that grow, nothing that pushes.
-- **AI is a helper, never the floor.** It answers only when asked, within daily limits, and everything that matters works without it. What it says about a text is checked against the text; a quote that can't be found isn't shown.
+- **AI is a helper, never the floor.** It answers only when asked (except in libraries that already sorted new articles with AI: they keep doing so), within daily limits, and all core reading works without it. In Quick check, card suggestions and word meanings a quote is checked against the text and left out when it can't be found.
 - **What you read stays yours.** The library lives on your device. The server only stores what you choose to sync, and there is no tracking.
 - **Copy protection is respected.** Protected books are recognised and named, with the honest ways that remain.
 - **Subscribers' articles** keep their link to the original; Paperdesk doesn't work around a paywall.
 - **One server, one person.** A Paperdesk server has one access key and one library. Offering it to many people needs accounts first. That is a decision for the owner, not a small step.
-- **Ideas, not code.** The linked projects were studied for what they do well. No code was copied from any of them; several (Readest, Koodo Reader, Crossbill, Omnivore) have licences that would oblige Paperdesk to publish its own code. What Paperdesk does use is named with its licence in `licences.txt`, which every build writes, and in `public/typefaces.txt`; a build stops when a package is shared under terms that don’t suit an app that may be sold.
+- **Ideas, not code.** The linked projects were studied for what they do well. No code was copied from any of them; several (Readest, Koodo Reader, Crossbill, Omnivore) have licences that would oblige Paperdesk to publish its own code. What Paperdesk does use is named with its licence: the packages of the app’s pages and web workers in `licences.txt`, which every build writes, and the typefaces in `public/typefaces.txt`. The server’s packages are checked but not yet named there. A build stops when one of these packages is shared under terms that don’t suit an app that may be sold.
 - **Google Books.** Google's terms ask for a written agreement before an app that charges money may use its Books API. Paperdesk doesn't use it.
 - **Plain names.** The request spoke of Today, Brain, Recall and Discover. In Paperdesk these are Home, Highlights and Notes, Practice and Explore: words that say what one finds there.
