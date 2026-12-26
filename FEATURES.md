@@ -15,8 +15,8 @@ This is the honest list. Every feature that was asked for is here, with where it
 | 1 · Core reading | read anything, read your way, remember, keep going, offline | built, reviewed and repaired; finishing points open |
 | 2 · Remember and act | explain it back, actions and habits, insights, ideas, main points, highlights from other readers | built, reviewed and repaired; a second look to come |
 | 3 · AI help and knowledge map | ask the book, ask your library, people, languages, map of ideas, podcast, dictionary, voice | built, reviewed and repaired; not yet tried with a real AI |
-| 4 · Imports, exports, integrations | newsletters, feeds, free books, Drive and Dropbox, scans, exports, other apps | ⏭️ |
-| 5 · Advanced features | what makes daily reading better still, such as PDF pages as they were printed | ⏭️ to be planned after 4 |
+| 4 · Imports, exports, integrations | newsletters, feeds, free books, Drive and Dropbox, scans, exports, other apps | built, reviewed and repaired; not yet tried with real services |
+| 5 · Advanced features | what makes daily reading better still | ⏭️ to be planned |
 | 6 · Production | accounts for many people, limits per person, payments, scale | ⏭️ on the owner's word: features come first |
 
 ## Milestone 1 · Core reading
@@ -26,7 +26,7 @@ This is the honest list. Every feature that was asked for is here, with where it
 |---|---|---|
 | Web articles by link (blogs, Medium, Substack, Wikipedia, news) | ✅ | Text, pictures and language are kept, with a link to the original. A page that needs a sign-in, or a site that turns the server away: save it from the browser instead. |
 | Pasted text, captured pages | ✅ | |
-| PDF, as text that can be resized | ✅ | Read on the device, and the file itself can be opened beside it. A scan without text needs text recognition, and the original pages beside the text need a viewer: both come in milestone 4. |
+| PDF, as text that can be resized | ✅ | Read on the device, and the file itself can be opened beside it. Scans are read on the device, and the original pages can be viewed (milestone 4). |
 | EPUB books | ✅ | Chapters, footnotes, links, pictures, cover and language. 🚫 Copy-protected books are recognised and explained; Paperdesk doesn’t get around the protection. |
 | Books from Leanpub and other shops without copy protection | ✅ | Download the EPUB or PDF there and drop it here. |
 | Word (DOCX), Markdown, plain text, saved web pages | ✅ | Headings, lists, tables, pictures and footnotes. Read on the device; nothing is sent to an AI unless you ask. |
@@ -97,7 +97,7 @@ Every way to read has its own switch and can be combined with the others.
 | Undo and redo for highlights and notes | ✅ | |
 | Highlights stay in place when fonts and layout change | ✅ | Checked in a browser with every typeface, size and both looks. |
 | Old libraries upgrade without loss | ✅ | Checked with a library made by the version before this work. |
-| Complete data export | ✅ | One file with your library (in parts if it is too large for one), and Markdown for highlights and notes. The original files you added (EPUB, PDF, Word) aren’t in it: keep your own copies. More formats come in milestone 4. |
+| Complete data export | ✅ | One file with your library (in parts if it is too large for one), a readable zip, and Markdown for highlights and notes. The original files you added aren’t in the library file. |
 | Control over what AI may see | ✅ | Off, only what I select, the part I'm in, or the whole text; of a story you haven't finished only what you have read; single items can be kept away from AI altogether, also their quotes and titles in your notes. With words selected in a note, only those are sent. Summaries and notes that AI wrote say so. With AI off, a voice recording never leaves the device. AI never runs without being asked, except in libraries that already sorted new articles with AI: they keep doing so. |
 | Right-to-left texts and other languages | ✅ | Hindi and Arabic were tried. The app's own words are English. |
 | Works with the keyboard, a screen reader's names, large text, reduced motion | ✅ | Checked by tools and in Chromium; real screen readers and iPhones still need a person. |
@@ -141,34 +141,36 @@ All of it is built. 🟡 here mostly means: tried only with stand-ins, never wit
 
 ## Milestone 4 · Imports, exports and integrations
 
+All of it is built. 🟡 mostly means: tried only with stand-ins or made-up files, never with the real service, app or device.
+
 ### Bringing things in
 | Feature | Status | Notes |
 |---|---|---|
-| Your own e-mail address for newsletters | ⏭️ 🔑 | Saved letters (`.eml`) need nothing; the address needs a mail service, see below. |
-| Feeds: Substack, Medium, blogs, news, arXiv | ⏭️ | Needs the server, no key. Reddit ended its feeds in November 2026; single posts can be saved by link or with the browser button. |
-| Research papers from arXiv | ⏭️ | By link or number, with formulas where arXiv has them. |
+| Your own e-mail address for newsletters | 🟡 🔑 | Saved letters (`.eml`) need nothing; the address needs a mail service, see below. A new sender waits until you let them in. |
+| Feeds: Substack, Medium, blogs, news, arXiv | 🟡 | Under “Following”. Needs the server, no key. Nothing fills your library until you save it. |
+| Research papers from arXiv | 🟡 | By link or number. Formulas show as plain TeX for now. |
 | Zotero: papers and references | 🟡 | From RIS, BibTeX, CSL JSON and Zotero’s CSV, under “From another reader”. Papers come without their text: an open copy is tried when one is opened (arXiv, the DOI page), else you add the PDF. Tried with files made after these formats, not yet with real exports. |
 | Reading lists from Pocket, Instapaper, Raindrop, Omnivore, Readwise Reader, Goodreads, browser bookmarks | 🟡 | From the files these services give you. Links come without their text and get it when opened, or slowly in the background while the app is open. The last import can be undone. Tried with files made after their formats, not yet with real exports. |
 | Google Drive and Dropbox | 🟡 🔑 | The device’s own file window shows them when their app is installed, and share links to Dropbox files and Google Docs can be pasted. The “Choose from …” buttons need a free registration by the owner (DEPLOYMENT.md); they have only been tried against stand-ins. |
-| Free books: Project Gutenberg, Standard Ebooks, Open Library, Internet Archive | ⏭️ | Through the open catalogue standard (OPDS). |
-| Your own book server (calibre, Komga, Kavita) | ⏭️ | Same standard. |
+| Free books: Project Gutenberg, Standard Ebooks, Open Library, Internet Archive | 🟡 🔑 | Some of these are only asked once the owner sets a contact address (`READER_CONTACT`). |
+| Your own book server (calibre, Komga, Kavita) | 🟡 | The password stays on the device and goes only to that server. A server at home needs the owner to list its address. |
 | Kindle and other book files without a lock (MOBI, AZW3, FB2), RTF, ODT, slides, saved web page files | 🟡 | Read on the device. Copy-protected Kindle books are recognised and explained. Tried with files made after these formats, not yet with real ones. |
-| Scanned PDFs and photos of a real book (text recognition) | ⏭️ | On the device, free and private. AI only for hard pages, if you choose it. |
-| Original PDF pages, page turning, footnotes in place, large pictures | ⏭️ | |
-| A recorded audiobook in step with the text | ⏭️ | Books that bring their sound first; your own recordings with a little help from you. |
-| Two things side by side | ⏭️ | |
+| Scanned PDFs and photos of a real book (text recognition) | 🟡 | On the device, free and private; English and Hindi. No AI reading of hard pages yet. |
+| Original PDF pages, page turning, footnotes in place, large pictures | 🟡 | Page turning is a choice per device. No two-page spread. |
+| A recorded audiobook in step with the text | 🟡 | A book’s own narration, or recordings you add. Not yet tried with a real narrator’s recording. |
+| Two things side by side | 🟡 | Side by side on a wide screen; on a phone you look and come back. |
 
 ### Taking things out, and other apps
 | Feature | Status | Notes |
 |---|---|---|
-| Notion, Obsidian, Logseq | ⏭️ | Files made for each of them; linked notes for Obsidian. Highlights and notes as plain Markdown work today. |
-| Anki | ⏭️ | A file with your flashcards that updates instead of doubling. |
-| Todoist, Google Calendar and other calendars | ⏭️ | Actions, reminders and reading times, by file or ready-made link. |
-| Readwise, Zotero, tables (CSV), an item as EPUB | ⏭️ | |
-| Delete something for good | ⏭️ | Today everything deleted waits in the Trash. To come: gone on every device, from the history and from the snapshots. |
-| Apple Shortcuts, Zapier, n8n | ⏭️ | One personal address to send things to, one private feed, one signed message. 🔑 Zapier asks for a paid plan for some of it. |
-| Telegram and Discord | ⏭️ | With your own bot: send things in, get highlights out. |
-| A "Read in Paperdesk" button for sites and shops | ⏭️ | A link with the book filled in. 🔑 Shopify, WooCommerce, delivery links and updated editions from publishers, and codes printed in books need partners, and a Paperdesk that many people can sign in to: today one server belongs to one person. |
+| Notion, Obsidian, Logseq | 🟡 | “Take it with you” makes a file for each. Not yet opened in the real apps. |
+| Anki | 🟡 | A tab-separated file Anki reads; no `.apkg`. |
+| Todoist, Google Calendar and other calendars | 🟡 | Actions, reminders and reading times, by file or ready-made link. |
+| Readwise, Zotero, tables (CSV), an item as EPUB | 🟡 | Also a readable zip of everything under Settings → Backup. Added recordings are not in it. |
+| Delete something for good | 🟡 | Removes it on every up-to-date device, its files included. When devices disagree it keeps the words, as a “Recovered” note or in Recovery, rather than lose them. A change made offline to an item brings it back and says so. |
+| Apple Shortcuts, Zapier, n8n | 🟡 🔑 | One key to send things in, one private feed, one signed message; see docs/connect.md. Items kept away from AI are left out. |
+| Telegram and Discord | 🟡 🔑 | With your own bot. Needs `READER_SECRETS_KEY` on the server. |
+| A "Read in Paperdesk" button for sites and shops | 🟡 | A link with the book filled in. 🔑 Shops, delivery links and publishers need partners and accounts for many people (milestone 6). |
 
 ## Needs something from outside
 
@@ -198,16 +200,16 @@ The links lead to 78 projects (GitHub's lists for note-taking, PDF highlighters 
 
 | Area | In Paperdesk today | Planned | Left out, and why |
 |---|---|---|---|
-| Bringing things in | links, pasted text, PDF with columns in the right order, EPUB, Word, Markdown, web pages, many files at once, browser button, share menu, Kindle and other book files without a lock, share links, Drive and Dropbox, lists from other apps, Zotero | scans, feeds, book catalogues (4) | Comics and rare formats such as DjVu or CHM: calibre turns them into EPUB. Whole web novels at once: most sites don't allow it. Videos as a source. |
-| Reading | the exact place on every device, one sentence at a time, contents, bookmarks, the way back, comfort settings, ruler, speed reading, focus mode, right-to-left texts | main points of each part (2); original PDF pages, turning pages, scrolling by itself, footnotes in place, large pictures, two things side by side (4) | Page-turn effects and coloured dialogue: they distract. Vertical writing, own font files and coloured program code: not now. |
+| Bringing things in | links, pasted text, PDF with columns in the right order, EPUB, Word, Markdown, web pages, many files at once, browser button, share menu, Kindle and other book files without a lock, share links, Drive and Dropbox, lists from other apps, Zotero, scans, feeds, book catalogues, newsletters | | Comics and rare formats such as DjVu or CHM: calibre turns them into EPUB. Whole web novels at once: most sites don't allow it. Videos as a source. |
+| Reading | the exact place on every device, one sentence at a time, contents, bookmarks, the way back, comfort settings, ruler, speed reading, focus mode, right-to-left texts, original PDF pages, turning pages, scrolling by itself, footnotes in place, large pictures, two things side by side | main points of each part (2) | Page-turn effects and coloured dialogue: they distract. Vertical writing, own font files and coloured program code: not now. |
 | Highlighting | colours that mean something, own colours, notes, tags, undo, anchors that survive new fonts and layouts, a list of marks whose words are gone from the text | all marks in one place, a few a day, a quote as a picture, highlight at once without a menu (2) | Drawing, handwriting and underline styles: this is a reader for text. Marking live web pages: the browser button brings the passage to Paperdesk instead. |
 | Understanding | explain in five ways, pictures of ideas, look up a word, dictionary and Wikipedia, the story so far, explain it back, overview before reading, people without spoilers, translation, map of ideas, ideas across books | | Comparing two versions of a document. Own dictionary files: not now. |
-| Remembering | flashcards, gaps, word cards, fixed or adaptive repetition, Quick check, questions after a section | what slips away, old highlights that come back (2); Anki (4) | |
-| Listening | words marked as they are said, any starting point, choice of voice, half to triple speed, sentence by sentence, "Stop after", buttons on the lock screen where the browser allows it, two-voice podcast, a natural voice with a key | recorded audiobooks (4) | Saving speech as MP3: browsers don't hand over the sound of the device's voices. A different voice for every character: not now. |
+| Remembering | flashcards, gaps, word cards, fixed or adaptive repetition, Quick check, questions after a section, a file for Anki | what slips away, old highlights that come back (2) | |
+| Listening | words marked as they are said, any starting point, choice of voice, half to triple speed, sentence by sentence, "Stop after", buttons on the lock screen where the browser allows it, two-voice podcast, a natural voice with a key, recorded audiobooks | | Saving speech as MP3: browsers don't hand over the sound of the device's voices. A different voice for every character: not now. |
 | AI | choice of what it may see, items kept away from it, daily limits, answers that are kept, sorting, help with notes, answers with links to the page, conversations that stay, own questions, ask the whole library, a model on one's own computer | | Agents that work through a folder. Tables of facts from many documents. |
 | Library and notes | folders, tags, reading status, sorting and filters, trash, doubles, notes beside the text with earlier versions | the page of an item as the book's summary (2) | Canvas, outliner and boards: other apps do that well, and exports lead there. |
 | Habit | short sessions, a daily goal without guilt, time left at one's own pace, what you could finish tonight | insights, reminders through the calendar, habits (2) | Points, levels and rankings: they reward the wrong thing. |
-| Taking it with you | your library in one file (without the original files), Markdown for highlights and notes, one's own sync server, works offline, no tracking | Obsidian, Notion, Logseq, Anki, Zotero, tables, calendars, EPUB, Shortcuts, Zapier, n8n (4) | Publishing and editing together: Paperdesk belongs to one person. Editing PDF pages. Plugins. Encryption that even one's own server can't read: a decision for the owner, because a lost key would then mean a lost library. |
+| Taking it with you | your library in one file (without the original files), Markdown for highlights and notes, one's own sync server, works offline, no tracking, files for Obsidian, Notion, Logseq, Anki, Zotero, tables, calendars and EPUB, Shortcuts, Zapier and n8n | | Publishing and editing together: Paperdesk belongs to one person. Editing PDF pages. Plugins. Encryption that even one's own server can't read: a decision for the owner, because a lost key would then mean a lost library. |
 | For everyone | keys that can be changed, full keyboard use, names for screen readers, large text, reduced motion, typefaces for easier reading, voice commands | | The app's own words in other languages: a wish worth its own step, not started. |
 
 The number in brackets is the milestone.
