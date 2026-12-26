@@ -75,6 +75,8 @@ export interface ReaderEvents {
   understood: { level: number; own?: boolean };
   /** The mood on this visit is over, or another takes its place: what it began ends. */
   moodOver: Record<string, never>;
+  /** The mood was kept as the usual way of reading: what it began is the person's own now. */
+  moodKept: Record<string, never>;
   /** Help was asked for: which kind ("focus", "confused"…). */
   helped: { kind: string };
   /** Open what a highlight was made into (after/). */

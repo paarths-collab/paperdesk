@@ -13,6 +13,7 @@ export function useVisitEnd(): { keep(): Promise<void>; back(): void } {
       const kept = toKeep(r.visit, r.settings), usual = await getSettings().catch(() => null);
       // The visit ends first: what is saved while one is on only changes the visit.
       r.setVisit(null);
+      r.emit("moodKept", {});
       r.onSettings(kept);
       const undo = usual && { label: "Undo", run: () => r.onSettings({ modes: usual.modes, preset: usual.preset, comfort: usual.comfort, recall: usual.recall }) };
       r.toast("Kept as your usual way of reading.", false, undo ?? undefined);

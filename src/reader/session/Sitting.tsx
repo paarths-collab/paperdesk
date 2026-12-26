@@ -36,6 +36,7 @@ export function Sitting() {
   });
 
   useReaderEvent("moodOver", () => sitting.drop());
+  useReaderEvent("moodKept", () => sitting.adopt());
 
   // "Minutes left" in the reader goes by the person's own speed, once there is enough reading to know it.
   useEffect(() => {

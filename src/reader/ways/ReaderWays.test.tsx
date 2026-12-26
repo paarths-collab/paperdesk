@@ -17,6 +17,8 @@ import { DOC } from "../test-reader";
 import { FOR_NOW } from "./aids";
 
 let box: HTMLElement, root: Root;
+/** A text of its own for every test: what a visit has going on (a kept session, say) is remembered by the text. */
+let texts = 0;
 const words = (el: Element | null | undefined) => (el?.textContent ?? "").replace(/\s+/g, " ").trim();
 const $ = <T extends HTMLElement = HTMLElement>(q: string) => document.querySelector<T>(q);
 /** A button by its label or its words, without the emoji before them. */
@@ -31,11 +33,12 @@ const plain = ({ updatedAt: _, ...s }: Settings) => s;
 async function open(width: number, settings: Partial<Settings> = {}) {
   window.innerWidth = width;
   await setSettings({ ...DEFAULT_SETTINGS, setupAt: 1, ...settings });
-  await db().docs.put(DOC);
-  location.hash = "#/read/d1";
+  const id = `d${++texts}`;
+  await db().docs.put({ ...DOC, id });
+  location.hash = `#/read/${id}`;
   box = document.body.appendChild(document.createElement("div"));
   root = createRoot(box);
-  await doing(() => root.render(<ReaderScreen docId="d1" />));
+  await doing(() => root.render(<ReaderScreen docId={id} />));
   await doing(() => settle(60));
   expect($("article p")).not.toBeNull();
 }
@@ -149,12 +152,32 @@ describe("what a mood began", () => {
     expect(running()).toBe(true);
   });
 
+  it("leaves the session of a mood that was kept to run, whatever mood comes next", async () => {
+    await open(375);
+    await key("w"); await press("Busy"); await press("Busy, just for now"); await press("Keep");
+    await key("w"); await press("Studying");
+    expect(running()).toBe(true);
+    await back("Studying");
+    expect(running()).toBe(true);
+  });
+
+  it("keeps an aid switched by hand during a mood for the next one, and leaves behind what only the mood brought", async () => {
+    await open(375);
+    const on = (name: string) => named(name)!.getAttribute("aria-checked");
+    await key("w"); await press("Distracted"); await key("Escape", document.activeElement!);
+    await key("w"); await press("Reading ruler"); await press("Studying");
+    await key("w");
+    expect([on("Reading ruler"), on("Spotlight")]).toEqual(["true", "false"]);
+  });
+
   it("stops the voice that Tired started, not one that was reading before", async () => {
     await open(375);
     await key("w"); await press("Tired");
     expect(player()).toBe(true);
     await back("Tired");
     expect(player()).toBe(false);
+    // Two presses of Listen close together count as one.
+    await doing(() => settle(800));
     await key("l");
     await key("w"); await press("Tired"); await back("Tired");
     expect(player()).toBe(true);

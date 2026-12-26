@@ -52,6 +52,8 @@ export interface Sitting {
   begin(minutes: number, until?: number, mood?: boolean): void;
   /** The mood is over: its session goes, without an end card. */
   drop(): void;
+  /** The mood was kept: its session is the person's own from now on. */
+  adopt(): void;
   pause(): void;
   goOn(): void;
   more(minutes: number): void;
@@ -216,6 +218,7 @@ export function makeSitting(reader: () => Reader, changed: () => void): Sitting 
       reader().withdraw("stop");
       changed();
     },
+    adopt() { if (stay.run) stay.run.mood = false; },
     finish(stop = null) {
       const r = reader(), { api, attention } = r, run = stay.run;
       if (!api || !attention) return;

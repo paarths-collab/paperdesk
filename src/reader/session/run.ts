@@ -19,7 +19,7 @@ export interface Run {
   stop: Stop | null;
   /** The voice was paused (at a good place, or with the session), so it goes on when the session does. */
   hushed: boolean;
-  /** A mood began it, so it goes with the mood. Not once more time was asked for. */
+  /** A mood began it, so it goes with the mood. Not once the mood was kept, or more time was asked for. */
   mood?: boolean;
   /** When and where it began, and how many words had been read in this visit by then. */
   began: number;

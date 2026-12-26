@@ -4,7 +4,7 @@
 import { useEffect } from "react";
 import { findPreset, visitFor, type Started } from "../lib/presets";
 import type { CommandId } from "../lib/commands";
-import type { Preset, StartView } from "../lib/types";
+import type { Preset, ReadingModes, StartView } from "../lib/types";
 import { useReader, type Reader } from "./reader";
 import { Dock } from "./dock";
 import { Icon } from "./shared";
@@ -63,9 +63,18 @@ export function endStarted(r: Reader, was: Started = {}, next: Started = {}): vo
   if (was.panel && !next.panel && r.panel.open && r.panel.tab === was.panel) r.panel.close();
   if (was.focus && !next.focus && inFocus()) r.run("focus");
 }
+/** How the person reads, for the next mood to start from: as before the one that is on, with what they changed by hand
+ *  while it was. What only that mood brought stays behind. */
+function ownModes({ visit, settings }: Reader): ReadingModes {
+  const now = settings.modes;
+  if (!visit?.own) return now;
+  const had = visitFor(visit.preset, visit.own).patch.modes!;
+  const changed = (Object.keys(now) as (keyof ReadingModes)[]).filter((k) => now[k] !== had[k]);
+  return { ...visit.own, ...Object.fromEntries(changed.map((k) => [k, now[k]])) };
+}
 /** Uses a preset for this visit: its modes, then what it starts with. */
 export function beginPreset(r: Reader, p: Preset): void {
-  const now = r.settings.modes, own = r.visit?.own ? { ...r.visit.own, phrase: now.phrase, wpm: now.wpm, chunk: now.chunk } : now;
+  const own = ownModes(r);
   // On a phone the panel would cover the text. "Focused" clears the page instead: the notes are a button there.
   const phone = r.size === "phone", panel = phone ? "" : p.panel, first = FIRST[p.start];
   const was = r.visit?.started ?? {}, want: Started = { panel, voice: first === "listen", focus: phone && p.id === "focused" };
