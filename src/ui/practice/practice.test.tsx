@@ -183,7 +183,11 @@ describe("one card at a time", () => {
     await answer(3);
     await answer(4);
     expect([at(el), asked(el)]).toEqual(["Once more", (await stored("a")).front]);
-    await answer(3);
+    // Every grade would bring it tomorrow now, so there is nothing to choose between but knowing it or not.
+    await key(" ");
+    expect([...el.querySelectorAll(".pc-grades button")].map((b) => text(b))).toEqual(["Againtoday1", "Got ittomorrow2"]);
+    later(2000);
+    await key("3");
     await until(() => el.querySelector(".pr-done"));
     expect(text(el.querySelector("h1"))).toBe("Done. 3 cards, 2 remembered.");
     expect(document.activeElement).toBe(el.querySelector("h1"));

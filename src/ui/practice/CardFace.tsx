@@ -127,12 +127,14 @@ function Missing({ word, onAnswer }: { word: boolean; onAnswer(text: string): vo
   );
 }
 
-/** Again, Hard, Good, Easy, each with when it brings the card back. The one put forward is the main one. */
-export function GradeButtons({ when, main = "good", onGrade, disabled }: { when(g: Grade): string; main?: Grade; onGrade(g: Grade): void; disabled?: boolean }) {
+/** Again, Hard, Good, Easy, each with when it brings the card back. The one put forward is the main one. `one`: the
+ *  last three would do the same (oneWayOn), so they are one button, "Got it", kept as Good. */
+export function GradeButtons({ when, main = "good", one, onGrade, disabled }: { when(g: Grade): string; main?: Grade; one?: boolean; onGrade(g: Grade): void; disabled?: boolean }) {
+  const answers: readonly (readonly [Grade, string])[] = one ? [ANSWERS[0], ["good", "Got it"]] : ANSWERS, put = one && main !== "again" ? "good" : main;
   return (
     <div className="pc-grades" role="group" aria-label="How well did you know it?">
-      {ANSWERS.map(([g, name], i) => (
-        <button key={g} type="button" className={g === main ? "is-main" : undefined} aria-keyshortcuts={String(i + 1)} disabled={disabled} onClick={() => onGrade(g)}>
+      {answers.map(([g, name], i) => (
+        <button key={g} type="button" className={g === put ? "is-main" : undefined} aria-keyshortcuts={one && i ? "2 3 4" : String(i + 1)} disabled={disabled} onClick={() => onGrade(g)}>
           <b>{name}</b><small>{when(g)}</small><kbd aria-hidden="true">{i + 1}</kbd>
         </button>
       ))}
