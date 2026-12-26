@@ -1,17 +1,26 @@
 // PDF → reflowable text with pdf.js (ported from prototypes/library.js: two-column order, drop caps,
 // bold subheadings, page furniture and the fixed page-number filter).
 import { ReaderError, type ExtractResult } from "../types";
+import { headingIn } from "../import/text-headings";
+import { saidName, saidTitle } from "../import/title";
+import { cleanLetters, hindiOrder, isUsable, joiner, lettersWrong, runsLeft, wordsOf } from "./pdf-letters";
+import { codeText, shapeLines, type Mark } from "./pdf-shape";
 import { sanitizeArticle } from "./sanitize";
 import { countWords, esc, textOfHtml } from "./text";
 
-export interface Part { x: number; y: number; w: number; h: number; s: string; f: string; mono: boolean; turned: boolean; row?: Line }
+/** `lost` counts signs that meant nothing and were left out. */
+export interface Part { x: number; y: number; w: number; h: number; s: string; f: string; mono: boolean; turned: boolean; row?: Line; lost?: number }
 export interface Line {
   y: number; h: number; parts: Part[]; text: string; x: number; right: number; font: string; fontShare: number; mono: boolean;
   flow?: string; colLeft?: number; colRight?: number; edge?: boolean; furniture?: boolean; sub?: boolean;
+  /** What a line is when it isn't running text (pdf-shape.ts). `stop`: the paragraph above ends, though it doesn't say so. */
+  as?: "code" | "row" | "verse"; mark?: Mark; stop?: boolean;
 }
-export interface PdfTextItem { str?: string; transform: number[]; width?: number; height?: number; fontName?: string }
+/** A piece of text, or the begin or end of a marked part of the page. `actual` is what the file says such a part reads. */
+export interface PdfTextItem { str?: string; transform?: number[]; width?: number; height?: number; fontName?: string; type?: string; actual?: string | null }
 export interface PdfPageInput { items?: PdfTextItem[]; styles?: Record<string, { fontFamily?: string }>; parts?: Part[]; box?: number[] | null }
-export interface PdfBlock { t: "h" | "h3" | "p"; s: string }
+/** "li" is a point of a list, "pre" code. Lines that stay lines are parted by "\n". */
+export interface PdfBlock { t: "h" | "h3" | "p" | "li" | "pre"; s: string; mark?: Mark }
 
 const median = (a: number[]): number => {
   if (!a.length) return 0;
@@ -19,33 +28,42 @@ const median = (a: number[]): number => {
   return s[Math.floor(s.length / 2)];
 };
 
-/** pdf.js text items → pieces of text with a position, size and font. Turned (vertical) text is marked. */
+/** pdf.js text items → pieces of text with a position, size and font. Turned (vertical) text is marked.
+ *  Where the file says what a marked part reads (ActualText), that counts, not the signs that are drawn there. */
 export function toParts(items: PdfTextItem[] | undefined, styles?: Record<string, { fontFamily?: string }>): Part[] {
-  const parts: Part[] = [];
+  const parts: Part[] = [], open: boolean[] = [];
+  let said: { text: string; part: Part | null } | null = null;
   for (const it of items || []) {
+    if (it.type?.startsWith("begin")) {
+      const says = !said && isUsable(it.actual);
+      if (says) said = { text: it.actual as string, part: null };
+      open.push(says);
+    } else if (it.type === "endMarkedContent" && open.pop()) said = null;
+    if (!it.transform) continue;
+    const t = it.transform, f = it.fontName || "", w = it.width || 0;
+    if (said?.part) {
+      // The rest of a marked part, unless it goes on in another line. Signs without a letter of their own take room, too.
+      const p: Part = said.part, right = Math.max(p.x + p.w, t[4] + w);
+      if (w && Math.abs(p.y - t[5]) < p.h) { p.x = Math.min(p.x, t[4]); p.w = right - p.x; }
+      continue;
+    }
     if (!it.str || !it.str.trim()) continue;
-    const t = it.transform;
-    const f = it.fontName || "";
-    parts.push({
-      x: t[4], y: t[5], w: it.width || 0, h: Math.abs(t[3]) || it.height || 10, s: it.str, f,
+    const { s, lost } = cleanLetters(said ? said.text : it.str);
+    const part: Part = {
+      x: t[4], y: t[5], w, h: Math.abs(t[3]) || it.height || 10, s: s === "\u00ad" ? s : s.replace(/\u00ad(?=.)/g, ""), f,
       mono: !!(styles && styles[f] && styles[f].fontFamily === "monospace"), turned: Math.abs(t[1]) > Math.abs(t[0]),
-    });
+    };
+    if (lost) part.lost = lost;
+    if (said) said.part = part;
+    if (s.trim() || lost) parts.push(part);
   }
   return parts;
 }
 
 function finishLine(l: Line): void {
-  l.parts.sort((a, b) => a.x - b.x);
-  let t = "";
-  let prev: Part | null = null;
-  for (const pt of l.parts) {
-    if (prev && pt.x - (prev.x + prev.w) > l.h * 0.15 && !t.endsWith(" ") && !pt.s.startsWith(" ")) t += " ";
-    t += pt.s;
-    prev = pt;
-  }
-  l.text = t.replace(/\s+/g, " ").trim();
-  l.x = l.parts[0].x;
-  l.right = prev ? prev.x + prev.w : l.x;
+  l.text = wordsOf(l.parts, l.y, l.h).replace(/\s+/g, " ").trim();
+  l.x = Math.min(...l.parts.map((p) => p.x));
+  l.right = Math.max(...l.parts.map((p) => p.x + p.w));
   const n = new Map<string, number>();
   for (const pt of l.parts) n.set(pt.f, (n.get(pt.f) || 0) + pt.s.replace(/\s/g, "").length);
   const [font, most] = [...n].reduce((a, b) => (b[1] > a[1] ? b : a));
@@ -55,15 +73,30 @@ function finishLine(l: Line): void {
   l.mono = l.parts.some((pt) => pt.f === font && pt.mono);
 }
 
+/** A small figure beside a line belongs to it: "m²", "H₂O", the number of a note. */
+const BESIDE = /^\S{1,12}$/;
+const overlaps = (small: Line, big: Line) => small.h < big.h * 0.87 && small.y - big.y < big.h * 0.7 && big.y - small.y < big.h * 0.4;
 /** Pieces → lines by height on the page. */
 export function toLines(parts: Part[]): Line[] {
-  const lines: Line[] = [];
-  for (const p of parts) {
+  let lines: Line[] = [];
+  // The large pieces first: they say where the line is.
+  for (const p of [...parts].sort((a, b) => b.h - a.h)) {
     let line = lines.find((l) => Math.abs(l.y - p.y) < Math.max(2, p.h * 0.45));
     if (!line) { line = { y: p.y, h: p.h, parts: [], text: "", x: 0, right: 0, font: "", fontShare: 0, mono: false }; lines.push(line); }
     line.parts.push(p);
-    line.h = Math.max(line.h, p.h);
   }
+  const small = lines.filter((l) => lines.some((big) => overlaps(l, big)));
+  for (const l of small) {
+    const over = lines.filter((big) => overlaps(l, big));
+    l.parts = l.parts.sort((a, b) => a.x - b.x).filter((p) => {
+      if (!BESIDE.test(p.s.trim())) return true;
+      const next = (a: Part, b: Part, h: number) => { const gap = b.x - a.x - a.w; return gap > -h * 0.3 && gap < h * 0.6; };
+      const at = over.find((big) => big.parts.some((q) => next(q, p, big.h))) ?? over.find((big) => big.parts.some((q) => next(p, q, big.h)));
+      at?.parts.push(p);
+      return !at;
+    });
+  }
+  lines = lines.filter((l) => l.parts.length);
   lines.sort((a, b) => b.y - a.y);
   lines.forEach(finishLine);
   return lines.filter((l) => l.text);
@@ -140,8 +173,10 @@ export function layout(parts: Part[], body: number, depth = 0, rows: Line[] = to
   }
   const bandOf = (y: number) => { let k = 0; while (k < spans.length && spans[k].y > y) k++; return k; };
   const out: Line[] = [];
+  // Arabic, Hebrew and Urdu pages begin with the column on the right.
+  const sides = runsLeft(rows.map((r) => r.text).join(" ")) ? ["R", "L"] : ["L", "R"];
   for (let k = 0; k <= spans.length; k++) {
-    for (const s of ["L", "R"]) {
+    for (const s of sides) {
       const ps = straight.filter((p) => side.get(p) === s && bandOf(p.y) === k);
       if (ps.length) for (const l of layout(ps, body, depth + 1)) { l.flow = k + s + (l.flow ? "." + l.flow : ""); out.push(l); }
     }
@@ -181,7 +216,7 @@ const ROMAN = /^(?=[ivxlc])c{0,3}(?:xc|xl|l?x{0,3})(?:ix|iv|v?i{0,3})$/;
 /** Page numbers: "12", "- 12 -", "Page 3 of 9", "12 / 300", or a lower-case roman numeral ("xiv"). */
 export function isPageNumber(t: string): boolean {
   const s = t.trim().replace(/^[-–—•·|[(\s]+|[-–—•·|\])\s]+$/g, "");
-  return /^(?:(?:page|pg\.?|p\.)\s*)?\d{1,4}(?:\s*(?:of|\/)\s*\d{1,4})?$/i.test(s) || ROMAN.test(s);
+  return /^(?:(?:page|pg\.?|p\.|पृष्ठ|صفحة|第)\s*)?\p{Nd}{1,4}(?:\s*(?:of|\/)\s*\p{Nd}{1,4})?(?:\s*(?:页|頁|ページ))?$/iu.test(s) || ROMAN.test(s);
 }
 const BOLD = /bold|black|heavy|demi/i;
 const PDFJS_FONT = /^g_d\d+_f\d+$/;
@@ -204,9 +239,13 @@ export function pdfBlocks(input: PdfPageInput[]): PdfBlock[] {
     for (const l of pg.lines) l.flow = l.flow || "";
   }
   const allLines = pages.flatMap((pg) => pg.lines);
-  if (allLines.length < 3) {
+  if (!allLines.length) {
     throw new ReaderError("no-article", "This PDF has no selectable text. It’s probably scanned pages, which need text recognition (OCR).");
   }
+  const set = [...new Set([...allLines, ...pages.flatMap((pg) => pg.rows)])], right = hindiOrder(allLines.map((l) => l.text)), join = joiner(allLines.map((l) => l.text));
+  // A text that runs from the right is looked at in a mirror: "short", "indented" and "column" mean the same then.
+  const mirrored = runsLeft(allLines.map((l) => l.text).join(" "));
+  for (const l of set) { l.text = right(l.text); if (mirrored) [l.x, l.right] = [-l.right, -l.x]; }
   const body = median(allLines.filter((l) => l.text.length > 40).map((l) => l.h)) || median(allLines.map((l) => l.h));
   const gaps: number[] = [];
   for (const pg of pages) for (let i = 1; i < pg.lines.length; i++) {
@@ -229,20 +268,27 @@ export function pdfBlocks(input: PdfPageInput[]): PdfBlock[] {
   }
 
   // Page furniture: page numbers (top or bottom two rows, no bigger than body text, in the margin or repeated),
-  // and running headers/footers (the same words in those rows on most pages).
-  const norm = (t: string) => t.toLowerCase().replace(/\d+/g, "#").trim();
-  const edgeCount = new Map<string, number>();
-  for (const pg of pages) {
+  // and running headers/footers: the same words at the same height on many pages, or on pages that follow each other.
+  const norm = (t: string) => t.toLowerCase().replace(/\p{Nd}+/gu, "#").trim();
+  const places = new Map<string, { page: number; y: number }[]>();
+  pages.forEach((pg, page) => {
     pg.rows.forEach((r, i) => { r.edge = i < 2 || i >= pg.rows.length - 2; for (const p of r.parts) p.row = r; });
     for (const l of pg.lines) l.edge = l.parts.some((p) => p.row && p.row.edge);
-    for (const t of new Set([...pg.rows, ...pg.lines].filter((l) => l.edge).map((l) => norm(l.text)))) edgeCount.set(t, (edgeCount.get(t) || 0) + 1);
-  }
-  const repeated = (l: Line) => pages.length > 4 && (edgeCount.get(norm(l.text)) || 0) > pages.length * 0.3;
+    for (const l of new Set([...pg.rows, ...pg.lines])) if (l.edge) { const t = norm(l.text), at = places.get(t); if (at) at.push({ page, y: l.y }); else places.set(t, [{ page, y: l.y }]); }
+  });
   const inMargin = (l: Line, box: number[] | null) => !box || l.y > box[3] - (box[3] - box[1]) * 0.1 || l.y < box[1] + (box[3] - box[1]) * 0.1;
-  const isFurniture = (l: Line, box: number[] | null) => !!l.edge && (isPageNumber(l.text) ? l.h <= body * 1.15 && (inMargin(l, box) || repeated(l)) :
-    !ROMAN.test(l.text.trim().toLowerCase()) && repeated(l));
-  for (const pg of pages) for (const r of pg.rows) r.furniture = isFurniture(r, pg.box);
-  const dropped = (l: Line, box: number[] | null) => isFurniture(l, box) || l.parts.every((p) => p.row && p.row.furniture);
+  const repeated = (l: Line, pg: Page) => {
+    const all = places.get(norm(l.text)) ?? [], here = pages.indexOf(pg), margin = !!pg.box && inMargin(l, pg.box);
+    const same = new Set(all.filter((o) => Math.abs(o.y - l.y) < 3).map((o) => o.page)), many = pages.length * 0.3;
+    if (pages.length < 5) return margin && pages.length > 1 && same.size === pages.length;
+    if (same.size > many || (inMargin(l, pg.box) && new Set(all.map((o) => o.page)).size > many)) return true;
+    // The name of the chapter stands on its own pages only, often on every other one.
+    return margin && [1, 2].some((step) => { let n = 1; for (const way of [-step, step]) for (let k = here + way; same.has(k); k += way) n++; return n > 2; });
+  };
+  const isFurniture = (l: Line, pg: Page) => !!l.edge && (isPageNumber(l.text) ? l.h <= body * 1.15 && (inMargin(l, pg.box) || repeated(l, pg)) :
+    l.h <= body * 1.22 && !ROMAN.test(l.text.trim().toLowerCase()) && repeated(l, pg));
+  for (const pg of pages) for (const r of pg.rows) r.furniture = isFurniture(r, pg);
+  const dropped = (l: Line, pg: Page) => isFurniture(l, pg) || l.parts.every((p) => p.row && p.row.furniture);
 
   function markSubheads(lines: Line[], pageRight: number, box: number[] | null): void {
     const chars = new Map<string, number>();
@@ -266,49 +312,74 @@ export function pdfBlocks(input: PdfPageInput[]): PdfBlock[] {
       const above = !prev || prev.flow !== a.flow || prev.y - a.y > lineGap * 1.3;
       const below = !next || next.flow !== z.flow || z.y - next.y > lineGap * 1.15;
       const short = z.right < (z.colRight ?? pageRight) - body * 2;
-      if (j - i < 3 && text.length <= 160 && /^[\p{Lu}\d]/u.test(text) && /\p{L}\p{L}/u.test(text) && !/[.,;:]$/.test(text) && above && below && short) {
+      if (j - i < 3 && text.length <= 160 && /^[\p{Lu}\p{Lo}\p{Nd}]/u.test(text) && /\p{L}[\p{L}\p{M}]/u.test(text) && !/[.,;:।。،؛]$/.test(text) && above && below && short) {
         for (let x = i; x <= j; x++) lines[x].sub = true;
       }
       i = j + 1;
     }
   }
 
+  let mono = 0, chars = 0;
+  for (const l of allLines) { chars += l.text.length; if (l.mono) mono += l.text.length; }
+  const allMono = mono > chars * 0.5;
   const blocks: PdfBlock[] = [];
-  let cur: string | null = null;
+  let cur: PdfBlock | null = null;
   let tail = "";
   let prevLine: Line | null = null;
   let prevPage = -1;
-  const flush = () => { if (cur) { blocks.push({ t: "p", s: cur }); cur = null; } };
+  let code: Line[] = [];
+  /** The line the point of a list began with. */
+  let point: Line | null = null;
+  const flush = () => {
+    if (code.length) {
+      // A lone sign or the figures beside a chart are set in the letters of code too, but are no code.
+      const s = codeText(code, lineGap), is = s.trim().length >= 8 && /\p{L}{2}|[{}=();]/u.test(s);
+      blocks.push(is ? { t: "pre", s } : { t: "p", s: code.map((l) => l.text).join(" ") });
+      code = [];
+    }
+    if (cur) blocks.push(cur);
+    cur = null;
+  };
   pages.forEach((pg, pi) => {
-    const pageRight = Math.max(...pg.lines.map((l) => l.right), 0);
-    const lines = pg.lines.filter((l) => !dropped(l, pg.box));
+    const pageRight = Math.max(...pg.lines.map((l) => l.right));
+    // A page with nothing but short lines (a poem) still ends where the margin on the other side begins.
+    const box = pg.box, start = Math.min(...pg.lines.map((l) => l.x)), side = box ? start - (mirrored ? -box[2] : box[0]) : 0;
+    const far = box && pageRight - start < (box[2] - box[0]) / 2 ? (mirrored ? -box[0] : box[2]) - side : pageRight;
+    const lines = pg.lines.filter((l) => !dropped(l, pg));
     markSubheads(lines, pageRight, pg.box);
+    shapeLines(lines, { body, lineGap, allMono }, far);
     lines.forEach((l) => {
-      const t = l.text;
+      const t = l.mark ? l.mark.rest : l.text;
       const samePage = pi === prevPage && !!prevLine;
       const sameFlow = samePage && prevLine!.flow === l.flow;
-      if ((l.h > body * 1.22 && t.length < 140) || l.sub) {
+      const was = prevLine;
+      prevLine = l;
+      prevPage = pi;
+      if (l.as === "code") { if (cur || (code.length && sameFlow && code.at(-1)!.y - l.y > lineGap * 3)) flush(); code.push(l); return; }
+      if (code.length) flush();
+      if (!l.as && !l.mark && ((l.h > body * 1.22 && t.length < 140) || l.sub)) {
         flush();
         const kind = l.sub ? "h3" : "h";
         const last = blocks[blocks.length - 1];
-        if (last && last.t === kind && sameFlow && (l.sub ? prevLine!.sub : prevLine!.y - l.y < l.h * 1.8)) last.s += " " + t;
+        if (last && last.t === kind && sameFlow && (l.sub ? was!.sub : was!.y - l.y < l.h * 1.8)) last.s = join(last.s, t);
         else blocks.push({ t: kind, s: t });
-        prevLine = l;
-        prevPage = pi;
         return;
       }
-      const gap = sameFlow ? prevLine!.y - l.y : 0;
-      const endedSentence = !!cur && /[.!?:”"’)]$/.test(tail);
-      const shortPrev = !!prevLine && prevLine.right < (prevLine.colRight ?? pageRight) - body * 3;
+      const gap = sameFlow ? was!.y - l.y : 0;
+      const endedSentence = !!cur && /[.!?:…।॥։۔؟。！？：”"’')\]»«›」』）|]$/.test(tail);
+      const shortPrev = !!was && was.right < (was.colRight ?? pageRight) - body * 3;
       const indented = l.x > (l.colLeft ?? left) + body * 0.8;
-      const spanGap = samePage && !sameFlow && (SPAN.test(prevLine!.flow || "") || SPAN.test(l.flow || "")) && prevLine!.y - l.y > lineGap * 1.45;
-      const newPara = !cur || (sameFlow && gap > lineGap * 1.45) || spanGap || (endedSentence && (shortPrev || indented)) || (!sameFlow && endedSentence && indented);
-      if (newPara) { flush(); cur = t; }
-      else if (/[a-z]-$/.test(tail) && /^[a-z]/.test(t)) cur = cur!.slice(0, -1) + t;
-      else cur += " " + t;
+      const spanGap = samePage && !sameFlow && (SPAN.test(was!.flow || "") || SPAN.test(l.flow || "")) && was!.y - l.y > lineGap * 1.45;
+      const lined = l.as === "row" || l.as === "verse", goesOn = !!cur && !!was && was.as === l.as;
+      // A point ends where a line stands further out than its sign, or under the sign after a sentence or a line that
+      // stops far short.
+      const pastPoint = cur?.t === "li" && !!point && !l.mark && sameFlow && (l.x < point.x - body * 0.3 ||
+        (l.x < point.x + body * 0.4 && (endedSentence || was!.right < (was!.colRight ?? far) - body * 12)));
+      const newPara = !cur || !!l.mark || pastPoint || (l.as === "row" ? !goesOn || gap > lineGap * 3 : was?.as === "row") || (sameFlow && gap > lineGap * 1.45) || spanGap ||
+        (l.as === "verse" || was?.as === "verse" ? sameFlow && !goesOn : l.stop || (endedSentence && (shortPrev || indented)) || (!sameFlow && endedSentence && indented));
+      if (newPara) { flush(); cur = l.mark ? { t: "li", s: t, mark: l.mark } : { t: "p", s: t }; point = l.mark ? l : null; }
+      else cur!.s = lined && goesOn ? `${cur!.s}\n${t}` : join(cur!.s, t);
       tail = t;
-      prevLine = l;
-      prevPage = pi;
     });
   });
   flush();
@@ -320,18 +391,64 @@ export function pdfSourceKey(file: { name: string; size: number }): string {
   return `pdf:${String(file.name || "").trim().toLowerCase().replace(/\s*\(\d+\)(?=\.pdf$)/, "")}:${file.size}`;
 }
 
+/** The words of a title without signs and spaces, to see whether two say the same. */
+const bare = (s: string) => s.toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+
 /** Blocks → HTML; a first heading that repeats the title is dropped. */
 export function blocksToHtml(blocks: PdfBlock[], title: string): string {
-  const same = (a: string, b: string) => a.toLowerCase().replace(/[^a-z0-9]/g, "") === b.toLowerCase().replace(/[^a-z0-9]/g, "");
-  const bs = blocks[0] && blocks[0].t === "h" && same(blocks[0].s, title) ? blocks.slice(1) : blocks;
-  return bs.map((b) => (b.t === "h" ? `<h2>${esc(b.s)}</h2>` : b.t === "h3" ? `<h3>${esc(b.s)}</h3>` : `<p>${esc(b.s)}</p>`)).join("\n");
+  const bs = blocks[0] && blocks[0].t === "h" && bare(title) && bare(blocks[0].s) === bare(title) ? blocks.slice(1) : blocks, out: string[] = [];
+  // Lines that stay lines. The space keeps the words on both sides apart where only the words count.
+  const p = (s: string) => `<p>${esc(s).replace(/\n/g, "<br> ")}</p>`;
+  for (let i = 0; i < bs.length; i++) {
+    const b = bs[i];
+    if (b.t === "h") out.push(`<h2>${esc(b.s)}</h2>`);
+    else if (b.t === "h3") out.push(`<h3>${esc(b.s)}</h3>`);
+    else if (b.t === "pre") out.push(`<pre>${esc(b.s)}</pre>`);
+    else if (b.t === "p") out.push(p(b.s));
+    else {
+      const run: PdfBlock[] = [];
+      while (bs[i]?.t === "li") run.push(bs[i++]);
+      i--;
+      let list: { m: Mark; items: string[] } | null = null;
+      const close = () => { if (list) { const { n, letter } = list.m; out.push(n ? `<ol${letter ? ' type="a"' : ""}${n > 1 ? ` start="${n}"` : ""}>${list.items.join("")}</ol>` : `<ul>${list.items.join("")}</ul>`); list = null; } };
+      for (const it of run) {
+        const m = it.mark!, now: { m: Mark; items: string[] } | null = list;
+        // A number alone, with nothing before or after it that counts on, is only the beginning of a paragraph.
+        if (m.n && !run.some((o) => o.mark!.letter === m.letter && Math.abs(o.mark!.n - m.n) === 1 && o.mark!.n)) { close(); out.push(p(`${m.sign} ${it.s}`)); continue; }
+        if (!now || !!now.m.n !== !!m.n || now.m.letter !== m.letter || (m.n && m.n !== now.m.n + now.items.length)) { close(); list = { m, items: [] }; }
+        list!.items.push(`<li>${esc(it.s)}</li>`);
+      }
+      close();
+    }
+  }
+  return out.join("\n");
+}
+
+/** What programs write when nobody said a title or a name, beside what every kind of file has (import/title.ts). */
+const NOBODY = /^\(?(anonymous|unspecified|unknown)\)?$/i;
+const said = (v: unknown) => { const s = typeof v === "string" ? v.trim() : ""; return NOBODY.test(s) ? "" : s; };
+
+/** The line in large letters on the first page: what the text is called when the file doesn't say. */
+export function titleOnPage(parts: Part[], body: number): string {
+  // A large first letter of a paragraph is no title, and would take its line with it.
+  const lines = toLines(parts.filter((p) => !p.turned && !(p.h >= body * 1.8 && CAP.test(p.s.trim()))));
+  const word = (l: Line) => (l.text.match(/\p{L}/gu)?.length ?? 0) > 2;
+  const size = Math.max(0, ...lines.filter(word).map((l) => l.h));
+  if (size < body * 1.3) return "";
+  let i = lines.findIndex((l) => word(l) && l.h > size - 0.5), title = lines[i].text;
+  for (; lines[i + 1] && Math.abs(lines[i + 1].h - size) < 0.5 && lines[i].y - lines[i + 1].y < size * 1.8; i++) title += ` ${lines[i + 1].text}`;
+  // The signs of a page may be in the order they are drawn, so the title is put right the same way the text is.
+  title = hindiOrder(lines.map((l) => l.text))(title).replace(/[⁰¹²³⁴-⁹]+$/u, "");
+  const chapter = headingIn(title);
+  return title.length > 160 || (chapter && (chapter.sure || chapter.n > 0)) ? "" : title;
 }
 
 type PdfJs = typeof import("pdfjs-dist");
 let pdfjsPromise: Promise<PdfJs> | null = null;
 function loadPdfJs(): Promise<PdfJs> {
-  pdfjsPromise ||= import("pdfjs-dist").then((pdfjs) => {
-    pdfjs.GlobalWorkerOptions.workerSrc = new URL("pdfjs-dist/build/pdf.worker.min.mjs", import.meta.url).toString();
+  // The worker is pdf.js's own with one line more, made by scripts/pdf-worker.mjs.
+  pdfjsPromise ||= Promise.all([import("pdfjs-dist"), import("virtual:pdf-worker")]).then(([pdfjs, worker]) => {
+    pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
     return pdfjs;
   }).catch((e) => { pdfjsPromise = null; throw e; });
   return pdfjsPromise;
@@ -361,22 +478,27 @@ export async function pdfToResult(file: File, onProgress?: (done: number, total:
     const read = Math.min(total, MAX_PDF_PAGES);
     for (let p = 1; p <= read; p++) {
       const page = await pdf.getPage(p);
-      const tc = await page.getTextContent();
+      const tc = await page.getTextContent({ includeMarkedContent: true });
       pages.push({ parts: toParts(tc.items as PdfTextItem[], tc.styles as Record<string, { fontFamily?: string }>), box: page.view });
       try { page.cleanup(); } catch { /* freeing the page's memory is only an optimisation */ }
       onProgress?.(p, read);
       if (p % 10 === 0) await new Promise((r) => setTimeout(r));
     }
-    const blocks = pdfBlocks(pages);
+    // Putting a long book together takes a moment, and so does what follows: the page answers in between.
+    await new Promise((r) => setTimeout(r));
+    const blocks = pdfBlocks(pages), lost = pages.reduce((n, pg) => n + pg.parts!.reduce((a, p) => a + (p.lost ?? 0), 0), 0);
     const info = ((meta && meta.info) || {}) as { Title?: string; Author?: string; CreationDate?: string };
-    const metaTitle = typeof info.Title === "string" ? info.Title.trim() : "";
-    const title = (metaTitle.length > 2 ? metaTitle : file.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim()).slice(0, 160) || "Untitled PDF";
+    const metaTitle = saidTitle(said(info.Title));
+    const body = median(pages.slice(0, 5).flatMap((pg) => pg.parts!).map((p) => p.h));
+    const onPage = metaTitle.length > 2 ? "" : titleOnPage(pages[0]?.parts ?? [], body);
+    const title = (metaTitle.length > 2 ? metaTitle : onPage || file.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim()).slice(0, 160) || "Untitled PDF";
+    await new Promise((r) => setTimeout(r));
     const html = sanitizeArticle(blocksToHtml(blocks, title));
     const text = textOfHtml(html);
     if (!blocks.length || !text.trim()) throw new ReaderError("no-article", "No readable text came out of this PDF. It may be scanned pages or images, which need text recognition (OCR).");
     return {
       title,
-      author: typeof info.Author === "string" ? info.Author.trim() : "",
+      author: saidName(said(info.Author)),
       siteName: file.name,
       published: pdfDate(info.CreationDate),
       url: "",
@@ -386,7 +508,10 @@ export async function pdfToResult(file: File, onProgress?: (done: number, total:
       leadImage: "",
       previewOnly: false,
       extractor: "pdf",
-      notes: total > read ? [`This PDF has ${total} pages; only the first ${read} were imported.`] : [],
+      notes: [
+        ...(lettersWrong(text, lost) ? ["Some letters in this PDF came out wrong."] : []),
+        ...(total > read ? [`This PDF has ${total} pages; only the first ${read} were imported.`] : []),
+      ],
       sourceKey: pdfSourceKey(file),
       pages: total,
     };

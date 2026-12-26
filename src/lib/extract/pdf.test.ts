@@ -25,7 +25,8 @@ vi.mock("pdfjs-dist", () => ({
   },
 }));
 
-import { MAX_PDF_PAGES, isPageNumber, pdfBlocks, pdfSourceKey, pdfToResult, toParts } from "./pdf";
+import { MAX_PDF_PAGES, blocksToHtml, isPageNumber, pdfBlocks, pdfSourceKey, pdfToResult, titleOnPage, toParts } from "./pdf";
+import { lettersWrong } from "./pdf-letters";
 
 describe("pdfBlocks", () => {
   it("joins lines into paragraphs, finds headings and drops page numbers", () => {
@@ -95,5 +96,109 @@ describe("pdfToResult", () => {
   });
   it("makes the documented source key", () => {
     expect(pdfSourceKey({ name: "Paper.PDF", size: 10 })).toBe("pdf:paper.pdf:10");
+  });
+});
+
+const box = [0, 0, 600, 800];
+const page = (...items: ReturnType<typeof item>[]) => ({ items, box });
+const texts = (...pages: ReturnType<typeof page>[]) => pdfBlocks(pages).map((b) => b.s);
+/** A piece with its place and size given, as pdf.js does for scripts where letters aren't half as wide as they are high. */
+const piece = (str: string, x: number, y: number, w: number, h = 10) => ({ ...item(str, x, y, h), width: w });
+/** Lines of one paragraph, 14 apart. */
+const lines = (from: number, ...strs: string[]) => strs.map((s, i) => item(s, 50, from - i * 14));
+const marked = (actual: string, ...inside: ReturnType<typeof item>[]) => [{ type: "beginMarkedContentProps", actual }, ...inside, { type: "endMarkedContent" }];
+
+describe("letters as they were written", () => {
+  it("takes what the file says a part of the page reads, over the signs that are drawn there", () => {
+    const parts = toParts([piece(" ", 40, 700, 3), ...marked("कि", piece("ि", 50, 700, 4), piece("", 54, 700, 6)), piece("ताब", 60, 700, 20)]);
+    expect(parts.map((p) => p.s)).toEqual(["कि", "ताब"]);
+    expect(parts[0].w).toBe(10);
+    expect(toParts(marked("\u0002", item("a", 0, 0))).map((p) => p.s)).toEqual(["a"]);
+  });
+  it("moves a short i that is drawn before its letter, and takes out signs that are no letters", () => {
+    expect(texts(page(item("नदी के िकनारे हर िदन धूप\u0002 थी।", 50, 700)))).toEqual(["नदी के किनारे हर दिन धूप थी।"]);
+  });
+  it("reads a line from the right, with figures and a Latin name still going to the right", () => {
+    // As they are drawn from left to right on the page.
+    const line = [piece("שנה.", 50, 700, 30), piece("Example", 85, 700, 40), piece("Ltd", 129, 700, 18), piece("2024", 151, 700, 20), piece("בנמל היו שם סירות רבות", 180, 700, 140)];
+    expect(texts(page(...line))).toEqual(["בנמל היו שם סירות רבות Example Ltd 2024 שנה."]);
+  });
+  it("turns the old forms of Arabic letters into the letters", () => {
+    expect(texts(page(item("\ufee3\ufeae\ufea3\ufe92\ufe8e", 50, 700)))).toEqual(["مرحبا"]);
+  });
+  it("keeps a raised or lowered figure in its place", () => {
+    const at = [item("The area is 40 m", 50, 700), piece("2", 130, 704, 3, 6), piece(" of H", 133, 700, 25), piece("2", 158, 698, 3, 6), piece("O and x", 161, 700, 35), piece("max", 196, 698, 10, 6), piece(".", 206, 700, 3)];
+    expect(texts(page(...at))).toEqual(["The area is 40 m² of H₂O and x_max."]);
+  });
+  it("joins letters set apart and drops a line printed twice for boldness", () => {
+    const spaced = [..."THE"].map((c, i) => piece(c, 50 + i * 12, 700, 7)).concat([..."END"].map((c, i) => piece(c, 100 + i * 12, 700, 7)));
+    expect(texts(page(...spaced))).toEqual(["THE END"]);
+    expect(texts(page(item("Bold words", 50, 700), item("Bold words", 50.3, 700), item("Bold words", 50.6, 700)))).toEqual(["Bold words"]);
+  });
+  it("keeps the hyphens of words and joins words the printer parted", () => {
+    const p = page(...lines(700, "the well-known man and a café by the sea were so very well-", "known that all of them went to the café at night and came to Käse-", "brötchen with a self-", "made man from the old town of Straßen‐", "bahn and Straße\u00ad", "nbahn again"));
+    expect(texts(p)[0]).toBe("the well-known man and a café by the sea were so very well-known that all of them went to the café at night and came to Käsebrötchen with a self-made man from the old town of Straßenbahn and Straßenbahn again");
+  });
+});
+
+describe("paragraphs in any language", () => {
+  it.each([["। ", "पहला अनुच्छेद यहाँ समाप्त होता है।"], ["»", "et il a dit « la mer est calme ce matin »"], ["。", "渔夫们坐着谈论天气。"]])("ends a paragraph at %s", (_, end) => {
+    // A full line, the short last line of a paragraph, and the indented first line of the next.
+    const p = page(piece("abc", 50, 714, 450), piece(end, 50, 700, 200), piece("def", 70, 686, 430));
+    expect(texts(p)).toHaveLength(2);
+  });
+  it("joins the lines of Chinese without a space", () => {
+    expect(texts(page(piece("渔夫们坐", 50, 700, 400), piece("着谈论天气", 50, 686, 400)))).toEqual(["渔夫们坐着谈论天气"]);
+  });
+  it("drops page numbers in Hindi figures and keeps a Hindi heading that isn't the title", () => {
+    const pages = ["१", "२", "३"].map((n) => page(item("अध्याय एक", 50, 740, 20), item(LONG, 50, 700), item("और", 50, 686), item(n, 300, 30)));
+    expect(texts(...pages).join(" ")).not.toMatch(/[१२३]/);
+    expect(blocksToHtml([{ t: "h", s: "अध्याय एक" }], "परियोजना")).toContain("अध्याय एक");
+  });
+});
+
+describe("lines that stay lines", () => {
+  const wide = item("This is a long line of running text that reaches right across the page to the far margin of it.", 50, 760);
+  it("makes lists out of points", () => {
+    const blocks = pdfBlocks([page(wide, item("• warm coat", 60, 720), item("• good boots", 60, 706), item("1. Take the bus", 60, 670), item("2. Walk along", 60, 656))]);
+    expect(blocksToHtml(blocks, "x")).toContain("<ul><li>warm coat</li><li>good boots</li></ul>\n<ol><li>Take the bus</li><li>Walk along</li></ol>");
+  });
+  it("keeps the lines of a poem", () => {
+    const blocks = pdfBlocks([page(wide, ...lines(720, "The sea is wide", "the sea is deep", "the sailors sail", "while others sleep"))]);
+    expect(blocksToHtml(blocks, "x")).toContain("<p>The sea is wide<br> the sea is deep<br> the sailors sail<br> while others sleep</p>");
+  });
+  it("leaves a full paragraph alone, whatever a line begins with", () => {
+    const full = "it was the year that everybody remembered for the long winter and the deep snow of it all";
+    expect(texts(page(...lines(720, full, "1984. Nobody had seen the like of it in the town before and all of them spoke about it", full)))).toHaveLength(1);
+  });
+});
+
+describe("running heads and headings", () => {
+  const chapter = (n: number) => page(item(`Chapter ${n}`, 50, 760, 20), ...lines(700, LONG, `and it ends on page ${"i".repeat(n)}.`));
+  it("keeps large headings that come back with another number", () => {
+    const blocks = pdfBlocks([1, 2, 3, 4, 5, 6].map(chapter));
+    expect(blocks.filter((b) => b.t === "h").map((b) => b.s)).toEqual([1, 2, 3, 4, 5, 6].map((n) => `Chapter ${n}`));
+  });
+  it("drops the name of a chapter at the top of its own pages", () => {
+    const pages = Array.from({ length: 20 }, (_, i) => page(item(i < 4 ? "The Quay" : `Part of ${"x".repeat(i)}`, 250, 780, 8), ...lines(700, LONG, LONG)));
+    expect(texts(...pages).join(" ")).not.toContain("The Quay");
+  });
+  it("drops the head of a short file too", () => {
+    const pages = [1, 2].map(() => page(item("Town school handout", 250, 780, 8), ...lines(700, LONG, "and on")));
+    expect(texts(...pages).join(" ")).not.toContain("handout");
+  });
+  it("takes one line for a text, and finds the title on the page", () => {
+    expect(texts(page(item("The library is closed.", 50, 700)))).toEqual(["The library is closed."]);
+    expect(titleOnPage(toParts([item("The Real Title", 50, 760, 20), item(LONG, 50, 700)]), 10)).toBe("The Real Title");
+    expect(titleOnPage(toParts([item("\u093fकताब", 50, 760, 20), item(LONG, 50, 700)]), 10)).toBe("क\u093fताब");
+    expect(titleOnPage(toParts([item("Chapter 1", 50, 760, 20), item(LONG, 50, 700)]), 10)).toBe("");
+  });
+});
+
+describe("saying that letters came out wrong", () => {
+  it("speaks up for signs that mean nothing, not for one here and there", () => {
+    expect(lettersWrong("the oce and the eort", 6)).toBe(true);
+    expect(lettersWrong("ि ी ा words", 0)).toBe(true);
+    expect(lettersWrong("नदी के किनारे ".repeat(100), 1)).toBe(false);
   });
 });
