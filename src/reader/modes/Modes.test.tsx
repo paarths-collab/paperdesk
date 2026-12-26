@@ -247,6 +247,17 @@ describe("bold beginnings", () => {
     await tap("Attention works");
     expect(marked(s.api, "kit-head").join(" ")).toBe("Atte wo li a spot");
   });
+  // A pasted transcript can be one paragraph of thousands of words: all of them drawn again at each step stutters.
+  it("draws only what is within a screen of the window in a very long paragraph, and follows it", async () => {
+    await show({ bionic: true }, { html: `<p>${Array.from({ length: 3000 }, (_, i) => `word${i} and`).join(" ")}</p>` });
+    await scroll(3000);
+    const first = marked(s.api, "kit-head").length;
+    expect(first).toBeGreaterThan(20);
+    expect(first).toBeLessThan(3000);
+    const from = () => (CSS.highlights.get("kit-head") as unknown as { ranges: StaticRange[] }).ranges[0].startOffset, was = from();
+    await scroll(6000);
+    expect(from()).toBeGreaterThan(was);
+  });
   it("changes nothing in a text without spaces between the words", async () => {
     await show({ bionic: true }, { html: "<p>注意力像一盏聚光灯。</p>" });
     expect([marked(s.api, "kit-head"), html.dataset.nobold]).toEqual([[], "on"]);
