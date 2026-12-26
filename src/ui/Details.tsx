@@ -16,7 +16,8 @@ import { folderHref, UNFILED, useFolders } from "./Folders";
 import { Icon } from "./icons";
 import { ItemOffline } from "./ItemOffline";
 import { kindLabel, lengthLabel, minutesLeft, relatedDocs, removeQuestion, statusOf } from "./library-logic";
-import { hrefFor, navigate, type Route } from "./router";
+import { useAsksToLeave } from "./leave";
+import { hrefFor, navigate, parseHash, type Route } from "./router";
 import { toast } from "./toast";
 
 const LOADING = Symbol("loading");
@@ -210,6 +211,10 @@ function Edit({ doc: d, done, back }: { doc: Doc; done: string; back: string }) 
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
   const folder = folderOfDoc(tree, d);
+  // Leaving with changes asks first. Compared with what the form opened with, not with what has been saved since.
+  const fields = [title, author, published, genre, tags, summary, cover, away], [opened] = useState(fields), gone = useRef(false);
+  const typed = () => !gone.current && (fields.some((v, i) => v !== opened[i]) || (folderId !== null && folderId !== folder));
+  useAsksToLeave(typed, (hash) => { const to = parseHash(hash); return to.name === "item" && to.id === d.id && to.params.get("tab") === "edit"; });
 
   async function pick(f: File) {
     try { setCover(await coverFromFile(f)); setError(""); } catch (e) { setError(messageFor(e)); }
@@ -235,13 +240,14 @@ function Edit({ doc: d, done, back }: { doc: Doc; done: string; back: string }) 
       if (Object.keys(patch).length > 1) await updateDoc(d.id, patch);
       if (folderId !== null && folderId !== folder) await moveDocs([d.id], folderId);
       toast("Saved");
+      gone.current = true;
       navigate(done);
     } catch (err) { setError(`Couldn’t save. ${messageFor(err)}`); setBusy(false); }
   }
   async function remove() {
     const n = (await allHighlights().catch(() => [])).filter((h) => h.docId === d.id).length;
     if (!confirm(removeQuestion(d, n))) return;
-    try { await removeDoc(d.id); toast("Removed"); navigate(back); } catch (err) { setError(`Couldn’t remove it. ${messageFor(err)}`); }
+    try { await removeDoc(d.id); toast("Removed"); gone.current = true; navigate(back); } catch (err) { setError(`Couldn’t remove it. ${messageFor(err)}`); }
   }
 
   return (

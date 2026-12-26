@@ -7,6 +7,8 @@ import type { Task } from "../../lib/types";
 import { useReader } from "../reader";
 import { Icon } from "../shared";
 import { Sheet } from "../sheet";
+import { mayLose, useAsksToLeave } from "../../ui/leave";
+import { parseHash } from "../../ui/router";
 import { actionFor } from "./make";
 import { theirs } from "./made";
 import type { Subject } from "./subject";
@@ -39,6 +41,10 @@ export function TaskSheet({ about }: { about: Subject }) {
   const [when, setWhen] = useState<When>(() => whenOf(task?.due ?? 0, now)), [date, setDate] = useState(() => dayKey(task?.due || daysLater(now, 7)));
   const [repeat, setRepeat] = useState<Task["repeat"]>(task?.repeat ?? ""), [remind, setRemind] = useState(task?.remind ?? "");
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
+  // What it opened with: only what was changed from that is asked about.
+  const [was] = useState(() => ({ text, when, date, repeat, remind }));
+  const typed = () => text !== was.text || when !== was.when || (when === "date" && date !== was.date) || repeat !== was.repeat || remind !== was.remind;
+  useAsksToLeave(typed, (hash) => { const to = parseHash(hash); return to.name === "read" && to.id === r.doc.id; });
 
   const planned = when !== "someday";
   const due = when === "today" ? dayStart(now) : when === "tomorrow" ? daysLater(now, 1) : when === "date" ? dayOf(date) : 0;
@@ -62,7 +68,7 @@ export function TaskSheet({ about }: { about: Subject }) {
 
   return (
     <Sheet
-      id="task" title="Action" lead={task ? undefined : "Something to do from what you read."}
+      id="task" mayClose={() => mayLose(typed())} title="Action" lead={task ? undefined : "Something to do from what you read."}
       footer={<>
         {task && <button type="button" className="rx-btn is-quiet" onClick={remove}>Remove</button>}
         <button type="button" className="rx-btn is-main" disabled={!ready} onClick={save}>Save</button>

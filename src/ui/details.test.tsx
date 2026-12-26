@@ -147,6 +147,46 @@ describe("the Edit tab", () => {
   });
 });
 
+describe("leaving the form with changes", () => {
+  const to = async (hash: string) => { await act(async () => { location.hash = hash; await new Promise((ok) => setTimeout(ok, 50)); }); };
+
+  it("asks, stays when the answer is no, and says nothing when nothing was changed", async () => {
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+    location.hash = "#/item/a?tab=edit";
+    const el = await show("#/item/a?tab=edit");
+    await to("#/inbox");
+    expect(asked).not.toHaveBeenCalled();
+    await to("#/item/a?tab=edit");
+    await type(el.querySelector("#e-summary"), "Words of my own");
+    // What a screen that listens would read: it was there before the form, as the router is.
+    const read: string[] = [], hear = () => read.push(location.hash);
+    window.addEventListener("hashchange", hear);
+    await to("#/inbox");
+    window.removeEventListener("hashchange", hear);
+    expect(asked.mock.calls).toEqual([["Leave without saving what you wrote?"]]);
+    expect(read).toEqual(["#/item/a?tab=edit"]);
+    expect(location.hash).toBe("#/item/a?tab=edit");
+    expect((el.querySelector("#e-summary") as HTMLTextAreaElement).value).toBe("Words of my own");
+    // Closing the tab asks as well.
+    expect(window.dispatchEvent(new Event("beforeunload", { cancelable: true }))).toBe(false);
+    asked.mockRestore();
+    location.hash = "";
+  });
+
+  it("doesn't ask after saving", async () => {
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+    location.hash = "#/item/a?tab=edit";
+    const el = await show("#/item/a?tab=edit");
+    await type(el.querySelector("#e-title"), "Moon notes, again");
+    await submit(el.querySelector("form.d-edit"));
+    await to(location.hash);
+    expect(asked).not.toHaveBeenCalled();
+    expect(location.hash).toBe("#/item/a");
+    asked.mockRestore();
+    location.hash = "";
+  });
+});
+
 describe("small parts", () => {
   it("tidies a full date and leaves the rest alone", () => {
     expect(publishedLabel("2025-03-14T09:00:00Z")).toMatch(/14/);

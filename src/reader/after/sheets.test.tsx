@@ -292,3 +292,45 @@ describe("Look up", () => {
     expect(explained).toHaveBeenCalledTimes(1);
   });
 });
+
+describe("typed words in a sheet", () => {
+  const outside = () => s!.act(() => document.querySelector(".rx-scrim")!.dispatchEvent(new Event("pointerdown", { bubbles: true, cancelable: true })));
+  const esc = (on: Element) => s!.act(() => on.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  const x = () => s!.act(() => document.querySelector<HTMLElement>(".rx-x")!.click());
+
+  it.each(["card", "task"] as const)("asks before the %s sheet closes, however it is closed", async (id) => {
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await show();
+    await use(id, TESTING);
+    if (id === "card") await s!.press("Question");
+    await s!.act(() => typeInto(fields()[0], "My own words"));
+    for (const shut of [outside, () => esc(fields()[0]), x, () => esc(document.body)]) {
+      await shut();
+      expect(fields()[0].value).toBe("My own words");
+    }
+    expect(asked.mock.calls).toEqual(Array(4).fill(["Leave without saving what you wrote?"]));
+    // Another address (the browser's Back) asks too, and when the answer is no the address is as it was.
+    const before = location.hash = `#/read/${s!.r.doc.id}`;
+    await s!.act(async () => { await new Promise((ok) => setTimeout(ok, 50)); });
+    await s!.act(async () => { location.hash = "#/inbox"; await new Promise((ok) => setTimeout(ok, 50)); });
+    expect([asked.mock.calls.length, location.hash, sheet() !== null]).toEqual([5, before, true]);
+    asked.mockReturnValue(true);
+    await outside();
+    expect(sheet()).toBeNull();
+    expect([await cards(), await tasks()]).toEqual([[], []]);
+    asked.mockRestore();
+    location.hash = "";
+  });
+
+  it("closes without a word when nothing was changed", async () => {
+    const asked = vi.spyOn(window, "confirm");
+    await show();
+    for (const id of ["card", "task"] as const) {
+      await use(id, TESTING);
+      await outside();
+      expect(sheet()).toBeNull();
+    }
+    expect(asked).not.toHaveBeenCalled();
+    asked.mockRestore();
+  });
+});
