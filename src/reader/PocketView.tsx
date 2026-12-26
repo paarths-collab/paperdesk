@@ -141,7 +141,7 @@ export function PocketView(props: ViewProps) {
     <ReaderProvider value={reader}>
     <div className="rd rd-pocket">
       <header className="top">
-        <a className="ibtn" href={libraryHref} aria-label="Back to library"><Icon name="back" /></a>
+        <a className="ibtn" href={props.back?.href ?? libraryHref} aria-label={props.back?.label ?? "Back to library"}><Icon name="back" /></a>
         <div className="p-more" style={{ display: "flex", gap: 4, position: "relative" }}>
           <button className="ibtn ring" aria-label="More" aria-haspopup="menu" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}><Icon name="more" /></button>
           {menuOpen && (

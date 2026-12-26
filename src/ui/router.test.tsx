@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./deps", async () => (await import("./test-utils")).makeDeps());
 import * as deps from "./deps";
-import { parseHash, hrefFor } from "./router";
+import { parseHash, hrefFor, useRoute, wayBack } from "./router";
 import { App } from "../App";
 import { cleanup, flush, render, type } from "./test-utils";
 import { act } from "react";
@@ -112,5 +112,20 @@ describe("App routing", () => {
     expect(el.querySelector("h1")?.textContent).toBe("Library");
     expect(el.querySelector('input[type="password"]')).toBeNull();
     expect(location.hash).toBe("#/inbox");
+  });
+});
+
+describe("the way back from the reader", () => {
+  function Watch() { useRoute(); return null; }
+  const go = (hash: string) => act(async () => { history.replaceState(null, "", hash); window.dispatchEvent(new Event("hashchange")); });
+
+  it("leads to the screen the item was opened from, and Library to the list left last", async () => {
+    history.replaceState(null, "", "#/inbox?folder=f1");
+    await render(<Watch />);
+    await go("#/read/d1");
+    expect(wayBack()).toEqual({ library: "#/inbox?folder=f1", href: "#/inbox?folder=f1", label: "Back to library" });
+    await go("#/practice");
+    await go("#/read/d1");
+    expect(wayBack()).toEqual({ library: "#/inbox?folder=f1", href: "#/practice", label: "Back to Practice" });
   });
 });
