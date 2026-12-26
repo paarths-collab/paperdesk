@@ -9,7 +9,8 @@ import { askAi, getDoc, getSettings, newNote, saveNote, useAiSettings } from "./
 import { articleContext, savedReading, CHECKING, KEPT_AWAY } from "../lib/aiContext";
 import { aiHold, useChecking } from "../lib/aiHold";
 import { Icon } from "./icons";
-import { aiProblem } from "./notesAi";
+import { aiProblem, sendableNote } from "./notesAi";
+import { keptAway } from "./NotesAiUi";
 import { toast } from "./toast";
 import "./home-chat.css";
 
@@ -103,36 +104,44 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
   async function send() {
     const question = draft.trim();
     if (!question || request.current || (source && !item) || away) return;
-    // Asked of the library as well, which may have heard of a lock since the list was read.
-    const doc = docs.find((d) => d.id === about);
-    if (doc && await aiHold(doc)) return;
+    // Taken before anything is waited for, so that a second press finds the first one under way.
     const controller = new AbortController();
     request.current = controller;
-    follow.current = true;
     setBusy(true);
-    const turn = { question, source: sourceTitle, text: "" };
-    update({ draft: "", turns: [...turns, turn] });
+    let asked = false;
     function patch(change: Partial<Turn>) {
       if (request.current !== controller) return;
       setChat(c => ({ ...c, turns: [...c.turns.slice(0, -1), { ...c.turns[c.turns.length - 1], ...change }] }));
     }
-    const history = turns.filter(t => t.result).slice(-6).flatMap(t => [
-      { role: "user" as const, text: t.question },
-      { role: "assistant" as const, text: t.text.slice(0, 8000) },
-    ]);
     try {
+      // Asked of the library as well, which may have heard of a lock since the list was read.
+      const doc = docs.find((d) => d.id === about);
+      if (doc && await aiHold(doc)) return;
+      const note = source.startsWith("note:") ? item as Note | undefined : undefined;
+      const kept = note && await keptAway(), why = about ? kept?.get(about) : undefined;
+      if (why) { toast(why); return; }
+      if (controller.signal.aborted) return;
+      asked = true;
+      follow.current = true;
+      update({ draft: "", turns: [...turns, { question, source: sourceTitle, text: "" }] });
+      const history = turns.filter(t => t.result).slice(-6).flatMap(t => [
+        { role: "user" as const, text: t.question },
+        { role: "assistant" as const, text: t.text.slice(0, 8000) },
+      ]);
       // Only the start of a long book is in the list: the rest is read from the library.
       const full = item && "apart" in item && item.apart ? await getDoc(item.id) : item;
+      const clean = note && sendableNote(note.doc, sourceTitle ?? "", kept!);
       const result = await askAi({
-        task: source.startsWith("note:") ? "ask-note" : "ask", prompt: question, history,
-        context: !full ? [] : source.startsWith("note:") ? [{ label: "Note", title: sourceTitle, text: (full.text || "").slice(0, 60000) }]
+        task: note ? "ask-note" : "ask", prompt: question, history,
+        context: clean ? [{ label: "Note", title: clean.title, text: docToText(clean.doc).slice(0, 60000) }]
           // The choice of what to send is read now, not taken from the screen, which may not have it yet.
-          : "progress" in full ? articleContext((await getSettings()).ai.share, { ...savedReading(full), title: sourceTitle ?? "" }) : [],
+          : full && "progress" in full ? articleContext((await getSettings()).ai.share, { ...savedReading(full), title: sourceTitle ?? "" }) : [],
         ...options, web, signal: controller.signal,
       }, text => patch({ text }));
       patch({ result, text: result.text });
     } catch (e) {
-      patch({ error: controller.signal.aborted ? "Stopped." : aiProblem(e).message });
+      const message = controller.signal.aborted ? "Stopped." : aiProblem(e).message;
+      if (asked) patch({ error: message }); else toast(message);
     } finally {
       request.current = null;
       setBusy(false);

@@ -85,7 +85,7 @@ it("shows saved items and standalone notes, and remembers likes across visits", 
 
 it("opens one chat card, keeps follow-ups when minimized and saves a reply as a note", async () => {
   vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ text: "Unselected article" })]);
-  vi.mocked(deps.listNotes).mockResolvedValue([makeNote({ text: "Private note" })]);
+  vi.mocked(deps.listNotes).mockResolvedValue([makeNote({ text: "Private note", doc: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Private note" }] }] } })]);
   vi.mocked(deps.askAi).mockResolvedValue({ engine: "openai", modelName: "Test model", text: "An **answer**.", sources: [] });
   const el = await render(<Home />);
   const toggle = () => click(el.querySelector(".hc-launch"));
@@ -117,7 +117,7 @@ it("opens one chat card, keeps follow-ups when minimized and saves a reply as a 
 
 it("sends only the selected reference and honors the model, effort and web controls", async () => {
   vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ title: "Stars", html: "<p>A star</p>", text: "A star" })]);
-  vi.mocked(deps.listNotes).mockResolvedValue([makeNote({ text: "Private note" })]);
+  vi.mocked(deps.listNotes).mockResolvedValue([makeNote({ text: "Private note", doc: { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "Private note" }] }] } })]);
   vi.mocked(deps.askAi).mockResolvedValue({ engine: "openai", modelName: "Test model", text: "Answer", sources: [] });
   const el = await render(<Home />);
   await click(el.querySelector(".hc-launch"));
@@ -171,6 +171,57 @@ it("waits, with sync on, to hear from the other devices about an item that says 
   await submit(el.querySelector(".hc-compose"));
   expect(el.querySelector(".hc-compose [role=alert]")!.textContent).toContain("Checking with your other devices…");
   expect(deps.askAi).not.toHaveBeenCalled();
+});
+
+it("sends a question about an item once, however fast it is sent twice", async () => {
+  vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ title: "Stars", text: "A star" })]);
+  vi.mocked(deps.askAi).mockResolvedValue({ engine: "openai", modelName: "Test model", text: "Answer", sources: [] });
+  const el = await render(<Home />);
+  await click(el.querySelector(".hc-launch"));
+  const select = el.querySelector<HTMLSelectElement>(".hc-context select")!;
+  await act(async () => { select.value = "doc:d1"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  await type(el.querySelector(".hc-card textarea"), "Why?");
+  await act(async () => {
+    const form = el.querySelector(".hc-compose")!;
+    for (let i = 0; i < 2; i++) form.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true }));
+  });
+  await vi.waitFor(() => expect(el.textContent).toContain("Answer"));
+  expect(deps.askAi).toHaveBeenCalledTimes(1);
+  expect(el.querySelectorAll(".hc-turn")).toHaveLength(1);
+});
+
+it.each([
+  ["kept away from the AI", { noAi: true }],
+  ["not yet heard about", {}],
+])("sends a note without the quotes and the title from an item %s", async (_, lock) => {
+  localStorage.setItem("reader:sync-enabled", "1");
+  const said = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+  const card = { type: "quoteCard", attrs: { docId: "d2", highlightId: "h", text: "PRIVATE DIAGNOSIS", note: "", title: "Clinic letter" } };
+  vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "d2", title: "Clinic letter", ...lock })]);
+  // A note that starts with a quote is named after it.
+  vi.mocked(deps.listNotes).mockResolvedValue([makeNote({ title: "“PRIVATE DIAGNOSIS”", text: "“PRIVATE DIAGNOSIS”\n— Clinic letter\nMy thoughts", doc: { type: "doc", content: [card, said("My thoughts")] } })]);
+  vi.mocked(deps.askAi).mockResolvedValue({ engine: "openai", modelName: "Test model", text: "Answer", sources: [] });
+  const el = await render(<Home />);
+  await click(el.querySelector(".hc-launch"));
+  const select = el.querySelector<HTMLSelectElement>(".hc-context select")!;
+  await act(async () => { select.value = "note:n1"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  await type(el.querySelector(".hc-card textarea"), "What did I write?");
+  await submit(el.querySelector(".hc-compose"));
+  await vi.waitFor(() => expect(deps.askAi).toHaveBeenCalled());
+  expect(vi.mocked(deps.askAi).mock.calls[0][0]).toMatchObject({ context: [{ label: "Note", title: "My thoughts", text: "My thoughts" }] });
+});
+
+it("sends nothing of the notepad of an item that is kept away and in Trash", async () => {
+  vi.mocked(deps.listNotes).mockResolvedValue([makeNote({ docId: "gone" })]);
+  vi.mocked(deps.docLocks).mockResolvedValue([{ id: "gone", noAi: true }]);
+  const el = await render(<Home />);
+  await click(el.querySelector(".hc-launch"));
+  const select = el.querySelector<HTMLSelectElement>(".hc-context select")!;
+  await act(async () => { select.value = "note:n1"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  await type(el.querySelector(".hc-card textarea"), "What did I write?");
+  await submit(el.querySelector(".hc-compose"));
+  expect(deps.askAi).not.toHaveBeenCalled();
+  expect(el.querySelector(".hc-turn")).toBeNull();
 });
 
 it("stops a streaming reply and makes a failed question editable", async () => {

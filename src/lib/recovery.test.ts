@@ -451,6 +451,27 @@ describe("restoring what the former version wrote", () => {
     expect(await getDoc(d.id)).toMatchObject({ title: "Before", noAi: true });
   });
 
+  it("puts the former version's place back without today's progress beside it", async () => {
+    const d = await saveDoc(article("Book"));
+    const at = async (offset: number, progress: number) => {
+      await updateDoc(d.id, { progress });
+      await db().positions.put({ docId: d.id, offset, snippet: "s", updatedAt: offset });
+    };
+    await at(100, 0.1);
+    const old = (await db().positions.get(d.id))!;
+    await db().transaction("rw", db().revisions, () => keepRevision(db(), "positions", old, "restore"));
+    await createRecoverySnapshot(true);
+    const [snapshot] = await db().snapshots.toArray();
+    for (const restore of [() => restoreSnapshot(snapshot.id), async () => restoreRevision((await listRevisions("positions", d.id)).at(-1)!.id)]) {
+      await at(900, 0.9);
+      await db().positions.update(d.id, { progress: 0.9 });
+      await restore();
+      const place = (await db().positions.get(d.id))!;
+      expect(place.offset).toBe(100);
+      expect(place.progress).toBeUndefined();
+    }
+  });
+
   it("still takes the lock off when the version says it was off", async () => {
     const d = await saveDoc(article("Open"));
     const open = (await db().docs.get(d.id))!;

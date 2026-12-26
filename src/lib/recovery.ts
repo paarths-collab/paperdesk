@@ -33,7 +33,8 @@ export async function restoreRevision(id: string): Promise<void> {
       const current = await table.get(revision.rowId);
       let row = normalizeRow(revision.table, { ...revision.row, deleted: false, updatedAt: Math.max(Date.now(), (current?.updatedAt || 0) + 1) });
       // A version from the former app says nothing of some things, the lock among them: they stay as they are now.
-      if (current) row = keepUnsaid(revision.table, row, current, revision.row);
+      // A place is taken whole: how far today's reading got says nothing about the old spot.
+      if (current && revision.table !== "positions") row = keepUnsaid(revision.table, row, current, revision.row);
       // An earlier version without its long text goes with the text that is still here; one that brings its own replaces it.
       if (current) await keepRevision(d, revision.table, revision.table === "docs" && !row.apart ? await wholeDoc(d, current) : current, "restore");
       if (revision.table === "docs") await putDoc(d, row);
@@ -186,8 +187,9 @@ export async function restoreSnapshot(id: string): Promise<{ restored: number; t
         for (let [rowId, { row, raw }] of wanted) {
           const stored = await target.get(rowId);
           const current = table === "docs" && stored && !row.apart ? await wholeDoc(d, stored) : stored;
-          // What a copy from the former app doesn't mention, the lock among it, stays as it is now.
-          if (current) row = keepUnsaid(table, row, current, raw);
+          // What a copy from the former app doesn't mention, the lock among it, stays as it is now. Not in a
+          // place: today's progress would then stand beside the old spot.
+          if (current && table !== "positions") row = keepUnsaid(table, row, current, raw);
           if (row.apart) Object.assign(row, { html: (current as Doc)?.html ?? "", text: (current as Doc)?.text ?? row.text, apart: (current as Doc)?.apart });
           if (current && content(normalizeRow(table, current)) === content(row)) continue;
           await write(row, current);
