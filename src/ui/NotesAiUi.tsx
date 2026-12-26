@@ -26,7 +26,7 @@ const useAiSettingsHook: SettingsHook = pick<SettingsHook>("useAiSettings") ?? (
 export const useAiOn = () => useAiSettingsHook()?.enabled !== false;
 
 /** Whether an item's words stay here, and what to say then. */
-export interface Away { has(docId: string): boolean; get(docId: string): string | undefined; /** Their names, which stay here too. */ titles: string[] }
+export interface Away { has(docId: string): boolean; get(docId: string): string | undefined; /** Their names, which stay here too. */ titles: string[]; /** Does `[[name]]` lead to one of them? */ linked(name: string): boolean }
 /** The items whose words stay here, each with what to say about its notepad (see aiHold.ts for the waiting ones). */
 export async function keptAway(): Promise<Away> {
   const checking = await stillChecking(); // first: once everything is read, the list after it is up to date
@@ -34,7 +34,9 @@ export async function keptAway(): Promise<Away> {
   // An item that isn't here yet may be locked too, for as long as not everything has been read.
   const why = (id: string) => (!id ? undefined : locks.get(id) ? AWAY_NOTE : checking && locks.get(id) === undefined ? CHECKING : undefined);
   const titles = (await nd.docPlaces()).filter((d) => why(d.id)).map((d) => d.title);
-  return { has: (id) => !!why(id), get: why, titles };
+  // A link keeps the name the item had when it was picked. If the links can't be read, every name stays here.
+  const linked = titles.length ? await import("../lib/conceptStore").then((m) => m.linkedTo((id) => !!why(id))).catch(() => () => true) : () => false;
+  return { has: (id) => !!why(id), get: why, titles, linked };
 }
 
 /** What goes along with a question about a note: the note, and as much of its article as the person allows. */

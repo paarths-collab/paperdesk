@@ -212,6 +212,14 @@ export async function readLinks(): Promise<Links> {
     },
   };
 }
+/** Whether a `[[name]]` leads to an item that `shut` names, or to the notepad of one. */
+export async function linkedTo(shut: (docId: string) => boolean): Promise<(name: string) => boolean> {
+  const links = await readLinks(), owners = new Map((await listNotes()).map((n) => [n.id, n.docId]));
+  return (name) => {
+    const t = links.find(name), id = t?.kind === "item" ? t.id : t?.kind === "note" ? owners.get(t.id) : "";
+    return !!id && shut(id);
+  };
+}
 export const WIKI = /\[\[([^[\]\n]{1,120})\]\]/g;
 
 export interface Backlinks { notes: { id: string; title: string }[]; highlights: { id: string; docId: string; text: string }[] }

@@ -19,6 +19,7 @@ import { createAutosave, noteTitle, type SaveStatus } from "../lib/notesAutosave
 import { forgetStored, keepUnsaved, unsavedFor } from "../lib/unsavedNotes";
 import { getDoc, getNote, getSettings, keepNoteVersion, listHighlights, saveNote, setNoteTags } from "./notesDeps";
 import { Collapsible, CollapsibleContent, CollapsibleSummary, QuoteCard, UnknownBlock, canMove, insertCollapsible, moveBlock, shelve, slashMatch, unshelve, type SlashMatch } from "./notesNodes";
+import { noteToSend } from "../lib/aiContext";
 import {
   DRAFT_ACTION, LANGUAGES, LEFT_OUT, NOTE_COMMANDS, ONLY_SELECTION, SELECTION_ACTIONS, aiByline, aiProblem, articleFor, buildRequest, cardsAsHighlights, faithful, fromHighlights, isAbort, keptTitles, markQuotes, namesAway, parseTitleTags, restoreQuotes, sendableNote,
   type AiContextPart, type NoteAiAction, type NoteAiId,
@@ -505,7 +506,7 @@ export function NotesEditor(props: {
       const away = await keptAway();
       if (!mine()) return;
       if (note.docId && away.has(note.docId)) return fail(away.get(note.docId)!);
-      if (base.headings.some((h) => namesAway(h, base.written, away)) || sendableNote(base.sent, "", { has: away.has, titles: keptTitles(base.written, away) }).left) return fail("This note quotes something you keep away from AI since. Start again, and that is left out.");
+      if (base.headings.some((h) => namesAway(h, base.written, away)) || sendableNote(base.sent, "", { ...away, titles: keptTitles(base.written, away) }).left || base.context.some((c) => noteToSend(c.text, away) !== c.text)) return fail("This note quotes something you keep away from AI since. Start again, and that is left out.");
       const res = await ask({ task: "note-action", prompt: base.prompt, context: base.context, model: opts.model, engine: opts.engine, signal: c.signal }, (soFar) => { if (mine()) setRun((r) => (r ? { ...r, text: restoreQuotes(soFar, base.cards).md } : r)); });
       if (!mine()) return;
       const answer = (res.text || "").trim();
@@ -545,12 +546,12 @@ export function NotesEditor(props: {
       // A rewrite stands its quotes aside, so nothing of them is sent and they stay as they are.
       const marked = piece && rewrites(action) ? markQuotes(piece) : null;
       // The names quotes were taken under come from the whole note: the piece may not hold the quote itself.
-      const clean = sendableNote(marked?.doc ?? piece ?? written, "", { has: away.has, titles: keptTitles(written, away) }), docJson = clean.doc, md = docToMarkdown(docJson), share = (await getSettings()).ai.share;
+      const clean = sendableNote(marked?.doc ?? piece ?? written, "", { ...away, titles: keptTitles(written, away) }), docJson = clean.doc, md = docToMarkdown(docJson), share = (await getSettings()).ai.share;
       const code = !!at && doc.resolve(at.from).parent.type.name === "codeBlock" && oneLine(doc.resolve(at.from), doc.resolve(at.to));
       const d = note.docId && action.on === "note" ? await getDoc(note.docId) : undefined, article = articleFor(share, d);
       let highlights: { text: string; note?: string; title?: string }[] | undefined;
       if (action.needs === "highlights") {
-        if (action.id === "outline" && note.docId) highlights = fromHighlights(await listHighlights(note.docId), d?.title);
+        if (action.id === "outline" && note.docId) highlights = fromHighlights(await listHighlights(note.docId), d?.title).map((h) => ({ ...h, note: noteToSend(h.note, away) }));
         if (!highlights?.length) highlights = cardsAsHighlights(docJson);
         if (!highlights.length && clean.left) return fail(LEFT_OUT);
       }

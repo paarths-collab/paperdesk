@@ -1,3 +1,4 @@
+import { MARKS } from "./tasks";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { articleContext } from "../src/lib/aiContext";
 import { buildOpenAiBody, HEARTBEAT_MS, materialMessage, MAX_BODY_CHARS, MAX_HISTORY_TOTAL_CHARS, OPENAI_URL, parseAiInput, readJson, safetyId, streamOpenAi, whoIs, INSTRUCTIONS } from "./ai";
@@ -471,6 +472,12 @@ describe("answers that aren't answers, spoilers and languages", () => {
     expect(await ask([completed()])).toEqual([{ error: "No answer came. Try again.", code: "server" }]);
     expect(await ask([{ type: "response.incomplete", response: {} }])).toEqual([{ error: "No answer came. Try again.", code: "server" }]);
   });
+  it("says what the marks are for, and to say when the material lacks the answer, wherever numbered passages go", () => {
+    // The Ask tab sends them with "ask" and "goal" (Key points, Am I on track?), the library with "library".
+    for (const task of ["ask", "goal", "library"] as const) expect(INSTRUCTIONS[task]).toContain(MARKS);
+    for (const task of ["ask", "goal"] as const) expect(INSTRUCTIONS[task]).toContain("If the material doesn't hold the answer, say so first");
+  });
+
   it("tells every task that answers about a text not to spoil it, and none to write in English", () => {
     for (const task of ["ask", "goal", "ask-note", "note-action", "cards", "visual", "explain", "recap", "quiz"] as const) expect(INSTRUCTIONS[task]).toMatch(/never tell or hint at anything that comes later/);
     for (const [task, text] of Object.entries(INSTRUCTIONS)) {

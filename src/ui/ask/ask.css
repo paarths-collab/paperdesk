@@ -30,3 +30,5 @@
 .ui .hc-answer .ask .xp-passage { display: block; }
 .ui .hc-answer .ask ul:not(.rp-answer ul) { list-style: none; padding: 0; }
 .ui .hc-answer .ask .ask-result { margin-top: 0; }
+/* Ways onward named in a sentence have to look like links. */
+.ask-result > p a { color: var(--accent); text-decoration: underline; }
