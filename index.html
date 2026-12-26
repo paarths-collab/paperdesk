@@ -9,6 +9,19 @@
   <script src="/boot.js"></script>
   <meta name="theme-color" content="#ffffff">
   <meta name="color-scheme" content="light dark">
+  <!-- The page's colours until its stylesheet is here (the built page ends with it): --bg and --ink of src/palette.css
+       for what boot.js put on <html>. :where() weighs nothing, so every rule of the app wins over these. -->
+  <style>
+    :where(html[data-mode=light], html[data-theme=paper]) { background: #f7f7f5; color: #1a1b19 }
+    :where(html[data-theme=white]) { background: #ffffff; color: #1a1b19 }
+    :where(html[data-theme=cream]) { background: #faf4e4; color: #2a2417 }
+    :where(html[data-mode=dark], html[data-theme=night]) { background: #131514; color: #ebebe6 }
+    :where(html[data-theme=black]) { background: #0e0f0e; color: #e6e7e2 }
+    :where(html[data-theme=dusk]) { background: #1b1d2b; color: #e8e8f3 }
+    :where(html[data-theme=gray]) { background: #3b3e47; color: #f1f3f7 }
+    :where(html[data-mode=eyesafe], html[data-theme=amber]) { background: #f4e8d0; color: #33280f }
+    :where(html[data-theme=ember]) { background: #1a120a; color: #e9c997 }
+  </style>
   <meta name="description" content="Paperdesk is a personal workspace for reading, highlighting articles and books, and writing notes.">
   <title>Paperdesk</title>
   <link rel="manifest" href="/manifest.webmanifest">

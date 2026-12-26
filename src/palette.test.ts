@@ -1,6 +1,7 @@
 // The colours in palette.css, appearance.ts, index.html and the manifest have to agree, and text has to stay
 // readable on every page colour. Ratios are WCAG 2: 4.5 is the floor for small text, 7 for the article itself.
 import { readFileSync } from "node:fs";
+import vm from "node:vm";
 import { describe, expect, it } from "vitest";
 import { GENRE_COLORS, HL_COLORS, HL_PAGES, hlTone } from "./lib/palette";
 import { VIEW_TONES } from "./reader/appearance";
@@ -98,6 +99,50 @@ it("starts the browser bar and the installed app on the default page colour", ()
   const paper = VIEW_TONES.app.light[0][1];
   expect(read("../index.html")).toContain(`<meta name="theme-color" content="${paper}">`);
   expect(JSON.parse(read("../public/manifest.webmanifest"))).toMatchObject({ background_color: paper, theme_color: paper });
+});
+
+// The built page's stylesheet arrives after the first paint (scripts/late-styles.mjs): until then index.html's head
+// has to give the page its colours.
+describe("the page before its stylesheet", () => {
+  const head = read("../index.html").split("</head>")[0];
+  const early = /<style>([\s\S]*?)<\/style>/.exec(head)?.[1].replace(/\/\*[\s\S]*?\*\//g, "") ?? "";
+  const rules = [...early.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({ selector: selector.trim(), body }));
+  /** What <html data-theme="…" data-mode="…"> is painted in: the matching rules, in file order. */
+  const painted = (theme: string, mode: string) => {
+    const out: Record<string, string> = {};
+    for (const { selector, body } of rules) {
+      const list = selector.replace(/^:where\((.*)\)$/, "$1").split(",").map((x) => x.trim());
+      if (list.some((x) => x === `html[data-theme=${theme}]` || x === `html[data-mode=${mode}]`)) for (const [, k, v] of body.matchAll(/([a-z-]+):\s*([^;]+)/g)) out[k] = v.trim();
+    }
+    return [out.background, out.color];
+  };
+  const wanted = (theme: string, mode: string) => { const v = varsFor(theme, mode); return [v["--bg"], v["--ink"]]; };
+
+  it("has the colours of palette.css for every page, and for a saved one that is no longer offered", () => {
+    for (const [theme, { mode }] of pages) expect(painted(theme, mode), theme).toEqual(wanted(theme, mode));
+    for (const mode of ["light", "dark", "eyesafe"]) expect(painted("gone", mode), mode).toEqual(wanted("gone", mode));
+  });
+
+  it("gives way to the app's own rules, wherever its stylesheet ends up", () => {
+    expect(rules.length).toBeGreaterThan(0);
+    for (const { selector } of rules) expect(selector).toMatch(/^:where\(.*\)$/);
+  });
+
+  it.each([
+    ["follows a dark device", { mode: "auto" }, "", true, "night"],
+    ["follows a dark device in the reader", { mode: "auto" }, "#/read/essay", true, "black"],
+    ["follows a light device", { mode: "auto" }, "", false, "white"],
+    ["is white when nothing was chosen, as the app then is", null, "", true, "white"],
+  ])("%s", (_, saved, hash, dark, theme) => {
+    const set: Record<string, string> = {};
+    const html = { setAttribute: (k: string, v: string) => { set[k] = v; }, style: { setProperty: () => {} } };
+    vm.runInNewContext(read("../public/boot.js"), {
+      document: { documentElement: html, addEventListener: () => {} }, location: { hash }, window: { innerWidth: 390, matchMedia: () => ({ matches: dark }) },
+      localStorage: { getItem: () => saved && JSON.stringify(saved) },
+    });
+    expect(set["data-theme"]).toBe(theme);
+    expect(painted(set["data-theme"], set["data-mode"])).toEqual(wanted(set["data-theme"], set["data-mode"]));
+  });
 });
 
 it("keeps white titles readable on every genre cover", () => {
