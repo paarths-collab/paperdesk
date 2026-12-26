@@ -29,8 +29,11 @@ export function Pictures() {
     const open = (e: Event) => {
       const t = (e.target as Element).closest<HTMLElement>("[data-large]");
       if (!t || window.getSelection()?.toString()) return;
-      // A press in a table is for selecting words, unless it is on the table's own edge; a key opens it.
-      if (e.type === "click" && t.matches("table") && (e.target as Element).closest("td, th, caption")) return;
+      // A table that fits is read where it is; a wide one opens large, except on a highlight.
+      if (e.type === "click" && t.matches("table")) {
+        const m = e as MouseEvent, offset = api?.offsetAt(m.clientX, m.clientY) ?? -1;
+        if (t.scrollWidth <= t.clientWidth + 2 || api?.highlights.some((h) => h._pos && offset >= h._pos[0] && offset < h._pos[1])) return;
+      }
       if (e.type === "keydown" && ((e as KeyboardEvent).key !== "Enter" || e.target !== t)) return;
       e.preventDefault();
       e.stopPropagation();

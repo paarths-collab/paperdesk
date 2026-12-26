@@ -6,7 +6,7 @@ import { getDoc, updateDoc } from "../repo";
 import { getFile } from "../study";
 import { textFrom } from "./build";
 import { openEngine, type Engine, type OcrLang } from "./engine";
-import { release, renderPage, renderPhoto } from "./render";
+import { isBlank, release, renderPage, renderPhoto } from "./render";
 import { classifyPage, needsReading } from "./scan";
 import { getMeta, getPage, getPhoto, putMeta, putPage, type ReadMeta, type StoredPage } from "./store";
 
@@ -79,6 +79,10 @@ const waiting = (m: ReadMeta) => m.wanted.filter((n) => !m.read.includes(n));
 /** After so many pages the text is put together again, so reading can begin before the last page. */
 const EVERY = 20;
 
+/** The decoders for the kinds of picture inside PDFs. Fetched with the first reading, so they are kept for later when
+ *  there's no connection. */
+const fetchDecoders = () => ["jbig2", "openjpeg", "qcms_bg"].forEach((name) => void fetch(`/pdfjs/wasm/${name}.wasm`).catch(() => {}));
+
 async function work(docId: string) {
   let meta = await getMeta(docId);
   if (!meta) throw new Error("There are no pages to read.");
@@ -86,6 +90,7 @@ async function work(docId: string) {
   set({ stage: "reading", total, done: total - todo.length });
   if (!todo.length) return;
   const doc = await getDoc(docId), photos = doc?.extractor === "photos";
+  if (!photos) fetchDecoders();
   const source = photos ? null : await openPdf(docId);
   const engines: Engine[] = [];
   let lock: { release(): Promise<void> } | undefined;
@@ -93,7 +98,7 @@ async function work(docId: string) {
     for (let i = 0; i < Math.min(workers(), todo.length); i++) engines.push(await openEngine(meta.lang));
     lock = await (navigator as Navigator & { wakeLock?: { request(type: "screen"): Promise<{ release(): Promise<void> }> } }).wakeLock?.request("screen").catch(() => undefined);
     const began = Date.now(), before = total - todo.length;
-    let next = 0, saving: Promise<void> = Promise.resolve();
+    let next = 0, unshown = 0, saving: Promise<void> = Promise.resolve();
     await Promise.all(engines.map(async (engine) => {
       while (!stopping && next < todo.length) {
         const n = todo[next++];
@@ -109,7 +114,10 @@ async function work(docId: string) {
         }
         const size = { width: canvas.width, height: canvas.height };
         const blocks = await engine.read(canvas);
+        const lost = !!source && !blocks.length && isBlank(canvas);
         release(canvas);
+        // A picture that couldn't be opened comes out white: that page isn't taken as read.
+        if (lost) { unshown++; continue; }
         // One page is written down at a time.
         saving = saving.then(async () => {
           await putPage(docId, n, { kind: "ocr", ...size, blocks });
@@ -124,6 +132,7 @@ async function work(docId: string) {
       }
     }));
     await rebuild(docId);
+    if (unshown) throw new Error(`${unshown === 1 ? "One page’s picture" : `The pictures of ${unshown} pages`} couldn’t be opened. With a connection it may work.`);
   } finally {
     void lock?.release().catch(() => {});
     source?.close();

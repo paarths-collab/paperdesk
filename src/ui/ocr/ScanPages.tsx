@@ -11,16 +11,11 @@ import { addPhotos } from "./photos";
 import { about, LANGS, langFor } from "./words";
 import "./ocr.css";
 
-export function ScanPages() {
-  const { doc } = useReader();
-  return doc.extractor === "pdf-scan" || doc.extractor === "photos" ? <Scan /> : null;
-}
-
 /** Offered once a sitting per item. */
 const offered = new Set<string>();
 const n = (count: number, word: string) => `${count} ${word}${count === 1 ? "" : "s"}`;
 
-function Scan() {
+export function ScanPages() {
   const r = useReader(), { doc, offer, setSheet } = r;
   const job = useJob(), mine = job?.docId === doc.id ? job : null, busy = mine?.stage === "reading" || mine?.stage === "looking";
   const [meta, setMeta] = useState<ReadMeta | null | undefined>(undefined);

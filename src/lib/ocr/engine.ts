@@ -26,7 +26,7 @@ export async function openEngine(lang: OcrLang): Promise<Engine> {
       errorHandler: (e: unknown) => fail(new Error(String((e as Error)?.message ?? e))),
     })]);
     // Page layout found by itself (columns stay apart), and a threshold that copes with uneven light.
-    await worker.setParameters({ tessedit_pageseg_mode: "3" as never, thresholding_method: "2" } as never);
+    await worker.setParameters({ tessedit_pageseg_mode: "3" as never, thresholding_method: "2", user_defined_dpi: "300" } as never);
     return {
       async read(picture) {
         const { data } = await worker.recognize(picture, { rotateAuto: true }, { text: false, blocks: true });

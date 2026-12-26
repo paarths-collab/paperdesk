@@ -1,5 +1,8 @@
 /* Reading pictures of pages. */
-.ocr-progress{width:100%;height:8px;accent-color:var(--accent)}
+.ocr-progress{appearance:none;width:100%;height:8px;border:0;border-radius:4px;overflow:hidden;background:var(--rule)}
+.ocr-progress::-webkit-progress-bar{background:var(--rule)}
+.ocr-progress::-webkit-progress-value{background:var(--accent)}
+.ocr-progress::-moz-progress-bar{background:var(--accent)}
 .ocr-label{margin:14px 0 6px;font-weight:600}
 .ocr-acts{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 8px}
 .ocr-range{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}

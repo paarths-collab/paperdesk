@@ -448,6 +448,33 @@ async function check() {
       assert.equal((await page.locator('article p').first().innerText()).trim(), words);
       await press('More');
       await page.getByRole('menuitem', { name: 'Open the original file' }).waitFor();
+      await page.getByRole('menuitem', { name: 'Original pages' }).click();
+      await page.locator('.pg-text span').first().waitFor();
+      await press('Text', page.locator('.pg-full'));
+      await context.close();
+    });
+    await step('pages are turned, and a footnote opens where one is', async () => {
+      const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true });
+      await page.addInitScript(axe);
+      const note = 'Counted by hand, one autumn.', paragraphs = Array.from({ length: 30 }, (_, i) => `<p>Paragraph ${i + 1}. ${'The orchard is walked slowly, and every apple is looked at. '.repeat(3)}${i ? '' : '<sup><a href="#n1">1</a></sup>'}</p>`);
+      await go('#/add?tab=pdf');
+      await page.locator('main input[type=file]').first().setInputFiles({ name: 'orchard.html', mimeType: 'text/html', buffer: Buffer.from(`<title>Orchard</title><article><h1>Orchard</h1>${paragraphs.join('')}<ol><li id="n1">${note}</li></ol></article>`) });
+      await press('Save & read');
+      await page.getByRole('link', { name: 'Note 1' }).click();
+      const sheet = page.getByRole('dialog', { name: 'Note 1' });
+      assert.equal((await sheet.locator('.fn-words').innerText()).trim(), note);
+      assert.deepEqual(await faults(page), []);
+      await press('Back', sheet);
+      await page.evaluate(() => localStorage.setItem('paperdesk:turn', 'pages'));
+      await page.reload();
+      const foot = page.locator('.turn-foot p');
+      await foot.waitFor();
+      const first = await foot.innerText();
+      await page.mouse.click(PHONE.width - 12, PHONE.height / 2);
+      await until(async () => assert.notEqual(await foot.innerText(), first));
+      await page.mouse.click(12, PHONE.height / 2);
+      await until(async () => assert.equal(await foot.innerText(), first));
+      assert.deepEqual(await faults(page), []);
       await context.close();
     });
     await step('a book of 250,000 words doesn’t hold up a slow phone', async () => {

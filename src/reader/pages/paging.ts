@@ -31,6 +31,7 @@ export function nextTop(lines: Line[], top: number, height: number): number | nu
 
 /** Where the page before begins: the first line from which everything down to `top` fits. */
 export function previousTop(lines: Line[], top: number, height: number): number {
+  if (top <= height + 1) return 0;
   const found = lines.find((l) => l.top >= top - height - 1 && l.top < top - 1);
   return found ? found.top : Math.max(0, top - height);
 }

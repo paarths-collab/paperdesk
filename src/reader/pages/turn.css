@@ -4,8 +4,8 @@
 .turn-foot{bottom:0}
 .turn-foot p{position:absolute;left:0;right:0;margin:0;text-align:center;color:var(--muted);font:13px/1.3 var(--ui-font)}
 html[data-turn="pages"]{overscroll-behavior:none;scrollbar-width:none}
-html[data-turn="pages"] .rd .article-body{touch-action:pinch-zoom}
-[data-autohide="on"][data-scroll="down"][data-turn="pages"] .rd-pocket .top{transform:none}
+/* The bar at the top stays: turning on is scrolling down. */
+html[data-turn="pages"][data-scroll="down"] .rd .top,html[data-turn="pages"][data-scroll="down"] .rd .strip{transform:none!important}
 .turn-set{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px;margin:12px 0}
 .turn-set > span{font-weight:600}
 .turn-set div{display:flex;flex-wrap:wrap;gap:6px}

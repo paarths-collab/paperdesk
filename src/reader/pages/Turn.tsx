@@ -82,7 +82,7 @@ function Turn() {
       at.current.top = top;
       at.current.scroll = window.scrollY;
       if (!keep) { const o = api.textAt(f.left + 8, f.top + 6 + Math.max(0, top - y)); if (o >= 0) at.current.offset = o; }
-      const box = root.getBoundingClientRect(), start = box.top + window.scrollY, number = Math.max(1, Math.round((top - start) / height) + 1);
+      const box = root.getBoundingClientRect(), start = box.top + window.scrollY, number = Math.max(1, Math.ceil((top - start) / height - 0.05) + 1);
       const next = api.sections().find((s) => s.start > at.current.offset + 1), end = next ? api.yOf(next.start) ?? box.bottom + window.scrollY : box.bottom + window.scrollY;
       setShown({ frame: f, foot: foot - window.scrollY, number, of: Math.max(number, Math.ceil(box.height / height)), left: Math.max(0, Math.ceil((end - top) / height) - 1) });
       if (dir && !calm()) column(root).animate?.([{ transform: `translateX(${dir * 24}px)`, opacity: 0.5 }, { transform: "none", opacity: 1 }], { duration: 150, easing: "ease-out" });
@@ -148,7 +148,7 @@ function Turn() {
     };
     const covered = () => !!document.querySelector(".rd .sheet.is-open, .rx-scrim, .rx-full, .kit-pop.is-open, .rd-menu, .lay-scrim");
     const onKey = (e: KeyboardEvent) => {
-      const t = e.target as Element;
+      const t = e.target instanceof Element ? e.target : document.body;
       if (e.ctrlKey || e.metaKey || e.altKey || covered() || t.closest("input,textarea,select,[contenteditable],[role=slider],.rp")) return;
       if (e.key === " " && t.closest("button,a,summary,[role=button]")) return;
       const by = ["ArrowRight", "ArrowDown", "PageDown"].includes(e.key) || (e.key === " " && !e.shiftKey) ? 1 : ["ArrowLeft", "ArrowUp", "PageUp"].includes(e.key) || e.key === " " ? -1 : 0;
@@ -168,7 +168,9 @@ function Turn() {
       last = now;
     };
     let from: { x: number; y: number; t: number } | null = null, swiped = 0;
-    const onStart = (e: TouchEvent) => { from = e.touches.length === 1 && !outside(e.target) ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null; };
+    // A wide table or a long line of code is dragged sideways by itself.
+    const sideways = (t: EventTarget | null) => { const box = (t as Element | null)?.closest?.("table,pre"); return !!box && box.scrollWidth > box.clientWidth + 2; };
+    const onStart = (e: TouchEvent) => { from = e.touches.length === 1 && !outside(e.target) && !sideways(e.target) ? { x: e.touches[0].clientX, y: e.touches[0].clientY, t: Date.now() } : null; };
     const selecting = () => !!window.getSelection()?.toString();
     const onMove = (e: TouchEvent) => { if (from && e.touches.length === 1 && !selecting() && !covered()) e.preventDefault(); };
     const onEnd = (e: TouchEvent) => {

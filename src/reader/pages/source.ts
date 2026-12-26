@@ -1,4 +1,5 @@
 // Where the pictures of the original pages come from: the PDF file kept on this device, or the photos of a paper book.
+import { UNSURE } from "../../lib/ocr/reflow";
 import { loadPdfJs, PDF_OPTIONS } from "../../lib/extract/pdf";
 import { getMeta, getPage, getPhoto } from "../../lib/ocr/store";
 import { wordsOfPage, type OcrWord } from "../../lib/ocr/reflow";
@@ -29,7 +30,7 @@ async function layWords(docId: string, n: number, host: HTMLElement, width: numb
   if (page?.kind !== "ocr") return false;
   const layer = el("div", "pg-text pg-read"), pct = (v: number, of: number) => `${(v / of) * 100}%`;
   wordsOfPage(page.blocks).forEach((w, i) => {
-    const s = el("span", w.c < 70 ? "pg-unsure" : "");
+    const s = el("span", w.c < UNSURE ? "pg-unsure" : "");
     s.textContent = `${w.t} `;
     s.dataset.w = String(i);
     Object.assign(s.style, { left: pct(w.box[0], page.width), top: pct(w.box[1], page.height), width: pct(w.box[2] - w.box[0], page.width), height: pct(w.box[3] - w.box[1], page.height), fontSize: `${((w.box[3] - w.box[1]) / page.width) * width * 0.85}px` });
@@ -112,5 +113,3 @@ export async function openPages(doc: Doc): Promise<Pages | null> {
   const file = await getFile(doc.id);
   return file ? fromPdf(doc, file.blob) : null;
 }
-
-export const hasPages = (doc: Doc) => doc.extractor === "photos" || doc.extractor.startsWith("pdf");

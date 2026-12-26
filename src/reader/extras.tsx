@@ -1,7 +1,7 @@
 // Everything around the text that isn't the page itself: ways to read, listening, help, short sessions, questions,
 // what happens after highlighting. Each part has its own folder and works through commands (reader.tsx), so any of
 // them can be left out without the others noticing. Both looks (Studio and Pocket) show the same parts.
-import { useEffect } from "react";
+import { lazy, Suspense, useEffect } from "react";
 import { findPreset, visitFor, type Started } from "../lib/presets";
 import type { CommandId } from "../lib/commands";
 import type { Preset, ReadingModes, StartView } from "../lib/types";
@@ -30,7 +30,13 @@ import { Turning } from "./pages/Turn";
 import { Rolling } from "./pages/Rolling";
 import { Footnotes } from "./notes/Footnotes";
 import { Pictures } from "./images/Pictures";
-import { ScanPages } from "../ui/ocr/ScanPages";
+
+// Only for items whose pages are pictures, and then it brings the whole reading of PDFs with it.
+const ScanPages = lazy(() => import("../ui/ocr/ScanPages").then((m) => ({ default: m.ScanPages })));
+function Scans() {
+  const { doc } = useReader();
+  return doc.extractor === "pdf-scan" || doc.extractor === "photos" ? <Suspense fallback={null}><ScanPages /></Suspense> : null;
+}
 
 export function Extras() {
   return (
@@ -57,7 +63,7 @@ export function Extras() {
       <Rolling />
       <Footnotes />
       <Pictures />
-      <ScanPages />
+      <Scans />
       <OnOpen />
       {/* Focus mode hides the bars, but help stays in reach. */}
       <HelpButton className="focus-help" />

@@ -1,6 +1,6 @@
 // What was read off each page, and the photos of a paper book. They lie beside the original files on this device only:
 // never synced or put in backups. The text made from them is an ordinary item.
-import { getFile, putFile, removeFile } from "../study";
+import { getFile, putFile } from "../study";
 import type { PdfTextItem } from "../extract/pdf";
 import type { OcrBlock } from "./reflow";
 import type { OcrLang } from "./engine";
@@ -31,4 +31,3 @@ export const putPage = (docId: string, n: number, page: StoredPage) => put(key(d
 
 export const putPhoto = (docId: string, n: number, photo: Blob) => putFile({ docId: key(docId, `img:${n}`), name: `Page ${n}`, type: photo.type, blob: photo });
 export const getPhoto = async (docId: string, n: number) => (await getFile(key(docId, `img:${n}`)))?.blob;
-export const removePhoto = (docId: string, n: number) => removeFile(key(docId, `img:${n}`));

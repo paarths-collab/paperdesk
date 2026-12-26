@@ -30,6 +30,8 @@ export function reflow(pages: OcrPage[], known: string[] = []): { paragraphs: Pa
   for (const r of rows.values()) {
     if (r.drop || !r.edge) continue;
     if (isPageNo(r.text)) { r.drop = true; labels[r.page] ??= bare(r.text); }
+    // A sign or two alone at the head or foot is a page number read wrongly, or a speck.
+    else if (r.text.length <= 2) r.drop = true;
     else if (r.key.length > 3 && ((seen.get(r.key)?.size ?? 0) >= need || names.has(r.key.replace(/ ?# ?/g, "")))) r.drop = true;
   }
   const kept = [...rows.values()].filter((r) => !r.drop);

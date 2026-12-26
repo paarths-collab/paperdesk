@@ -527,7 +527,8 @@ export async function pdfToResult(file: File, onProgress?: (done: number, total:
     let pictures = false;
     for (let p = 1; p <= read && !pictures; p++) {
       if (pages[p - 1].parts!.reduce((n, part) => n + part.s.trim().length, 0) >= 25) continue;
-      pictures = (await classifyPage(await pdf.getPage(p), pdfjs.OPS as unknown as Record<string, number>).catch(() => null))?.kind === "scan";
+      // A page that can't be looked into is left as it is.
+      try { pictures = (await classifyPage(await pdf.getPage(p), pdfjs.OPS as unknown as Record<string, number>)).kind === "scan"; } catch { /* no picture to speak of */ }
     }
     // A PDF that is pictures throughout has no text yet: it comes in empty and is read from the reader.
     let blocks: PdfBlock[] = [];

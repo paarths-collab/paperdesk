@@ -23,11 +23,13 @@ const type = (path) => (path.endsWith(".js") ? "text/javascript" : path.endsWith
 
 /** @returns {import("vite").Plugin} */
 export function engines() {
+  let server = false;
   return {
     name: "engines",
-    generateBundle(_, bundle) {
-      // Only the app's own pages ask for these: not the server's build, and not a web worker's.
-      if (!("index.html" in bundle)) return;
+    configResolved(config) { server = !!config.build.ssr; },
+    generateBundle() {
+      // Only the app's own pages ask for these, not the server's build.
+      if (server) return;
       for (const [fileName, from] of Object.entries(engineFiles())) this.emitFile({ type: "asset", fileName, source: readFileSync(from) });
     },
     configureServer(server) {

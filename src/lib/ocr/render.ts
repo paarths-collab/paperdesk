@@ -32,3 +32,13 @@ export async function renderPhoto(photo: Blob): Promise<HTMLCanvasElement> {
   bitmap.close();
   return canvas;
 }
+
+/** Nothing but white. */
+export function isBlank(canvas: HTMLCanvasElement): boolean {
+  const small = canvasOf(100, 140), g = small.getContext("2d", { willReadFrequently: true })!;
+  g.drawImage(canvas, 0, 0, small.width, small.height);
+  const px = g.getImageData(0, 0, small.width, small.height).data;
+  release(small);
+  for (let i = 0; i < px.length; i += 4) if (px[i] < 245 || px[i + 1] < 245 || px[i + 2] < 245) return false;
+  return true;
+}
