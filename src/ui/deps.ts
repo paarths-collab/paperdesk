@@ -42,7 +42,7 @@ export {
   listBookmarks, listPresets, savePreset, removePreset, getKept, listKept, keep, removeKept, putFile, getFile, removeFile, filesSize,
 } from "../lib/study";
 export { useLive } from "../lib/useLive";
-export { exportAll, exportNotesMarkdown, importAll, importPrototype } from "../lib/exporter";
+export { exportAll, exportNotesMarkdown, importAll } from "../lib/exporter";
 export {
   fetchPage,
   extractArticle,

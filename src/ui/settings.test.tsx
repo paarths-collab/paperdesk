@@ -35,16 +35,14 @@ describe("Settings", () => {
     expect(clicks[1].download).toMatch(/^paperdesk-notes-.*\.md$/);
   });
 
-  it("imports a backup and a prototype export", async () => {
+  it("imports a backup, of this app or of the first prototype, with one button", async () => {
     const el = await render(<Settings route={parseHash("#/settings")} />);
     const inputs = el.querySelectorAll<HTMLInputElement>('input[type="file"]');
+    expect(inputs).toHaveLength(1);
     const file = new File(["{}"], "b.json", { type: "application/json" });
-    for (const input of inputs) {
-      Object.defineProperty(input, "files", { value: [file], configurable: true });
-      await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
-    }
-    expect(deps.importAll).toHaveBeenCalledWith(file);
-    expect(deps.importPrototype).toHaveBeenCalledWith(file);
+    Object.defineProperty(inputs[0], "files", { value: [file], configurable: true });
+    await act(async () => { inputs[0].dispatchEvent(new Event("change", { bubbles: true })); });
+    expect(deps.importAll).toHaveBeenCalledWith(file); // which looks into the file for what it is (exporter.test.ts)
   });
 
   it("shows one group of sections at a time, and a section's link opens its group", async () => {

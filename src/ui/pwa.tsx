@@ -54,7 +54,7 @@ export function UpdateToast() {
   );
 }
 
-// ── "Add to Home Screen" hint for iPhone and iPad Safari ──
+// ── "Add to Home Screen" hint for iPhone and iPad Safari: on Home, once there is something to come back to ──
 export function isIosSafari(nav: Pick<Navigator, "userAgent" | "maxTouchPoints"> & { platform?: string } = navigator): boolean {
   const ua = nav.userAgent || "";
   const ios = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && (nav.maxTouchPoints || 0) > 1);

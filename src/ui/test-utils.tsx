@@ -100,7 +100,6 @@ export function makeDeps() {
     exportAll: vi.fn(async () => new Blob(["{}"], { type: "application/json" })),
     exportNotesMarkdown: vi.fn(async () => new Blob(["# Notes"], { type: "text/markdown" })),
     importAll: vi.fn(async () => ({ docs: 2, highlights: 3, notes: 1 })),
-    importPrototype: vi.fn(async () => ({ docs: 1, highlights: 0, notes: 0 })),
     fetchPage: vi.fn(async (url: string) => ({ html: "<html><body><p>x</p></body></html>", url })),
     extractArticle: vi.fn(async (_html: string, url: string) => result({ url })),
     extractPasted: vi.fn(async (_html: string, link?: string) => result({ url: link || "", extractor: "paste" })),

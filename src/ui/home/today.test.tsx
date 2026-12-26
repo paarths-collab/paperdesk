@@ -263,6 +263,29 @@ describe("the setup questions on Home", () => {
   });
 });
 
+describe("the hint to install the app, on an iPhone", () => {
+  const iphone = () => vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.1 Mobile/15E148 Safari/604.1");
+  afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
+
+  it("waits until there is something to come back to and the questions are answered", async () => {
+    iphone();
+    expect((await home({})).querySelector(".install")).toBeNull();
+    cleanup();
+    expect((await home({ docs: [{ id: "a" }], settings: { setupAt: 0 } })).querySelector(".install")).toBeNull();
+  });
+
+  it("then stands below what to read next, and goes for good when closed", async () => {
+    iphone();
+    const el = await home({ docs: [{ id: "a" }] }), hint = el.querySelector(".install")!;
+    expect(hint.textContent).toContain("Add to Home Screen");
+    expect(block(el)!.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    await click(hint.querySelector("button"));
+    expect(el.querySelector(".install")).toBeNull();
+    cleanup();
+    expect((await home({ docs: [{ id: "a" }] })).querySelector(".install")).toBeNull();
+  });
+});
+
 describe("finish tonight", () => {
   it("lists what has fifteen minutes or less to go, in the reading list and as a filter", async () => {
     const el = await home({ docs: [

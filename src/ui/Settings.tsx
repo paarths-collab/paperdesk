@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import type { AiEffort, AiEngine, Settings as SettingsT } from "../lib/types";
 import {
-  exportNotesMarkdown, importAll, importPrototype, useAiSettings, useAiUsage,
+  exportNotesMarkdown, importAll, useAiSettings, useAiUsage,
 } from "./deps";
 import { AiControls } from "./AiControls";
 import { Icon } from "./icons";
@@ -200,7 +200,6 @@ function Backup() {
   const [busy, setBusy] = useState<string | null>(null);
   const last = useLastExport();
   const backupFile = useRef<HTMLInputElement>(null);
-  const protoFile = useRef<HTMLInputElement>(null);
 
   async function run(what: string, fn: () => Promise<void>) {
     if (busy) return;
@@ -212,8 +211,8 @@ function Backup() {
     downloadBlob(await exportNotesMarkdown(), `paperdesk-notes-${stamp()}.md`);
     toast("Notes downloaded");
   });
-  const importFrom = (kind: "backup" | "prototype", file: File) => run(kind, async () => {
-    const r = kind === "backup" ? await importAll(file) : await importPrototype(file);
+  const importBackup = (file: File) => run("backup", async () => {
+    const r = await importAll(file);
     toast(r.warning ? `Imported ${counted(r)}. ${r.warning}` : `Imported ${counted(r)}`, !!r.warning);
   });
 
@@ -228,12 +227,8 @@ function Backup() {
         <button className="btn" type="button" onClick={exportMd} disabled={!!busy}><Icon name="note" />{busy === "md" ? "Preparing…" : "Export notes (Markdown)"}</button>
       </div>
       <div className="set-row">
-        <div><b>Bring a backup in</b><p className="muted">Importing merges: nothing is deleted, and where an item exists in both, the newer copy wins.</p></div>
+        <div><b>Bring a backup in</b><p className="muted">Importing merges: nothing is deleted, and where an item exists in both, the newer copy wins. The file from the first prototype (“Export for the new app”) can be opened here too.</p></div>
         <button className="btn" type="button" onClick={() => backupFile.current?.click()} disabled={!!busy}><Icon name="upload" />{busy === "backup" ? "Importing…" : "Import a backup"}</button>
-      </div>
-      <div className="set-row">
-        <div><b>From the prototype</b><p className="muted">First press “Export for the new app” in the prototype’s library.</p></div>
-        <button className="btn" type="button" onClick={() => protoFile.current?.click()} disabled={!!busy}><Icon name="upload" />{busy === "prototype" ? "Importing…" : "Import from the prototype"}</button>
       </div>
       <div className="set-row">
         <div><b>Something twice?</b><p className="muted">See what is in your library more than once, and keep the one you want.</p></div>
@@ -244,9 +239,7 @@ function Backup() {
         <a className="btn" href="#/recovery"><Icon name="history" />Open Recovery</a>
       </div>
       <input ref={backupFile} type="file" accept="application/json,.json" hidden aria-label="Backup file"
-        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importFrom("backup", f); }} />
-      <input ref={protoFile} type="file" accept="application/json,.json" hidden aria-label="Prototype export file"
-        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importFrom("prototype", f); }} />
+        onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ""; if (f) importBackup(f); }} />
     </Section>
   );
 }

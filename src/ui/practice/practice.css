@@ -83,9 +83,9 @@
   @keyframes pr-in { from { opacity: 0; translate: 0 6px; } }
 }
 @media (prefers-reduced-motion: reduce) { .ui .pr-bar i { transition: none; } }
-/* On phones the card has the whole screen: no tab bar, no banner. "Stop" leads out. */
+/* On phones the card has the whole screen: no tab bar. "Stop" leads out. */
 @media (max-width: 639.98px) {
-  body:has(.pr-sit) .ui .shell > .nav, body:has(.pr-sit) .ui .install { display: none; }
+  body:has(.pr-sit) .ui .shell > .nav { display: none; }
   body:has(.pr-sit) .ui .shell > .content { padding-bottom: 0; }
   .ui .pr-sit.page { min-height: 100dvh; padding-top: calc(6px + env(safe-area-inset-top)); padding-bottom: 0; }
 }

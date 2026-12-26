@@ -21,6 +21,7 @@ import { HomeWelcome, SetupLine } from "./Dashboard";
 import { forTonight } from "./home/logic";
 import { Today } from "./home/Today";
 import { useToday } from "./home/useToday";
+import { InstallHint } from "./pwa";
 
 type Post = { key: string; time: number; article: Doc | NewDoc } | { key: string; time: number; note: Note };
 const modes = ["For you", "Reading", "Finish tonight", "Notes", "Liked", "Recommended"] as const;
@@ -165,6 +166,7 @@ export function Home() {
       <div className="feed-primary">
         {docs.length ? !asked && <SetupLine /> : <HomeWelcome asked={asked} />}
         <Today docs={docs} data={today} above={docs.length && !asked ? 64 : 0} />
+        {docs.length > 0 && asked && <InstallHint />}
         <button className="compose-trigger" onClick={() => setDraft("")}><span className="personal-avatar">P</span>What’s on your mind?</button>
         <label className="feed-mode" ref={feed}>
           <select aria-label="Filter feed" value={mode} onChange={e => show(e.target.value as typeof mode)}>

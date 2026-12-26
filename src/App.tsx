@@ -14,7 +14,7 @@ import { NotFound } from "./ui/Pages";
 import { Recovery } from "./ui/Recovery";
 import { FileDrop } from "./ui/FileDrop";
 import { Toaster } from "./ui/toast";
-import { InstallHint, UpdateToast } from "./ui/pwa";
+import { UpdateToast } from "./ui/pwa";
 import { QuickKey } from "./ui/explore/QuickKey";
 import { retryableLazy, WorkspaceBoundary } from "./ui/WorkspaceBoundary";
 
@@ -119,7 +119,6 @@ export function App() {
     }
     body = (
       <Shell route={route}>
-        <InstallHint />
         {/* Each screen has its own boundary, so a failing screen leaves the navigation usable. */}
         <WorkspaceBoundary key={route.name} onReset={RESET[route.name]}>{screen}</WorkspaceBoundary>
       </Shell>
