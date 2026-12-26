@@ -8,7 +8,7 @@ import { AiBy, AiProblem, AiWait, useAiTask } from "../../ui/AiTask";
 import { Answer } from "../../ui/Answer";
 import type { AiHelp } from "../aiHelp";
 import type { KitApi } from "../kit";
-import { linesOf } from "../lines";
+import { gather, linesOf } from "../lines";
 import { sectionHere, type Here } from "../passage";
 import { useReader } from "../reader";
 import { Icon } from "../shared";
@@ -32,14 +32,14 @@ export function Explain({ moment, ai, onLeave }: { moment: Moment; ai: AiHelp; /
   const before = useMemo(() => besides(api, here, -1), [api, here]), after = useMemo(() => besides(api, here, 1), [api, here]);
   const pens = { api, settings: r.settings }, later = isKeptForLater(pens, here);
 
-  const ask = (w: Way, had: Answers = answers ?? {}) => {
+  const ask = (w: Way, had: Answers = answers ?? {}, fresh?: boolean) => {
     tall.current = room.current?.offsetHeight ?? 0;
     if (task.state === "done") earlier.current = way;
     setWay(w);
-    const old = had[w.id];
+    const old = fresh ? undefined : had[w.id];
     if (old) { task.set(old.data, old.by); return; }
-    void task.run((signal, soFar) => writeOnce("explain", explainSpot(r.doc.id, here, w), { ...explainAsk(ai, here, moment.upTo, w), signal }, soFar))
-      .then((out) => { if (out) setAnswers((a) => ({ ...a, [w.id]: { ...out, kept: false } })); });
+    void task.run((signal, soFar) => writeOnce("explain", explainSpot(r.doc.id, here, w), { ...explainAsk(ai, here, moment.upTo, w), signal }, soFar, fresh))
+      .then((out) => { if (out) setAnswers((a) => ({ ...a, [w.id]: out as Known<string> })); });
   };
   const stop = () => { const back = earlier.current; if (back && answers?.[back.id]) ask(back); else task.stop(); };
   // What was explained before is there again at once, also without a connection.
@@ -70,24 +70,26 @@ export function Explain({ moment, ai, onLeave }: { moment: Moment; ai: AiHelp; /
     done();
     if (undo) r.toast("Kept with your confusing passages", false, { label: "Undo", run: undo });
   };
-  const withAi = ai.ready || !!way, name = moment.picked && !moved ? "Explain this" : "Explain this paragraph";
+  const thing = here.what ?? "paragraph", cut = task.state === "done" && !!way && !!answers?.[way.id]?.cut && answers[way.id]!.data === task.data;
+  const withAi = ai.ready || !!way, name = moment.picked && !moved ? "Explain this" : `Explain this ${thing}`;
   return (
     <Sheet
-      id="explain" title="Explain this" lead={here.section || undefined} className={`rescue ${withAi ? "is-steady" : ""}`} onClose={leave}
+      id="explain" title="Explain this" lead={[here.what && (here.what === "table" ? "The table" : "The code"), here.section].filter(Boolean).join(" · ") || undefined} className={`rescue ${withAi ? "is-steady" : ""}`} onClose={leave}
       footer={<><button type="button" className="rx-btn is-main" onClick={done}>Got it</button>{!later && <button type="button" className="rx-btn" onClick={keepIt}>Keep it to clear up later</button>}</>}
     >
-      <div ref={top}>{withAi ? <Quote text={here.text} lang={r.doc.lang} /> : <Slow here={here} slowly={slowly} />}</div>
+      <div ref={top}>{withAi || here.what ? <Quote text={here.text} lang={r.doc.lang} /> : <Slow here={here} slowly={slowly} />}</div>
       {!withAi ? answers && <WithoutAi ai={ai} adds="Paperdesk can also say this in simpler words or give an example" /> : (
         <>
           <div ref={room} className="rescue-answer" aria-busy={task.state === "asking"} style={{ minHeight: task.state === "asking" ? Math.min(tall.current, 260) : undefined }}>
             {task.state === "idle" && answers && (
               <>
                 <button type="button" className="rx-btn is-main" onClick={() => ask(way ?? WAYS[0])}><Icon name="sparkles" />{name}</button>
-                {!ai.mayReadAlong && <p className="rx-note">Only {moment.picked && !moved ? "these words are" : "this paragraph is"} sent.</p>}
+                {!ai.mayReadAlong && <p className="rx-note">Only {moment.picked && !moved ? "these words are" : `this ${thing} is`} sent.</p>}
               </>
             )}
             {task.state === "asking" && <><AiWait onStop={stop}>{way?.wait}</AiWait>{task.soFar && <div lang={r.doc.lang}><Answer text={task.soFar} /></div>}</>}
-            {task.state === "done" && <><div lang={r.doc.lang}><Answer text={task.data} /></div><AiBy by={task.by}>{here.text.length > PASSAGE_MAX && "The passage is long, so only its first pages were explained."}</AiBy></>}
+            {task.state === "done" && <><div lang={r.doc.lang}><Answer text={task.data} /></div>{cut && <p className="rx-note">This was cut short.</p>}<AiBy by={task.by}>{here.text.length > PASSAGE_MAX && "The passage is long, so only its first pages were explained."}</AiBy></>}
+            {cut && ai.ready && <button type="button" className="rescue-link" onClick={() => ask(way!, answers!, true)}><Icon name="sparkles" />Write it again</button>}
             {task.state === "failed" && <AiProblem error={task.error} onRetry={() => way && ask(way)} />}
           </div>
           {way && (
@@ -96,17 +98,17 @@ export function Explain({ moment, ai, onLeave }: { moment: Moment; ai: AiHelp; /
             </div>
           )}
           {way && task.state === "done" && <NoteButton done={noted.includes(way.id)} onSave={() => { if (noteOn(pens, here, asNote(way, task.data))) setNoted((l) => [...l, way.id]); }} />}
-          <details className="rescue-more" open={task.state === "failed" || undefined} onToggle={(e) => { const { open } = e.currentTarget; setUnfolded(open); if (!open) slowly.stop(); }}>
+          {!here.what && <details className="rescue-more" open={task.state === "failed" || undefined} onToggle={(e) => { const { open } = e.currentTarget; setUnfolded(open); if (!open) slowly.stop(); }}>
             <summary>The passage, one idea at a time</summary>
             {(unfolded || task.state === "failed") && <Slow here={here} slowly={slowly} />}
-          </details>
+          </details>}
         </>
       )}
       <nav className="rescue-walk" aria-label="Other paragraphs">
         <button type="button" disabled={!before} onClick={() => go(before)}><Icon name="back" />Previous paragraph</button>
         <button type="button" disabled={!after} onClick={() => go(after)}>Next paragraph<Icon name="back" /></button>
       </nav>
-      <p className="rescue-heard" role="status">{task.state === "done" ? "The explanation is ready." : moved ? `Now at: ${here.text.slice(0, 80)}` : ""}</p>
+      <p className="rescue-heard" role="status">{task.state === "done" ? (cut ? "The explanation was cut short." : "The explanation is ready.") : moved ? `Now at: ${here.text.slice(0, 80)}` : ""}</p>
     </Sheet>
   );
 }
@@ -119,10 +121,12 @@ function NoteButton({ done, onSave }: { done: boolean; onSave(): void }) {
 function Slow({ here, slowly }: { here: Here; slowly: Slowly }) {
   const { api, doc } = useReader();
   const { before, sentences, back, text, keys } = useMemo(() => {
-    const { lang } = unitsOf(api!), { text, back } = linesOf(api!, [[here.start, Math.min(here.end, here.start + PASSAGE_MAX)]]);
+    const { lang } = unitsOf(api!), end = Math.min(here.end, here.start + PASSAGE_MAX), lines = linesOf(api!, [[here.start, end]]);
+    // Words from a cell of a big table are in no paragraph of the reader's, so they are taken as they stand.
+    const { text, back } = lines.text ? lines : gather([{ at: here.start, words: api!.text().slice(here.start, end) }]);
     // What its part and the titles over it talk about shows which words matter.
     const s = sectionHere({ api, attention: null }, here.start), around = `${doc.title}\n${s ? linesOf(api!, [[s.start, Math.min(s.end, s.start + 40_000)]]).text : text}`;
-    return { text, back, sentences: inPieces(text, lang), keys: keyWords(text, around, lang), before: sentenceBefore(api!, here.start) };
+    return { text, back, sentences: inPieces(text, lang), keys: keyWords(text, around, lang), before: lines.text ? sentenceBefore(api!, here.start) : "" };
   }, [api, doc.title, here]);
   const reading = (p: Place) => { const [a, b] = back(p), at = slowly.word?.[0] ?? -1; return at >= a && at < b; };
   return (

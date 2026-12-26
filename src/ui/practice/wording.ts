@@ -1,4 +1,6 @@
 // The short sentences of the Practice screen: how many cards, where they are from, when they come back, how it went.
+import { colorFor, shortLabelOf, type Meanings } from "../../lib/meanings";
+import { canonColor } from "../../lib/palette";
 import type { Card } from "../../lib/types";
 import { dayStart } from "../../lib/recall";
 import type { Item, Tally, Which } from "./sitting";
@@ -6,6 +8,14 @@ import type { Item, Tally, Which } from "./sitting";
 export const cardsText = (n: number) => `${n.toLocaleString()} ${n === 1 ? "card" : "cards"}`;
 export const inDays = (days: number) => (days <= 0 ? "later today" : days === 1 ? "tomorrow" : `in ${days} days`);
 export const nextLine = (n: { days: number; count: number }) => (n.count === 1 ? `The next one comes ${inDays(n.days)}.` : `The next ${n.count} come ${inDays(n.days)}.`);
+/** The same in a few words, beside "Flashcards" on Home. */
+export const nextShort = (n: { days: number; count: number }) => `next ${n.count === 1 ? "one" : n.count} ${inDays(n.days)}`;
+/** What it takes to make a card while reading, with the button as it is called in this person's menu. */
+export function howToMake(meanings: Meanings, colors: readonly string[]): string {
+  const menu = colors.map(canonColor), color = colorFor("new", meanings, menu);
+  const mark = color && menu.includes(color) ? `mark something and choose “${shortLabelOf(color, meanings)}”` : "select words and choose “Flashcard”";
+  return `To make a card, ${mark}, or look up a word and add it to your words.`;
+}
 /** When one card is asked again. */
 export const whenText = (c: Pick<Card, "due" | "suspended">, now: number) =>
   c.suspended ? "not asked for now" : c.due <= now ? "ready to practise" : inDays(Math.round((dayStart(c.due) - dayStart(now)) / 86_400_000));

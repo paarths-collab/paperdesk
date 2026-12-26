@@ -1,10 +1,13 @@
 // Web page → article: Defuddle and Readability both run, and the better result wins on quality.
+import { allShown, isSentence } from "./byline";
 import Defuddle from "defuddle";
+import { languageOf } from "../import/language";
+import { formulaText } from "./formula";
 import { Readability } from "@mozilla/readability";
 import { ReaderError, type ExtractResult } from "../types";
 import { isBlockPage } from "./blocked";
 import {
-  blocksOf, collectCaptions, fixCaptions, isJunkBlock, removeHiddenLabels, removeTitleHeading, trimJunk, unwrapSponsoredLinks,
+  blocksOf, bylineIn, collectCaptions, fixCaptions, isJunkBlock, removeHiddenLabels, removeTitleHeading, trimJunk, unwrapSponsoredLinks,
   type Captions,
 } from "./clean";
 import { revealImages, unwrapNoscriptImages } from "./images";
@@ -46,6 +49,8 @@ export interface Quality {
 }
 
 export interface Candidate extends RawResult {
+  /** The name in the author's line that was left out, or "". */
+  byline?: string;
   text: string;
   words: number;
   quality: Quality;
@@ -79,26 +84,54 @@ export function preparePage(doc: Document): void {
   namedAnchorsToIds(doc);
 }
 
+/** What a link can lead to in an article. */
+const PLACES = "h2, h3, h4, h5, h6, p, li, dt, blockquote, figure, table, pre";
+const lettersOf = (el: Element) => (el.textContent ?? "").replace(/[^\p{L}\p{N}]/gu, "").toLowerCase();
+
 /**
- * Defuddle drops footnote targets such as <a name="f1n">1</a>, leaving links that go nowhere. For each
- * "#rd-…" link without a target, look up the original target in the page: when it is just a number N, give
- * the id to the first later paragraph that starts with "[N]", "N." or "N)".
+ * The extractors drop the ids that a page's own links lead to (its list of contents, footnote targets such as
+ * <a name="f1n">1</a>). For each "#rd-…" link without a target, look up the original one in the page. When it is just
+ * a number N, give the id to the first later paragraph that starts with "[N]", "N." or "N)"; otherwise to the block
+ * with the same words (see placeOf). A link whose place can't be found is left as words: pressing it would do nothing.
  */
-export function restoreFootnoteTargets(html: string, source: Document): string {
+export function restoreTargets(html: string, source: Document): string {
   if (!html.includes('href="#rd-')) return html;
   const out = new DOMParser().parseFromString(`<!doctype html><html><body>${html}</body></html>`, "text/html");
   let changed = false;
   out.body.querySelectorAll('a[href^="#rd-"]').forEach((a) => {
     const id = (a.getAttribute("href") || "").slice(1);
-    if (!id || out.getElementById(id)) return;
-    const n = (source.getElementById(id.slice(3))?.textContent || "").trim();
-    if (!/^\d{1,3}$/.test(n)) return;
-    const starts = new RegExp(`^\\s*(\\[${n}\\]|${n}[.)])\\s`);
-    const paras = Array.from(out.body.querySelectorAll("p, li"));
-    const target = paras.find((p) => !p.id && (a.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING) && starts.test(p.textContent || ""));
-    if (target) { target.id = id; changed = true; }
+    if (out.getElementById(id)) return;
+    changed = true;
+    let from: Element | null = source.getElementById(id.slice(3));
+    // An empty anchor stands right before what it names, or inside it.
+    if (from && !lettersOf(from)) from = from.nextElementSibling ?? from.parentElement;
+    const n = (from?.textContent || "").trim(), blocks = [...out.body.querySelectorAll(PLACES)];
+    let target: Element | undefined;
+    if (/^\d{1,3}$/.test(n)) {
+      const starts = new RegExp(`^\\s*(\\[${n}\\]|${n}[.)])\\s`);
+      target = blocks.find((p) => !p.id && (a.compareDocumentPosition(p) & Node.DOCUMENT_POSITION_FOLLOWING) && starts.test(p.textContent || ""));
+    } else if (from) {
+      target = placeOf(a, from.matches(`h1, ${PLACES}`) ? from : from.querySelector(`h1, ${PLACES}`) ?? from, blocks);
+    }
+    if (!target) return a.replaceWith(...a.childNodes);
+    if (target.id) a.setAttribute("href", `#${target.id}`); else target.id = id;
   });
   return changed ? out.body.innerHTML.trim() : html;
+}
+
+/** Is this block only a way to somewhere else, like an entry in a list of contents? A heading may link to itself. */
+const onlyLinks = (b: Element) => !/^H\d$/.test(b.tagName) && [...b.querySelectorAll('a[href^="#"]')].map(lettersOf).join("") === lettersOf(b);
+
+/**
+ * The block with the words of `original` that the link `a` means. The entry that holds the link, and other entries like
+ * it, often have the very same words, so they don't count. A heading is sought for a heading, and what comes after the
+ * link before what comes before it.
+ */
+function placeOf(a: Element, original: Element, blocks: Element[]): Element | undefined {
+  const words = lettersOf(original), kind = (e: Element) => (/^H\d$/.test(e.tagName) ? "H" : e.tagName);
+  if (!words) return;
+  const rank = (b: Element) => (kind(b) === kind(original) ? 2 : 0) + (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? 1 : 0);
+  return blocks.filter((b) => lettersOf(b) === words && !b.contains(a) && !onlyLinks(b)).sort((x, y) => rank(y) - rank(x))[0];
 }
 
 /** Old-style footnote targets (<a name="f1n">) become ids, so "#f1n" links still have somewhere to land. */
@@ -223,17 +256,20 @@ export function measure(html: string, text: string, ref: string): Quality {
 // ── Cleaning one result ──────────────────────────────────────────────
 
 /** Absolute links, the page's real captions, no repeated title, junk trimmed, sanitized. */
-export function cleanResult(raw: RawResult, pageUrl: string, caps: Captions, title: string, ref: string, base = pageUrl): Candidate {
+export function cleanResult(raw: RawResult, pageUrl: string, caps: Captions, title: string, ref: string, base = pageUrl, known = ""): Candidate {
   const doc = parsePage(`<!doctype html><html><head></head><body>${raw.html}</body></html>`, base);
   const body = doc.body;
   absolutizeTree(body, base, pageUrl);
   fixCaptions(body, caps);
   removeTitleHeading(body, title || raw.title);
-  trimJunk(body);
+  // The author's line goes only when its name is the one that is shown.
+  const line = bylineIn(body), goes = !!line && allShown(line.name, known || cleanByline(line.name));
+  trimJunk(body, goes ? line.at : null);
+  const byline = goes && !line.at.isConnected ? line.name : "";
   const embeds = body.querySelectorAll("iframe, video, embed, object").length;
   const html = sanitizeArticle(body.innerHTML, pageUrl);
   const text = textOfHtml(html);
-  return { ...raw, html, text, words: countWords(text), quality: measure(html, text, ref), embeds };
+  return { ...raw, byline, html, text, words: countWords(text), quality: measure(html, text, ref), embeds };
 }
 
 /** Defuddle wins ties: it keeps tables, headings, images and metadata better. Readability must be clearly better. */
@@ -291,17 +327,19 @@ export interface Extracted extends ExtractResult {
 }
 
 /** Extracts the article from downloaded page HTML. Throws ReaderError("blocked" | "no-article"). */
-export async function extractArticle(html: string, pageUrl: string): Promise<ExtractResult> {
+export async function extractArticle(html: string, pageUrl: string, own = false): Promise<ExtractResult> {
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const { candidates, ...result } = extractArticleDetailed(html, pageUrl);
+  const { candidates, ...result } = extractArticleDetailed(html, pageUrl, own);
   return result;
 }
 
-export function extractArticleDetailed(html: string, pageUrl: string): Extracted {
+export function extractArticleDetailed(html: string, pageUrl: string, own = false): Extracted {
   const doc = parsePage(html, pageUrl);
-  if (isBlockPage(doc, html)) throw new ReaderError("blocked", "The site showed a bot check instead of the article. Try opening it in your browser and pasting the text.");
+  if (isBlockPage(doc, html, own)) throw new ReaderError("blocked", "The site showed a bot check instead of the article. Try opening it in your browser and pasting the text.");
   const meta = readMeta(doc);
   preparePage(doc);
+  // The extractors keep of a formula only its letters, unless it says itself how it reads.
+  doc.querySelectorAll("math").forEach((m) => { const said = formulaText(m); if (said) m.setAttribute("data-latex", said); });
   const base = baseOf(doc, pageUrl);
   const caps = collectCaptions(doc, base);
   const ref = meta.articleBodyWords >= 50 ? meta.articleBody : "";
@@ -309,8 +347,10 @@ export function extractArticleDetailed(html: string, pageUrl: string): Extracted
   const rawD = runDefuddle(doc, pageUrl);
   const rawR = runReadability(doc);
   const title0 = flat(rawD?.title) || meta.title || flat(rawR?.title);
-  const d = rawD ? cleanResult(rawD, pageUrl, caps, title0, ref, base) : null;
-  const r = rawR ? cleanResult(rawR, pageUrl, caps, title0, ref, base) : null;
+  const found = [rawD, rawR].map((raw) => cleanByline(raw?.author)).find((name) => name && !isSentence(name));
+  const known = cleanByline(meta.author) || found || "";
+  const d = rawD ? cleanResult(rawD, pageUrl, caps, title0, ref, base, known) : null;
+  const r = rawR ? cleanResult(rawR, pageUrl, caps, title0, ref, base, known) : null;
   let best = pickBetter(d, r);
 
   const notes: string[] = [];
@@ -336,14 +376,14 @@ export function extractArticleDetailed(html: string, pageUrl: string): Extracted
   const host = hostOf(pageUrl);
   const siteName = flat(meta.siteName || rawD?.siteName || rawR?.siteName) || host;
   const title = cleanTitle(flat(rawD?.title) || meta.title || flat(rawR?.title) || flat(doc.title), siteName) || host || "Untitled";
-  const author = cleanByline(meta.author) || cleanByline(rawD?.author) || cleanByline(rawR?.author);
+  const author = known || cleanByline(best?.byline);
   const published = meta.published || normalizeDate(rawD?.published) || normalizeDate(rawR?.published);
   const leadImage = absolutize(meta.image || rawD?.image || "", base) || (htmlOut.match(/<img[^>]+src="([^"]+)"/i)?.[1] || "").replace(/&amp;/g, "&");
 
   if (leadImage && meta.isArticle && !/<img/i.test(htmlOut) && /^https?:/i.test(leadImage)) {
     htmlOut = sanitizeArticle(`<figure><img src="${esc(leadImage)}" alt=""></figure>\n` + htmlOut, pageUrl);
   }
-  htmlOut = restoreFootnoteTargets(htmlOut, doc);
+  htmlOut = restoreTargets(htmlOut, doc);
   const previewOnly = isPreviewOnly(meta, text, words);
   if (previewOnly) notes.push("This looks like a preview: the site only sent the start of the article.");
   if (best && best.embeds > 0) notes.push("Videos and embedded content are shown as links.");
@@ -357,9 +397,10 @@ export function extractArticleDetailed(html: string, pageUrl: string): Extracted
     html: htmlOut,
     text,
     words,
-    leadImage: /^https?:/i.test(leadImage) ? leadImage : "",
+    leadImage: /^https?:/i.test(leadImage) ? leadImage.replace(/^http:/i, "https:") : "",
     previewOnly,
     extractor,
+    lang: languageOf(doc.documentElement.getAttribute("lang"), text) || undefined,
     notes,
     candidates: { defuddle: d, readability: r },
   };

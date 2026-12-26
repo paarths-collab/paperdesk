@@ -2,7 +2,7 @@
 import { findQuote } from "../../lib/quotes";
 import type { Card, Doc } from "../../lib/types";
 import { allHighlights, getDoc, listCards, listDocs, updateCard, useLive } from "../deps";
-import { statusOf } from "../library-logic";
+import { toContinue } from "../Continue";
 import { hrefFor } from "../router";
 import { sentenceOf } from "./grade";
 import { undone, type Item, type Sitting } from "./sitting";
@@ -18,7 +18,7 @@ export interface Shelf {
 const lastUsed = (d: Doc) => Math.max(d.openedAt, d.addedAt);
 async function read(): Promise<Shelf> {
   const [cards, docs] = await Promise.all([listCards(), listDocs()]);
-  const goOn = docs.filter((d) => d.openedAt && statusOf(d) !== "finished").sort((a, b) => b.openedAt - a.openedAt)[0];
+  const goOn = toContinue(docs);
   return {
     cards, items: Object.fromEntries(docs.map((d) => [d.id, { title: d.title, lang: d.lang }])),
     // Only the names: the texts themselves are not held on to.

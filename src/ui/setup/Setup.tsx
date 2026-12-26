@@ -1,7 +1,7 @@
 // The setup questions (#/setup): four short steps, each skippable, then what was switched on and why. Nothing is
 // saved before the last answer, and nothing the person set themselves is replaced without showing it first.
 import { useEffect, useRef, useState } from "react";
-import { aidsFor, changesFor, replacesOwn, withAnswers, type Answers } from "../../lib/profile";
+import { aidName, aidsFor, changesFor, leftOn, replacesOwn, withAnswers, type Answers } from "../../lib/profile";
 import type { Doc, Settings } from "../../lib/types";
 import { useLoadedSettings } from "../common";
 import { listDocs, setSettings, useLive } from "../deps";
@@ -101,6 +101,11 @@ function Questions({ settings }: { settings: Settings }) {
   if (leaving) return <main className="page setup" aria-busy="true" />;
   const props = { now, answers, change: (a: Partial<Answers>) => setAnswers({ ...answers, ...a }), next: () => go(questions[place + 1]) };
   const end = step === "end", changes = end && review ? changesBetween(now, withAnswers(now, answers)) : [];
+  const still = end && review ? leftOn(now, answers) : [];
+  const switchOff = () => {
+    setAnswers({ ...answers, aids: { ...answers.aids, ...Object.fromEntries(still.map((id) => [id, false])) } });
+    title.current?.focus(); // the button goes, and the list of what would change takes its place
+  };
   return (
     <main className="page setup">
       {(!end || review) && <header>
@@ -110,13 +115,13 @@ function Questions({ settings }: { settings: Settings }) {
       </header>}
       <h1 ref={title} tabIndex={-1}>
         {!end && <span className="sr">Step {place + 1} of {total}. </span>}
-        {!end ? TITLES[step] : !review ? "You’re all set" : changes.length ? "Here’s what would change" : "Nothing needs to change"}
+        {!end ? TITLES[step] : !review ? "You’re all set" : changes.length ? "Here’s what would change" : still.length ? "Some of it is still on" : "Nothing needs to change"}
       </h1>
       {step === "needs" && <Needs {...props} />}
       {step === "look" && <Looks {...props} />}
       {step === "try" && <TryIt {...props} />}
       {step === "time" && <Time {...props} pick={(m) => void finish(m)} />}
-      {end && review && <Review changes={changes} save={() => void save(answers).then((ok) => { if (ok) setReview(false); })} keep={() => void skip()} />}
+      {end && review && <Review changes={changes} still={still.map((id) => aidName(id, now.needs, now))} switchOff={switchOff} save={() => void save(answers).then((ok) => { if (ok) setReview(false); })} keep={() => void skip()} />}
       {end && !review && docs && <Summary now={now} answers={answers} docs={docs} leave={rewind} />}
     </main>
   );

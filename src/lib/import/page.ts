@@ -16,6 +16,34 @@ export function classStyles(css: string): Map<string, string[]> {
   return out;
 }
 
+/** The two rules of a style that change where words stand or whether they are seen. */
+const placing = (body: string) => ({ display: /(?:^|;)\s*display\s*:\s*([\w-]+)/i.exec(body)?.[1].toLowerCase(), position: /(?:^|;)\s*position\s*:\s*([\w-]+)/i.exec(body)?.[1].toLowerCase() });
+
+/** What a book's styles hide, put on a line of its own or place by itself on the page. From style sheets only simple
+ *  class rules, and none that hold for some screens only: words mustn't be hidden on a guess. */
+export function layoutOf(css: string): NonNullable<How["layout"]> {
+  const rules = new Map<string, ReturnType<typeof placing>>();
+  const plain = css.replace(/\/\*[\s\S]*?\*\//g, "").replace(/@[\w-]+[^{};]*\{(?:[^{}]*\{[^{}]*\})*[^{}]*\}|@[^{};]*;/g, "");
+  for (const [, names, body] of plain.matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const { display, position } = placing(body);
+    if (!display && !position) continue;
+    for (const n of names.split(",")) {
+      const [, tag, name] = /^\s*([a-z][a-z0-9]*)?\.([\w-]+)\s*$/i.exec(n) ?? [];
+      if (!name) continue;
+      const key = `${(tag ?? "").toLowerCase()}.${name}`, now = rules.get(key);
+      rules.set(key, { display: display ?? now?.display, position: position ?? now?.position });
+    }
+  }
+  return (el) => {
+    const classes = (el.getAttribute("class") ?? "").split(/\s+/).filter(Boolean);
+    const own = [...classes.flatMap((c) => [rules.get(`.${c}`), rules.get(`${el.localName}.${c}`)]), placing(el.getAttribute("style") ?? "")].filter((r) => r !== undefined);
+    if (own.some((r) => r.display === "none")) return "hidden";
+    if (own.some((r) => r.display === "block")) return "block";
+    // A drawn first letter is placed by itself too, and belongs to its word.
+    return own.some((r) => r.position === "absolute") && !classes.some((c) => /drop|initial|^cap/i.test(c)) ? "apart" : "";
+  };
+}
+
 /** How walk() finds emphasis and headings on pages with these styles. */
 export function looksOf(css: string): Pick<How, "styled" | "heading"> {
   const styles = classStyles(css), classes = (el: Element) => (el.getAttribute("class") ?? "").split(/\s+/).flatMap((c) => styles.get(c) ?? []);

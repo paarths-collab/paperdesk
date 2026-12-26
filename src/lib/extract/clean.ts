@@ -1,6 +1,7 @@
 // Clean-up around the extractors: before (sponsored links, hidden labels, real captions) and after
 // (junk at the start and end of the article, captions put back, a repeated title).
-import { nameAfterBy } from "./byline";
+import { nameAfterBy, soleByline } from "./byline";
+import { guessLanguage } from "../import/language";
 import { flat } from "./text";
 import { absolutize } from "./url";
 
@@ -140,7 +141,6 @@ const START_JUNK = [
   /^\d{1,2}:\d{2}(\s*[•·|]\s*source:.*)?$/i,
   /^view (pdf|html)\b/i,
   /^[^.!?]{1,60}\s[>›»]\s[^.!?]{1,80}$/,
-  /^by\s+[\p{Lu}]/u,
   /^(jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]*\.? \d{1,2},? \d{4}/i,
   /^\d{1,2} (jan|feb|mar|apr|may|jun|jul|aug|sep|sept|oct|nov|dec)[a-z]* \d{4}/i,
   /آخر تحديث|وقت القراءة|^استمع$/,
@@ -187,7 +187,7 @@ export function isJunkBlock(el: Element, edge: "start" | "end"): boolean {
   const legal = /privacy|privacidad|confidentialit|datenschutz|protecci[oó]n de datos|cookie/i.test(text);
   if (text.length <= (legal ? 900 : 350) && JUNK.some((re) => re.test(text))) return true;
   if (text.length <= 120 && WEAK_JUNK.some((re) => re.test(text))) return true;
-  if (edge === "start" && text.length <= 120 && (START_JUNK.some((re) => re.test(text)) || (el.tagName === "P" && nameAfterBy(text)))) return true;
+  if (edge === "start" && text.length <= 120 && START_JUNK.some((re) => re.test(text))) return true;
   // A list of headline links ("related stories") at the end.
   if (edge === "end" && /^(UL|OL)$/.test(el.tagName)) {
     const items = Array.from(el.children).filter((li) => flat(li.textContent));
@@ -214,20 +214,29 @@ function pruneEmpty(root: Element): void {
   });
 }
 
+/** The author's line above the text, when there is only one. */
+export function bylineIn(root: Element): { at: Element; name: string } | null {
+  const lang = guessLanguage(root.textContent ?? ""), line = (b: Element) => (/^(P|DIV|ADDRESS)$/.test(b.tagName) ? flat(b.textContent) : "");
+  const at = soleByline(blocksOf(root), line, lang);
+  return at ? { at, name: nameAfterBy(line(at), lang) } : null;
+}
+
 /**
  * Trims boilerplate at the start and end of an extracted article: newsletter and sign-up boxes, app ads,
  * cookie/privacy text, "related"/"more from" lists, skip links, reading-time and date labels. Never takes
- * more than a third of the text. Returns how many blocks went.
+ * more than a third of the text. `byline` is an author's line that is shown elsewhere and can go. Returns how many
+ * blocks went.
  */
-export function trimJunk(root: Element): number {
+export function trimJunk(root: Element, byline: Element | null = null): number {
   let removed = 0;
   // Tiny chrome anywhere ("hide caption", "Advertisement").
   root.querySelectorAll("p, div, span, figcaption, li, h2, h3, h4, h5, h6, a, button").forEach((el) => {
     if (el.isConnected && el.children.length <= 1 && CHROME.test(flat(el.textContent))) { el.remove(); removed++; }
   });
-  // The same block twice in a row (Readability's duplicated dek).
+  // The same block twice in a row (Readability's duplicated dek). Only at the beginning: further down it is a refrain,
+  // or a question asked again.
   const bl = blocksOf(root);
-  for (let i = 1; i < bl.length; i++) {
+  for (let i = 1; i < Math.min(bl.length, 4); i++) {
     const t = flat(bl[i].textContent);
     if (t.length > 20 && t === flat(bl[i - 1].textContent)) { bl[i].remove(); removed++; }
   }
@@ -275,6 +284,11 @@ export function trimJunk(root: Element): number {
     removed++;
   }
 
+  // The author's line, above the first long paragraph. It goes by itself: nothing near it goes with it.
+  blocks = blocksOf(root);
+  const at = byline ? blocks.indexOf(byline) : -1;
+  if (at >= 0 && blocks.slice(0, at).every((b) => isMedia(b) || textLen(b) < 160)) { blocks[at].remove(); removed++; }
+
   // Start: junk labels before the article; short lines between two junk blocks go too. Images stay.
   blocks = blocksOf(root);
   let cut = -1;
@@ -291,7 +305,7 @@ export function trimJunk(root: Element): number {
       for (let i = cut; i >= 0; i--) {
         const b = blocks[i];
         const junk = isJunkBlock(b, "start");
-        if (junk || (seenJunk && !isMedia(b) && i > 0 && isJunkBlock(blocks[i - 1], "start"))) {
+        if (junk || (seenJunk && !isMedia(b) && !/[.!?…।]["'”’»)]*$/.test(flat(b.textContent)) && i > 0 && isJunkBlock(blocks[i - 1], "start"))) {
           if (b.isConnected) { removeWithWrapper(b, root); removed++; }
         }
         seenJunk = seenJunk || junk;

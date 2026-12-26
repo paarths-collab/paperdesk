@@ -75,7 +75,7 @@ describe("filters", () => {
 
   it("keep a meaning under the person’s own name apart from the same meaning under ours", () => {
     const kinds = kindsIn(rows(), meanings).map((k) => k.label);
-    expect(kinds).toEqual(["Important", "Quote for the talk", "To clear up", "To do"]);
+    expect(kinds).toEqual(["Important", "Quote for the talk", "Confusing", "Actionable"]);
     expect(found({ kind: "important" })).toEqual(["a"]);
     expect(found({ kind: kindOf("blue", meanings).key })).toEqual(["d"]);
   });

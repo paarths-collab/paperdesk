@@ -13,6 +13,15 @@ export async function findPlaywright() {
   return null;
 }
 
+/** Without a browser there is nothing to check. On a computer of one's own that is said and passed over; in CI it fails. */
+export function withoutPlaywright(what) {
+  if (process.env.CI) throw new Error(`Playwright was not found, so there is no browser to ${what}. (npm install --global playwright)`);
+  console.log(`Skipped: Playwright was not found, so there is no browser to ${what}. (npm install --global playwright)`);
+}
+
+/** A step that failed: its name, what went wrong, and what the page had complained about until then. */
+export const failedAt = (name, error, problems) => new Error(`${name}: ${error.message}${problems.length ? `\nThe page said:\n  ${problems.join('\n  ')}` : ''}`, { cause: error });
+
 export async function freePort() {
   const probe = createServer().listen(0, '127.0.0.1');
   await once(probe, 'listening');

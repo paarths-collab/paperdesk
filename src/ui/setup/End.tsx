@@ -11,14 +11,19 @@ import { hrefFor } from "../router";
 import { toast } from "../toast";
 import type { Change } from "./changes";
 
-/** Before anything of theirs is replaced: from what, to what. */
-export function Review({ changes, save, keep }: { changes: Change[]; save(): void; keep(): void }) {
+/** Before anything of theirs is replaced: from what, to what. `still`: what stays on although its answer was taken back. */
+export function Review({ changes, still, switchOff, save, keep }: { changes: Change[]; still: string[]; switchOff(): void; save(): void; keep(): void }) {
   return (
     <>
-      <p className="setup-lead">{changes.length ? "Everything else stays as you set it." : "Your answers fit the way Paperdesk is set up."}</p>
+      {(changes.length > 0 || !still.length) && <p className="setup-lead">{changes.length ? "Everything else stays as you set it." : "Your answers fit the way Paperdesk is set up."}</p>}
       {changes.length > 0 && <dl className="setup-changes">
         {changes.map((c) => <div key={c.name}><dt>{c.name}</dt><dd><span className="sr">from </span>{c.from}<span aria-hidden="true"> → </span><span className="sr"> to </span><b>{c.to}</b></dd></div>)}
       </dl>}
+      {still.length > 0 && <div className="setup-still">
+        <p>These came with answers you took back, and are still on:</p>
+        <ul>{still.map((name) => <li key={name}>{name}</li>)}</ul>
+        <button type="button" className="btn" onClick={switchOff}>Switch them off</button>
+      </div>}
       <div className="setup-foot">
         <button type="button" className="btn primary" onClick={save}>{changes.length ? "Save changes" : "Done"}</button>
         {changes.length > 0 && <button type="button" className="btn" onClick={keep}>Keep things as they were</button>}

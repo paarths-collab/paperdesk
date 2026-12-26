@@ -55,6 +55,10 @@ describe("importFile", () => {
     expect((await importFile(fileOf(hindi, "नदी.md"))).result).toMatchObject({ title: "नदी", lang: "hi", html: "<h2>अध्याय १</h2>\n<p>राम <strong>नदी</strong> के किनारे रहता था और वह हर दिन वहाँ जाता था।</p>" });
   });
 
+  it("says in its own words that a file nested thousands deep can't be read", async () => {
+    await expect(importFile(fileOf(`${">".repeat(5000)} deep`, "deep.md"))).rejects.toThrow("This file is built in a way Paperdesk can’t read.");
+  });
+
   it("says how far it is, and stops when asked", async () => {
     const seen: Progress[] = [], stop = new AbortController();
     const done = importFile(epubFile(small), (p) => { seen.push(p); if (p.done === 2) stop.abort(); }, { signal: stop.signal });

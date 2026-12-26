@@ -26,12 +26,19 @@ export interface Imported {
   left: number;
   /** Is the original worth keeping on this device? For PDFs and EPUBs always, else only for pictures that are left in it. */
   keepOriginal: boolean;
+  /** Set when the letters of a text file had to be guessed: which of ENCODINGS was taken. */
+  encoding?: string;
 }
 
 /** Files that can't be read at all: moved away, a folder, or kept in a cloud that isn't reachable. */
 const unreadable = () => new ReaderError("network", "Paperdesk couldn’t read this file. If it is kept in a cloud folder, download it to this device first. If it is a folder, open it and choose the files inside.");
+/** Blocks nested thousands deep use up the stack, which browsers report in words of their own. */
+const tooDeep = () => new ReaderError("no-article", "This file is built in a way Paperdesk can’t read. Copy the text and use Paste instead.");
 async function reading<T>(work: () => Promise<T>): Promise<T> {
-  try { return await work(); } catch (e) { throw /^Not(Readable|Found)Error$/.test((e as Error)?.name) ? unreadable() : e; }
+  try { return await work(); } catch (e) {
+    const name = (e as Error)?.name;
+    throw /^Not(Readable|Found)Error$/.test(name) ? unreadable() : name === "RangeError" || name === "InternalError" ? tooDeep() : e;
+  }
 }
 
 /** Files are read whole to make their key, and a phone doesn't have room for more than this. PDFs are known by name and size instead. */
@@ -52,10 +59,10 @@ export const fileKey = (file: File): Promise<string> => reading(async () => {
 const BOOK_WORDS = 25_000;
 const LABEL = { epub: "Book", docx: "Word", markdown: "Markdown", text: "Text", html: "Web page" };
 
-async function convert(file: File, onProgress: ((p: Progress) => void) | undefined, signal: AbortSignal | undefined): Promise<Omit<Imported, "sourceKey">> {
+async function convert(file: File, onProgress: ((p: Progress) => void) | undefined, signal: AbortSignal | undefined, encoding: string | undefined): Promise<Omit<Imported, "sourceKey">> {
   const work = startWork(onProgress, signal);
   work.say("Opening the file");
-  const found = await (await import("./sniff")).sniff(file);
+  const found = await (await import("./sniff")).sniff(file, encoding);
   await work.step();
   if (found.kind === "pdf") {
     const { sourceKey: _, pages = 0, ...result } = await pdfToResult(file, (done, total) => { signal?.throwIfAborted(); work.say(`Page ${done} of ${total}`, done, total); });
@@ -69,16 +76,16 @@ async function convert(file: File, onProgress: ((p: Progress) => void) | undefin
   else made = await (await import("./text")).textToItem(found.text, file, work);
   if (!made.result.words) throw new ReaderError("no-article", "There are no words in this file that Paperdesk can read.");
   const book = found.kind === "epub" || made.result.words > BOOK_WORDS;
-  return { ...made, kind: book ? "book" : "article", kick: `${book ? "Book" : LABEL[found.kind]} · ${file.name}`, pages: 0, keepOriginal: found.kind === "epub" || (found.kind === "docx" && made.left > 0) };
+  return { ...made, encoding: "text" in found ? found.encoding : undefined, kind: book ? "book" : "article", kick: `${book ? "Book" : LABEL[found.kind]} · ${file.name}`, pages: 0, keepOriginal: found.kind === "epub" || (found.kind === "docx" && made.left > 0) };
 }
 
 /**
  * Turns a file into something to read. `key` is fileKey's answer, if it was asked before. Nothing is saved here.
  * Throws a ReaderError with a sentence for the person, or an AbortError once `signal` says stop (see wasStopped).
  */
-export const importFile = (file: File, onProgress?: (p: Progress) => void, { signal, key }: { signal?: AbortSignal; key?: string } = {}): Promise<Imported> => reading(async () => {
+export const importFile = (file: File, onProgress?: (p: Progress) => void, { signal, key, encoding }: { signal?: AbortSignal; key?: string; encoding?: string } = {}): Promise<Imported> => reading(async () => {
   signal?.throwIfAborted();
-  const sourceKey = key ?? await fileKey(file), made = await convert(file, onProgress, signal);
+  const sourceKey = key ?? await fileKey(file), made = await convert(file, onProgress, signal, encoding);
   signal?.throwIfAborted();
   return { ...made, sourceKey };
 });

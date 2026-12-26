@@ -5,7 +5,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { isFine, licenceText, packageOf } from "./licences.mjs";
+import { build } from "vite";
+import { isFine, licences, licenceText, packageOf } from "./licences.mjs";
 
 test("only licences that suit an app that may be sold are fine", () => {
   for (const fine of ["MIT", "Apache-2.0", "(MPL-2.0 OR Apache-2.0)", "MIT AND ISC", "GPL-3.0 OR MIT"]) assert.ok(isFine(fine), fine);
@@ -37,6 +38,34 @@ test("says each licence once, under the names of all that share it, and refuses 
     assert.throws(() => licenceText([bad]), /four is shared under AGPL-3\.0/);
     const none = await make("five", {});
     assert.throws(() => licenceText([none]), /five is shared under no licence that it names/);
+  } finally { await rm(dir, { recursive: true, force: true }); }
+});
+
+test("a web worker's packages are named too, and the server's are checked", async () => {
+  const dir = await mkdtemp(join(tmpdir(), "reader-licences-build-"));
+  const put = async (path, text) => { await mkdir(dirname(join(dir, path)), { recursive: true }); await writeFile(join(dir, path), text); };
+  const pkg = async (name, license) => {
+    await put(`node_modules/${name}/package.json`, JSON.stringify({ name, version: "1.0.0", license, type: "module", main: "index.js" }));
+    await put(`node_modules/${name}/index.js`, "export default () => Math.random();\n");
+  };
+  const make = (options = {}) => {
+    const software = licences();
+    return build({ root: dir, configFile: false, logLevel: "silent", plugins: [software], worker: { format: "es", plugins: () => [software.inWorkers()] }, build: { write: false, ...options } });
+  };
+  try {
+    await pkg("in-the-worker", "ISC");
+    await pkg("beside-the-server", "MIT");
+    await put("index.html", '<script type="module" src="/main.js"></script>');
+    await put("main.js", 'new Worker(new URL("./w.js", import.meta.url), { type: "module" });\n');
+    await put("w.js", 'import one from "in-the-worker";\npostMessage(one());\n');
+    await put("server.js", 'import one from "beside-the-server";\nimport "node:fs";\nconsole.log(one());\n');
+    const out = await make();
+    assert.match(String(out.output.find((file) => file.fileName === "licences.txt").source), /in-the-worker 1\.0\.0/);
+    await make({ ssr: "server.js" });
+    await pkg("in-the-worker", "AGPL-3.0");
+    await assert.rejects(make(), /in-the-worker is shared under AGPL-3\.0/);
+    await pkg("beside-the-server", "AGPL-3.0");
+    await assert.rejects(make({ ssr: "server.js" }), /beside-the-server is shared under AGPL-3\.0/);
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 

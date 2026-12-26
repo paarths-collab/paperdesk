@@ -5,12 +5,13 @@ import type { Doc, Highlight, Note } from "../lib/types";
 import { SOURCE_NAMES } from "../lib/bring/types";
 import { coverFromFile } from "../lib/cover-image";
 import { flatten, folderOfDoc, NO_FOLDER, pathLabel } from "../lib/folders";
+import { labelOf } from "../lib/meanings";
 import { canonColor, genreColor } from "../lib/palette";
 import { Activity } from "./Activity";
 import { Empty } from "./common";
 import { FINISHED, TAKEAWAY, addToNote } from "../lib/digest";
 import { Cover, StatusPill } from "./Cover";
-import { allHighlights, GENRES, getDoc, getKept, keep as keepKept, listDocs, listNotes, moveDocs, newNote, removeDoc, saveNote, updateDoc, useLive } from "./deps";
+import { allHighlights, GENRES, getDoc, getKept, keep as keepKept, listDocs, listNotes, moveDocs, newNote, saveNote, updateDoc, useLive } from "./deps";
 import { messageFor } from "./errors";
 import { folderHref, UNFILED, useFolders } from "./Folders";
 import { Icon } from "./icons";
@@ -20,7 +21,11 @@ import { Aim, Blocks, ByMeaning, leftLabel, WhereYouAre } from "./item/ItemBlock
 import { nextToRead, numbersOf } from "./item/numbers";
 import { useItem } from "./item/useItem";
 import { kindLabel, lengthLabel, relatedDocs, removeQuestion, statusOf } from "./library-logic";
-import { hrefFor, navigate, type Route } from "./router";
+import { TooLong } from "./TooLong";
+import { useAsksToLeave } from "./leave";
+import { removeItem } from "./removing";
+import { BringBack, useInTrash } from "./BringBack";
+import { hrefFor, navigate, parseHash, type Route } from "./router";
 import { toast } from "./toast";
 
 // Loaded only for items made from another reader's highlights; offline without it, the page just does without.
@@ -29,14 +34,18 @@ const IntoBook = lazy(() => import("./bring/IntoBook").catch(() => ({ default: (
 const LOADING = Symbol("loading");
 const NOUN: Record<Doc["kind"], string> = { article: "Article", book: "Book", pdf: "PDF", "web-summary": "Summary" };
 
-const day = (t: number) => (t > 0 ? new Date(t).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }) : "");
+const dated = (at: Date) => at.toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" });
+/** When something happened here; nothing for "never". */
+const day = (t: number) => (t > 0 ? dated(new Date(t)) : "");
 /** A page's own date: tidied when it is a full date, left alone when it is only a year or free text. */
 export function publishedLabel(s: string): string {
   const v = s.trim();
   if (!v || !/^\d{4}-\d{2}-\d{2}/.test(v)) return v;
   const [y, m, d] = v.slice(0, 10).split("-").map(Number);
+  // Pages without a date often say 0001-01-01 or 0000-00-00: nothing, not a day that was made up (books draw the same line).
+  if (y <= 1000 || !m || !d) return "";
   const at = new Date(y, m - 1, d);
-  return Number.isNaN(at.getTime()) ? v : day(at.getTime());
+  return Number.isNaN(at.getTime()) ? v : dated(at); // (not day(): most old books are from before 1970)
 }
 const webLink = (u: string) => (/^https?:\/\//i.test(u) ? u : "");
 const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return u; } };
@@ -51,12 +60,18 @@ export function Details({ route }: { route: Route }) {
   const back = from ? folderHref(from) : hrefFor.library();
   const keep: Record<string, string> = from ? { folder: from } : {};
   const editing = route.params.get("tab") === "edit";
+  const removed = useInTrash(id);
 
   const mine = useMemo(() => marks.filter((h) => h.docId === id && !h.deleted).sort((a, b) => a.start - b.start), [marks, id]);
   const related = useMemo(() => (doc && doc !== LOADING ? relatedDocs(doc, docs) : []), [doc, docs]);
 
   if (doc === LOADING) return <main className="wrap page details" aria-busy="true"><p className="muted loading">Opening…</p></main>;
-  if (!doc) return <main className="wrap page details"><Empty title="That item isn’t in your library">It may have been removed. <a href={hrefFor.library()}>Go to your library</a> or look in <a href={hrefFor.recovery()}>Recovery</a>.</Empty></main>;
+  if (!doc) return (
+    <main className="wrap page details"><Empty title="That item isn’t in your library">
+      {removed ? <>It is in Trash, with its highlights, flashcards and actions.<span className="row d-gone"><BringBack docId={id} /><a className="btn ghost" href={hrefFor.library()}>Go to your library</a></span></>
+        : <>It may have been removed. <a href={hrefFor.library()}>Go to your library</a> or look in <a href={hrefFor.recovery()}>Recovery</a>.</>}
+    </Empty></main>
+  );
 
   return (
     <main className="wrap page details" style={{ "--c": genreColor(doc.genre) } as CSSProperties}>
@@ -115,6 +130,7 @@ function ReadingCard({ doc: d, marks, keep }: { doc: Doc; marks: number; keep: R
           <Fact label="Source link">{link && <a href={link} target="_blank" rel="noopener noreferrer">{hostOf(link)}<Icon name="external" /></a>}</Fact>
         </dl>
         {d.tags.length > 0 && <div className="d-tags"><h2>Tags</h2><p>{d.tags.map((t) => <span key={t}>#{t}</span>)}</p></div>}
+        <TooLong id={d.id} />
         <div className="d-actions">
           <a className="btn primary" href={hrefFor.read(d.id)}><Icon name="book" />{st === "reading" ? "Continue reading" : st === "finished" ? "Read again" : "Start reading"}</a>
           <a className="btn" href={hrefFor.item(d.id, { ...keep, tab: "edit" })}><Icon name="pencil" />Edit details</a>
@@ -159,7 +175,7 @@ function Overview({ doc: d, docs, marks, note, related, keep }: { doc: Doc; docs
               <tbody>
                 {marks.map((h) => (
                   <tr key={h.id} style={{ "--hc": `var(--sw-${canonColor(h.color)})` } as CSSProperties}>
-                    <td><a href={`${hrefFor.read(d.id)}?h=${encodeURIComponent(h.id)}`} title="Open in the text"><span>{h.text}</span></a></td>
+                    <td><a href={`${hrefFor.read(d.id)}?h=${encodeURIComponent(h.id)}`} title="Open in the text"><b>{labelOf(h.color, item.meanings)} </b><span>{h.text}</span></a></td>
                     <td className={h.note ? undefined : "none"}><span className="sr">Your note: </span>{h.note || "None"}</td>
                     <td>{day(h.created)}</td>
                   </tr>
@@ -228,7 +244,11 @@ function Edit({ doc: d, done, back }: { doc: Doc; done: string; back: string }) 
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const file = useRef<HTMLInputElement>(null);
-  const folder = folderOfDoc(tree, d);
+  const folder = folderOfDoc(tree, d), when = publishedLabel(d.published);
+  // Leaving with changes asks first. Compared with what the form opened with, not with what has been saved since.
+  const fields = [title, author, published, genre, tags, summary, cover, away], [opened] = useState(fields), gone = useRef(false);
+  const typed = () => !gone.current && (fields.some((v, i) => v !== opened[i]) || (folderId !== null && folderId !== folder));
+  useAsksToLeave(typed, (hash) => { const to = parseHash(hash); return to.name === "item" && to.id === d.id && to.params.get("tab") === "edit"; });
 
   async function pick(f: File) {
     try { setCover(await coverFromFile(f)); setError(""); } catch (e) { setError(messageFor(e)); }
@@ -244,30 +264,30 @@ function Edit({ doc: d, done, back }: { doc: Doc; done: string; back: string }) 
     if (name !== d.title) { patch.title = name; patch.userSet!.title = true; }
     if (genre !== d.genre) { patch.genre = genre; patch.userSet!.genre = true; }
     if (String(list) !== String(d.tags)) { patch.tags = list; patch.userSet!.tags = true; }
-    if (author.trim() !== d.author) patch.author = author.trim();
-    if (published.trim() !== d.published) patch.published = published.trim();
-    if (summary.trim() !== d.summary) patch.summary = summary.trim();
-    if (cover !== d.leadImage) patch.leadImage = cover;
-    if (away !== !!d.noAi) patch.noAi = away || undefined;
+    if (author.trim() !== d.author) { patch.author = author.trim(); patch.userSet!.author = true; }
+    if (published.trim() !== d.published) { patch.published = published.trim(); patch.userSet!.published = true; }
+    if (summary.trim() !== d.summary) { patch.summary = summary.trim(); patch.userSet!.summary = true; }
+    if (cover !== d.leadImage) { patch.leadImage = cover; patch.userSet!.leadImage = true; }
+    if (away !== !!d.noAi) patch.noAi = away;
     setBusy(true); setError("");
     try {
       if (Object.keys(patch).length > 1) await updateDoc(d.id, patch);
       if (folderId !== null && folderId !== folder) await moveDocs([d.id], folderId);
       toast("Saved");
+      gone.current = true;
       navigate(done);
     } catch (err) { setError(`Couldn’t save. ${messageFor(err)}`); setBusy(false); }
   }
   async function remove() {
-    const n = (await allHighlights().catch(() => [])).filter((h) => h.docId === d.id).length;
-    if (!confirm(removeQuestion(d, n))) return;
-    try { await removeDoc(d.id); toast("Removed"); navigate(back); } catch (err) { setError(`Couldn’t remove it. ${messageFor(err)}`); }
+    if (!confirm(removeQuestion(d))) return;
+    if (await removeItem(d.id)) { gone.current = true; navigate(back); }
   }
 
   return (
     <form className="d-edit" onSubmit={save}>
       <div className="d-head">
         <Cover d={{ ...d, title: title || d.title, author, leadImage: cover }} />
-        <div><h1>{d.title}</h1><p className="meta">{d.author && <span>{d.author}</span>}{d.published && <span>{publishedLabel(d.published)}</span>}{!d.author && !d.published && <span>{d.siteName || kindLabel(d.kind)}</span>}</p></div>
+        <div><h1>{d.title}</h1><p className="meta">{d.author && <span>{d.author}</span>}{when && <span>{when}</span>}{!d.author && !when && <span>{d.siteName || kindLabel(d.kind)}</span>}</p></div>
       </div>
       <h2 className="f-h">Basic info</h2>
       <Field id="e-title" label="Title"><input id="e-title" value={title} onChange={(e) => setTitle(e.target.value)} aria-invalid={!title.trim()} /></Field>

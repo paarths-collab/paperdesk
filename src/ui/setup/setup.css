@@ -53,6 +53,9 @@
 .ui .setup-changes div { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 2px 16px; padding: 12px 0; border-bottom: 1px solid var(--rule); font-size: 16px; line-height: 22px; }
 .ui .setup-changes dd { margin: 0; color: var(--muted); }
 .ui .setup-changes b { font-weight: 600; color: var(--ink); }
+.ui .setup-still { margin-top: 18px; font-size: 16px; line-height: 23px; }
+.ui .setup-still ul { margin: 8px 0 12px; padding-left: 20px; list-style: disc; }
+.ui .shell .setup-still .btn { min-height: 44px; }
 
 /* The buttons stay in view while the answers scroll by */
 .ui .setup-foot { position: sticky; bottom: 0; display: grid; gap: 8px; margin: 8px -16px 0; padding: 12px 16px; background: linear-gradient(transparent, var(--bg) 10px); }

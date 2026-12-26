@@ -1,5 +1,6 @@
 // Markdown → a reading item: headings, lists (nested, with tasks), quotes, code, tables, notes and the block of
 // facts ("front matter") at the top. HTML in between is read the way pages of a book are.
+import { isTrackingPixel } from "../extract/images";
 import { flat, normalizeDate } from "../extract/text";
 import { blockHtml, escAttr, escText, inner, noteMark, notesHtml, numbered, plain, SAME_IDS, walk, whole, type Block, type How } from "./blocks";
 import { loose, scenes } from "./chapters";
@@ -43,6 +44,8 @@ const HTML = /^ {0,3}<(?:!--|\/?(?:address|article|aside|audio|blockquote|center
 /** A line of "=" or "-" under a line makes that a heading. */
 const UNDER = /^ {0,3}(=+|-{2,})\s*$/;
 const DIVIDER = /^ {0,3}\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+/** A formula set on lines of its own, from "$$" or "\[" on. */
+const DISPLAY = /^ {0,3}(\$\$|\\\[(?!\[))/;
 const NOTE = /^ {0,3}\[\^([^\]\s]+)\]:\s*(.*)$/, LINK = /^ {0,3}\[([^\]^][^\]]*)\]:\s*<?([^\s<>]+)>?(?:\s+["'(](.*)["')])?\s*$/;
 
 /** The start of a list item: its sign, and how far its words are in. */
@@ -53,7 +56,7 @@ function itemAt(line: string): { indent: number; inside: number; sign: string; n
   return { indent: m[1].length, inside: m[1].length + m[2].length + (gap > 4 ? 1 : gap), sign: m[2].slice(-1), n: m[3] === undefined ? -1 : Number(m[3]), rest: (gap > 4 ? " ".repeat(gap - 1) : "") + (m[5] ?? "") };
 }
 /** Does this line end the paragraph before it? */
-const interrupts = (l: string) => HEADING.test(l) || FENCE.test(l) || RULE.test(l) || QUOTE.test(l) || HTML.test(l) || (() => { const it = itemAt(l); return !!it && it.indent < 4 && !!it.rest.trim() && (it.n < 0 || it.n === 1); })();
+const interrupts = (l: string) => /^ {0,3}(\$\$|\\\[)\s*$/.test(l) || HEADING.test(l) || FENCE.test(l) || RULE.test(l) || QUOTE.test(l) || HTML.test(l) || (() => { const it = itemAt(l); return !!it && it.indent < 4 && !!it.rest.trim() && (it.n < 0 || it.n === 1); })();
 
 function cellsOf(line: string): string[] {
   const s = line.trim().replace(/^\|/, "").replace(/(^|[^\\])\|$/, "$1"), out = [""];
@@ -80,13 +83,16 @@ class Markdown {
 
   constructor() {
     const link = (href: string) => (/^(https?:|mailto:|#.)/i.test(href.trim()) ? href.trim() : "");
-    const picture = (src: string, alt: string, title: string) => {
+    const picture = (from: string, alt: string, title: string, sized?: Element) => {
+      const src = from.replace(/^(?:http:)?\/\//i, "https://"), asked = sized ?? Object.assign(document.createElement("img"), { src });
+      // A picture nobody can see only tells its site who is reading.
+      if (isTrackingPixel(asked)) return "";
       // Pictures that lie beside the file on someone's computer can't come along.
       if (!/^(https:|data:image\/(png|jpe?g|gif|webp|avif);)/i.test(src)) { this.lostPictures++; return ""; }
       return `<img src="${escAttr(src)}" alt="${escAttr(alt)}"${title ? ` title="${escAttr(title)}"` : ""}>`;
     };
     this.around = { links: this.links, link, picture, note: (name, text) => this.note(name, text) };
-    this.how = { ...SAME_IDS, link, picture: (el) => picture(el.getAttribute("src") ?? "", el.getAttribute("alt") ?? "", el.getAttribute("title") ?? ""), styled: () => [], heading: () => 0, lang: "" };
+    this.how = { ...SAME_IDS, link, picture: (el) => picture(el.getAttribute("src") ?? "", el.getAttribute("alt") ?? "", el.getAttribute("title") ?? "", el), styled: () => [], heading: () => 0, lang: "" };
   }
 
   private note(name: string, text?: string): string {
@@ -182,14 +188,27 @@ class Markdown {
     return { block: [...walk(parsePage(lines.slice(from, i + 1).join("\n")).body, this.how, [])], end: i + 1 };
   }
 
+  /** A formula on lines of its own, kept line by line. A line such as "= x" or "- y" in it is no heading and no list. */
+  private math(lines: string[], i: number): { block: Block[]; end: number } | null {
+    const open = DISPLAY.exec(lines[i])![1], close = open === "$$" ? "$$" : "\\]";
+    for (let k = i; k < lines.length && !isBlank(lines[k]); k++) {
+      const line = lines[k].trimEnd();
+      if (!line.endsWith(close) || (k === i && line.trim().length < 4)) continue;
+      const block = this.paragraph(lines.slice(i, k + 1));
+      return { block: [block], end: k + 1 };
+    }
+    return null;
+  }
+
   /** Lines → blocks, one call for the text and one for each list item and quote inside it. */
   *each(lines: string[]): Generator<Block> {
     for (let i = 0; i < lines.length;) {
       const l = lines[i], from = i, fence = FENCE.exec(l), heading = HEADING.exec(l);
+      let math: ReturnType<Markdown["math"]> = null;
       if (isBlank(l)) { i++; continue; }
       if (heading) { i++; if (heading[2]) yield this.paragraph([heading[2]], heading[1].length); continue; }
       if (RULE.test(l)) { i++; yield whole("<hr>", ""); continue; }
-      const found = fence ? this.code(lines, i, fence[1]) : QUOTE.test(l) ? this.quote(lines, i) : HTML.test(l) ? this.html(lines, i) : itemAt(l) && indentOf(l) < 4 ? this.list(lines, i) : null;
+      const found = fence ? this.code(lines, i, fence[1]) : (math = DISPLAY.test(l) ? this.math(lines, i) : null) ? math : QUOTE.test(l) ? this.quote(lines, i) : HTML.test(l) ? this.html(lines, i) : itemAt(l) && indentOf(l) < 4 ? this.list(lines, i) : null;
       if (found) { i = found.end; yield* found.block; continue; }
       if (indentOf(l) >= 4) {
         while (i < lines.length && (isBlank(lines[i]) || indentOf(lines[i]) >= 4)) i++;
@@ -232,7 +251,7 @@ export async function markdownToResult(raw: string, file: File, work: Work): Pro
   const { html, text, words } = await out.finish(), lost = md.lostPictures;
   return {
     result: {
-      title, author, siteName: file.name, published: normalizeDate(said("date", "published", "created")[0]), url: "", html, text, words, leadImage: "", previewOnly: false, extractor: "markdown",
+      title, author, siteName: file.name, published: normalizeDate(said("date", "published", "created")[0]).slice(0, 10), url: "", html, text, words, leadImage: "", previewOnly: false, extractor: "markdown",
       lang: languageOf(said("lang", "language")[0], text) || undefined,
       notes: lost ? [lost === 1 ? "One picture is in a file of its own, so it couldn’t come along." : `${lost} pictures are in files of their own, so they couldn’t come along.`] : [],
     },

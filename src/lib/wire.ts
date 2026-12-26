@@ -2,11 +2,13 @@
 import { MAX_PAYLOAD } from "./syncProtocol";
 export interface PackedRow { payload: string; checksum: string; }
 export const MAX_ROW_BYTES = 24 * 1024 * 1024;
+/** A row over the size limit: it stays on this device. */
+export class TooLarge extends Error {}
 const digest = async (bytes: Uint8Array) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes as BufferSource))].map((n) => n.toString(16).padStart(2, "0")).join("");
 
 export async function packRow(row: unknown): Promise<PackedRow> {
   const bytes = new TextEncoder().encode(JSON.stringify(row));
-  if (bytes.byteLength > MAX_ROW_BYTES) throw new Error("This item is too large to sync (over 24 MB). It is saved on this device; export a backup.");
+  if (bytes.byteLength > MAX_ROW_BYTES) throw new TooLarge("This item is too large to sync (over 24 MB). It is saved on this device; export a backup.");
   const stream = new Blob([bytes]).stream().pipeThrough(new CompressionStream("gzip"));
   const compressed = new Uint8Array(await new Response(stream).arrayBuffer());
   let binary = "";

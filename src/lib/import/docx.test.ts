@@ -77,8 +77,35 @@ describe("docxToResult", () => {
     const box = `<w:r><mc:AlternateContent><mc:Choice><w:drawing><wp:txbx><w:txbxContent>${para("In a box")}</w:txbxContent></wp:txbx></w:drawing></mc:Choice><mc:Fallback><w:pict><w:txbxContent>${para("In a box")}</w:txbxContent></w:pict></mc:Fallback></mc:AlternateContent></w:r>`;
     const power = "<m:oMath><m:sSup><m:e><m:r><m:t>x</m:t></m:r></m:e><m:sup><m:r><m:t>2</m:t></m:r></m:sup></m:sSup></m:oMath>";
     const out = await html(para("Be kind.", "Quote") + para("Always.", "Quote") + para("if x:", "Code") + para("  go()", "Code") + para(run("So ") + power + run(".")) + para(run("Beside.") + box) + P);
-    expect(out).toContain("<blockquote><p>Be kind.</p><p>Always.</p></blockquote>\n<pre>if x:\n  go()</pre>\n<p>So <code>x^2</code>.</p>\n<p>Beside.</p>\n<p>In a box</p>");
+    expect(out).toContain("<blockquote><p>Be kind.</p><p>Always.</p></blockquote>\n<pre>if x:\n  go()</pre>\n<p>So <code>x²</code>.</p>\n<p>Beside.</p>\n<p>In a box</p>");
     expect(out.match(/In a box/g)).toHaveLength(1);
+  });
+
+  it("keeps brackets, sums and roots of a Word formula", async () => {
+    const r = (t: string) => `<m:r><m:t>${t}</m:t></m:r>`, box = (name: string, inside: string) => `<m:${name}>${inside}</m:${name}>`;
+    const math = r("2") + box("d", box("e", r("a+b"))) + r("=") + box("nary", '<m:naryPr><m:chr m:val="∑"/></m:naryPr>' + box("sub", r("i=1")) + box("sup", r("n")) + box("e", r("i"))) + r("+") + box("rad", box("deg", r("3")) + box("e", r("8")));
+    expect(await html(para(`<m:oMath>${math}</m:oMath>`))).toBe("<p><code>2(a+b)=∑(i=1…n) i+∛8</code></p>");
+  });
+
+  it("reads every box of a group, the rows of a repeating section, and leaves a note's number out of the title", async () => {
+    const box = (t: string) => `<wp:wsp><wp:txbx><w:txbxContent>${para(run(t))}</w:txbxContent></wp:txbx></wp:wsp>`;
+    const group = `<w:r><mc:AlternateContent><mc:Choice Requires="wpg"><w:drawing>${box("First box")}${box("Second box")}</w:drawing></mc:Choice><mc:Fallback><w:pict><w:txbxContent>${para(run("First box"))}</w:txbxContent></w:pict></mc:Fallback></mc:AlternateContent></w:r>`;
+    const row = (a: string) => `<w:tr><w:tc>${para(run(a))}</w:tc><w:tc>${para(run("9:00"))}</w:tc></w:tr>`;
+    const boats = `<w:tbl>${row("Boat")}<w:sdt><w:sdtContent><w:sdt><w:sdtContent>${row("Ada")}</w:sdtContent></w:sdt>${row("Ben")}</w:sdtContent></w:sdt></w:tbl>`;
+    const c = await open(para(run("With Notes") + '<w:r><w:footnoteReference w:id="1"/></w:r>', "Title") + para(group) + boats, { footnotes: { "1": "A note." } });
+    expect(c.result.title).toBe("With Notes");
+    expect(c.result.text).toContain("First box\n\nSecond box");
+    expect(c.result.text.match(/First box/g)).toHaveLength(1);
+    expect(c.result.text).toContain("Ada 9:00");
+    expect(c.result.text).toContain("Ben 9:00");
+  });
+
+  it("keeps the signs of Insert, Symbol, and says how many it couldn't read", async () => {
+    const sym = (font: string, code: string) => `<w:r><w:sym w:font="${font}" w:char="${code}"/></w:r>`, symbol = '<w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/>';
+    const c = await open(para(run("Take 250 ") + sym("Symbol", "F06D") + run("g at 37") + sym("Symbol", "f0b0") + run("C, never ") + sym("Symbol", "00A3") + run("200")) + para(sym("Wingdings", "F0FC") + run(" done ") + sym("Wingdings", "F0E0") + run(" next ") + sym("Wingdings", "F06F") + run(" open ") + sym("Wingdings 2", "F052") + run(" ticked ") + sym("Cambria Math", "2264") + run(" less"))
+      + para(run("b", symbol) + run(" and b, ") + run("\uf062 \uf0ae", symbol) + run(", ") + run("→", symbol)) + para(run("\uf041", '<w:rFonts w:ascii="Calibri"/>') + sym("Wingdings", "F0CC") + sym("Marlett", "F061")) + P);
+    expect(c.result.text).toMatch(/^Take 250 μg at 37°C, never ≤200\n\n✓ done → next ☐ open ☑ ticked ≤ less\n\nβ and b, β →, →\n\n□□□\n/);
+    expect(c.result.notes).toEqual(["3 signs couldn’t be read. They are shown as □."]);
   });
 
   it("takes short bold lines for headings in a document that has none", async () => {

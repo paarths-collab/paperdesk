@@ -202,7 +202,12 @@ describe("what goes with the library", () => {
     // Saying the same thing again sends nothing.
     await db().outbox.clear();
     await setSettings({ goal: { minutes: 5 } });
-    expect(await queued()).toEqual(["settings:me"]);
+    expect(await queued()).toEqual([]);
+    // Nor does a shared choice make this screen's own row newer.
+    const own = (await db().settings.get("me"))!.updatedAt;
+    await setSettings({ goal: { minutes: 7 } });
+    expect(await queued()).toEqual(["kept:library:settings:goal"]);
+    expect((await db().settings.get("me"))!.updatedAt).toBe(own);
   });
 
   it("takes what the AI may see to every device, but not whether this one uses it", async () => {

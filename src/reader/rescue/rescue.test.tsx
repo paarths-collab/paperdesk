@@ -434,7 +434,7 @@ describe("The story so far", () => {
     await s!.press("Write me a recap");
     await answered();
     expect(sent()).toHaveLength(1);
-    expect(sent()[0]).toMatchObject({ label: "What has been read so far" });
+    expect(sent()[0]).toMatchObject({ label: expect.stringMatching(/^What has been read so far \(reader is \d+% in\)$/) });
     expect(sent()[0].text).toMatch(/what is remembered\.\s*$/);
     await s!.press("Go on reading");
     ai.settings = { ...ai.settings, available: false };
@@ -629,5 +629,69 @@ describe("Together with the rest of the reader", () => {
     expect(texts("blockquote")).toEqual(["a small area bright"]);
     await answered();
     expect(sent()[0].text).toBe("a small area bright");
+  });
+});
+
+describe("whole passages and whole answers", () => {
+  const ROWS = `<p>Who took part.</p><table><tbody><tr><th>Day</th><th>Readers</th></tr><tr><td>Day 1</td><td>25</td></tr><tr><td>Day 2</td><td>23</td></tr></tbody></table><p>The paragraph after it.</p>`;
+
+  it("explains the table someone is looking at, not the paragraph after it", async () => {
+    await show({ html: ROWS, at: "Day 1" });
+    await s!.run("explain");
+    await answered();
+    expect(sent()[0].text).toBe("Day | Readers\nDay 1 | 25\nDay 2 | 23");
+    expect(said()).toContain("The table");
+    await s!.press("Next paragraph");
+    expect(texts("blockquote")).toEqual(["The paragraph after it."]);
+    await s!.press("Previous paragraph");
+    expect(texts("blockquote")[0]).toContain("Day 1 | 25");
+    await s!.press("Previous paragraph");
+    expect(texts("blockquote")).toEqual(["Who took part."]);
+  });
+  it("sends the rest of the sentence when the words picked are below the line being read", async () => {
+    await show({ at: "Everyone" });
+    selectWords(s!.page, "a few ideas");
+    await s!.run("explain");
+    await answered();
+    expect(sent()[1].text).toContain("a long sentence can fill it.");
+    expect(sent()[1].text).not.toContain("Testing yourself");
+  });
+  it("says that an answer was cut short, doesn't keep it, and writes it again when asked", async () => {
+    ai.ask.mockResolvedValueOnce({ text: "Your eyes go on but", modelName: "Test", sources: [], incomplete: true });
+    await show({ at: "It holds only" });
+    await s!.run("explain");
+    await answered("Your eyes go on but");
+    expect(said()).toContain("This was cut short.");
+    expect(await listKept(s!.r.doc.id, "explain")).toEqual([]);
+    await s!.press("Write it again");
+    await answered("in simpler words");
+    expect(said()).not.toContain("This was cut short.");
+    expect(await listKept(s!.r.doc.id, "explain")).toHaveLength(1);
+  });
+  it("takes a paragraph at a time from a table cell too tall to explain whole", async () => {
+    const lines = Array.from({ length: 120 }, (_, i) => `Line ${i + 1} of the newsletter goes on about one particular thing for a while, so that it fills the screen of whoever reads it through.`);
+    for (const cell of [lines.map((l) => `<p>${l}</p>`).join(""), lines.join("<br><br>")]) {
+      await show({ html: `<table><tbody><tr><td>News</td></tr><tr><td>${cell}</td></tr></tbody></table><p>After it all.</p>`, at: "Line 60 " });
+      await s!.run("explain");
+      await answered();
+      expect(sent(ai.ask.mock.calls.length - 1)[0].text).toBe(lines[59]);
+      expect(said()).not.toContain("The table");
+      // Nothing from further down than the reading place goes along.
+      expect(JSON.stringify(sent(ai.ask.mock.calls.length - 1))).not.toContain("Line 61 ");
+      await s!.press("Next paragraph");
+      expect(texts("blockquote")).toEqual([lines[60]]);
+      await s!.press("Previous paragraph");
+      await s!.press("Previous paragraph");
+      expect(texts("blockquote")).toEqual([lines[58]]);
+      await s!.close();
+      s = null;
+    }
+  });
+  it("shows such a paragraph one idea at a time without AI", async () => {
+    ai.settings = { ...ai.settings, available: false };
+    const line = "This is a sentence inside the one big cell of the page. ";
+    await show({ html: `<table><tbody><tr><td><p>${line.repeat(3)}</p><p>${line.repeat(250)}</p></td></tr></tbody></table>`, at: "This is" });
+    await s!.run("explain");
+    await seen(() => expect(texts(".rescue-pieces li")).toEqual([line.trim(), line.trim(), line.trim()]));
   });
 });

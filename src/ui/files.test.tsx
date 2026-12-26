@@ -182,3 +182,28 @@ describe("Dropping files anywhere", () => {
     expect((await filesIn(data)).map((f) => f.name)).toEqual(["2.epub", "10.epub", "a.pdf", "letter.odt"]);
   });
 });
+
+describe("A text file whose letters had to be guessed", () => {
+  const letters = (el: HTMLElement) => [...el.querySelectorAll("label")].find((l) => l.textContent!.startsWith("Letters look wrong?"))?.querySelector("select");
+
+  it("asks which alphabet it is, and reads it that way", async () => {
+    vi.mocked(deps.importFile).mockImplementation(async (f, _, o) => ({ ...imported(f), encoding: o?.encoding ?? "western" }));
+    const el = await open();
+    await choose(el, book("old.txt"));
+    await flush();
+    const select = letters(el)!;
+    expect(select.value).toBe("western");
+    await act(async () => { select.value = "cyrillic"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+    await flush();
+    expect(vi.mocked(deps.importFile).mock.calls.at(-1)![2]).toMatchObject({ encoding: "cyrillic" });
+    expect(letters(el)!.value).toBe("cyrillic");
+  });
+
+  it("asks nothing about other files", async () => {
+    vi.mocked(deps.importFile).mockImplementation(async (f) => imported(f));
+    const el = await open();
+    await choose(el, book("Emma.epub"));
+    await flush();
+    expect(letters(el)).toBeUndefined();
+  });
+});

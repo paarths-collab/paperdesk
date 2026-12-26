@@ -53,12 +53,13 @@ export function whereWords({ section, minutes }: Pick<Story, "section" | "minute
 }
 
 // ── The recap an AI wrote ──
-/** Where a recap is kept: the place it goes up to, and what was read by then. */
-export const recapKey = (text: string, upTo: number) => `${upTo}:${textKey(text.slice(0, upTo))}`;
+/** Where a recap is kept: the place it goes up to, how much of the way there it was made from (all of it, or only the last pages), and what was read by then. */
+export const recapKey = (text: string, upTo: number, last = false) => `${upTo}:${last ? "end" : "all"}:${textKey(text.slice(0, upTo))}`;
+export const lastPagesOnly = (k: Kept) => k.key.split(":")[1] === "end";
 /** About a page: a recap from this little ago still holds. (A bigger window or another device shows a slightly different place.) */
 const NEAR = 1800;
 /** The latest kept recap that ends here or just before here. Never one that goes further than what was read now. */
 export function recapNear(rows: Kept[], text: string, upTo: number): Kept | undefined {
   const at = (k: Kept) => Number(k.key.split(":")[0]);
-  return rows.filter((k) => at(k) <= upTo && upTo - at(k) <= NEAR && k.key === recapKey(text, at(k))).sort((a, b) => at(b) - at(a))[0];
+  return rows.filter((k) => at(k) <= upTo && upTo - at(k) <= NEAR && k.key === recapKey(text, at(k), lastPagesOnly(k))).sort((a, b) => at(b) - at(a))[0];
 }

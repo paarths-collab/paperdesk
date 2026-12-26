@@ -42,15 +42,18 @@ function visibleText(doc: Document): string {
 /**
  * True for Cloudflare "Just a moment" / "Attention Required", DataDome or PerimeterX captchas, other bot
  * checks, and tiny pages that are nothing but a few links. Normal pages that merely load a challenge
- * script (Cloudflare's /cdn-cgi/challenge-platform on Wired, say) are not flagged.
+ * script (Cloudflare's /cdn-cgi/challenge-platform on Wired, say) are not flagged. `own`: the page came from the
+ * person's browser or from a file, not from the app fetching it.
  */
-export function isBlockPage(doc: Document, html: string): boolean {
+export function isBlockPage(doc: Document, html: string, own = false): boolean {
   const text = visibleText(doc);
   const words = countWords(text);
   if (words > 600) return false;
   const title = flat(doc.title);
   const head = html.slice(0, 300000);
-  if (TITLE.test(title)) return true;
+  // A page from the person's own browser is one they have read: a title such as "Just a moment on the pier" is not enough
+  // there, unless hardly anything stands under it.
+  if (TITLE.test(title) && (!own || words < 60)) return true;
   if (words < 300 && TEXT.some((re) => re.test(text))) return true;
   if (words < 300 && MARKUP.some((re) => re.test(head))) return true;
   // Tiny link-only pages ("Click here to continue", a redirect stub). JS-rendered pages with a <noscript>

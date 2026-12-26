@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { Doc } from "../lib/types";
 import { genreColor } from "../lib/palette";
 import { folderOfDoc, NO_FOLDER, pathLabel, subtree } from "../lib/folders";
-import { allHighlights, classify, GENRES, getDoc, listDocs, listNotes, longMatches, removeDoc, updateDoc, useLive } from "./deps";
+import { allHighlights, classify, GENRES, getDoc, listDocs, listNotes, longMatches, updateDoc, useLive } from "./deps";
 import { imageFor } from "./editions";
 import { Icon } from "./icons";
 import { toast } from "./toast";
@@ -18,6 +18,7 @@ import {
   countHighlights, kindLabel, lengthLabel, matchDoc, removeQuestion, sortDocs, statusOf,
   type Filters, type HlCount, type Piece,
 } from "./library-logic";
+import { removeItem } from "./removing";
 
 const SORTS: Filters["sort"][] = ["recent", "opened", "title", "progress", "length"];
 
@@ -77,7 +78,6 @@ export function Library({ route }: { route: Route }) {
   const [grown, setGrown] = useState({ scope, filters, many: places.get(scope)?.many ?? PAGE });
   const many = grown.scope !== scope ? places.get(scope)?.many ?? PAGE : grown.filters !== filters ? PAGE : grown.many;
   const manyNow = useRef(many);
-  manyNow.current = many;
 
   // Typing settles for a moment before the list filters.
   useEffect(() => {
@@ -174,6 +174,16 @@ export function Library({ route }: { route: Route }) {
 
   // What was just added is always drawn, wherever it stands in the list.
   const upTo = Math.max(many, fresh ? rows.findIndex((r) => r.d.id === fresh) + 1 : 0);
+  manyNow.current = upTo; // the way back needs as many rows as were drawn, or the place isn't there
+
+  // What a search or a filter leaves is also said, a moment after the typing. Opening the screen says nothing.
+  const [atFirst] = useState(filters), [said, setSaid] = useState("");
+  useEffect(() => {
+    setSaid("");
+    if (filters === atFirst || looking) return;
+    const t = setTimeout(() => setSaid(rows.length ? `${rows.length} ${rows.length === 1 ? "item" : "items"}` : "Nothing matches"), 700);
+    return () => clearTimeout(t);
+  }, [filters, rows.length, looking, atFirst]);
 
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
   const activeFilters = (filters.type !== "all" ? 1 : 0) + (filters.status !== "any" ? 1 : 0) + (filters.genre !== "all" ? 1 : 0);
@@ -192,10 +202,9 @@ export function Library({ route }: { route: Route }) {
   }
 
   async function remove(d: Doc) {
-    const n = counts.get(d.id)?.highlights || 0;
-    if (!confirm(removeQuestion(d, n))) return;
+    if (!confirm(removeQuestion(d))) return;
     setMenuFor(null);
-    try { await removeDoc(d.id); toast("Removed"); } catch (err) { toast(`Couldn’t remove it. ${messageFor(err)}`, true); }
+    await removeItem(d.id);
   }
 
   // AI manager: sort everything again, keeping the genre and tags the person chose (doc.userSet).
@@ -227,7 +236,7 @@ export function Library({ route }: { route: Route }) {
   } else if (!rows.length) {
     const addHref = hrefFor.add(undefined, folder?.id);
     if (looking) list = <p className="muted loading" role="status">Looking inside your books…</p>;
-    else if (scoped.length || searching) list = <Empty title="Nothing matches">Try other words or clear the filters.</Empty>;
+    else if (scoped.length || searching) list = <Empty title="Nothing matches">{activeFilters ? "Try other words or clear the filters." : "Try other words."}</Empty>;
     else if (folder) {
       const sub = (tree.children.get(folder.id) || []).length;
       list = (
@@ -352,7 +361,7 @@ export function Library({ route }: { route: Route }) {
         {rows.length > 0 && <div className="lhead" aria-hidden="true"><span>Title</span><span>Genre</span><span>Length</span><span>Status</span></div>}
         {list}
       </div>
-      {rows.length > upTo && <ShowMore left={rows.length - upTo} onMore={() => setGrown({ scope, filters, many: upTo + PAGE })} />}
+      {rows.length > upTo && <ShowMore left={rows.length - upTo} onMore={(all) => setGrown({ scope, filters, many: all ? rows.length : upTo * 2 })} />}
     </div>
   );
 
@@ -396,6 +405,7 @@ export function Library({ route }: { route: Route }) {
         {!docs.length && <p className="no-readings">Articles, books and PDFs you add will appear here.</p>}
       </>}
       {items}
+      <p className="sr" role="status">{said}</p>
 
       {selecting && (
         <div className="bulk" role="region" aria-label="Selected items">
@@ -467,7 +477,7 @@ function Item(props: {
         )}
         <a className="btn ghost icon hide-sm" hidden={props.selecting} href={props.details} draggable={false} aria-label={`Details of “${d.title}”`} title="Details"><Icon name="info" /></a>
         <span className="more" hidden={props.selecting}>
-          <button className="btn ghost icon" type="button" aria-label="More actions" aria-expanded={props.menuOpen} onClick={props.onMenu}>
+          <button className="btn ghost icon" type="button" aria-label={`More actions for “${d.title}”`} aria-expanded={props.menuOpen} onClick={props.onMenu}>
             <Icon name="more" />
           </button>
           {props.menuOpen && (

@@ -125,7 +125,7 @@ export function passageOf(api: KitApi, h: Highlight): Passage {
 }
 
 /** The text a passage stands in, a few paragraphs to each side, for the AI to understand it by. */
-export const textAround = (api: KitApi, p: Pick<Passage, "start" | "end">) => lines(api, Math.max(0, p.start - AROUND), Math.min(api.text().length, p.end + AROUND));
+export const textAround = (api: KitApi, p: Pick<Passage, "start" | "end">, upTo = Infinity) => lines(api, Math.max(0, p.start - AROUND), Math.min(api.text().length, p.end + AROUND, Math.max(p.end, upTo)));
 
 /** The whole sentence (or sentences) a passage stands in. */
 export const sentenceOf = (p: Passage) => oneLine(p.head + p.text + p.tail);

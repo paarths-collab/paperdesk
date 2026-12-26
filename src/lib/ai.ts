@@ -179,7 +179,8 @@ export const engineName = (e: AiEngine) => ENGINE_NAMES[e];
 
 /** Ask the AI through the private workspace server. Throws AiError or AbortError. */
 export async function askAi(req: AiRequest, onText?: (soFar: string) => void): Promise<AiResult> {
-  const settings = (await getSettings().catch(() => DEFAULT_SETTINGS)).ai;
+  // Whether AI is on is never guessed: while it can't be read, nothing is sent.
+  const settings = await getSettings().then((s) => s.ai, () => { throw new AiError("server", "Couldn’t read your settings, so nothing was sent. Try again."); });
   if (!settings.enabled) throw new AiError("off", OFF_MESSAGE);
   const model = req.model ?? settings.model;
   // Web search, sorting and free-copy searches always run on the OpenAI key.
@@ -207,6 +208,7 @@ export async function askAi(req: AiRequest, onText?: (soFar: string) => void): P
   );
   try {
     const done = await readAiStream(res, onText, req.signal);
+    if (!done.text.trim()) throw new AiError("server", "No answer came. Try again.");
     return { text: done.text, sources: done.sources, engine: "openai", modelName: done.model, ...(done.incomplete ? { incomplete: true } : {}) };
   } finally {
     refreshUsage();
@@ -236,7 +238,8 @@ export interface AiUsage {
 }
 
 let usage: AiUsage | null = null;
-let available = false;
+/** Has the server a key? null: it hasn't told (not asked yet, or it couldn't be reached). */
+let available: boolean | null = null;
 let loading: Promise<void> | null = null;
 let loadedAt = 0;
 const usageListeners = new Set<() => void>();
@@ -257,11 +260,11 @@ export function refreshUsage(force = false): Promise<void> {
       if (res.ok && typeof j.day === "string") {
         usage = { quick: count(j.quick), deeper: count(j.deeper), web: count(j.web), voice: j.voice ? count(j.voice) : undefined, day: j.day };
         available = j.available === true;
+        loadedAt = Date.now();
       }
     } catch {
       /* keep what we had */
     } finally {
-      loadedAt = Date.now();
       loading = null;
       emit();
     }
@@ -277,9 +280,14 @@ function subscribeUsage(f: () => void): () => void {
 /** For tests. */
 export function resetAiUsageCache(): void {
   usage = null;
-  available = false;
+  available = null;
   loading = null;
   loadedAt = 0;
+}
+
+/** Asks once more when the server hasn't told yet: called when help is opened. */
+export function askIfUnknown(): void {
+  if (available === null && isOnline()) void refreshUsage();
 }
 
 function useUsageStore(): void {
@@ -295,12 +303,12 @@ export function useAiUsage(): AiUsage | null {
   return useSyncExternalStore(subscribeUsage, () => usage, () => usage);
 }
 
-/** The person's AI settings, plus whether the server has an OpenAI key. */
-export function useAiSettings(): AiSettings & { available: boolean } {
+/** The person's AI settings, plus whether the server has an OpenAI key (`unknown`: it hasn't told). */
+export function useAiSettings(): AiSettings & { available: boolean; unknown?: true } {
   useUsageStore();
   const settings = useLive(() => getSettings(), [], DEFAULT_SETTINGS);
   const has = useSyncExternalStore(subscribeUsage, () => available, () => available);
-  return { ...settings.ai, available: has };
+  return { ...settings.ai, available: has === true, ...(has === null ? { unknown: true as const } : {}) };
 }
 
 // ── Sorting a saved article ───────────────────────────────────────────

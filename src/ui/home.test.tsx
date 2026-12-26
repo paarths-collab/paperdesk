@@ -30,13 +30,39 @@ it("saves a private note with editable paragraphs and a title", async () => {
   expect(el.querySelector(".compose-dialog")).toBeNull();
 });
 
-it("previews a sample without writing, then saves it on bookmark", async () => {
+it("keeps what was typed in the box until it is saved or cleared, also when the tab is ended", async () => {
+  let el = await render(<Home />);
+  const box = () => el.querySelector<HTMLTextAreaElement>(".compose-dialog textarea")!, open = () => click(el.querySelector(".compose-trigger"));
+  const esc = () => act(async () => { el.querySelector(".compose-dialog")!.dispatchEvent(new Event("cancel", { cancelable: true })); });
+  await open();
+  await type(box(), "Half a thought");
+  await esc();
+  await open();
+  expect(box().value).toBe("Half a thought");
+  cleanup(); // the tab is ended: nothing is called
+  el = await render(<Home />);
+  await click(el.querySelector('[aria-label="Write a note"]'));
+  expect(box().value).toMatch(/^Half a thought\n\n.+\n$/);
+  await esc();
+  await open();
+  expect(box().value).toBe("Half a thought"); // the post's title alone was nothing of theirs
+  await submit(el.querySelector(".compose-dialog form"));
+  await open();
+  expect(box().value).toBe("");
+  await type(box(), "Never mind");
+  await type(box(), "");
+  await esc();
+  await open();
+  expect(box().value).toBe("");
+});
+
+it("previews a sample without writing, then saves it when asked", async () => {
   const el = await render(<Home />);
   await click(el.querySelector(".feed-open"));
   expect(el.querySelector("#preview-title")?.textContent).toBeTruthy();
   expect(deps.saveDoc).not.toHaveBeenCalled();
   await click(el.querySelector('[aria-label="Close preview"]'));
-  await click(el.querySelector(".feed-mark"));
+  await click(el.querySelector("button.feed-link"));
   expect(deps.saveDoc).toHaveBeenCalledTimes(1);
   expect(deps.saveDoc).toHaveBeenCalledWith(expect.objectContaining({sourceKey: expect.stringMatching(/^edition:/)}));
 });
@@ -90,7 +116,7 @@ it("opens one chat card, keeps follow-ups when minimized and saves a reply as a 
 });
 
 it("sends only the selected reference and honors the model, effort and web controls", async () => {
-  vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ title: "Stars", text: "A star" })]);
+  vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ title: "Stars", html: "<p>A star</p>", text: "A star" })]);
   vi.mocked(deps.listNotes).mockResolvedValue([makeNote({ text: "Private note" })]);
   vi.mocked(deps.askAi).mockResolvedValue({ engine: "openai", modelName: "Test model", text: "Answer", sources: [] });
   const el = await render(<Home />);
@@ -146,4 +172,26 @@ it("stops a streaming reply and makes a failed question editable", async () => {
   await submit(el.querySelector(".hc-compose"));
   expect(el.querySelector(".hc-log")?.textContent).toContain("Connection lost");
   expect(vi.mocked(deps.askAi).mock.calls[1][0].history).toEqual([]);
+});
+
+it("has one control for a post besides the heart, which on a phone stands beside it", async () => {
+  vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ addedAt: 3 })]);
+  vi.mocked(deps.listNotes).mockResolvedValue([makeNote()]);
+  const controls = (el: Element, part: string) => [...el.querySelectorAll(`.feed-post ${part} :is(a, button)`)].map((b) => b.textContent || b.getAttribute("aria-label"));
+  let el = await render(<Home />);
+  expect(el.querySelectorAll(".feed-post .feed-link")).toHaveLength(2);
+  expect(el.querySelector('[aria-label="View in library"]')).toBeNull();
+  expect(controls(el, "header").sort()).toEqual(["Details", "Edit"]);
+  cleanup();
+  vi.stubGlobal("matchMedia", (q: string) => ({ matches: q === "(max-width: 639.98px)", addEventListener() {}, removeEventListener() {} }));
+  el = await render(<Home />);
+  expect(controls(el, "header")).toEqual([]);
+  expect(controls(el, "footer").slice(0, 2)).toEqual(["Like", expect.stringMatching(/Details|Edit/)]);
+  vi.unstubAllGlobals();
+});
+
+it("recommends only what isn't in the library, so nothing under way stands there a second time", async () => {
+  vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ title: "Half read", progress: 0.5, words: 2000 })]);
+  const el = await render(<Home />);
+  expect(el.querySelector(".feed-recs")!.textContent).not.toContain("Half read");
 });

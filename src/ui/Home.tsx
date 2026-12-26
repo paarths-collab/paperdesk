@@ -1,12 +1,12 @@
 import { useVoiceInput, VoiceCard } from "./VoiceInput";
 import { WorkspaceStatus } from "./WorkspaceStatus";
-import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import { ownPace } from "../lib/habit";
 import { inMinutes } from "../lib/reading";
 import type { Doc, Note } from "../lib/types";
 import type { NewDoc } from "../lib/repo";
 import { titleFromText } from "../lib/notesMarkdown";
-import { findBySource, listDocs, listNotes, newNote, saveDoc, saveNote, useLive } from "./deps";
+import { findBySource, listDocs, listHearts, listNotes, newNote, saveDoc, saveNote, setHeart, useLive } from "./deps";
 import { editions, imageFor } from "./editions";
 import { Icon } from "./icons";
 import { hrefFor, navigate } from "./router";
@@ -21,30 +21,37 @@ import { HomeWelcome, SetupLine } from "./Dashboard";
 import { DailyLine } from "./highlights/DailyHome";
 import { forTonight } from "./home/logic";
 import { Today } from "./home/Today";
+import { usePhone } from "./home/usePhone";
 import { useToday } from "./home/useToday";
 import { HomeSuggestion } from "./insights/HomeSuggestion";
 import { InstallHint } from "./pwa";
 
 type Post = { key: string; time: number; article: Doc | NewDoc } | { key: string; time: number; note: Note };
 const modes = ["For you", "Reading", "Finish tonight", "Notes", "Liked", "Recommended"] as const;
-const likesKey = "reader:home-likes";
-function getLikes(): string[] {
-  try {
-    const ids: unknown = JSON.parse(prefs.get(likesKey) || "[]");
-    return Array.isArray(ids) ? ids.filter(id => typeof id === "string") : [];
-  } catch { return []; }
-}
+/** What was typed into the box and not saved yet. Written at every change, as a phone may end the tab without warning. */
+const draftKey = "reader:home-draft";
 
 function Composer({ initial, close }: { initial: string; close: () => void }) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const [text, setText] = useState(initial);
+  const dialog = useRef<HTMLDialogElement>(null), field = useRef<HTMLTextAreaElement>(null);
+  const [kept] = useState(() => prefs.get(draftKey) ?? "");
+  // Opened from a post, its title goes under what is still waiting here.
+  const [start] = useState(() => (!kept ? initial : initial && !kept.includes(initial.trim()) ? `${kept}\n\n${initial}` : kept));
+  const [text, setText] = useState(start);
+  // Only words of the person's own are kept: a box opened and left alone stores nothing new.
+  useLayoutEffect(() => {
+    const own = !text.trim() ? "" : text === start ? kept : text;
+    if (own) prefs.set(draftKey, own); else prefs.remove(draftKey);
+  }, [text]);
   const voice = useVoiceInput("", async transcript => {
     setText(current => current + (current && !/\s$/.test(current) ? " " : "") + transcript);
   });
   const recording = voice.phase !== "idle";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
-  useEffect(() => { dialog.current?.showModal(); }, []);
+  useEffect(() => {
+    dialog.current?.showModal();
+    if (kept) field.current?.setSelectionRange(start.length, start.length); // go on where it was left
+  }, []);
   async function submit(e: FormEvent) {
     e.preventDefault();
     if (busy || recording || !text.trim()) return;
@@ -55,6 +62,7 @@ function Composer({ initial, close }: { initial: string; close: () => void }) {
     try {
       const saved = await saveNote({ ...newNote(), title: titleFromText(text), text, doc: { type: "doc", content } });
       if (!saved) throw new Error("The note could not be saved.");
+      prefs.remove(draftKey);
       close();
       toast("Saved to Notes");
     } catch (e) { setError(messageFor(e)); setBusy(false); }
@@ -64,7 +72,7 @@ function Composer({ initial, close }: { initial: string; close: () => void }) {
       <div className="compose-top"><span className="personal-avatar">P</span><strong>Personal</strong><span>Private note</span></div>
       {recording && <VoiceCard voice={voice} />}
       {voice.extras}
-      <textarea autoFocus hidden={recording} aria-label="Note" placeholder="What’s on your mind?" value={text} readOnly={busy}
+      <textarea ref={field} autoFocus hidden={recording} aria-label="Note" placeholder="What’s on your mind?" value={text} readOnly={busy}
         onChange={e => setText(e.target.value)} onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") e.currentTarget.form?.requestSubmit(); }} />
       {error && <p role="alert">{error}</p>}
       <div className="compose-bottom"><span className="muted"><Icon name="note" />Only you</span>
@@ -94,6 +102,7 @@ export function Home() {
   const docs = useLive<Doc[] | null | Error>(() => listDocs().catch(() => new Error("Couldn’t open your library.")), [], null);
   const notes = useLive<Note[] | null | Error>(() => listNotes().catch(() => new Error("Couldn’t open your notes.")), [], null);
   const today = useToday();
+  const phone = usePhone();
   const tonight = useMemo(() => (Array.isArray(docs) && today ? forTonight(docs, ownPace(today.sessions, today.now)) : []), [docs, today?.sessions, today?.now]);
   const [draft, setDraft] = useState<string>();
   const [preview, setPreview] = useState<NewDoc>();
@@ -101,13 +110,17 @@ export function Home() {
   const feed = useRef<HTMLLabelElement>(null);
   const [saving, setSaving] = useState(false);
   const [mode, setMode] = useState<typeof modes[number]>("For you");
-  const [likes, setLikes] = useState(getLikes);
+  const hearts = useLive<string[]>(() => listHearts().catch(() => []), [], []);
+  // A press shows at once, before it is saved.
+  const [pressed, setPressed] = useState<Record<string, boolean>>({});
+  const isLiked = (key: string) => pressed[key] ?? hearts.includes(key);
   const [limit, setLimit] = useState(15);
 
-  function toggleLike(key: string) {
-    const next = likes.includes(key) ? likes.filter(k => k !== key) : [...likes, key];
-    prefs.set(likesKey, JSON.stringify(next));
-    setLikes(next);
+  async function toggleLike(key: string) {
+    const on = !isLiked(key);
+    setPressed(p => ({ ...p, [key]: on }));
+    try { await setHeart(key, on); }
+    catch (e) { setPressed(p => ({ ...p, [key]: !on })); toast(messageFor(e), true); }
   }
   function open(d: NewDoc) {
     if (d.id) { navigate(hrefFor.read(d.id)); return; }
@@ -139,20 +152,19 @@ export function Home() {
   ].sort((a,b) => b.time - a.time);
   const samples = editions.filter(d => !docs.some(x => x.sourceKey === d.sourceKey));
   if (!docs.length || mode === "Liked" || mode === "Recommended") posts.push(...samples.map(article => ({ article, key: postKey(article), time: 0 })));
-  const recommended = [...docs.filter(d => statusOf(d) === "reading"), ...samples];
   const filtered = mode === "Finish tonight" ? tonight.map(({ d }) => ({ key: postKey(d), article: d, time: d.openedAt || d.addedAt })) : posts.filter(p => {
     switch (mode) {
       case "For you": return true;
       case "Reading": return "article" in p;
       case "Notes": return "note" in p;
-      case "Liked": return likes.includes(p.key);
-      case "Recommended": return "article" in p && recommended.includes(p.article);
+      case "Liked": return isLiked(p.key);
+      case "Recommended": return "article" in p && samples.includes(p.article);
     }
   });
-  const shelf = docs.length
-    ? docs.slice(0, 5).map(d => ({ d, unread: statusOf(d) === "unread" }))
-    : samples.slice(0, 3).map(d => ({ d, unread: true }));
-  const suggestions = recommended.slice(0, 5);
+  const shelf = docs.slice(0, 5);
+  // Each thing once: what is under way has the start of the page, and this evening's list is only worth it for what the shelf above doesn't show.
+  const moreTonight = tonight.some(({ d }) => !shelf.includes(d));
+  const suggestions = samples.slice(0, 5);
   const asked = today.settings.setupAt > 0;
   function show(next: typeof mode) {
     setMode(next);
@@ -170,7 +182,7 @@ export function Home() {
         <Today docs={docs} data={today} above={docs.length && !asked ? 64 : 0} />
         {docs.length > 0 && <DailyLine />}
         <HomeSuggestion docs={docs} settings={today.settings} sessions={today.sessions} />
-        {docs.length > 0 && asked && <InstallHint />}
+        {asked && <InstallHint saved={docs.length > 0 || notes.length > 0} />}
         <button className="compose-trigger" onClick={() => setDraft("")}><span className="personal-avatar">P</span>What’s on your mind?</button>
         <label className="feed-mode" ref={feed}>
           <select aria-label="Filter feed" value={mode} onChange={e => show(e.target.value as typeof mode)}>
@@ -184,17 +196,19 @@ export function Home() {
             const edition = article?.sourceKey.startsWith("edition:");
             const label = article ? (edition ? article.genre : article.author || article.siteName || "Library") : "Personal";
             const image = article && imageFor(article);
-            const liked = likes.includes(p.key);
+            const liked = isLiked(p.key);
             const text = article?.text || note?.text || "";
             const left = mode === "Finish tonight" && tonight.find(x => x.d === article);
+            // One thing to do with a post besides the heart. On a phone it stands beside the heart, away from the AI button.
+            const action = note ? <a className="feed-link" href={hrefFor.notes(note.id)}>Edit</a>
+              : article!.id ? <a className="feed-link" href={hrefFor.item(article!.id)}>Details</a>
+              : <button className="feed-link" disabled={saving} onClick={() => void save(article!)}>Save</button>;
             return <article className="feed-post" key={p.key}>
               {article?.leadImage ? <img className="feed-avatar" src={article.leadImage} alt="" referrerPolicy="no-referrer" />
                 : <span className="personal-avatar">{label[0]}</span>}
               <div className="feed-body">
                 <header><strong>{label}</strong><span>{p.time ? ago(p.time) : "Sample"}</span>
-                  {article && (article.id ? <a className="feed-link" href={hrefFor.item(article.id)}>Details</a>
-                    : <button className="feed-link" disabled={saving} onClick={() => void save(article)}>Save</button>)}
-                  {note && <a className="feed-link" href={hrefFor.notes(note.id)}>Edit</a>}
+                  {!phone && action}
                 </header>
                 {article && <div className="feed-card">
                   {image && <img alt="" className="feed-image" src={image} loading="lazy" referrerPolicy="no-referrer" onError={e => { e.currentTarget.hidden = true; }} />}
@@ -203,14 +217,11 @@ export function Home() {
                     <strong>{article.title}</strong>
                     <span className="feed-intro">{article.summary || text.slice(0, 350).split("\n")[0]}</span>
                   </button>
-                  <button className="feed-mark" aria-label={article.id ? "View in library" : "Save to library"} disabled={saving}
-                    onClick={() => article.id ? navigate(hrefFor.item(article.id)) : void save(article)}>
-                    <Icon name="bookmark" className={article.id ? "filled" : ""} />
-                  </button>
                 </div>}
                 {note && <a className="feed-text" href={hrefFor.notes(note.id)}>{text || note.title || "Untitled note"}</a>}
                 <footer>
-                  <button title="Like" aria-label="Like" aria-pressed={liked} onClick={() => toggleLike(p.key)}><Icon name="heart" /></button>
+                  <button title="Like" aria-label="Like" aria-pressed={liked} onClick={() => void toggleLike(p.key)}><Icon name="heart" /></button>
+                  {phone && action}
                   <button title="Write a note" aria-label="Write a note" onClick={() => setDraft((article?.title || note?.title || "") + "\n")}><Icon name="bubble" /></button>
                   <button title="Copy text" aria-label="Copy text" onClick={() => void copy(text)}><Icon name="copy" /></button>
                   {article?.url && <button title="Copy source link" aria-label="Copy source link" onClick={() => void copy(article.url)}><Icon name="share" /></button>}
@@ -224,25 +235,24 @@ export function Home() {
       </div>
       <aside className="feed-aside">
         <Search />
-        <section>
-          <h2>{docs.length ? "Library" : "Reading list"}</h2>
+        {docs.length > 0 && <section>
+          <h2>Library</h2>
           <div className="feed-shelf">
-            {shelf.map(({ d, unread }) => <button key={postKey(d)} className={unread ? "unread" : ""} onClick={() => open(d)} title={d.title}><Cover d={d} /><span>{d.title}</span></button>)}
+            {shelf.map(d => <button key={postKey(d)} className={statusOf(d) === "unread" ? "unread" : ""} onClick={() => open(d)} title={d.title}><Cover d={d} /><span>{d.title}</span></button>)}
           </div>
-          {tonight.length > 0 && <>
+          {moreTonight && <>
             <h3>Finish tonight{tonight.length > 5 && <button type="button" onClick={() => seeAll("Finish tonight")}>See all</button>}</h3>
             <div className="feed-shelf">
               {tonight.slice(0, 5).map(({ d, min }) => <button key={d.id} onClick={() => open(d)} title={d.title}><Cover d={d} /><span>{d.title}</span><small>{min} min</small></button>)}
             </div>
           </>}
-        </section>
+        </section>}
         {suggestions.length > 0 && <section>
           <h2>Recommended for you<button type="button" onClick={() => seeAll("Recommended")}>See all</button></h2>
           <div className="feed-recs">
             {suggestions.map(d => <div key={postKey(d)}>
               <button onClick={() => open(d)}><Cover d={d} /><span>{d.title}<small>{d.author || d.siteName || d.genre}</small></span></button>
-              {d.id ? <a className="feed-action" href={hrefFor.read(d.id)}>Read</a> :
-                <button className="feed-action" disabled={saving} onClick={() => void save(d)}>Save</button>}
+              <button className="feed-action" disabled={saving} onClick={() => void save(d)}>Save</button>
             </div>)}
           </div>
         </section>}

@@ -3,15 +3,17 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import { ownPace } from "../../lib/habit";
 import { genreColor } from "../../lib/palette";
-import { MOODS } from "../../lib/presets";
+import { MOODS, type MoodId } from "../../lib/presets";
 import type { Doc } from "../../lib/types";
 import { Cover } from "../Cover";
 import { Icon } from "../icons";
 import { hrefFor } from "../router";
 import { ActionList, Reminders, useActions } from "./Actions";
-import { countToday, minutesFor } from "../practice/sitting";
+import { comingUp, countToday, minutesFor } from "../practice/sitting";
+import { nextShort } from "../practice/wording";
 import { goalText, goalToday, moodHref, newestUnread, shareLines, timeLeft, underWay, urgency, type GoalToday } from "./logic";
 import "./today.css";
+import { usePhone } from "./usePhone";
 import type { TodayData } from "./useToday";
 
 /** Small lines in the block at most (others under way, flashcards, actions): as many as a phone's first screen has room for,
@@ -41,6 +43,9 @@ function Reading({ d, begun, pace }: { d: Doc; begun: boolean; pace: number }) {
 /** "5 cards to practise, about 2 minutes" */
 const cardsText = (n: number, min = minutesFor(n)) => `${n} card${n === 1 ? "" : "s"} to practise, about ${min} minute${min === 1 ? "" : "s"}`;
 
+/** What each mood does, in a few words under its name: a touch screen never shows a title, and one of them reads aloud. */
+const DOES: Record<MoodId, string> = { tired: "Reads to you", distracted: "One sentence", focused: "Quiet page", busy: "5 minutes", studying: "Questions", revising: "Recall" };
+
 /** The six moods: each opens the item in a way that suits. */
 function Moods({ d, begun, cards }: { d: Doc; begun: boolean; cards: number }) {
   return (
@@ -50,7 +55,7 @@ function Moods({ d, begun, cards }: { d: Doc; begun: boolean; cards: number }) {
       <ul className="today-moods" aria-labelledby="today-moods">
         {MOODS.map((m) => {
           const href = moodHref(m.id, d, begun, cards);
-          return <li key={m.id}><a href={href} title={href === hrefFor.practice() ? cardsText(cards) : m.note}><span aria-hidden="true">{m.emoji}</span>{m.name}</a></li>;
+          return <li key={m.id}><a href={href} title={href === hrefFor.practice() ? cardsText(cards) : m.note}><span aria-hidden="true">{m.emoji}</span>{m.name}<small><span className="sr">: </span>{DOES[m.id]}</small></a></li>;
         })}
       </ul>
     </section>
@@ -73,15 +78,17 @@ export function Today({ docs, data: { now, settings, sessions, tasks, cards }, a
   const pace = useMemo(() => ownPace(sessions, now), [sessions, now]);
   const begun = useMemo(() => underWay(docs), [docs]);
   const item = begun[0] ?? newestUnread(docs);
-  const due = countToday(cards, settings.recall.perDay, now);
+  // A phone's bar at the bottom has no room for Practice (feed.css), so Home leads there whenever there are cards.
+  const { perDay } = settings.recall, due = countToday(cards, perDay, now), practice = usePhone() ? cards.length > 0 : due > 0;
+  const next = due ? null : comingUp(cards, perDay, now);
   const goal = goalToday(sessions, settings.goal.minutes, now);
   const actions = useActions(tasks, now);
   const [lines] = useState(() => linesFor(window.innerWidth, window.innerHeight - above));
-  const room = shareLines(lines, { others: Math.min(2, begun.length - 1), actions: actions.today.length, cards: due });
+  const room = shareLines(lines, { others: Math.min(2, begun.length - 1), actions: actions.today.length, cards: practice ? 1 : 0 });
   const others = begun.slice(1, 1 + room.others);
   const reminders = actions.today.filter((t) => urgency(t, now) === 0).slice(0, REMINDERS);
   const few = actions.today.slice(0, room.actions).filter((t) => !reminders.includes(t));
-  if (!item && !due && !goal && !actions.all.length) return null;
+  if (!item && !practice && !goal && !actions.all.length) return null;
   return (
     <section className="today" aria-label="Today">
       <Reminders list={reminders} actions={actions} />
@@ -92,10 +99,11 @@ export function Today({ docs, data: { now, settings, sessions, tasks, cards }, a
         </a></li>)}
       </ul>}
       {item && <Moods d={item} begun={begun.length > 0} cards={due} />}
-      {(goal || due > 0) && <div className="today-part">
+      {(goal || practice) && <div className="today-part">
         {goal && <Goal g={goal} />}
-        {due > 0 && <a className="today-line" href={hrefFor.practice()}>
-          <Icon name="cards" /><span className="today-words">{cardsText(due)}</span><Icon name="chevron" />
+        {practice && <a className="today-line" href={hrefFor.practice()}>
+          <Icon name="cards" /><span className="today-words">{due ? cardsText(due) : "Flashcards"}</span>
+          {next && <small><span className="sr">, </span>{nextShort(next)}</small>}<Icon name="chevron" />
         </a>}
       </div>}
       <ActionList few={few} others={actions.all.filter((t) => !reminders.includes(t))} docs={docs} actions={actions} />

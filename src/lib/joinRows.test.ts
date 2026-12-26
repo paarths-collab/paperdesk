@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { joinRows, quiet } from "./joinRows";
-import type { Card, Position, Task } from "./types";
+import { hashes, joinRows, keepUnsaid, quiet } from "./joinRows";
+import type { Card, Doc, Highlight, Position, Task } from "./types";
 
 describe("rows two devices changed at once", () => {
   it("joins places and study rows quietly, but never items, notes or highlights", () => {
@@ -11,17 +11,81 @@ describe("rows two devices changed at once", () => {
   it("keeps the later place, and when the item was last opened anywhere", () => {
     const a = { docId: "d", offset: 10, snippet: "a", progress: 0.1, openedAt: 900, by: "phone", updatedAt: 100 } as Position;
     const b = { docId: "d", offset: 50, snippet: "b", progress: 0.5, openedAt: 200, by: "desk", updatedAt: 200 } as Position;
-    expect(joinRows("positions", a, b)).toEqual({ ...b, openedAt: 900 });
-    expect(joinRows("positions", b, a)).toEqual({ ...b, openedAt: 900 });
-    expect(joinRows("positions", { ...a, openedAt: 1 }, b)).toBe(b);
+    expect(joinRows("positions", a, b).row).toEqual({ ...b, openedAt: 900 });
+    expect(joinRows("positions", b, a).row).toEqual({ ...b, openedAt: 900 });
+    expect(joinRows("positions", { ...a, openedAt: 1 }, b).row).toBe(b);
   });
 
   it("keeps every answer to a flashcard and every tick of a habit, once each", () => {
     const card = (updatedAt: number, ...at: number[]) => ({ id: "c", step: at.length, history: at.map((t) => ({ at: t, grade: "good" })), updatedAt }) as unknown as Card;
-    const joined = joinRows("cards", card(5, 1, 2, 5), card(9, 1, 2, 9));
+    const joined = joinRows("cards", card(5, 1, 2, 5), card(9, 1, 2, 9)).row;
     expect(joined.history.map((h) => h.at)).toEqual([1, 2, 5, 9]);
     expect(joined.updatedAt).toBe(9);
     const task = (updatedAt: number, ...log: number[]) => ({ id: "t", log, updatedAt }) as unknown as Task;
-    expect(joinRows("tasks", task(7, 1, 3), task(4, 1, 2))).toMatchObject({ log: [1, 2, 3], updatedAt: 7 });
+    expect(joinRows("tasks", task(7, 1, 3), task(4, 1, 2)).row).toMatchObject({ log: [1, 2, 3], updatedAt: 7 });
+  });
+});
+
+describe("joining what the server had, this device and the server", () => {
+  const doc = (o: Partial<Doc> = {}) => ({ id: "d", title: "Letter", tags: [], done: false, noAi: false, userSet: {}, updatedAt: 1, ...o }) as unknown as Doc;
+  const mark = (o: Partial<Highlight> = {}) => ({ id: "h", color: "yellow", note: "", tags: [], start: 1, end: 4, text: "abc", updatedAt: 1, ...o }) as unknown as Highlight;
+  const join = <T extends { updatedAt: number }>(table: "docs" | "highlights" | "cards" | "kept", was: T | undefined, mine: T, theirs: T) =>
+    joinRows(table, mine, theirs, { base: was && hashes(table, was) });
+
+  it("takes each field from the side that changed it", () => {
+    const got = join("docs", doc(), doc({ noAi: true }), doc({ done: true, updatedAt: 9 }));
+    expect(got.row).toMatchObject({ noAi: true, done: true, updatedAt: 9 });
+    expect(got.lost).toBeUndefined();
+    expect(join("highlights", mark(), mark({ note: "Ask on Friday" }), mark({ color: "mint" })).row).toMatchObject({ note: "Ask on Friday", color: "mint" });
+  });
+
+  it("keeps both remarks and both tags, and doesn't pile them up the next time", () => {
+    const got = join("highlights", mark(), mark({ note: "from the phone", tags: ["exam"] }), mark({ note: "from the laptop", tags: ["light"] }));
+    expect(got.row).toMatchObject({ note: "from the laptop\nfrom the phone", tags: ["light", "exam"] });
+    expect(got.lost).toBeUndefined();
+    expect(join("highlights", mark(), mark({ note: "from the phone" }), got.row).row.note).toBe("from the laptop\nfrom the phone");
+  });
+
+  it("lets the lock go off only when the side that changed it switched it off", () => {
+    expect(join("docs", doc({ noAi: true }), doc({ noAi: true, done: true }), doc({ noAi: false })).row.noAi).toBe(false);
+    expect(join("docs", doc(), doc({ noAi: true }), doc({ done: true })).row.noAi).toBe(true);
+    // Nothing known about what was there before: it stays on.
+    expect(join("docs", undefined, doc({ noAi: true }), doc()).row.noAi).toBe(true);
+    expect(join("docs", undefined, doc(), doc({ noAi: true })).row.noAi).toBe(true);
+  });
+
+  it("hands back the losing side when both wrote in the same place", () => {
+    const got = join("docs", doc(), doc({ title: "Mine" }), doc({ title: "Theirs" }));
+    expect([got.row.title, got.lost, got.dropped]).toEqual(["Theirs", "mine", ["title"]]);
+    const card = (o: Partial<Card>) => ({ id: "c", kind: "basic", back: "old", history: [], reviews: 0, updatedAt: 1, ...o }) as unknown as Card;
+    const both = join("cards", card({}), card({ back: "rewritten", updatedAt: 2 }), card({ back: "other", updatedAt: 3 }));
+    expect([both.row.back, both.lost]).toEqual(["other", "mine"]);
+    const rewritten = join("cards", card({}), card({ reviews: 1, updatedAt: 9 }), card({ back: "rewritten", updatedAt: 2 }));
+    expect([rewritten.row.back, rewritten.row.reviews, rewritten.lost]).toEqual(["rewritten", 1, undefined]);
+  });
+
+  it("takes a card's step and due date from the same answer, the later one", () => {
+    const card = (o: Partial<Card>) => ({ id: "c", kind: "basic", step: 1, due: 10, last: 5, history: [], updatedAt: 5, ...o }) as unknown as Card;
+    const easy = card({ step: 3, due: 3000, last: 100, updatedAt: 100 }), hard = card({ step: 1, due: 500, last: 200, updatedAt: 200 });
+    for (const [mine, theirs] of [[easy, hard], [hard, easy]]) {
+      const got = join("cards", card({}), mine, theirs);
+      expect(got.row).toMatchObject({ step: 1, due: 500, last: 200 });
+      expect(got.lost).toBeUndefined();
+    }
+    // Rewritten after that: the words are newer, the schedule is still the later answer's.
+    expect(join("cards", card({}), card({ step: 3, due: 3000, last: 100, back: "new", updatedAt: 900 }), hard).row).toMatchObject({ step: 1, due: 500, back: "new" });
+  });
+
+  it("joins shared settings entry by entry", () => {
+    const row = (yellow: string, mint: string) => ({ id: "k", kind: "settings", key: "meanings", data: { yellow, mint }, updatedAt: 1 });
+    expect(join("kept", row("", ""), row("Central", ""), row("", "To do")).row.data).toEqual({ yellow: "Central", mint: "To do" });
+  });
+
+  it("keeps what an older version doesn't mention", () => {
+    const theirs = { ...doc({ done: true }), noAi: false };
+    const { noAi: _, ...raw } = theirs;
+    expect(keepUnsaid("docs", theirs, doc({ noAi: true }), raw).noAi).toBe(true);
+    expect(keepUnsaid("docs", theirs, doc({ noAi: true }), theirs).noAi).toBe(false);
+    expect(joinRows("docs", doc({ noAi: true }), theirs, { raw }).row.noAi).toBe(true);
   });
 });

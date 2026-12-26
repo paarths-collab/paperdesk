@@ -6,6 +6,7 @@ import { docToMarkdown } from "../lib/notesMarkdown";
 import type { Doc, Highlight, Note, Settings } from "../lib/types";
 import { installDomStubs, installHighlightAPI, removeHighlightAPI, settle } from "./test-env";
 import { defaultLayouts } from "./layouts";
+import { ReaderError } from "../lib/types";
 
 // ── Mocks for the other parts (repo, useLive, sanitize) ──
 const repo = vi.hoisted(() => ({
@@ -273,6 +274,16 @@ describe("ReaderScreen", () => {
     await click([...container.querySelectorAll(".rp-note .kit-btn")].find((b) => b.textContent === "Save note") ?? null);
     expect(repo.putHighlight).toHaveBeenCalledWith(expect.objectContaining({ id: "h1", docId: "d1", note: "Like a pencil" }));
   });
+
+  it("says a highlight isn’t saved when the storage is full, and stores it when there is room", async () => {
+    repo.putHighlight.mockRejectedValueOnce(new ReaderError("quota", "full"));
+    await render(<ReaderScreen docId="d1" />);
+    select("pencil");
+    await act(async () => { document.querySelector<HTMLElement>('.kit-toolbar [data-color]')!.click(); await settle(80); });
+    expect(toastText()).toContain("This highlight isn’t saved yet: the storage is full.");
+    await vi.waitFor(() => expect(repo.putHighlight).toHaveBeenCalledTimes(2), { timeout: 8000 });
+    expect(repo.putHighlight).toHaveBeenLastCalledWith(expect.objectContaining({ text: "pencil" }), { spare: true });
+  }, 15_000);
 
   it("saves settings through the repo and applies them at once", async () => {
     await render(<ReaderScreen docId="d1" />);
@@ -555,7 +566,7 @@ describe("Ask AI", () => {
     await act(async () => { q<HTMLFormElement>(".rp-composer")!.requestSubmit(); await settle(); });
     const req = ai.askAi.mock.calls[0][0];
     expect(req).toMatchObject({ task: "ask", prompt: "Why?", model: "deeper", web: true });
-    expect(req.context).toEqual([expect.objectContaining({ label: "Article" }), { label: "Selected passage", title: "Introduction", text: "pencil" }]);
+    expect(req.context).toEqual([{ label: "Selected passage", title: "Introduction", text: "pencil" }, expect.objectContaining({ label: "Article" })]);
     expect(q(".rp-answer")!.textContent).toBe("Pencils make a sound.");
     expect(q(".rp-engine")!.textContent).toBe("GPT-6 Luna · OpenAI key · web search");
     const links = [...container.querySelectorAll<HTMLAnchorElement>(".rp-sources a")];
@@ -631,7 +642,30 @@ describe("Ask AI", () => {
     expect(q(".rp-ask .rp-state")!.textContent).toContain("AI is switched off");
     expect(q<HTMLAnchorElement>(".rp-ask .rp-state a")!.getAttribute("href")).toBe("#/settings?section=ai");
     await act(async () => { byText(".goalcard .chip", "Am I on track?")!.click(); await settle(); });
-    expect(ai.askAi).toHaveBeenCalledWith(expect.objectContaining({ task: "goal", prompt: "Am I on track for my goal: Learn about pencils" }), expect.any(Function));
+    expect(ai.askAi).toHaveBeenCalledWith(expect.objectContaining({ task: "goal", prompt: expect.stringMatching(/^Am I on track for my goal: Learn about pencils\n/) }), expect.any(Function));
+  });
+
+  it("keeps to “only words you select” from the very first press, before the screen has the choice", async () => {
+    ai.useAiSettings.mockReturnValue({ enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", sort: false, available: true });
+    repo.getSettings.mockResolvedValue({ ...SETTINGS, ai: { ...SETTINGS.ai, share: "passage" } });
+    repo.getDoc.mockResolvedValue({ ...DOC, goal: "Learn about pencils" });
+    ai.askAi.mockResolvedValue({ text: "Yes.", sources: [], engine: "openai", modelName: "GPT-6 Luna" });
+    await render(<ReaderScreen docId="d1" />);
+    await openAsk();
+    await act(async () => { byText(".goalcard .chip", "Am I on track?")!.click(); await settle(); });
+    expect(ai.askAi.mock.calls[0][0].context).toEqual([{ label: "My reading goal", title: "", text: "Learn about pencils" }]);
+  });
+
+  it("sends nothing of a story from beyond the place being read", async () => {
+    repo.getDoc.mockResolvedValue({ ...DOC, kind: "book", goal: "Enjoy it" });
+    ai.askAi.mockResolvedValue({ text: "Yes.", sources: [], engine: "openai", modelName: "GPT-6 Luna" });
+    await render(<ReaderScreen docId="d1" />);
+    await openAsk();
+    await act(async () => { byText(".goalcard .chip", "Am I on track?")!.click(); await settle(); });
+    const read = ai.askAi.mock.calls[0][0].context.at(-1);
+    expect(read.label).toMatch(/^What has been read so far/);
+    expect(read.text).toContain("pencil makes");
+    expect(read.text).not.toContain("Scribes");
   });
 
   it("sends nothing of an item that is kept away from the AI, and says so", async () => {

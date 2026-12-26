@@ -6,7 +6,7 @@ import { db } from "../../lib/db";
 import { dayStart, daysLater } from "../../lib/recall";
 import { addCard, addTask } from "../../lib/study";
 import type { Card, Task } from "../../lib/types";
-import { useCommand } from "../reader";
+import { useCommand, useReader } from "../reader";
 import { selectWords, showPart, typeInto, type ShowOptions, type Shown } from "../test-reader";
 import { AfterHighlight } from "./AfterHighlight";
 import { firstDay } from "./TaskSheet";
@@ -235,6 +235,13 @@ describe("Look up", () => {
     expect(sheet()!.textContent).toContain(EFFECT.here);
     expect([sheet()!.textContent!.includes("In your words"), s!.button("Add to my words")]).toEqual([true, null]);
   });
+  it("keeps to the word alone when the settings say only words you select, whatever the hook says", async () => {
+    ai.on = true;
+    ai.asked.mockResolvedValue({ by: "Test", data: EFFECT });
+    await show({ settings: { ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "passage", sort: false } } });
+    await use("define", "testing effect");
+    expect(ai.asked.mock.calls[0][1].context.map((c: { label: string }) => c.label)).toEqual(["Selected passage"]);
+  });
   it("without AI there is room for a meaning of one’s own", async () => {
     await show();
     await use("define", "spotlight");
@@ -290,5 +297,70 @@ describe("Look up", () => {
     await use("define", "It holds only a few ideas at once, perhaps four.");
     expect(sheet()).toBeNull();
     expect(explained).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("typed words in a sheet", () => {
+  const outside = () => s!.act(() => document.querySelector(".rx-scrim")!.dispatchEvent(new Event("pointerdown", { bubbles: true, cancelable: true })));
+  const esc = (on: Element) => s!.act(() => on.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })));
+  const x = () => s!.act(() => document.querySelector<HTMLElement>(".rx-x")!.click());
+
+  it.each(["card", "task"] as const)("asks before the %s sheet closes, however it is closed", async (id) => {
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await show();
+    await use(id, TESTING);
+    if (id === "card") await s!.press("Question");
+    await s!.act(() => typeInto(fields()[0], "My own words"));
+    for (const shut of [outside, () => esc(fields()[0]), x, () => esc(document.body)]) {
+      await shut();
+      expect(fields()[0].value).toBe("My own words");
+    }
+    expect(asked.mock.calls).toEqual(Array(4).fill(["Leave without saving what you wrote?"]));
+    // Another address (the browser's Back) asks too, and when the answer is no the address is as it was.
+    const before = location.hash = `#/read/${s!.r.doc.id}`;
+    await s!.act(async () => { await new Promise((ok) => setTimeout(ok, 50)); });
+    await s!.act(async () => { location.hash = "#/inbox"; await new Promise((ok) => setTimeout(ok, 50)); });
+    expect([asked.mock.calls.length, location.hash, sheet() !== null]).toEqual([5, before, true]);
+    asked.mockReturnValue(true);
+    await outside();
+    expect(sheet()).toBeNull();
+    expect([await cards(), await tasks()]).toEqual([[], []]);
+    asked.mockRestore();
+    location.hash = "";
+  });
+
+  it("keeps a sheet with typed words open against the reader’s keys when the focus has slipped out of it", async () => {
+    // A part whose key opens another sheet, as “Ways to read” does with W.
+    function Ways() { const r = useReader(); useCommand("ways", () => r.setSheet("ways")); return null; }
+    s = patient(await showPart(<><AfterHighlight /><Ways /></>));
+    await use("card", TESTING);
+    await s!.press("Question");
+    await s!.act(() => typeInto(fields()[0], "My own words"));
+    // As when a pressed button goes away (“Suggest with AI”): the keys then land on the page.
+    await s!.act(() => (document.activeElement as HTMLElement).blur());
+    await s!.act(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "w", bubbles: true, cancelable: true })));
+    expect([s!.r.sheet, fields()[0]?.value]).toEqual(["card", "My own words"]);
+  });
+
+  it("asks before a meaning in one’s own words is dropped", async () => {
+    const asked = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await show();
+    await use("define", "effect");
+    await s!.act(() => typeInto(document.querySelector(".rx-sheet textarea"), "what stays with you"));
+    await outside();
+    expect([asked.mock.calls.length, fields()[0].value]).toEqual([1, "what stays with you"]);
+    asked.mockRestore();
+  });
+
+  it("closes without a word when nothing was changed", async () => {
+    const asked = vi.spyOn(window, "confirm");
+    await show();
+    for (const id of ["card", "task"] as const) {
+      await use(id, TESTING);
+      await outside();
+      expect(sheet()).toBeNull();
+    }
+    expect(asked).not.toHaveBeenCalled();
+    asked.mockRestore();
   });
 });

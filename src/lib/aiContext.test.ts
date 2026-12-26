@@ -1,15 +1,16 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { PART_MAX, WHOLE_MAX, articleContext, pieceAround, sharedNote } from "./aiContext";
+import { PART_MAX, WHOLE_MAX, articleContext, canSpoil, pieceAround, savedReading, sharedNote } from "./aiContext";
 
 const paragraphs = (n: number) => Array.from({ length: n }, (_, i) => `Paragraph ${i} is about one more thing than the last.`).join("\n");
 
 describe("what goes to the AI with a question", () => {
   const short = paragraphs(20), book = paragraphs(6000), passage = { text: "one more thing", start: 900, section: "Two" };
 
-  it("sends a whole article, and the passage it is about", () => {
+  it("sends a whole article after the passage it is about", () => {
     expect(articleContext("all", { title: "T", text: short, passage })).toEqual([
-      { label: "Article", title: "T", text: short },
       { label: "Selected passage", title: "Two", text: "one more thing" },
+      { label: "Article", title: "T", text: short },
     ]);
   });
 
@@ -34,7 +35,7 @@ describe("what goes to the AI with a question", () => {
     const upTo = short.indexOf("Paragraph 7 ");
     for (const share of ["all", "part"] as const) {
       const [read] = articleContext(share, { title: "T", text: short, at: 5000, upTo });
-      expect(read.label).toBe("What has been read so far");
+      expect(read.label).toMatch(/^What has been read so far \(reader is \d+% in\)$/);
       expect(read.text).toContain("Paragraph 6 ");
       expect(read.text).not.toContain("Paragraph 7");
     }
@@ -52,5 +53,35 @@ describe("what goes to the AI with a question", () => {
   it("sends nothing of an item that is kept away, not even what was selected", () => {
     for (const share of ["all", "part", "passage"] as const)
       expect(articleContext(share, { title: "T", text: "Private words.", passage: { text: "Private" }, noAi: true })).toEqual([]);
+  });
+});
+
+describe("a story isn't spoiled", () => {
+  const story = Array.from({ length: 6 }, (_, i) => `<h2>Chapter ${i + 1}</h2><p>${`Something happens in chapter ${i + 1}. `.repeat(20)}</p>`).join("");
+  const item = { title: "The Lamp", text: "", html: story, kind: "book" as const, genre: "General", progress: 0.4, done: false };
+
+  it("knows a book, and anything that tells a story, until it is finished", () => {
+    expect([canSpoil({ kind: "book" }), canSpoil({ kind: "article", genre: "Fiction" })]).toEqual([true, true]);
+    expect([canSpoil({ kind: "article", genre: "Science" }), canSpoil({ kind: "book", done: true })]).toEqual([false, false]);
+  });
+  it("sends what was read by the saved place, says how far that is, and keeps picked words whole", () => {
+    const [picked, read] = articleContext("all", { ...savedReading(item), passage: { text: "chapter 6" } });
+    expect(picked.text).toBe("chapter 6");
+    expect(read.text).toContain("chapter 3");
+    expect(read.text).not.toContain("Chapter 4");
+    expect(read.label).toMatch(/reader is \d+% in/);
+  });
+  it("says that nothing was read rather than sending the beginning", () => {
+    const [only, ...rest] = articleContext("all", savedReading({ ...item, progress: 0 }));
+    expect(only.text).toContain("hasn’t read any");
+    expect(rest).toEqual([]);
+  });
+  it("still says it is only what was read when that is all of the words it was given", () => {
+    const [part] = articleContext("all", { title: "T", text: "A piece of a story.", upTo: 19 });
+    expect(part.label).toBe("What has been read so far");
+  });
+  it("leaves an article whole", () => expect(articleContext("all", savedReading({ ...item, kind: "article" }))[0].text).toContain("chapter 6"));
+  it("puts the goal before the text, where a long history can't push it out", () => {
+    expect(articleContext("all", { title: "T", text: "Words.", goal: "An essay" }).map((c) => c.label)).toEqual(["My reading goal", "Article"]);
   });
 });

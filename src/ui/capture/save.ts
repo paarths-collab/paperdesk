@@ -38,7 +38,7 @@ export async function prepare(from: Captured): Promise<Prepared> {
     const again = finalKey === key ? undefined : await known(finalKey); // the link led on to a page that is saved
     return again ? { known: again } : draftOf({ ...r, title: r.title || from.title, url }, finalKey, "Article");
   }
-  const r = from.url && !from.plain ? await extractArticle(from.html, from.url) : await asTheyAre(from, from.title);
+  const r = from.url && !from.plain ? await extractArticle(from.html, from.url, true) : await asTheyAre(from, from.title);
   return draftOf({ ...r, title: r.title || from.title, url: r.url || from.url }, key);
 }
 
@@ -49,7 +49,7 @@ export function saveDraft({ result: r, kind, sourceKey }: Draft): Promise<Doc> {
   return saveDoc({
     kind, title: r.title || "Untitled", author: r.author, siteName: r.siteName, url: r.url, sourceKey, html: r.html, text: r.text,
     words: r.words, leadImage: r.leadImage, published: r.published, summary: sorted.summary, genre: sorted.genre, tags: sorted.tags,
-    userSet: {}, previewOnly: r.previewOnly, extractor: r.extractor, folderId: "",
+    userSet: {}, previewOnly: r.previewOnly, extractor: r.extractor, lang: r.lang, folderId: "",
   });
 }
 

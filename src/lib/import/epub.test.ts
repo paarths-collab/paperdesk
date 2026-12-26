@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import type { Converted } from "./collect";
 import { epubToResult } from "./epub";
 import { startWork, type Progress } from "./steps";
-import { epubFile, pngOf, prose, type EpubOptions } from "./testing";
+import { epubFile, epubFiles, pngOf, prose, zipFile, type EpubOptions } from "./testing";
 import { openZip } from "./zip";
 
 const open = async (o: EpubOptions, name?: string, seen?: (p: Progress) => void): Promise<Converted> => { const f = epubFile(o, name); return epubToResult(await openZip(f), f, startWork(seen)); };
@@ -13,6 +13,16 @@ const heads = (c: Converted) => [...c.result.html.matchAll(/<h(\d)[^>]*>([\s\S]*
 const P = (n: number) => `<p>${prose(60, n)}</p>`;
 
 describe("epubToResult", () => {
+  it("says how many chapters are missing, and reads a page whose title is never closed", async () => {
+    const contents: [string, string][] = [["One", "1.xhtml"], ["Two", "2.xhtml"], ["Three", "3.xhtml"], ["Four", "4.xhtml"], ["Licence", "5.xhtml"]];
+    const open4 = `<html><head><title>Four</head><body><h1>Four</h1>${P(4)}</body></html>`;
+    const f = epubFiles({ pages: { "1.xhtml": `<h1>One</h1>${P(1)}`, "2.xhtml": `<h1>Two</h1>${P(2)}`, "3.xhtml": "", "4.xhtml": open4, "5.xhtml": `<div id="pg-footer"><p>The licence.</p></div>` }, contents });
+    delete f["OEBPS/2.xhtml"];
+    const file = zipFile(f, "gaps.epub"), c = await epubToResult(await openZip(file), file, startWork());
+    expect(c.result.notes).toEqual(["2 chapters are missing in this file."]);
+    expect(c.result.text).toContain(prose(60, 4));
+  });
+
   it("reads an EPUB 3 with nested contents, in the order of its spine", async () => {
     const seen: Progress[] = [];
     const c = await open({
@@ -105,6 +115,16 @@ describe("epubToResult", () => {
     expect(c.summary.length).toBeLessThanOrEqual(400);
     expect(c.tags).toEqual(["classics", "england", "social life and customs"]);
     expect(c.genre).toBe("Fiction");
+  });
+
+  it("sets apart what the style sheet sets apart, leaves out what it hides, and keeps an item's number and a plain date", async () => {
+    const c = await open({
+      meta: "<dc:date>1887-03-02T00:00:00+00:00</dc:date>",
+      css: "br.b{display:block} .line{display:block} .gone { display: none } .at{position:absolute} .dropcap{position:absolute} @media amzn-kf8 { .e { display: none } } .x .y{display:none}",
+      pages: { "1.xhtml": `<p><span class="line">the lamp is lit,</span><span class="line">the wall is wet;</span></p><p><span class="at">morning</span><span class="at">tide</span></p><p><span class="dropcap">T</span>he boat.</p><p class="gone">HIDDEN</p><p><span class="gone">HIDDEN</span> <span class="e">Every</span> <span class="y">screen</span>.</p><p>one<br class="b"/>two</p><p><span style="position:absolute">high</span><span style="position:absolute">water</span></p><ol><li value="7">seven</li><li>eight</li></ol>${P(1)}` },
+    });
+    expect(c.result.html).toContain("<p>the lamp is lit,<br>the wall is wet;</p>\n<p>morning tide</p>\n<p>The boat.</p>\n<p>Every screen.</p>\n<p>one<br>two</p>\n<p>high water</p>\n<ol><li value=\"7\">seven</li><li>eight</li></ol>");
+    expect(c.result.published).toBe("1887-03-02");
   });
 
   it("uses the style sheet for slanted words and headings, and turns scene breaks into lines", async () => {

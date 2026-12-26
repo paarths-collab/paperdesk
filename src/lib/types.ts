@@ -24,7 +24,7 @@ export interface Doc {
   genre: string;
   tags: string[];
   /** Fields the person chose themselves; automatic sorting never overwrites these. */
-  userSet: { genre?: boolean; tags?: boolean; title?: boolean };
+  userSet: { genre?: boolean; tags?: boolean; title?: boolean; author?: boolean; summary?: boolean; published?: boolean; leadImage?: boolean };
   /** True only when we really got a teaser (paywall), not the whole article. */
   previewOnly: boolean;
   /** The folder it's filed in ("" = not in a folder). An item is in at most one folder. */
@@ -35,8 +35,9 @@ export interface Doc {
   extractor: string;
   /** The language of the text as a BCP 47 tag ("en", "hi"), when the file says. Read-aloud picks its voice by it. */
   lang?: string;
-  /** Kept away from the AI by the person: nothing of it is ever sent (src/lib/aiContext.ts). */
-  noAi?: true;
+  /** Kept away from the AI by the person: nothing of it is ever sent (src/lib/aiContext.ts). Written as true or
+   *  false, so that sync can tell "switched off" from a row of a version that doesn't know it. */
+  noAi?: boolean;
   /** Set on rows from listDocs whose long text is kept apart: `html` is empty and `text` is only the start
    *  (src/lib/content.ts). getDoc always gives the whole item, without this. */
   apart?: true;

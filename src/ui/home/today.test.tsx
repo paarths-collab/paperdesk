@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { normalizeCard, normalizeSession, normalizeTask } from "../../lib/studyRows";
-import type { Doc, Session, Settings, Task } from "../../lib/types";
+import type { Card, Doc, Session, Settings, Task } from "../../lib/types";
 
 vi.mock("../deps", async () => (await import("../test-utils")).makeDeps());
 import { getSettings, listCards, listDocs, listSessions, listTasks, setSettings, updateTask } from "../deps";
@@ -14,12 +14,12 @@ import { Toaster } from "../toast";
 const at = (day: number, h = 12, m = 0) => new Date(2026, 5, day, h, m).getTime();
 let now = at(17, 21);
 
-interface Shelf { docs?: Partial<Doc>[]; sessions?: [number, number][]; cards?: number; tasks?: (Partial<Task> & { text: string })[]; settings?: Partial<Settings> }
+interface Shelf { docs?: Partial<Doc>[]; sessions?: [number, number][]; cards?: number | Partial<Card>[]; tasks?: (Partial<Task> & { text: string })[]; settings?: Partial<Settings> }
 async function home({ docs = [], sessions = [], cards = 0, tasks = [], settings = {} }: Shelf) {
   vi.mocked(listDocs).mockResolvedValue(docs.map((d) => makeDoc({ words: 2300, ...d })));
   vi.mocked(listSessions).mockResolvedValue(sessions.map(([start, min]): Session => normalizeSession({ id: `s${start}`, start, end: start + min * 60_000, ms: min * 60_000 })));
   const rows = {
-    cards: Array.from({ length: cards }, (_, i) => normalizeCard({ id: `c${i}`, front: "Q", back: "A", due: at(16), last: at(10) })),
+    cards: (typeof cards === "number" ? Array.from({ length: cards }, () => ({})) : cards).map((c, i) => normalizeCard({ id: `c${i}`, front: "Q", back: "A", due: at(16), last: at(10), ...c })),
     tasks: tasks.map((t) => normalizeTask({ id: t.text, created: at(1), updatedAt: at(1), ...t })),
   };
   vi.mocked(listCards).mockImplementation(async () => rows.cards as never);
@@ -85,7 +85,8 @@ describe("how are you feeling today", () => {
   it("opens the last item in a way that suits", async () => {
     const el = await home({ docs: [{ id: "a", openedAt: 5, progress: 0.5 }], cards: 3 });
     const moods = [...el.querySelectorAll(".today-moods a")];
-    expect(moods.map((a) => a.textContent!.replace(/^\P{L}+/u, ""))).toEqual(["Tired", "Distracted", "Focused", "Busy", "Studying", "Revising"]);
+    // Each says what it does under its name: a touch screen never shows a title.
+    expect(moods.map((a) => a.textContent!.replace(/^\P{L}+/u, ""))).toEqual(["Tired: Reads to you", "Distracted: One sentence", "Focused: Quiet page", "Busy: 5 minutes", "Studying: Questions", "Revising: Recall"]);
     expect(moods.map((a) => a.getAttribute("href"))).toEqual(["tired", "distracted", "focused", "busy", "studying", "revising"].map((m) => `#/read/a?preset=${m}`));
     expect(moods[0].getAttribute("title")).toBe("Listen, with the words marked as they’re read");
   });
@@ -132,6 +133,37 @@ describe("today", () => {
   it("asks for no more cards than the person wants a day", async () => {
     const el = await home({ docs: [{ id: "a" }], cards: 40, settings: { recall: { ...SETTINGS.recall, perDay: 10 } } });
     expect(byText(el, ".today-line", "to practise")!.textContent).toBe("10 cards to practise, about 4 minutes");
+  });
+
+  describe("on a phone, whose bar has no room for Practice", () => {
+    beforeEach(() => { vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-width: 639.98px)", addEventListener() {}, removeEventListener() {} })); });
+    afterEach(() => { vi.unstubAllGlobals(); });
+    const line = async (cards: Partial<Card>[], more: Shelf = { docs: [{ id: "a" }] }) => {
+      const a = (await home({ ...more, cards })).querySelector<HTMLAnchorElement>('.today-line[href="#/practice"]');
+      cleanup();
+      return a?.textContent ?? "";
+    };
+
+    it("with a card but none due the way into Practice stays", async () => {
+      expect(await line([{ due: at(18) }])).toBe("Flashcards, next one tomorrow");
+      expect(await line([{ due: at(20) }, { due: at(20), kind: "word" }, { due: at(24) }])).toBe("Flashcards, next 2 in 3 days");
+      expect(await line([{ suspended: true }])).toBe("Flashcards"); // none of them is asked for now
+      expect(await line([{ due: at(18) }], {})).toBe("Flashcards, next one tomorrow"); // nothing in the library, and nothing else to show
+      expect(await line([{}, { due: at(18) }])).toBe("1 card to practise, about 1 minute");
+      expect(await line([])).toBe("");
+    });
+
+    it("says so once the day’s share is answered and more are due", async () => {
+      const cards = [...Array.from({ length: 5 }, () => ({ last: now - 60_000, due: at(24) })), ...Array.from({ length: 8 }, () => ({}))];
+      expect(await line(cards, { docs: [{ id: "a" }], settings: { recall: { ...SETTINGS.recall, perDay: 5 } } })).toBe("Flashcards, next 5 tomorrow");
+    });
+  });
+
+  it("leaves that to the sidebar on a wide window", async () => {
+    const el = await home({ docs: [{ id: "a" }], cards: [{ due: at(18) }] });
+    expect(hrefs(el, ".today-line")).toEqual([]);
+    cleanup();
+    expect(block(await home({ cards: [{ due: at(18) }] }))).toBeNull();
   });
 });
 
@@ -267,9 +299,11 @@ describe("the hint to install the app, on an iPhone", () => {
   const iphone = () => vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.1 Mobile/15E148 Safari/604.1");
   afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
 
-  it("waits until there is something to come back to and the questions are answered", async () => {
+  it("waits until the questions are answered, and stands there also while the library is empty", async () => {
     iphone();
-    expect((await home({})).querySelector(".install")).toBeNull();
+    const empty = (await home({})).querySelector(".install")!;
+    expect(empty.textContent).toContain("Add to Home Screen");
+    expect(empty.textContent).not.toContain("library of its own"); // nothing to leave behind yet
     cleanup();
     expect((await home({ docs: [{ id: "a" }], settings: { setupAt: 0 } })).querySelector(".install")).toBeNull();
   });
@@ -278,6 +312,7 @@ describe("the hint to install the app, on an iPhone", () => {
     iphone();
     const el = await home({ docs: [{ id: "a" }] }), hint = el.querySelector(".install")!;
     expect(hint.textContent).toContain("Add to Home Screen");
+    expect(hint.textContent).toContain("begins with a library of its own, so turn on Sync or take a backup along first.");
     expect(block(el)!.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await click(hint.querySelector("button"));
     expect(el.querySelector(".install")).toBeNull();
@@ -287,9 +322,12 @@ describe("the hint to install the app, on an iPhone", () => {
 });
 
 describe("finish tonight", () => {
-  it("lists what has fifteen minutes or less to go, in the reading list and as a filter", async () => {
+  /** Enough long reads that the library's shelf, which shows five, is full before the short ones. */
+  const fillShelf = Array.from({ length: 5 }, (_, i) => ({ id: `long${i}`, title: `Long ${i}`, words: 9000 }));
+
+  it("lists what has fifteen minutes or less to go, in the side column and as a filter", async () => {
     const el = await home({ docs: [
-      { id: "long", title: "Long", words: 9000 }, { id: "nearly", title: "Nearly done", words: 9000, progress: 0.9, openedAt: 4 }, { id: "short", title: "Short", words: 400 },
+      ...fillShelf, { id: "nearly", title: "Nearly done", words: 9000, progress: 0.9, openedAt: 4 }, { id: "short", title: "Short", words: 400 },
       { id: "read", title: "Read", words: 100, done: true },
     ] });
     const shelf = byText(el, ".feed-aside h3", "Finish tonight")!.nextElementSibling!;
@@ -298,6 +336,13 @@ describe("finish tonight", () => {
     await act(async () => { filter.value = "Finish tonight"; filter.dispatchEvent(new Event("change", { bubbles: true })); });
     expect([...el.querySelectorAll(".feed-post .feed-open strong")].map((s) => s.textContent)).toEqual(["Nearly done", "Short"]);
     expect(el.querySelector(".feed-source")!.textContent).toContain("4 min left");
+  });
+
+  it("isn't listed again when the shelf above shows it all, and an empty library has no list at all", async () => {
+    const el = await home({ docs: [{ id: "short", words: 400 }] });
+    expect([...el.querySelectorAll(".feed-aside :is(h2, h3)")].map((h) => h.textContent!.replace("See all", ""))).toEqual(["Library", "Recommended for you"]);
+    cleanup();
+    expect([...(await home({})).querySelectorAll(".feed-aside h2")].map((h) => h.textContent!.replace("See all", ""))).toEqual(["Recommended for you"]);
   });
 
   it("isn't there when nothing is that short", async () => {

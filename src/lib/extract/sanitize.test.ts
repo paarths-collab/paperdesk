@@ -23,6 +23,28 @@ describe("sanitizeArticle", () => {
     expect(sanitizeArticle(`<ol type="a" start="2"><li type="i">b</li></ol><ol type="I"><li>one</li></ol><ol type="x"><li>1<ol type="1"><li>one</li></ol></li></ol><ul type="a"><li>dot</li></ul><p><a type="a" href="#x">x</a></p>`))
       .toBe(`<ol type="a" start="2"><li>b</li></ol><ol type="I"><li>one</li></ol><ol><li><p>1</p><ol type="1"><li>one</li></ol></li></ol><ul><li>dot</li></ul><p><a href="#rd-x">x</a></p>`);
   });
+  it("writes a formula without TeX out as a line that keeps its value", () => {
+    const math = "<math><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>+</mo><msup><mn>10</mn><mn>6</mn></msup><mo>+</mo><msqrt><mn>2</mn></msqrt></math>";
+    expect(sanitizeArticle(`<p>${math}</p>`)).toBe("<p><code>1/2+10⁶+√2</code></p>");
+    // What stands in a formula is only ever words.
+    expect(sanitizeArticle('<p><math><mtext>&lt;img src=x onerror=alert(1)&gt;</mtext></math></p>')).not.toContain("<img");
+  });
+  it("keeps a span only for the language it names, and nothing else it carries", () => {
+    expect(sanitizeArticle('<p>Say <span lang="fr" onclick="x()" style="x" class="c">merci</span>, <span class="c" id="a">then</span> <span lang=\'"><img src=x onerror=alert(1)>\'>go</span>.</p>'))
+      .not.toMatch(/onclick|style|class|onerror=alert\(1\)>/);
+    expect(sanitizeArticle('<p>Say <span lang="fr" onclick="x()">merci</span> <span>now</span></p>')).toBe('<p>Say <span lang="fr">merci</span> now</p>');
+  });
+  it("asks for pictures by https, and drops those that only watch the reader", () => {
+    const out = sanitizeArticle('<p>a</p><img src="http://a.example/1.jpg"><img src="http://a.example/p.gif" width="1" height="1"><img src="https://b.doubleclick.net/x.gif">');
+    expect(dom(out).querySelectorAll("img")).toHaveLength(1);
+    expect(dom(out).querySelector("img")!.getAttribute("src")).toBe("https://a.example/1.jpg");
+    expect([...dom(sanitizeArticle('<img src="javascript:alert(1)"><img src="HTTP://a.example/&quot; onerror=&quot;x">')).querySelectorAll("img")].map((i) => i.hasAttribute("onerror"))).toEqual([false]);
+  });
+  it("keeps the number of a list item, and no other value", () => {
+    const out = sanitizeArticle('<ol><li value="7">a</li><li value="javascript:alert(1)">b</li></ol><p value="3">c</p><data value="4">d</data>');
+    expect(out).toContain('<li value="7">a</li><li>b</li>');
+    expect(out).not.toMatch(/javascript|value="[34]"/);
+  });
   it("turns h1 into h2 and math into its TeX", () => {
     const b = dom(sanitizeArticle(`<h1>Title</h1><p>Let <math alttext="x^2"><mi>x</mi></math> be.</p>`));
     expect(b.querySelector("h1")).toBeNull();

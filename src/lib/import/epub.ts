@@ -2,14 +2,14 @@
 // somewhere, small pictures. Nothing in the book is run or fetched; every piece goes through sanitizeArticle.
 import { flat } from "../extract/text";
 import { ReaderError } from "../types";
-import { blockHtml, escAttr, escText, roleOf, walk, type Block, type How } from "./blocks";
+import { blockHtml, escAttr, escText, langOf, marked, roleOf, walk, type Block, type How } from "./blocks";
 import { checkLock, readBook, type Entry } from "./book";
 import { boldHeadings, chapter, holders, lettersIn, loose, scenes, takenBy, titleWords } from "./chapters";
 import { collector, type Converted } from "./collect";
 import { dropContents } from "./contents";
 import { isEnd, isStart, sourceLine } from "./gutenberg";
 import { languageOf, languageTag } from "./language";
-import { looksOf, preparePage } from "./page";
+import { layoutOf, looksOf, preparePage } from "./page";
 import { coverOf, drawing, picturesIn, type Pictures } from "./pictures";
 import type { Work } from "./steps";
 import { attr, parsePage, resolve, textIn, titleFromName } from "./xml";
@@ -63,7 +63,7 @@ export function depths(contents: Entry[], parts: Part[]): Map<Entry, number> {
 export async function epubToResult(zip: Zip, file: File, work: Work): Promise<Converted> {
   await checkLock(zip);
   const book = await readBook(zip), pics = picturesIn(zip), out = collector(work), total = book.files.length, lang = languageTag(book.lang);
-  const looks = looksOf((await Promise.all(book.styles.slice(0, 20).map((s) => textIn(zip, s)))).join("\n"));
+  const css = (await Promise.all(book.styles.slice(0, 20).map((s) => textIn(zip, s)))).join("\n"), looks = looksOf(css);
   const number = new Map(book.files.map((f, i) => [f, i + 1]));
   const place = (n: number, id: string) => (id && id !== FILE ? `c${n}-${id.replace(/[^\p{L}\p{N}_.:-]+/gu, "_")}` : `c${n}`);
   // Contents with a single line ("Start"), or that only name files, say nothing about the chapters.
@@ -71,13 +71,16 @@ export async function epubToResult(zip: Zip, file: File, work: Work): Promise<Co
   const places = new Set(contents.map((e) => place(number.get(e.path) ?? 0, e.hash))), titles = new Set(contents.map((e) => titleWords(e.title).join(" ")));
   const name = titleWords(book.title).join(" "), known = new Set(titleWords(`${book.title} ${book.people} ${book.publisher} by a an and the novel story written edited translated illustrated`));
   const parts: Part[] = [], late: Part[] = [];
-  let begun = false, over = false;
+  // Chapters the contents name that turn out to have nothing in them count as missing too.
+  let begun = false, over = false, missing = book.missing;
 
   for (const [i, path] of book.files.entries()) {
     work.say(`Chapter ${i + 1} of ${total}`, i + 1, total);
     if (over || path === book.contentsPage) continue;
     const page = parsePage(await textIn(zip, path)), n = i + 1;
     await work.step();
+    // Before anything is taken off it: notices and lists of contents that are left out on purpose are not missing.
+    const blank = !/\p{L}/u.test(page.body.textContent ?? "") && !page.querySelector("img, svg");
     preparePage(page);
     const pictures = await picturesOn(page, path, pics), id = (s: string) => place(n, s);
     const how: How = {
@@ -86,16 +89,20 @@ export async function epubToResult(zip: Zip, file: File, work: Work): Promise<Co
         const at = resolve(path, href), to = at && number.get(zip.find(at.path));
         return to ? `#${place(to, at.hash)}` : at || !/^(https?|mailto):/i.test(href.trim()) ? "" : href.trim();
       },
-      ...looks,
+      // A page may bring style rules of its own.
+      ...looks, layout: layoutOf([css, ...[...page.querySelectorAll("style")].map((s) => s.textContent)].join("\n")),
     };
     let blocks: Block[] = [];
-    for (const b of walk(page.body, how, [FILE])) { blocks.push(b); if (blocks.length % 25 === 0) await work.step(); }
+    // A whole file of the book can be in another language than the rest.
+    const own = langOf(page.body, how) ?? langOf(page.documentElement, how);
+    for (const b of walk(page.body, how, [FILE])) { blocks.push(marked(b, own, how)); if (blocks.length % 25 === 0) await work.step(); }
     const start = blocks.findIndex((b) => isStart(b.text)), end = blocks.findIndex((b) => isEnd(b.text));
     if (end >= 0) { over = true; blocks = blocks.slice(0, end); }
     blocks = scenes(dropContents(blocks.slice(start + 1), places, titles));
     if (!contents.length) boldHeadings(blocks);
     const letters = lettersIn(blocks), shown = blocks.filter((b) => b.html.includes("<img")), entries = contents.filter((e) => e.path === path), names = `${path} ${roleOf(page.body)} ${entries[0]?.title ?? ""}`;
     const isCover = i < 5 && (/cover|title/i.test(names) || shown.every((b) => b.html.includes(`data-asset="${escAttr(book.cover)}"`)));
+    if (blank && entries.length) missing++;
     if (!letters && (!shown.length || isCover)) continue;
     // A title page says what stands above the text anyway.
     if (!begun && letters && letters < 500 && i < 8 && titleWords(blocks.map((b) => b.text).join(" ")).every((w) => known.has(w))) continue;
@@ -122,7 +129,10 @@ export async function epubToResult(zip: Zip, file: File, work: Work): Promise<Co
     result: {
       title: book.title || titleFromName(file.name), author: book.author, siteName: book.publisher, published: book.published, url: "", html: filled, text, words,
       leadImage: book.cover ? await coverOf(zip, book.cover) : "", previewOnly: false, extractor: "epub", lang: languageOf(book.lang, text) || undefined,
-      notes: lost ? [lost === 1 ? "One picture couldn’t be shown, so it was left out." : `${lost} pictures couldn’t be shown, so they were left out.`] : [],
+      notes: [
+        ...(missing ? [missing === 1 ? "One chapter is missing in this file." : `${missing} chapters are missing in this file.`] : []),
+        ...(lost ? [lost === 1 ? "One picture couldn’t be shown, so it was left out." : `${lost} pictures couldn’t be shown, so they were left out.`] : []),
+      ],
     },
     summary: book.summary, tags: book.tags, genre: book.fiction ? "Fiction" : "", left,
   };

@@ -4,7 +4,7 @@ import { useId, useMemo, type ReactNode } from "react";
 import { hideGap, nextLabel } from "../../lib/recall";
 import { AiBy, AiProblem, AiWait } from "../../ui/AiTask";
 import { CardFace, GradeButtons } from "../../ui/practice/CardFace";
-import { gapsOf, sentenceOf, suggested, verdictOf } from "../../ui/practice/grade";
+import { gapsOf, sentenceOf, suggested, verdictOf, oneWayOn } from "../../ui/practice/grade";
 import { join, mentions, tongueOf } from "../../lib/teach";
 import { ActionsHint } from "../actions/ActionsHint";
 import { useReader } from "../reader";
@@ -124,7 +124,7 @@ export function Question({ c, onLook }: TurnProps) {
       {round.shown && (q.at || card.highlightId || sentenceOf(card)) && <See onClick={() => onLook(q)} />}
       <p className="sr" role="status">{card.kind === "cloze" && !round.shown ? hideGap(card.front).replace(/_____/g, "(missing words)") : ""}</p>
       {due && round.shown ? (
-        <Foot><GradeButtons main={suggested(verdict)} when={(g) => nextLabel(card, g, Date.now(), settings.recall.plan)} onGrade={(g) => { if (!tooSoon()) void c.grade(g); }} /></Foot>
+        <Foot><GradeButtons one={oneWayOn(card, settings.recall.plan, !!round.onceMore)} main={suggested(verdict)} when={(g) => nextLabel(card, g, Date.now(), settings.recall.plan)} onGrade={(g) => { if (!tooSoon()) void c.grade(g); }} /></Foot>
       ) : !round.shown ? (
         // Trying comes first: for a gap, and for a choice, the way to the answer is the quiet one until something was typed.
         <Foot><button type="button" className={`rx-btn${(card.kind === "cloze" ? tried : card.kind !== "quiz") ? " is-main" : ""}`} data-main onClick={then(() => c.show())}>{tried ? "Check it" : due || open ? "Show the answer" : "Show me"}{!open && <Key>{card.kind === "cloze" ? "Enter" : "Space"}</Key>}</button></Foot>

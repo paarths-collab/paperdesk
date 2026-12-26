@@ -34,21 +34,42 @@ export interface SheetProps {
   className?: string;
   /** Runs when it is closed by the person (×, Esc, a press outside), before it goes. */
   onClose?(): void;
+  /** For a sheet that holds typed words: asked by every way of closing it; false keeps it open. */
+  mayClose?(): boolean;
   children: ReactNode;
 }
 
 /** Shown while reader.sheet is its id. The element that should get focus first can say data-first. */
-export function Sheet({ id, title, lead, at = "middle", footer, className = "", onClose, children }: SheetProps) {
+export function Sheet({ id, title, lead, at = "middle", footer, className = "", onClose, mayClose, children }: SheetProps) {
   const { sheet, setSheet } = useReader();
   const open = sheet === id, box = useFocusInside(open), name = useId();
+  const close = () => { if (mayClose && !mayClose()) return; onClose?.(); setSheet(null); };
+  // With words to lose, keys are heard here even when the focus has slipped out of the sheet (a pressed button that goes
+  // away leaves it on the page): Esc still asks, and no other key reaches the reader, whose shortcuts would put another
+  // sheet in this one's place unasked. Tab is left to the browser, and so are its own shortcuts.
+  const escape = useRef(close), guarded = open && !!mayClose;
+  escape.current = close;
+  useEffect(() => {
+    if (!guarded) return;
+    const on = (e: KeyboardEvent) => {
+      if (e.key === "Tab" || box.current?.contains(e.target as Node)) return;
+      e.stopPropagation(); // without preventDefault the browser still does its part: reload, zoom, pressing a button
+      if (e.key === "Escape") { e.preventDefault(); escape.current(); }
+    };
+    window.addEventListener("keydown", on, true);
+    return () => window.removeEventListener("keydown", on, true);
+  }, [guarded, box]);
   if (!open) return null;
-  const close = () => { onClose?.(); setSheet(null); };
   return (
-    <div className={`rx-scrim at-${at}`} role="presentation" onPointerDown={(e) => { if (e.target === e.currentTarget) close(); }}>
+    <div className={`rx-scrim at-${at}`} role="presentation" onPointerDown={(e) => {
+      if (e.target !== e.currentTarget) return;
+      if (mayClose) e.preventDefault(); // the focus stays in the field when the answer is no
+      close();
+    }}>
       <div
         ref={box} className={`rx-sheet ${className}`} role="dialog" aria-modal="true" aria-labelledby={name} tabIndex={-1}
         // The page behind it doesn't hear keys: J must not scroll it, H must not highlight.
-        onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Escape") close(); else trapTab(box.current, e); }}
+        onKeyDown={(e) => { e.stopPropagation(); if (e.key === "Escape") { e.preventDefault(); close(); } else trapTab(box.current, e); }}
       >
         <div className="rx-top">
           <div><h2 id={name}>{title}</h2>{lead && <p>{lead}</p>}</div>

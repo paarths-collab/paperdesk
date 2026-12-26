@@ -10,7 +10,7 @@ import { Icon } from "../icons";
 import { toast } from "../toast";
 import { CardFace, GradeButtons } from "./CardFace";
 import { EditCard } from "./EditCard";
-import { ANSWERS, optionsOf, quizOf, suggested, verdictOf } from "./grade";
+import { ANSWERS, oneWayOn, optionsOf, quizOf, suggested, verdictOf } from "./grade";
 import { linkOf, placeOf, takeBack } from "./shelf";
 import { answered, cardNow, changed, putOff, takenOut, tally, vanished, type Sitting } from "./sitting";
 import { aloudOn, canSpeak, langFor, setAloud, spoken, useVoice } from "./speak";
@@ -37,6 +37,7 @@ interface Props { sitting: Sitting; settings: Settings; onChange(s: Sitting): vo
 export function Asking({ sitting: s, settings, onChange, onStop }: Props) {
   const card = cardNow(s)!, item = s.items[card.docId], { at, of } = tally(s), plan = settings.recall.plan;
   const quiz = card.kind === "quiz" ? quizOf(card) : null, onceMore = s.twice.includes(card.id), last = s.steps.at(-1);
+  const one = oneWayOn(card, plan, onceMore);
   const turn = `${card.id}:${s.steps.length}`, lang = langFor(card.front, item?.lang);
   const [editing, setEditing] = useState(false), [aloud, setOn] = useState(aloudOn);
   const box = useRef<HTMLElement>(null), working = useRef(false), shownAt = useRef(0), spent = useSpent(turn), voice = useVoice(settings.voice);
@@ -91,7 +92,7 @@ export function Asking({ sitting: s, settings, onChange, onStop }: Props) {
     if (editing || el?.closest("input, textarea, select, [contenteditable], [role='dialog'], [role='menu']")) return;
     let act: (() => void) | undefined;
     if (key === " " || key === "enter") act = s.shown || (!mouse && el?.closest("button, a, summary")) ? undefined : () => show();
-    else if (s.shown && ANSWERS[n]) act = () => { if (!quiz || !tooSoon()) void grade(ANSWERS[n][0]); }; // the same keys pick an option
+    else if (s.shown && ANSWERS[n]) act = () => { if (!quiz || !tooSoon()) void grade(one && n ? "good" : ANSWERS[n][0]); }; // the same keys pick an option
     else if (!s.shown && quiz && quiz.options[n]) act = () => show([optionsOf(card, quiz)[n]]);
     else act = { u: () => void undo(), e: () => setEditing(true), arrowright: later }[key];
     if (act) { e.preventDefault(); act(); }
@@ -132,7 +133,7 @@ export function Asking({ sitting: s, settings, onChange, onStop }: Props) {
       <footer className="pr-foot">
         {s.shown ? <>
           <p className="muted" aria-hidden="true">How well did you know it?</p>
-          <GradeButtons main={suggested(verdictOf(card, s.tried))} onGrade={(g) => { if (!tooSoon()) void grade(g); }} when={(g) => (g === "again" ? "today" : nextLabel(card, g, Date.now(), plan))} />
+          <GradeButtons one={one} main={suggested(verdictOf(card, s.tried))} onGrade={(g) => { if (!tooSoon()) void grade(g); }} when={(g) => (g === "again" ? "today" : nextLabel(card, g, Date.now(), plan))} />
         </> : <button className={`btn pr-go${quiz ? "" : " primary"}`} type="button" aria-keyshortcuts="Space" onClick={() => show()}>Show the answer<kbd aria-hidden="true">Space</kbd></button>}
       </footer>
       {editing && <EditCard card={card} onSaved={keep} onClose={() => setEditing(false)} />}

@@ -36,6 +36,45 @@ function endOfCode(s: string, i: number): number {
   return -1;
 }
 
+/** A web address, or a Markdown link to one: not part of a formula. "E[X](t)" is neither. */
+const LINKED = /:\/\/|\]\((?:[#/.<]|mailto:|www\.|[^\s()]*(?:\/|\.(?:html?|md)\b))/;
+/** Emphasis around a word, which a formula with no more to show than "=" doesn't have. */
+const STRESSED = /(?<![\p{L}\p{N}])(\*{1,2}|_{1,2})\p{L}[^*]*?\1(?![\p{L}\p{N}])/u;
+/** "^" or "_" between a base and what is raised or lowered; in "_sic_" it is emphasis. */
+const SCRIPTED = /[\p{L}\p{N})}\]|'][\^_][\p{L}\p{N}{(\\*+-]/u;
+/** Bold words or a link, which no formula in "$…$" holds: the signs around them are two sums of money. */
+const WORDED = /(?<=\s)(\*\*|__)\p{L}[^*_]*\1(?![\p{L}\p{N}])/u;
+/** Is what "\(…\)" or "\[…\]" holds written in TeX? Some programs write every bracket with a backslash, also around links ("\[[1](…)\]") and escaped names ("link\_name"). */
+function isTex(held: string): boolean {
+  // Code and the names of notes say nothing about it.
+  const s = held.replace(/`[^`]+`|\[\^[^\]\s]+\]/g, "");
+  if (LINKED.test(s)) return false;
+  if (/\\[A-Za-z]/.test(s)) return true;
+  const signs = s.replace(/\\./g, "");
+  return SCRIPTED.test(signs) || (signs.includes("=") && !STRESSED.test(signs));
+}
+
+/** Where the formula in TeX that starts at `i` ends, or -1. In "$…$" no space stands inside the signs, so that sums of money stay words ("US$7" opens none); "\(…\)" needs a sign only TeX uses. */
+function endOfMath(s: string, i: number): number {
+  if (s.startsWith("$$", i)) { const end = s.indexOf("$$", i + 2); return end > i + 2 ? end + 2 : -1; }
+  if (s[i] === "$") {
+    if (/[\s$]/.test(s[i + 1] ?? " ") || /[A-Za-z]/.test(s[i - 1] ?? "")) return -1;
+    for (let k = i + 1; k < s.length; k++) {
+      if (s[k] === "\\") k++;
+      else if (s[k] === "$") {
+        const held = s.slice(i + 1, k);
+        // Only a Latin letter behind it speaks against a formula: Chinese, Japanese and Korean words follow one without a space.
+        return !SPACE.test(s[k - 1]) && !/[\p{Script=Latin}\p{N}]/u.test(s[k + 1] ?? "") && !WORDED.test(held) && !LINKED.test(held) ? k + 1 : -1;
+      }
+    }
+    return -1;
+  }
+  const open = s[i + 1];
+  if (s[i] !== "\\" || (open !== "(" && open !== "[")) return -1;
+  const end = s.indexOf(open === "(" ? "\\)" : "\\]", i + 2);
+  return end > 0 && isTex(s.slice(i + 2, end)) ? end + 2 : -1;
+}
+
 /** Where the bracket that opens at `i` closes, or -1. */
 function closing(s: string, i: number): number {
   let depth = 0;
@@ -125,6 +164,10 @@ export function inline(s: string, around: Around, inLink = false): string {
 
   while (i < s.length) {
     const c = s[i], next = s[i + 1] ?? "";
+    // Formulas stay as they were typed: their backslashes, stars and underscores aren't marks.
+    const math = c === "$" || c === "\\" ? endOfMath(s, i) : -1;
+    if (math > 0) { const tex = s.slice(i, math), shown = /^(\$\$|\\\[)/.test(tex); put(escText(tex).replace(/\n/g, shown ? "<br>" : " "), math); continue; }
+    if (c === "$" && next === "$") { words += "$$"; i += 2; continue; }
     if (c === "\\" && (next === "\n" || CAN_ESCAPE.test(next))) { if (next === "\n") put("<br>", i + 2); else { words += next; i += 2; } continue; }
     if (c === "\n") { const breaks = / {2,}$/.test(words); words = words.trimEnd(); if (breaks) put("<br>", i + 1); else { words += " "; i++; } continue; }
     if (c === "`") {

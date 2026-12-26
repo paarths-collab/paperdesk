@@ -11,6 +11,7 @@ import { useKitEvent, useReader, useReaderEvent } from "../reader";
 import { knownMeaning } from "./define";
 import { hideMarks, marksHidden } from "./hide";
 import { bringBack, keepIt, make, rowIds, takeBack, type Made, type Outcome } from "./made";
+import { highlightStored, whenStored } from "../highlightSaves";
 import { passageOf, type Passage } from "./make";
 import { stillNew } from "./said";
 
@@ -107,11 +108,16 @@ export function useEffects(open: OpenMade): void {
     // Said at once: what a button says after highlighting ("Added to your notepad") may take its place.
     if (type === "add" && !makes && !h.note) quiet(does, type);
     if (does === "confusing") offer(h);
-    next(async () => {
+    // A highlight that isn't stored yet makes nothing: its card or action waits until it is.
+    const job = async () => {
       const went = type === "update" ? await take(h).catch((): Made => ({})) : {};
       if (type === "update" && !makes && !thingOf(went)) quiet(does, type);
       try { tell(h, p, went, does && makes ? await make(h, does, p, r.doc.title, (q) => knownMeaning(h.docId, q)) : {}, type === "add" && !!h.note); }
       catch (e) { say(`The highlight is there, but ${NAME[does === "action" ? "task" : "card"]} couldn’t be made. ${e instanceof Error ? e.message : ""}`.trim(), undefined, true); }
+    };
+    next(async () => {
+      if (await highlightStored(h.id)) await job();
+      else whenStored(h.id, () => next(job));
     });
   };
   useKitEvent("op", onOp);

@@ -57,6 +57,16 @@ describe("textToItem", () => {
     expect(heads(await html(text))).toEqual(["h2 CHAPTER I", "h3 THE SECOND LETTER", "h2 CHAPTER II"]);
   });
 
+  it("takes chapters numbered in words, and a story named in capitals right above its text", async () => {
+    for (const names of [["अध्याय एक", "अध्याय दो", "अध्याय तीन"], ["Kapitel Eins", "Kapitel Zwei", "Kapitel Drei"], ["Fünftes Kapitel", "Sechstes Kapitel", "Siebtes Kapitel"]]) {
+      expect(heads(await html(names.flatMap((n, i) => [n, wrap(P(i + 1))]).join("\n\n")))).toEqual(names.map((n) => `h2 ${n}`));
+    }
+    const stories = ["Some words first.", "THE SISTERS", wrap(P(1)), wrap(P(4)), wrap(P(5)), "AN ENCOUNTER", wrap(P(2)), wrap(P(6)), wrap(P(7)), "EVELINE", wrap(P(3)), wrap(P(8)), wrap(P(9))].join("\n\n");
+    expect(heads(await html(stories)).map((h) => h.slice(3))).toEqual(["THE SISTERS", "AN ENCOUNTER", "EVELINE"]);
+    // Three short lines that only happen to mention a chapter are not three chapters.
+    expect(heads(await html([wrap(P(1)), "The last chapter", wrap(P(2)), "A new chapter?", wrap(P(3))].join("\n\n")))).toEqual([]);
+  });
+
   it("joins lines of uneven length, and one row of stars is enough", async () => {
     const uneven = (s: string) => s.split(" ").reduce((a, w) => { const last = a.length - 1; if ((a[last] + " " + w).length > 66 + ((a.length * 7) % 10)) a.push(w); else a[last] += (a[last] ? " " : "") + w; return a; }, [""]).join("\n"), stars = "*    *    *    *";
     const out = await html([uneven(P(1)), stars, stars, stars, uneven(P(2)), uneven(P(3))].join("\n\n"));

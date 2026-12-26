@@ -109,7 +109,12 @@ export function normalizeKept(x: unknown): Kept {
 }
 
 export interface StudyRows { cards: Card; tasks: Task; sessions: Session; bookmarks: Bookmark; feeds: Feed; presets: Preset; kept: Kept }
+/** The row tidied, with the fields this version doesn't know (a later one wrote them) carried along unchanged. */
+const whole = <T extends object>(tidy: (x: unknown) => T) => (x: unknown): T => {
+  const out = tidy(x);
+  return { ...out, ...Object.fromEntries(Object.entries(obj(x)).filter(([k]) => !(k in out))) };
+};
 const NORMALIZE: { [T in StudyTable]: (x: unknown) => StudyRows[T] } = {
-  cards: normalizeCard, tasks: normalizeTask, sessions: normalizeSession, bookmarks: normalizeBookmark, feeds: normalizeFeed, presets: normalizePreset, kept: normalizeKept,
+  cards: whole(normalizeCard), tasks: whole(normalizeTask), sessions: whole(normalizeSession), bookmarks: whole(normalizeBookmark), feeds: whole(normalizeFeed), presets: whole(normalizePreset), kept: whole(normalizeKept),
 };
 export const normalizeStudy = <T extends StudyTable>(table: T, row: unknown): StudyRows[T] => NORMALIZE[table](row);

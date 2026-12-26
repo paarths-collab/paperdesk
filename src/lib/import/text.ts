@@ -1,6 +1,6 @@
 // Plain text → a reading item. There are no headings or paragraphs in it, only lines: text-lines.ts puts those back
 // together, text-headings.ts finds the chapters. Books from Project Gutenberg lose their notice and licence.
-import { nameAfterBy } from "../extract/byline";
+import { leadingName, mayBeByline, nameAfterBy } from "../extract/byline";
 import { flat } from "../extract/text";
 import { blockHtml, escText, GAP, SAME_IDS, whole, type Block } from "./blocks";
 import { loose, scenes, titleWords } from "./chapters";
@@ -18,14 +18,24 @@ import { titleFromName } from "./xml";
 const GREETING = /^(dear|hi|hello|hey|good (morning|afternoon|evening)|liebe[rs]?|hallo|sehr geehrte[rs]?|chère?s?|bonjour|querid[oa]s?|hola|car[oai]|ciao|प्रिय|नमस्ते|नमस्कार)(?![\p{L}\p{M}])/iu;
 
 /** Who wrote it and what it is called, from the first lines. Lines that say nothing else are taken out. */
-function nameOf(parts: Part[], file: File): { title: string; author: string; parts: Part[] } {
+function nameOf(parts: Part[], file: File, lang: string): { title: string; author: string; parts: Part[] } {
   const said = (name: string) => { for (const p of parts.slice(0, 4)) for (const l of p.group.lines) { const m = new RegExp(`^${name}:\\s*(.+)$`, "i").exec(l.trim()); if (m) return { value: flat(m[1]), part: p }; } return null; };
   const title = said("title"), author = said("author");
   if (title) return { title: title.value, author: author?.value ?? "", parts: parts.filter((p) => !(p === title.part && p.group.lines.every((l) => /^\w+:/.test(l.trim())))) };
   const [first, second] = parts, line = flat(first?.group.lines[0]), fromName = titleFromName(file.name), single = first?.group.lines.length === 1, sure = first?.kind === "h" && (first.found.sure || first.found.n > 0) && !/^={3,}$/.test(first.group.lines[1]?.trim() ?? "");
-  const by = nameAfterBy(first?.group.lines[1] ?? "") || (single && second?.group.lines.length === 1 ? nameAfterBy(second.group.lines[0]) : "");
-  if (!line || sure || !isTitleLine(line) || (!single && !by && first.kind !== "h")) return { title: fromName, author: "", parts };
-  return { title: line, author: flat(by), parts: GREETING.test(line) ? parts : parts.slice(by && single ? 2 : 1) };
+  const under = first?.group.lines[1] ?? "", pair = first?.group.lines.length === 2;
+  let by = nameAfterBy(under, lang) || (single && second?.group.lines.length === 1 ? nameAfterBy(second.group.lines[0], lang) : "");
+  // A next line that goes on in small letters makes it a verse. In a title and one more line, a job isn't part of the name.
+  if (!single && /^\s*\p{Ll}/u.test(first?.group.lines[2] ?? "")) by = "";
+  if (pair && /,.*\b(writer|editor|reporter|correspondent|columnist|contributor|translator|professor|critic)\b/i.test(by)) by = "";
+  const loose = !by && pair ? leadingName(under, lang) : null, name = by || loose?.name || "";
+  if (!line || sure || !isTitleLine(line) || (!single && !name && first.kind !== "h")) return { title: fromName, author: "", parts };
+  // Several such lines near the top say who wrote which piece: then they all stay, and nobody wrote the whole.
+  const several = parts.slice(0, 10).flatMap((p) => p.group.lines.slice(0, 2)).filter((l) => mayBeByline(l, lang)).length > 1;
+  // Only the title and the author's line leave; a line that says more than the name stays with what is under it.
+  const takes = !several && !!name && (!!by || !!loose?.whole), rest = single ? [] : first.group.lines.slice(takes ? 2 : 1);
+  const kept: Part[] = rest.length ? [{ kind: "lines", group: { ...first.group, lines: rest } }] : [];
+  return { title: line, author: several ? "" : flat(name), parts: GREETING.test(line) ? parts : [...kept, ...parts.slice(single && takes ? 2 : 1)] };
 }
 
 /** What stands above a Gutenberg text besides the text: its title and author once more, and who typed it. */
@@ -69,7 +79,7 @@ export async function textToItem(raw: string, file: File, work: Work): Promise<C
 
   const parts = outline(groups, each);
   await work.step();
-  const named = gutenberg?.title ? { title: gutenberg.title, author: gutenberg.author, parts: dropFront(parts, gutenberg.title, gutenberg.author) } : nameOf(parts, file);
+  const named = gutenberg?.title ? { title: gutenberg.title, author: gutenberg.author, parts: dropFront(parts, gutenberg.title, gutenberg.author) } : nameOf(parts, file, guessLanguage(text));
   const blocks: Block[] = [];
   for (const [i, p] of named.parts.entries()) {
     const before = named.parts[i - 1];

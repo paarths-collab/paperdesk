@@ -58,7 +58,10 @@ export function makeDeps() {
     return v;
   }
   const listDocs = vi.fn(async () => [] as Doc[]);
+  const hearts = new Set<string>();
   return {
+    listHearts: vi.fn(async () => [...hearts]),
+    setHeart: vi.fn(async (key: string, on: boolean) => { if (on) hearts.add(key); else hearts.delete(key); }),
     listDocs,
     docTitles: vi.fn(async () => (await listDocs()).map(({ id, title, noAi }) => ({ id, title, noAi }))),
     docFolders: vi.fn(async () => [] as Pick<Doc, "id" | "folderId">[]),
@@ -71,6 +74,7 @@ export function makeDeps() {
     allHighlights: vi.fn(async () => []),
     getSettings: vi.fn(async () => SETTINGS),
     setSettings: vi.fn(async (p: Partial<Settings>) => ({ ...SETTINGS, ...p })),
+    takeLook: vi.fn(async () => {}),
     DEFAULT_SETTINGS: SETTINGS,
     listFolders: vi.fn(async () => [] as Folder[]),
     createFolder: vi.fn(async (name: string, parentId = "") => makeFolder({ id: "f-new", name, parentId })),
@@ -98,7 +102,7 @@ export function makeDeps() {
     startSync: vi.fn(),
     syncNow: vi.fn(async () => {}),
     useSyncStatus: vi.fn(() => ({ state: "local" as const, lastSyncedAt: null })),
-    exportAll: vi.fn(async () => new Blob(["{}"], { type: "application/json" })),
+    exportFiles: vi.fn(async () => [new Blob(["{}"], { type: "application/json" })]),
     exportNotesMarkdown: vi.fn(async () => new Blob(["# Notes"], { type: "text/markdown" })),
     importAll: vi.fn(async () => ({ docs: 2, highlights: 3, notes: 1 })),
     fetchPage: vi.fn(async (url: string) => ({ html: "<html><body><p>x</p></body></html>", url })),

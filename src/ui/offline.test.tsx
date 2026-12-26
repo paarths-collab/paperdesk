@@ -4,7 +4,7 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("./deps", async () => (await import("./test-utils")).makeDeps());
 vi.mock("../lib/syncEngine", () => ({ synchronize: vi.fn(async () => { throw new TypeError("Failed to fetch"); }) }));
-vi.mock("../reader/reader", () => ({ useReader: () => ({ doc: { title: "A title", text: "Hello" }, api: null }) }));
+vi.mock("../reader/reader", () => ({ useReader: () => ({ doc: { title: "A title", text: "Hello" }, api: null, settings: { ai: { enabled: true, share: "all" } } }) }));
 import { OFFLINE_MESSAGE, resetAiUsageCache } from "../lib/ai";
 import { setAutoSync, startAutoSync, syncNow } from "../lib/autoSync";
 import { useAiHelp } from "../reader/aiHelp";

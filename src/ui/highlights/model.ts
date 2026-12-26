@@ -1,6 +1,6 @@
 // What the Highlights page shows: each highlight with its item, the filters (kept in the address, so Back and a
 // bookmark bring them back), and the order and headings of the list. No screen here, so it can be tested.
-import { DEFAULT_MEANINGS, MEANING_IDS, colorName, meaningOf, type Meanings } from "../../lib/meanings";
+import { DEFAULT_MEANINGS, MEANINGS, MEANING_IDS, labelOf, meaningOf, type Meanings } from "../../lib/meanings";
 import { canonColor } from "../../lib/palette";
 import { dayKey, dayStart, daysLater } from "../../lib/recall";
 import { fold, searchWords } from "../../lib/search";
@@ -24,15 +24,13 @@ export function rowsOf(list: Highlight[], items: ItemPlace[]): HlRow[] {
   });
 }
 
-/** The words for each meaning here. A name the person gave the colour in Settings comes first. */
-export const WORDS: Record<MeaningId, string> = { important: "Important", new: "New knowledge", confusing: "To clear up", idea: "Ideas", word: "Words", action: "To do" };
 const ORDER: MeaningId[] = ["important", "new", "confusing", "idea", "word", "action"];
 
 export interface Kind { key: string; label: string; does?: MeaningId; color: string }
-/** What a highlight of this colour is. Two colours with the same name and the same effect are one. */
+/** What a highlight of this colour is, by the name it has in the reader too. Two colours with the same name are one. */
 export function kindOf(color: string, meanings: Meanings): Kind {
-  const c = canonColor(color), does = meaningOf(c, meanings), own = meanings[c]?.label;
-  return { key: own ? `${does ?? c}:${own}` : does ?? c, label: own || (does ? WORDS[does] : colorName(c)), does, color: c };
+  const c = canonColor(color), label = labelOf(c, meanings);
+  return { key: MEANINGS.find((m) => m.label === label)?.id ?? (meanings[c]?.label ? `:${label}` : c), label, does: meaningOf(c, meanings), color: c };
 }
 /** The kinds in use, in the order of the filters. */
 export function kindsIn(rows: HlRow[], meanings: Meanings): Kind[] {

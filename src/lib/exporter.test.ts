@@ -1,10 +1,11 @@
 import "fake-indexeddb/auto";
-import { describe, it, expect, beforeEach } from "vitest";
+import { describe, it, expect, beforeEach, vi } from "vitest";
 import { db, setCurrentUser, type Revision } from "./db";
 import {
-  DEFAULT_SETTINGS, getDoc, getPosition, getSettings, listDocs, listHighlights, putHighlight, removeDoc, saveDoc, saveNote, setPosition, setSettings, updateDoc, type NewDoc,
+  DEFAULT_SETTINGS, getDoc, getPosition, getSettings, listDocs, listHighlights, putHighlight, removeDoc, saveDoc, saveNote, setPosition, setSettings, takeLook, updateDoc, type NewDoc,
 } from "./repo";
-import { exportAll, exportNotesMarkdown, htmlToText, importAll, importPrototype, prototypeSettings } from "./exporter";
+import { listHearts, setHeart } from "./hearts";
+import { checkBackup, exportAll, exportCopy, exportFiles, exportNotesMarkdown, htmlToText, importAll, importPrototype, prototypeSettings } from "./exporter";
 
 let n = 0;
 beforeEach(() => setCurrentUser(`exp-${Date.now()}-${n++}`));
@@ -18,6 +19,16 @@ const newDoc = (over: Partial<NewDoc> = {}): NewDoc => ({
 const fileOf = (data: unknown, name = "backup.json") => new File([typeof data === "string" ? data : JSON.stringify(data)], name, { type: "application/json" });
 
 describe("backup", () => {
+  it("brings the hearts on Home back into another library", async () => {
+    await setHeart("edition:alone", true);
+    await setHeart("doc:a", true);
+    await setHeart("doc:a", false);
+    const json = JSON.parse(await (await exportAll()).text());
+    setCurrentUser(`exp-hearts-${n++}`);
+    await importAll(fileOf(json));
+    expect(await listHearts()).toEqual(["edition:alone"]);
+  });
+
   it("round-trips docs, highlights, positions and settings into another library", async () => {
     const a = await saveDoc(newDoc());
     const b = await saveDoc(newDoc({ title: "Second", sourceKey: "url:b", kind: "pdf" }));
@@ -330,16 +341,147 @@ describe("safety snapshot before an import", () => {
     expect(JSON.parse(snaps[1].json).docs.some((d: any) => d.id === "sample-essay")).toBe(false); // ...so without the imported items
   });
 
-  it("does not block an import on a library too big to snapshot (and says so)", async () => {
+  it("does not block an import when no copy can be made (and says so)", async () => {
     const small = JSON.parse(await (await exportAll()).text());
-    await saveNote({ id: "huge", title: "Huge", text: "x".repeat(17 * 1024 * 1024), doc: { type: "doc", content: [] } });
+    const full = vi.spyOn(db().snapshots, "put").mockRejectedValue(Object.assign(new Error("full"), { name: "QuotaExceededError" }));
     const incoming = { ...small, docs: [{ ...newDoc({ title: "Incoming", sourceKey: "url:in" }), id: "incoming", addedAt: 1, openedAt: 0, progress: 0, done: false, updatedAt: 5, deleted: false }] };
     delete incoming.integrity;
     const res = await importAll(fileOf(incoming));
-    expect(res).toMatchObject({ docs: 1, warning: expect.stringMatching(/32 MB/) });
+    expect(res).toMatchObject({ docs: 1, warning: expect.stringMatching(/storage is full/) });
     expect((await getDoc("incoming"))?.title).toBe("Incoming");
     expect(await db().snapshots.count()).toBe(0);
     const proto = await importPrototype(fileOf(prototypeExport()), { sourceKeyForUrl: keyFor });
-    expect(proto).toMatchObject({ docs: 3, warning: expect.stringMatching(/32 MB/) });
-  }, 60_000);
+    expect(proto).toMatchObject({ docs: 3, warning: expect.stringMatching(/storage is full/) });
+    full.mockRestore();
+  });
+});
+
+describe("a backup brings the look back", () => {
+  /** A file from a browser where the person had set up their look. */
+  async function theirs() {
+    await setSettings({ mode: "dark", size: 23, font: { pocket: "dyslexic", studio: "dyslexic" }, modes: { ...DEFAULT_SETTINGS.modes, guide: "sentence", bionic: true } });
+    const file = fileOf(JSON.parse(await (await exportAll()).text()));
+    setCurrentUser(`look-${Date.now()}-${n++}`);
+    return file;
+  }
+
+  it("also after Skip setup, which stores only that the questions were seen", async () => {
+    const file = await theirs();
+    await setSettings({ setupAt: Date.now() });
+    expect(await db().settings.get("me")).toBeUndefined();
+    const r = await importAll(file);
+    expect(r.look).toBeUndefined();
+    expect(await getSettings()).toMatchObject({ mode: "dark", size: 23, font: { pocket: "dyslexic" }, modes: { guide: "sentence", bionic: true } });
+  });
+
+  it("keeps what was chosen here, takes the rest, and offers the other look", async () => {
+    const file = await theirs();
+    await setSettings({ size: 16, dim: 0.2 });
+    const r = await importAll(file);
+    expect(await getSettings()).toMatchObject({ size: 16, dim: 0.2, mode: "dark", modes: { guide: "sentence" } });
+    expect(r.look).toBeDefined();
+    await takeLook(r.look!);
+    expect(await getSettings()).toMatchObject({ size: 23, mode: "dark" });
+  });
+
+  it("leaves the row's time alone when only a choice that goes with the library changed", async () => {
+    await setSettings({ mode: "dark" });
+    const before = (await db().settings.get("me"))!;
+    await setSettings({ setupAt: 5 });
+    expect(await db().settings.get("me")).toEqual(before);
+    expect((await getSettings()).setupAt).toBe(5);
+  });
+});
+
+describe("what an import says", () => {
+  it("counts the items that lie in Trash here", async () => {
+    const a = await saveDoc(newDoc());
+    const file = fileOf(JSON.parse(await (await exportAll()).text()));
+    await removeDoc(a.id);
+    expect(await importAll(file)).toMatchObject({ docs: 0, inTrash: 1 });
+  });
+
+  it("counts the items whose larger pictures are only in an original file that isn't here", async () => {
+    await saveDoc(newDoc({ html: '<p>x</p><img data-asset="a1" alt="A map">' }));
+    const file = fileOf(JSON.parse(await (await exportAll()).text()));
+    setCurrentUser(`pictures-${Date.now()}-${n++}`);
+    expect(await importAll(file)).toMatchObject({ docs: 1, needFile: 1 });
+  });
+});
+
+describe("a library too large for one file", () => {
+  it("comes out in parts, and importing all the parts gives it back", async () => {
+    const ids: string[] = [];
+    for (const title of ["One", "Two", "Three"]) {
+      const d = await saveDoc(newDoc({ title, sourceKey: `url:${title}`, text: `${title} ${"words ".repeat(1000)}` }));
+      await putHighlight({ id: `h-${title}`, docId: d.id, color: "pink", note: title, start: 0, end: 3, text: title, prefix: "", suffix: "", created: 1, updatedAt: 0, deleted: false });
+      ids.push(d.id);
+    }
+    await saveNote({ id: "note", title: "Loose", text: "Loose", doc: { type: "doc" } });
+    expect((await exportFiles()).length).toBe(1);
+    const parts = await exportFiles(12_000);
+    expect(parts.length).toBeGreaterThan(1);
+    setCurrentUser(`parts-${Date.now()}-${n++}`);
+    for (const [i, part] of parts.entries()) {
+      const data = JSON.parse(await part.text());
+      // Each part is complete by itself: an item comes with what belongs to it.
+      for (const d of data.docs) expect(data.highlights.map((h: any) => h.docId)).toContain(d.id);
+      await importAll(new File([part], `part-${i}.json`));
+    }
+    expect((await listDocs()).map((d) => d.title).sort()).toEqual(["One", "Three", "Two"]);
+    for (const id of ids) expect(await listHighlights(id)).toHaveLength(1);
+    expect((await db().notes.get("note"))?.text).toBe("Loose");
+  });
+});
+
+describe("a backup of many rows", () => {
+  it("is made of a few pieces, not a Blob for every row, which stops the page in a large library", async () => {
+    for (let i = 0; i < 300; i++) await putHighlight({ id: `h${i}`, docId: `d${i % 7}`, color: "pink", note: "é", start: 0, end: 3, text: "abc", prefix: "", suffix: "", created: 1, updatedAt: 0, deleted: false });
+    // More than one piece holds, so that pieces have to be joined again.
+    for (let i = 0; i < 3; i++) await saveNote({ id: `n${i}`, title: `n${i}`, text: "x".repeat(600_000), doc: { type: "doc" } });
+    const Real = Blob;
+    let made = 0;
+    vi.stubGlobal("Blob", class extends Real { constructor(parts?: BlobPart[], options?: BlobPropertyBag) { super(parts, options); made++; } });
+    const file = await exportAll();
+    const copy = await exportCopy();
+    vi.unstubAllGlobals();
+    expect(made).toBeLessThan(10);
+    for (const json of [await file.text(), copy.json]) {
+      const data = JSON.parse(json);
+      await checkBackup(data);
+      expect([data.highlights.length, data.notes.length]).toEqual([300, 3]);
+    }
+    expect(copy.size).toBe(new Real([copy.json]).size);
+  });
+});
+
+describe("fields of other versions", () => {
+  it("keeps a field this version doesn't know through export and import", async () => {
+    const a = await saveDoc(newDoc());
+    await db().docs.update(a.id, { later: "field" } as never);
+    await putHighlight({ id: "h1", docId: a.id, color: "pink", note: "", start: 0, end: 5, text: "Small", prefix: "", suffix: "", created: 11, updatedAt: 0, deleted: false, later: 2 } as never);
+    const backup = await exportAll();
+    setCurrentUser(`exp-later-${Date.now()}`);
+    await importAll(new File([await backup.text()], "backup.json"));
+    expect(await db().docs.get(a.id)).toMatchObject({ later: "field" });
+    expect(await db().highlights.get("h1")).toMatchObject({ later: 2 });
+  });
+
+  it("leaves the lock and the tags when a newer row from an older version's backup says nothing of them", async () => {
+    const a = await saveDoc(newDoc());
+    await updateDoc(a.id, { noAi: true });
+    await putHighlight({ id: "h1", docId: a.id, color: "pink", note: "", tags: ["exam"], start: 0, end: 5, text: "Small", prefix: "", suffix: "", created: 11, updatedAt: 0, deleted: false });
+    const data = JSON.parse(await (await exportAll()).text());
+    delete data.integrity;
+    delete data.docs[0].noAi;
+    delete data.highlights[0].tags;
+    data.docs[0].updatedAt = Date.now();
+    data.highlights[0].updatedAt = Date.now();
+    await new Promise((r) => setTimeout(r, 2));
+    await db().docs.update(a.id, { updatedAt: 1 });
+    await db().highlights.update("h1", { updatedAt: 1 });
+    await importAll(fileOf(data));
+    expect((await db().docs.get(a.id))!.noAi).toBe(true);
+    expect((await db().highlights.get("h1"))!.tags).toEqual(["exam"]);
+  });
 });

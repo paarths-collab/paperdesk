@@ -52,13 +52,14 @@ export function TryIt({ now, answers, change, next }: StepProps) {
   return (
     <>
       <p className="setup-lead">This is how a page will look. Switch off what you don’t like.</p>
-      <Preview settings={withAnswers(now, answers)} />
       <div className="setup-aids">
         {aidsFor(answers.needs, now).map((a) => {
           const on = answers.aids[a.id] ?? a.on;
           return <button key={a.id} type="button" aria-pressed={on} onClick={() => change({ aids: { ...answers.aids, [a.id]: !on } })}><span>{aidName(a.id, answers.needs, now)}</span><i className="switch" /></button>;
         })}
       </div>
+      {/* Under the switches: on a small phone the sample would push them behind the Next button. */}
+      <Preview settings={withAnswers(now, answers)} />
       <Next onClick={next} />
     </>
   );

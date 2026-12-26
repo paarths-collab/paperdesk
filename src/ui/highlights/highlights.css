@@ -66,6 +66,13 @@
 .ui .hl-draft { display: inline-flex; align-items: center; gap: 6px; min-height: 38px; cursor: pointer; }
 .ui .hl-draft input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 @media (min-width: 640px) { .ui .hl-foot { bottom: 24px; left: calc(50% + var(--side) / 2); max-width: calc(100vw - var(--side) - 32px); } }
+/* What the keyboard is on is scrolled clear of the bar too; in a very small window the bar stands at the end of the list. */
+:root:has(.ui .hl-foot) { scroll-padding-bottom: 96px; }
+@media (max-width: 639.98px) { :root:has(.ui .hl-foot) { scroll-padding-bottom: calc(212px + env(safe-area-inset-bottom)); } }
+@media (max-width: 639.98px) and (max-height: 480px) {
+  .ui .hl-foot { position: static; transform: none; width: auto; max-width: none; margin-top: 14px; }
+  :root:has(.ui .hl-foot) { scroll-padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+}
 
 /* Dialogs */
 .ui .hl-said { margin: 0 0 12px; padding-left: 10px; border-left: 3px solid var(--rule); font-family: var(--read-font); color: var(--muted); overflow-wrap: anywhere; }

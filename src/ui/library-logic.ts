@@ -1,10 +1,13 @@
 import { inMinutes } from "../lib/reading";
-import { around, fold, findPlaces, itemWords, searchWords } from "../lib/search";
+import { around, fold, findPlaces, itemWords, searchWords, type Place } from "../lib/search";
 import type { Doc, Highlight } from "../lib/types";
 
 export type Status = "unread" | "reading" | "finished";
-export const statusOf = (d: Pick<Doc, "done" | "progress">): Status =>
-  d.done || d.progress > 0.97 ? "finished" : d.progress > 0.02 ? "reading" : "unread";
+/** This many words read is a start, even when it is hardly a hundredth of a long book. */
+const STARTED = 200;
+/** The one answer to "is this under way?", for Home, the Library, Explore, an item's page and the app's icon. */
+export const statusOf = (d: Pick<Doc, "done" | "progress"> & Partial<Pick<Doc, "words">>): Status =>
+  d.done || d.progress > 0.97 ? "finished" : d.progress > 0.02 || d.progress * (d.words ?? 0) >= STARTED ? "reading" : "unread";
 
 export const kindLabel = (k: Doc["kind"]) =>
   k === "book" ? "Book" : k === "pdf" ? "PDF" : k === "web-summary" ? "Web summary (AI)" : "Article";
@@ -60,16 +63,23 @@ export function matchDoc(d: Doc, f: Filters, inside?: string): Match | null {
   if (f.status !== "any" && statusOf(d) !== f.status) return null;
   if (f.genre !== "all" && d.genre !== f.genre) return null;
   const words = searchWords(f.q);
-  const summary = d.summary ? [{ text: d.summary, mark: false }] : [];
-  if (!words.length) return { snippet: summary };
+  if (!words.length) return { snippet: d.summary ? [{ text: d.summary, mark: false }] : [] };
   const about = itemWords(d);
   const body = (d.text || "").replace(/\s+/g, " "), folded = fold(body);
   if (!words.every((w) => about.includes(w) || folded.includes(w))) return inside === undefined ? null : { snippet: markPieces(inside, words) };
   // Show where the words appear in the text.
   const here = words.filter((w) => folded.includes(w) && !about.includes(w));
   const [at] = here.length ? findPlaces(folded, here, 1) : [];
-  if (at) { const x = around(body, at, 70, 140); return { snippet: markPieces(x.before + x.match + x.after, words) }; }
-  return { snippet: summary.length ? markPieces(d.summary, words) : [] };
+  if (at) return { snippet: fromFind(body, at, words) };
+  const summary = fold(d.summary || "");
+  const [told] = findPlaces(summary, words.filter((w) => summary.includes(w)), 1);
+  return { snippet: told ? fromFind(d.summary, told, words) : markPieces(d.summary || "", words) };
+}
+
+/** The passage from a few words before the find: a phone shows two short lines, and the find has to be in them. */
+function fromFind(text: string, at: Place, words: string[]): Piece[] {
+  const x = around(text, at, 24, 150);
+  return markPieces(x.before + x.match + x.after, words);
 }
 
 export function sortDocs(rows: Doc[], sort: Filters["sort"]): Doc[] {
@@ -109,15 +119,9 @@ export function articleLink(s: string): boolean {
   }
 }
 
-/** Removing keeps highlights and notes: adding the same link or file again brings them back. */
-export function removeQuestion(d: Doc, highlights: number): string {
-  const q = `Remove “${d.title}” from your library?`;
-  if (!highlights) return q;
-  if (d.sourceKey.startsWith("url:")) return `${q} Your highlights and notes are kept: add the same link again and they come back.`;
-  if (d.sourceKey.startsWith("pdf:")) return `${q} Your highlights and notes are kept: upload the same PDF again and they come back.`;
-  if (d.sourceKey.startsWith("file:")) return `${q} Your highlights and notes are kept: upload the same file again and they come back.`;
-  return `${q} Its highlights and notes won’t come back if you add it again later.`;
-}
+/** Removing moves the item to Trash with everything made from it, and the question says so. */
+export const removeQuestion = (d: Doc): string =>
+  `Remove “${d.title}” from your library? It goes to Trash with its highlights, flashcards and actions. You can bring it back in Recovery.`;
 
 export function countLine(docs: Doc[]): string {
   const n = docs.length;

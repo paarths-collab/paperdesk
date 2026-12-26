@@ -13,7 +13,7 @@ export const ERROR_MESSAGES: Record<ReaderErrorCode, string> = {
   network: "Paperdesk couldn’t reach that site. Check the link and your connection, then try again.",
   "no-article": "Paperdesk got the page but couldn’t find an article in it. Copy the article from the site and use Paste instead.",
   "no-server": "Adding by link needs the Paperdesk server, which isn’t reachable right now. Paste the article instead.",
-  quota: "This device’s storage is full, so Paperdesk couldn’t save. Remove some items or free up space, then try again.",
+  quota: "This device’s storage is full, so Paperdesk couldn’t save. Remove saved pictures or old voice recordings, or free up space, then try again.",
   unauthorized: "Enable Private API access in Settings, or use the local app at localhost.",
   "bad-url": "That doesn’t look like a web address. Check the link: it should start with https://",
 };

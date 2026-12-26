@@ -1,5 +1,6 @@
 // Word (.docx) → a reading item. What matters is what the document means (headings, lists, quotes, notes), not how it
 // looks: fonts, colours, headers and footers stay behind.
+import { formulaText } from "../extract/formula";
 import { flat } from "../extract/text";
 import { blockHtml, escAttr, escText, GAP, inner, noteMark, notesHtml, SAME_IDS, whole, type Block } from "./blocks";
 import { boldHeadings, loose, scenes } from "./chapters";
@@ -7,34 +8,39 @@ import { collector, type Converted } from "./collect";
 import { languageOf } from "./language";
 import { picturesIn, type Pictures } from "./pictures";
 import type { Work } from "./steps";
+import { SIGN_FONTS, signs } from "./symbols";
 import { authorUnder, dropRepeats, firstHeading, firstTitle, saidName, saidTitle } from "./title";
-import { isOn, kid, kids, listHtml, listType, Lists, readStyles, val, type Item, type Style } from "./wordstyles";
+import { isOn, kid, listHtml, listType, Lists, readStyles, val, type Item, type Style } from "./wordstyles";
 import { all, attr, parseXml, plainName, resolve, textIn, titleFromName } from "./xml";
 import { damaged, type Zip } from "./zip";
-
-/** Formulas as one line of text: a fraction is "(a)/(b)", a power "x^2". */
-function formula(el: Element): string {
-  const part = (name: string) => formula(kid(el, name) ?? el.ownerDocument.createElement("x")), group = (s: string) => (s.length > 1 ? `(${s})` : s);
-  switch (plainName(el)) {
-    case "t": return el.textContent ?? "";
-    case "f": return `${group(part("num"))}/${group(part("den"))}`;
-    case "ssup": return `${part("e")}^${group(part("sup"))}`;
-    case "ssub": return `${part("e")}_${group(part("sub"))}`;
-    case "rad": return `√${group(part("e"))}`;
-    default: return [...el.children].map(formula).join("");
-  }
-}
 
 interface Piece { html: string; text: string; tags: string }
 /** `raw` is the text with all its spaces, for code. */
 interface Paragraph { html: string; text: string; raw: string; ids: string[]; boxes: Element[]; pictures: boolean }
 const anchor = (ids: string[]) => ids.map((id) => `<a id="${escAttr(id)}"></a>`).join("");
 
+/** Every box of text in a drawing (a group has several). A box inside another one is read with it. */
+function boxesIn(el: Element): Element[] {
+  return [...el.children].flatMap((c) => {
+    const name = plainName(c);
+    // The older version of the same shape stands beside the newer one.
+    if (name === "fallback" && kid(el, "choice")) return [];
+    return name === "txbxcontent" ? [c] : boxesIn(c);
+  });
+}
+
+/** The rows of a table or the cells of a row, also those inside a content control, such as Word's repeating section. */
+function inTable(el: Element, name: "tr" | "tc"): Element[] {
+  return [...el.children].flatMap((c) => (plainName(c) === name ? [c] : /^(sdt|sdtcontent|ins|moveto|customxml|smarttag)$/.test(plainName(c)) ? inTable(c, name) : []));
+}
+
 class Reader {
   /** Fields that are open: "HYPERLINK …" gives a link, "TOC" is the document's own contents. They can go on for paragraphs. */
   private fields: { code: string; shown: boolean }[] = [];
   notes: { kind: string; id: string }[] = [];
   lost = 0;
+  /** Signs from fonts like Wingdings that nobody knows. */
+  unknown = 0;
 
   constructor(private zip: Zip, private main: string, private links: Map<string, { to: string; outside: boolean }>, private style: (id: string) => Style, private lists: Lists, private pics: Pictures, private work: Work) {}
 
@@ -58,6 +64,7 @@ class Reader {
       const tags = [!heading && (isOn(props, "b") || (s.bold && !kid(props, "b"))) && "strong", (isOn(props, "i") || (s.slanted && !kid(props, "i"))) && "em", !link && !heading && isOn(props, "u") && "u",
         isOn(props, "strike") && "s", up === "superscript" && "sup", up === "subscript" && "sub", /code|verbatim/.test(s.name) && "code"].filter(Boolean);
       const field = this.fields.findLast((f) => f.shown && this.linkOf(f.code)), to = link || (field ? this.linkOf(field.code) : ""), as = [to && `a href="${escAttr(to)}"`, ...tags].filter(Boolean).join("|");
+      const font = attr(kid(props, "rfonts"), "ascii") || attr(kid(props, "rfonts"), "hAnsi"), written = (text: string, font: string) => { const s = signs(text, font); this.unknown += s.unknown; put(s.text, as); };
       for (const c of r.children) {
         const name = plainName(c);
         if (name === "fldchar") {
@@ -65,27 +72,30 @@ class Reader {
           if (type === "begin") this.fields.push({ code: "", shown: false }); else if (type === "end") this.fields.pop(); else if (this.fields.length) this.fields.at(-1)!.shown = true;
         } else if (name === "instrtext") { if (this.fields.length) this.fields.at(-1)!.code += c.textContent ?? ""; }
         else if (toc || this.fields.some((f) => !f.shown)) continue;
-        else if (name === "t") put((c.textContent ?? "").replace(/[\u00ad\u200b\u2060\ufeff]/g, "").replace(/\s/g, " "), as);
+        else if (name === "t") written((c.textContent ?? "").replace(/[\u00ad\u200b\u2060\ufeff]/g, "").replace(/\s/g, " "), font);
+        // Insert, Symbol: a font and a code in it.
+        else if (name === "sym") written(String.fromCharCode(parseInt(attr(c, "char"), 16) || 0xf0ff), attr(c, "font"));
         else if (name === "tab") put(" ", as);
         else if (name === "nobreakhyphen") put("-", as);
         else if ((name === "br" && !/page|column/.test(attr(c, "type"))) || name === "cr") put("\n", "", "<br>");
         else if (name === "footnotereference" || name === "endnotereference") {
           this.notes.push({ kind: name.replace("reference", ""), id: attr(c, "id") });
-          put(String(this.notes.length), "note", noteMark(this.notes.length));
+          // The mark is no word of the paragraph: a title must not end in its number.
+          put("", "note", noteMark(this.notes.length));
         } else if (name === "drawing" || name === "pict" || name === "object" || name === "alternatecontent") await drawing(c);
       }
     };
     const drawing = async (el: Element) => {
       // Newer and older versions of the same thing stand side by side: one is enough.
       const one = plainName(el) === "alternatecontent" ? kid(el, "choice") ?? kid(el, "fallback") : el;
-      const box = all(one, "txbxcontent")[0], blips = [...all(one, "blip"), ...all(one, "imagedata")];
-      if (box) boxes.push(box);
+      const boxed = boxesIn(one!), blips = [...all(one, "blip"), ...all(one, "imagedata")];
+      boxes.push(...boxed);
       for (const b of blips) {
         const target = this.links.get(attr(b, "embed") || attr(b, "id")), about = all(one, "docpr")[0], wide = Number(attr(all(one, "extent")[0], "cx")), high = Number(attr(all(one, "extent")[0], "cy"));
         const alt = flat(attr(about, "descr")).replace(/^(A |An )?.*?automatically generated.*$/is, ""), html = target && !target.outside ? await this.pics.tag(target.to, alt, Math.round(Math.max(wide, high) / 9525)) : "";
         if (html) { pictures = true; put("", "", html); }
       }
-      if (!box && !blips.length && all(one, "graphicdata").length) this.lost++; // a chart or a diagram, which has no picture in the file
+      if (!boxed.length && !blips.length && all(one, "graphicdata").length) this.lost++; // a chart or a diagram, which has no picture in the file
     };
     const walk = async (el: Element, link: string): Promise<void> => {
       for (const c of el.children) {
@@ -96,7 +106,7 @@ class Reader {
           await walk(c, to?.outside && /^(https?|mailto):/i.test(to.to) ? to.to : attr(c, "anchor") ? `#b-${attr(c, "anchor")}` : "");
         } else if (name === "fldsimple") await walk(c, this.linkOf(attr(c, "instr")));
         else if (name === "bookmarkstart") { const id = `b-${attr(c, "name")}`; if (pieces.length) put("", "", anchor([id])); else ids.push(id); }
-        else if (name === "omath" || name === "omathpara") put(formula(c), "code");
+        else if (name === "omath" || name === "omathpara") put(formulaText(c), "code");
         else if (/^(ins|moveto|smarttag|sdt|sdtcontent|dir|bdo|customxml)$/.test(name)) await walk(c, link);
       }
     };
@@ -163,7 +173,7 @@ class Reader {
   }
 
   private async table(el: Element): Promise<Block[]> {
-    const rows = kids(el, "tr").filter((r) => !isOn(kid(r, "trpr"), "hidden")), cells = rows.map((r) => [...kids(r, "tc"), ...kids(r, "sdt").flatMap((s) => all(s, "tc"))]);
+    const rows = inTable(el, "tr").filter((r) => !isOn(kid(r, "trpr"), "hidden")), cells = rows.map((r) => inTable(r, "tc"));
     // A table of one cell is a box around some text.
     if (cells.every((r) => r.length < 2)) { const out: Block[] = []; for (const c of cells.flat()) out.push(...await this.blocks(c)); return out; }
     interface Cell { html: string; text: string; wide: number; high: number; bold: boolean }
@@ -192,6 +202,9 @@ class Reader {
   }
 }
 
+/** Marks in a Word file that say nothing about its words. */
+const LOOKS = new RegExp(`<w:(?:proofErr|lastRenderedPageBreak|noProof|lang|rFonts(?![^>]*["']${SIGN_FONTS})|sz|szCs|color|kern|spacing|w)\\b[^>]*/>`, "gi");
+
 async function readLinks(zip: Zip, main: string): Promise<Map<string, { to: string; outside: boolean }>> {
   const rels = parseXml(await textIn(zip, main.replace(/([^/]+)$/, "_rels/$1.rels")));
   return new Map(all(rels, "relationship").map((r) => {
@@ -204,8 +217,9 @@ export async function docxToResult(zip: Zip, file: File, work: Work): Promise<Co
   const roots = all(parseXml(await textIn(zip, "_rels/.rels")), "relationship"), main = zip.find(attr(roots.find((r) => /\/officeDocument$/.test(attr(r, "Type"))), "Target").replace(/^\//, "")) || zip.find("word/document.xml");
   if (!main) throw damaged();
   work.say("Opening the document");
-  // Word marks up spelling and editing sessions word by word. Without that there is much less to read through.
-  const xml = (await textIn(zip, main)).replace(/ w:rsid\w*="[^"]*"/g, "").replace(/<w:(?:proofErr|lastRenderedPageBreak|noProof|lang|rFonts|sz|szCs|color|kern|spacing|w)\b[^>]*\/>/g, "");
+  // Word marks up spelling and editing sessions word by word. Without that there is much less to read through. Of the
+  // fonts only those count that show signs instead of letters.
+  const xml = (await textIn(zip, main)).replace(/ w:rsid\w*="[^"]*"/g, "").replace(LOOKS, "");
   await work.step();
   const body = all(parseXml(xml), "body")[0], links = await readLinks(zip, main), beside = (kind: string, fallback: string) => [...links.values()].find((l) => l.to.endsWith(kind))?.to || resolve(main, fallback)!.path;
   if (!body) throw damaged();
@@ -233,12 +247,15 @@ export async function docxToResult(zip: Zip, file: File, work: Work): Promise<Co
   const out = collector(work);
   for (const b of loose(scenes(blocks), 0, true).blocks) await out.add(blockHtml(b, SAME_IDS));
   await out.add(notesHtml(notes));
-  const { html, text, words } = await out.finish(), { html: filled, left } = await pics.fill(html, text, work), lost = pics.lost() + reader.lost;
+  const { html, text, words } = await out.finish(), { html: filled, left } = await pics.fill(html, text, work), readers = [reader, ...[...noteFiles.values()].map((f) => f.reader)], lost = pics.lost() + readers.reduce((n, r) => n + r.lost, 0), unknown = readers.reduce((n, r) => n + r.unknown, 0);
   return {
     result: {
       title, author, siteName: file.name, published: "", url: "", html: filled, text, words, leadImage: "", previewOnly: false, extractor: "docx",
       lang: languageOf(about("language") || attr(all(all(styles, "docdefaults")[0], "lang")[0], "val"), text) || undefined,
-      notes: lost ? [lost === 1 ? "One picture or chart couldn’t be shown, so it was left out." : `${lost} pictures or charts couldn’t be shown, so they were left out.`] : [],
+      notes: [
+        ...(lost ? [lost === 1 ? "One picture or chart couldn’t be shown, so it was left out." : `${lost} pictures or charts couldn’t be shown, so they were left out.`] : []),
+        ...(unknown ? [unknown === 1 ? "One sign couldn’t be read. It is shown as □." : `${unknown} signs couldn’t be read. They are shown as □.`] : []),
+      ],
     },
     summary: "", tags: [], genre: "", left,
   };

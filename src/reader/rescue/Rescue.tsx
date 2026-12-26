@@ -2,6 +2,7 @@
 // without AI. It is also behind the commands rescue, explain, recap and visual, so keys, gestures, the button for
 // selected words and other parts of the reader all lead to the same place.
 import { useEffect, useRef, useState } from "react";
+import { askIfUnknown } from "../../lib/ai";
 import { moodOf } from "../../lib/presets";
 import type { Place } from "../../lib/search";
 import { useAiHelp } from "../aiHelp";
@@ -26,6 +27,7 @@ export function Rescue() {
     if (!moment) { r.toast("There’s no text here to help with"); return; }
     window.getSelection()?.removeAllRanges();
     api?.hideToolbar(); api?.closePopover();
+    askIfUnknown();
     setAsked({ n: ++n.current, moment, draw: false, offset: arg.offset });
     setSheet(id);
   };

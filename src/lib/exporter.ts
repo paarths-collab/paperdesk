@@ -3,10 +3,10 @@
 // "Export for the new app" button).
 import type { Doc, Folder, Highlight, Note, Position, Settings } from "./types";
 import { db, STUDY_TABLES, type ReaderDB, type Revision, type StudyTable } from "./db";
-import { wholeDoc } from "./content";
+import { lightDoc, wholeDoc } from "./content";
 import type { StudyRows } from "./studyRows";
 import { buildTree, pathLabel } from "./folders";
-import { DEFAULT_SETTINGS, mergeRows, mergeSettings, safeColor } from "./repo";
+import { DEFAULT_SETTINGS, mergeRows, mergeSettings, safeColor, type Merged } from "./repo";
 import { docToMarkdown } from "./notesMarkdown";
 
 /** Learning and habits, each a list of its own; older backups don't have them. */
@@ -27,32 +27,36 @@ export interface Backup extends StudyLists {
   integrity?: { algorithm: "SHA-256"; checksum: string };
 }
 
-async function checksum(value: unknown): Promise<string> {
-  return [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(JSON.stringify(value))))].map((n) => n.toString(16).padStart(2, "0")).join("");
-}
+const hex = async (bytes: BufferSource): Promise<string> => [...new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))].map((n) => n.toString(16).padStart(2, "0")).join("");
+const checksum = (value: unknown) => hex(new TextEncoder().encode(JSON.stringify(value)));
 
-/** Every row of a library as it is at one moment. Items come whole, or with `light` as their rows are stored (long texts left out). */
+type Table = { toArray(): Promise<unknown[]>; each(f: (row: unknown) => void): Promise<void> };
+/** Row by row: taking a whole table in one go stops the page for as long as that takes. */
+const oneByOne = async (t: Table): Promise<unknown[]> => { const rows: unknown[] = []; await t.each((row) => { rows.push(row); }); return rows; };
+
+/**
+ * Every row of a library as it is at one moment. Items come whole, or with `light` without any of their texts
+ * (they stay in the items), read row by row, and without the version history.
+ */
 export function readLibrary(d: ReaderDB, light = false) {
   const study = STUDY_TABLES.map((t) => d[t]);
+  const all = (t: unknown) => (light ? oneByOne(t as Table) : (t as Table).toArray()) as Promise<any[]>;
   return d.transaction("r", [d.docs, d.contents, d.highlights, d.positions, d.settings, d.folders, d.notes, d.revisions, ...study], async () => {
-    const [rows, highlights, positions, settings, folders, notes, revisions, ...lists] = await Promise.all([
-      d.docs.toArray(), d.highlights.toArray(), d.positions.toArray(), d.settings.get("me"), d.folders.toArray(), d.notes.toArray(), d.revisions.toArray(),
-      ...study.map((t) => (t as { toArray(): Promise<unknown[]> }).toArray()),
+    const rows: Doc[] = [];
+    const [, highlights, positions, settings, folders, notes, revisions, ...lists] = await Promise.all([
+      // Each text is dropped as soon as its row is read, so they are never all in memory.
+      light ? d.docs.each((x) => { rows.push(lightDoc({ ...x, text: x.text || "", apart: undefined })); }) : d.docs.toArray().then((x) => { rows.push(...x); }),
+      all(d.highlights), all(d.positions), d.settings.get("me"), all(d.folders), all(d.notes), light ? Promise.resolve([]) : all(d.revisions),
+      ...study.map(all),
     ]);
-    const docs = light ? rows : await Promise.all(rows.map((x) => wholeDoc(d, x)));
-    return { docs, highlights, positions, settings, folders, notes, revisions, study: Object.fromEntries(STUDY_TABLES.map((t, i) => [t, lists[i]])) as StudyLists };
+    const docs = light ? rows.map((x) => ({ ...x, text: "" })) : await Promise.all(rows.map((x) => wholeDoc(d, x)));
+    return { docs, highlights: highlights as Highlight[], positions: positions as Position[], settings, folders: folders as Folder[], notes: notes as Note[], revisions: revisions as Revision[], study: Object.fromEntries(STUDY_TABLES.map((t, i) => [t, lists[i]])) as StudyLists };
   });
 }
 
-/**
- * Library content, complete Trash rows and local history as a consistent JSON file.
- * Credentials, raw voice recordings and the original PDF and EPUB files are excluded.
- * `light` is for snapshots kept on this device: the text of long items stays out, because it is still here.
- */
-export async function exportAll(opts: { light?: boolean } = {}): Promise<Blob> {
-  const { docs, highlights, positions, settings: rawSettings, folders, notes, revisions, study } = await readLibrary(db(), opts.light);
-  const settings = mergeSettings(DEFAULT_SETTINGS, rawSettings);
-  const backup: Backup = {
+async function collect(light: boolean): Promise<Backup> {
+  const { docs, highlights, positions, settings: rawSettings, folders, notes, revisions, study } = await readLibrary(db(), light);
+  return {
     app: "paperdesk",
     version: 1,
     exportedAt: Date.now(),
@@ -61,21 +65,155 @@ export async function exportAll(opts: { light?: boolean } = {}): Promise<Blob> {
     highlights,
     notes: notes.sort((a, b) => b.updatedAt - a.updatedAt),
     positions,
-    settings,
+    settings: mergeSettings(DEFAULT_SETTINGS, rawSettings),
     revisions,
     ...study,
   };
-  backup.integrity = { algorithm: "SHA-256", checksum: await checksum(backup) };
-  return new Blob([JSON.stringify(backup)], { type: "application/json" });
 }
 
-/** A snapshot as a complete backup file: the text of long items put back in. */
-export async function snapshotFile(json: string): Promise<Blob> {
+/** A larger library comes out in several files: an import reads a file in one piece, and takes no more than 512 MB. */
+export const PART_BYTES = 400 * 1024 * 1024;
+const breathe = () => new Promise<void>((r) => setTimeout(r));
+/** Lets the page answer whenever the work has held it for a moment. */
+function turns() {
+  let since = performance.now();
+  return async () => { if (performance.now() - since < 30) return; await breathe(); since = performance.now(); };
+}
+
+/** The lists every part has in full: small, and the other rows lean on them. */
+const IN_EVERY_PART = ["folders", "feeds", "presets"];
+
+/** Which item a row goes with ("" for what stands by itself). */
+const itemOf = (list: string, row: any): string =>
+  list === "docs" ? row.id : list === "positions" ? row.docId : list === "revisions" ? (row.table === "docs" || row.table === "positions" ? row.rowId : row.row?.docId || "") : row.docId || "";
+
+/** A file is put together from pieces of about this many characters: a Blob for every row takes far longer. */
+const PIECE = 1024 * 1024;
+type Row = { list: string; json: string };
+type Piece = Blob | string;
+/** The rows of one list in one file: the pieces made so far, and the rows waiting for the next one. */
+type Filling = { pieces: Piece[]; waiting: string[]; length: number };
+
+/**
+ * A backup as the pieces of one or more files of at most `limit` bytes, each complete by itself: an item goes with
+ * its highlights, notes, cards and history. Usually that is one file. Each still needs its integrity section and
+ * closing brace. It is put together row by row, never as one long string, unless `piece` says so.
+ * (An item that is larger than the limit on its own still gets a part to itself.)
+ */
+async function partsOf(backup: Backup, limit = Infinity, piece = PIECE): Promise<Piece[][]> {
+  const lists = Object.entries(backup).filter(([, v]) => Array.isArray(v)) as [string, unknown[]][];
+  const items = new Map<string, { list: string; row: unknown }[]>();
+  const every: Row[] = [];
+  for (const [list, rows] of lists) {
+    for (const [i, row] of rows.entries()) {
+      if (IN_EVERY_PART.includes(list)) { every.push({ list, json: JSON.stringify(row) }); continue; }
+      const item = itemOf(list, row) || `${list}:${i}`;
+      const group = items.get(item);
+      if (group) group.push({ list, row }); else items.set(item, [{ list, row }]);
+    }
+  }
+  const encoder = new TextEncoder();
+  // Only a limit needs sizes: encoding every row a second time would be work for nothing.
+  const sizeOf = (rows: Row[]) => (limit === Infinity ? 0 : rows.reduce((sum, r) => sum + encoder.encode(r.json).length + 1, 0));
+  const close = (f: Filling) => {
+    if (!f.waiting.length) return;
+    const text = `${f.pieces.length ? "," : ""}${f.waiting.join(",")}`;
+    f.pieces.push(piece === Infinity ? text : new Blob([text]));
+    f.waiting = []; f.length = 0;
+  };
+  const add = (part: Map<string, Filling>, rows: Row[]) => {
+    for (const r of rows) {
+      const f = part.get(r.list)!;
+      f.waiting.push(r.json);
+      if ((f.length += r.json.length) >= piece) close(f);
+    }
+  };
+  const start = () => {
+    const part = new Map<string, Filling>(lists.map(([list]) => [list, { pieces: [], waiting: [], length: 0 }]));
+    add(part, every);
+    return part;
+  };
+  const base = sizeOf(every) + 1024;
+  const parts = [start()];
+  let size = base, holds = false;
+  const turn = turns();
+  for (const group of items.values()) {
+    const rows: Row[] = [];
+    for (const { list, row } of group) { rows.push({ list, json: JSON.stringify(row) }); await turn(); }
+    const n = sizeOf(rows);
+    if (size + n > limit && holds) { parts.push(start()); size = base; }
+    add(parts.at(-1)!, rows);
+    size += n; holds = true;
+  }
+  await breathe();
+  return parts.map((part) => {
+    // The same characters as JSON.stringify of the whole backup, which is what the checksum is checked against.
+    const pieces: Piece[] = ["{"];
+    for (const [key, value] of Object.entries(backup)) {
+      if (value === undefined) continue;
+      pieces.push(`${pieces.length > 1 ? "," : ""}${JSON.stringify(key)}:`);
+      const f = part.get(key);
+      if (!f) { pieces.push(JSON.stringify(value)); continue; }
+      close(f);
+      pieces.push("[");
+      for (const p of f.pieces) pieces.push(p);
+      pieces.push("]");
+    }
+    return pieces;
+  });
+}
+
+/** What ends a file, after the last list: the checksum of everything before it (with the brace it then lacks). */
+const seal = async (bytes: BufferSource) => `,"integrity":${JSON.stringify({ algorithm: "SHA-256", checksum: await hex(bytes) })}}`;
+
+async function filesOf(backup: Backup, limit = Infinity): Promise<Blob[]> {
+  const files: Blob[] = [];
+  for (const pieces of await partsOf(backup, limit)) {
+    files.push(new Blob([...pieces, await seal(await new Blob([...pieces, "}"]).arrayBuffer())], { type: "application/json" }));
+  }
+  return files;
+}
+
+/**
+ * Library content, complete Trash rows and local history as a consistent JSON file.
+ * Credentials, raw voice recordings and the original PDF and EPUB files are excluded.
+ */
+export async function exportAll(): Promise<Blob> {
+  return (await filesOf(await collect(false)))[0];
+}
+
+/**
+ * The same for the copies kept on this device: without the texts of items, which are still here, and without
+ * the version history. That is small, so it is one string, which is far quicker than going through a file.
+ */
+export async function exportCopy(): Promise<{ json: string; size: number }> {
+  const [pieces] = await partsOf(await collect(true), Infinity, Infinity);
+  // Each step over the whole string has a turn to itself, so that together they never hold the page.
+  await breathe();
+  const body = pieces.join("");
+  await breathe();
+  const bytes = new TextEncoder().encode(`${body}}`);
+  const end = await seal(bytes);
+  return { json: body + end, size: bytes.length - 1 + end.length };
+}
+
+/** The same, to take elsewhere: one file, or several when the library is too large for one that could be brought back. */
+export async function exportFiles(limit = PART_BYTES): Promise<Blob[]> {
+  return filesOf(await collect(false), limit);
+}
+
+/** A copy kept on this device as a backup file: the texts of its items put back in, and the version history. */
+export async function snapshotFiles(json: string, limit = PART_BYTES): Promise<Blob[]> {
   const { integrity: _, ...backup } = JSON.parse(json) as Backup;
-  const docs = await Promise.all(backup.docs.map((x) => wholeDoc(db(), x)));
-  const whole: Backup = { ...backup, docs };
-  whole.integrity = { algorithm: "SHA-256", checksum: await checksum(whole) };
-  return new Blob([JSON.stringify(whole)], { type: "application/json" });
+  const d = db();
+  const docs: Doc[] = [];
+  for (const row of backup.docs) {
+    // A copy from before texts were left out has them: then it keeps its own.
+    const stored = row.apart ? await d.docs.get(row.id) : undefined;
+    docs.push(await wholeDoc(d, stored ? { ...row, html: stored.html, text: stored.text, apart: stored.apart } : row));
+  }
+  const revisions = backup.revisions?.length ? backup.revisions : await d.revisions.toArray();
+  return filesOf({ ...backup, docs, revisions }, limit);
 }
 
 const quoteLines = (s: string) => s.trim().split(/\r?\n/).map((l) => `> ${l}`).join("\n");
@@ -134,7 +272,11 @@ async function readJSON(file: Blob): Promise<any> {
 const arr = (v: unknown): any[] => (Array.isArray(v) ? v : []);
 
 /** What an import tells the caller beyond the counts: set when no safety snapshot could be taken. */
-export interface ImportResult { docs: number; highlights: number; notes: number; warning?: string }
+export interface ImportResult extends Merged {
+  warning?: string;
+  /** Items brought in whose larger pictures are only in an original file that isn't on this device. */
+  needFile?: number;
+}
 
 /** A timestamp in the future would beat every real edit forever, so it becomes `now`. Rows without a number are left for the normalisers. */
 const clampTimes = <T,>(rows: T[], now: number, key = "updatedAt"): T[] =>
@@ -145,7 +287,9 @@ const MAX_REVISIONS_PER_ITEM = 25;
 function trimRevisions(revisions: any[]): any[] {
   const by = new Map<string, any[]>();
   for (const r of revisions) { const k = `${r.table}:${r.rowId}`; by.set(k, [...(by.get(k) || []), r]); }
-  return [...by.values()].flatMap((list) => list.sort((a, b) => b.savedAt - a.savedAt).slice(0, MAX_REVISIONS_PER_ITEM));
+  // What lost in a clash between devices is kept before the everyday versions, as keepRevision does.
+  const lost = (r: any) => Number(r.reason === "sync-conflict");
+  return [...by.values()].flatMap((list) => list.sort((a, b) => lost(b) - lost(a) || b.savedAt - a.savedAt).slice(0, MAX_REVISIONS_PER_ITEM));
 }
 
 /** Throws a readable error unless `data` is a complete, undamaged Paperdesk backup. */
@@ -174,11 +318,22 @@ export async function importAll(file: File): Promise<ImportResult> {
   const { safetySnapshot } = await import("./recovery");
   const snap = await safetySnapshot();
   const now = Date.now();
-  const revisions = trimRevisions(clampTimes(arr(data.revisions).filter((r) => r && typeof r.id === "string" && typeof r.rowId === "string" && ["docs", "folders", "notes", "highlights", "positions", "settings"].includes(r.table) && Number.isFinite(r.savedAt) && r.row && typeof r.row === "object"), now, "savedAt"));
+  const revisions = trimRevisions(clampTimes(arr(data.revisions).filter((r) => r && typeof r.id === "string" && typeof r.rowId === "string" && ["docs", "folders", "notes", "highlights", "positions", "settings", ...STUDY_TABLES].includes(r.table) && Number.isFinite(r.savedAt) && r.row && typeof r.row === "object"), now, "savedAt"));
   const settings = data.settings && typeof data.settings === "object" ? clampTimes([data.settings], now)[0] : null;
   const study = Object.fromEntries(STUDY_TABLES.map((t) => [t, clampTimes(arr(data[t]), now)])) as StudyLists;
   const merged = await mergeRows({ docs: clampTimes(arr(data.docs), now), folders: clampTimes(arr(data.folders), now), highlights: clampTimes(arr(data.highlights), now), notes: clampTimes(arr(data.notes), now), positions: clampTimes(arr(data.positions), now), settings, revisions, ...study });
-  return snap.warning ? { ...merged, warning: snap.warning } : merged;
+  const needFile = await withoutFile(arr(data.docs));
+  return { ...merged, ...(needFile ? { needFile } : {}), ...(snap.warning ? { warning: snap.warning } : {}) };
+}
+
+/** How many of a file's items show pictures that are only in their original file, which isn't here. */
+async function withoutFile(docs: any[]): Promise<number> {
+  const d = db();
+  let n = 0;
+  for (const x of docs) {
+    if (x && !x.deleted && typeof x.html === "string" && /<img[^>]+data-asset=/.test(x.html) && (await d.docs.get(x.id))?.deleted === false && !await d.files.where("docId").equals(x.id).count()) n++;
+  }
+  return n;
 }
 
 // ── The prototype's export ────────────────────────────────────────────
