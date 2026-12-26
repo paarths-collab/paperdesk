@@ -234,7 +234,7 @@ describe("one sentence at a time", () => {
     expect([s!.button("Check what you remember"), s!.button("Back to the page") === null]).toEqual([null, false]);
   });
 
-  it("moves by itself at the person’s speed, and stops for a sheet and when the tab is put away", async () => {
+  it("moves by itself at the person’s speed, waits for a sheet, and stops when the tab is put away", async () => {
     await open("sentence", "Shoes", { settings: { modes: { ...SETTINGS.modes, wpm: 900 } } });
     await s!.press("Move by itself");
     expect(words(document.querySelector(".fw-tempo"))).toBe("−900 words a minute+");
@@ -243,9 +243,9 @@ describe("one sentence at a time", () => {
     await s!.act(() => new Promise((ok) => setTimeout(ok, 1100)));
     expect(now()).toBe("Last of all.");
     await s!.act(() => s!.r.setSheet("explain"));
-    await key("Escape");
     expect(s!.button("Move by itself")).not.toBeNull();
-    await s!.press("Move by itself");
+    await key("Escape");
+    expect(s!.button("Move by itself")).toBeNull(); // it was on, so it is on again
     await s!.act(() => { Object.defineProperty(document, "hidden", { value: true, configurable: true }); document.dispatchEvent(new Event("visibilitychange")); });
     delete (document as unknown as Record<string, unknown>).hidden;
     expect(s!.button("Move by itself")).not.toBeNull();
@@ -444,12 +444,14 @@ describe("speed reading", () => {
     expect(moving()).toBe("One is");
     expect(s!.saved.every((p) => Object.keys(p).join() === "modes")).toBe(true);
   });
-  it("stops when something lies over it and when it is closed, and flashes the very words on the page", async () => {
+  it("waits while something lies over it, stops when it is closed, and flashes the very words on the page", async () => {
     await open("speed", "Two");
     await key(" ");
     await s!.act(() => s!.r.setSheet("explain"));
-    await key("Escape");
     expect([s!.button("Play") !== null, moving()]).toEqual([true, "Two"]);
+    await key("Escape");
+    expect(s!.button("Pause")).not.toBeNull(); // the words go on: they were moving
+    await key(" ");
     const text = s!.api.text(), flash = vi.spyOn(s!.api, "flash");
     await key("3");
     await key("Escape");

@@ -46,11 +46,13 @@ export function Rescue() {
     if (mine) { if (voice.state().playing) { voiceAt.current = voice.at()?.[0] ?? 0; voice.pause(); } }
     else if (voiceAt.current !== null) { const at = voiceAt.current; voiceAt.current = null; voice.playAt(at); }
   }, [api, mine]);
+  /** They are off to something else: neither the voice nor what moved by itself is to go on. */
+  const drop = () => { voiceAt.current = null; r.emit("rest", "forget"); };
 
   if (!api || !asked || !mine) return null;
   const { moment } = asked, close = () => setSheet(null);
   /** Off to somewhere else in the text: any window goes too, and the voice stays where it is. */
-  const goTo = ([a, b]: Place) => { voiceAt.current = null; close(); if (r.window) close(); api.revealRange(a, b); };
+  const goTo = ([a, b]: Place) => { drop(); close(); if (r.window) close(); api.revealRange(a, b); };
   const next = (id: Mine, draw = false) => { setAsked({ ...asked, draw }); setSheet(id); };
   /** Back to the page. The passage flashes softly, so their eyes find it again; one they went on to in the sheet is where they are now. */
   const backTo = (p: Here = moment.passage) => {
@@ -60,10 +62,10 @@ export function Rescue() {
     else api.revealRange(p.start, p.end);
   };
   switch (mine) {
-    case "rescue": return <Help key={asked.n} moment={moment} onNext={next} onGo={goTo} onLeave={() => { voiceAt.current = null; }} />;
+    case "rescue": return <Help key={asked.n} moment={moment} onNext={next} onGo={goTo} onLeave={drop} />;
     case "explain": return <Explain key={asked.n} moment={moment} ai={ai} onLeave={backTo} />;
     case "recap":
-    case "digest": return <MainPoints key={`${asked.n} ${mine}`} id={mine} moment={moment} offset={asked.offset} ai={ai} onLeave={backTo} onGo={goTo} onAway={() => { voiceAt.current = null; }} />;
+    case "digest": return <MainPoints key={`${asked.n} ${mine}`} id={mine} moment={moment} offset={asked.offset} ai={ai} onLeave={backTo} onGo={goTo} onAway={drop} />;
     case "visual": return <Visual key={asked.n} moment={moment} ai={ai} now={asked.draw} onLeave={backTo} />;
   }
 }
@@ -80,7 +82,7 @@ function useHeld(): () => Here | null {
 }
 
 /** “What would help?” The six answers, in the words people use for it themselves. */
-function Help({ moment, onNext, onGo, onLeave }: { moment: Moment; onNext(id: Mine, draw?: boolean): void; onGo(place: Place): void; /** The voice isn't to go on by itself. */ onLeave(): void }) {
+function Help({ moment, onNext, onGo, onLeave }: { moment: Moment; onNext(id: Mine, draw?: boolean): void; onGo(place: Place): void; /** Nothing is to go on by itself. */ onLeave(): void }) {
   const r = useReader(), { passage, at } = moment, [bored, setBored] = useState(false), tiles = useRef<HTMLDivElement>(null), shown = useRef(bored);
   // The second step takes the place of the first one, and the keyboard has to follow.
   useEffect(() => { if (shown.current !== bored) { shown.current = bored; tiles.current?.querySelector("button")?.focus({ preventScroll: true }); } }, [bored]);

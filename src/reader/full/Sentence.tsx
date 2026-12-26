@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import { useCommand, useReader } from "../reader";
 import { Icon } from "../shared";
+import { useGivesBack } from "../waiting";
 import { useBehind, type Left, type Reached } from "./behind";
 import { End } from "./End";
 import { Frame } from "./Frame";
@@ -60,8 +61,12 @@ export function Sentence({ start, known, onLeft }: { start: number; /** Someone 
   // Faster and slower are about the voice while it reads.
   useCommand("faster", () => (moving ? speed(1) : false));
   useCommand("slower", () => (moving ? speed(-1) : false));
-  // It waits while something lies over it: help, an explanation.
-  useEffect(() => { if (!onTop) pause(); }, [onTop]); // eslint-disable-line react-hooks/exhaustive-deps
+  // It waits while something lies over it (help, an explanation), and then gives back what was on.
+  useGivesBack({
+    covered: !onTop, pause, moving: () => (voice.on ? "voice" : moving ? "move" : null),
+    // (A voice that someone else started again already is left to read.)
+    resume: (what) => { if (ended || !step) return; if (what === "move") setMoving(true); else if (!api.narrator.state().playing) voice.say(step); },
+  });
   useHidden(() => setMoving(false));
   useAwake(busy && onTop);
 

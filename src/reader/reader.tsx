@@ -73,6 +73,9 @@ export interface ReaderEvents {
   answered: { right: boolean; section?: string };
   /** How well someone says they followed (0 not at all – 5 completely). */
   understood: { level: number; own?: boolean };
+  /** A short session's time is up: what moves by itself waits ("wait") until that is answered, and then goes on ("go"), or
+   *  stays as it is because they have gone on or stopped by themselves ("forget"). */
+  rest: "wait" | "go" | "forget";
   /** Help was asked for: which kind ("focus", "confused"…). */
   helped: { kind: string };
   /** Open what a highlight was made into (after/). */

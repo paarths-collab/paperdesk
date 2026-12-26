@@ -4,6 +4,7 @@ import { useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { useCommand, useReader } from "../reader";
 import { Icon } from "../shared";
 import { Seg } from "../sheet";
+import { useGivesBack } from "../waiting";
 import { useBehind, type Left, type Reached } from "./behind";
 import { End } from "./End";
 import { Frame } from "./Frame";
@@ -48,7 +49,7 @@ export function SpeedReading({ start, onLeft }: { start: number; onLeft(at: Left
 
   useEffect(() => { player.set({ wpm, size: chunk }); }, [player, wpm, chunk]);
   // It waits while something lies over it or the tab is put away, and it doesn't talk over a voice.
-  useEffect(() => { if (!onTop) player.pause(); }, [player, onTop]);
+  useGivesBack({ covered: !onTop, moving: () => (player.playing ? true : null), pause: () => player.pause(), resume: () => { if (player.now) player.play(); } });
   useHidden(() => player.pause());
   useEffect(() => { if (api.narrator.state().playing) api.narrator.pause(); return () => player.pause(); }, [api, player]);
   useAwake(playing);

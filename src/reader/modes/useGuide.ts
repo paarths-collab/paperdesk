@@ -1,6 +1,7 @@
 // Connects the guide (guide.ts) to the page: scrolling, jumps, listening, and everything that makes it wait.
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useKitEvent, useReader, type Reader } from "../reader";
+import { useGivesBack } from "../waiting";
 import { makeGuide, NOTHING, type Guide } from "./guide";
 
 /** Are words in the text selected? */
@@ -13,6 +14,8 @@ export const covered = (): boolean => !!document.querySelector("[role=dialog]:no
 /** Is someone doing something else? Then the words must not move on without them. */
 const busy = (r: Reader): boolean => document.hidden || !!r.sheet || (r.panel.open && r.size === "phone") || choosing(r.api?.root) || covered();
 
+/** The sheets of the reading help (rescue/Rescue.tsx): what moved by itself goes on after them. */
+const HELP = new Set(["rescue", "explain", "recap", "digest", "visual"]);
 const SCROLL_KEYS = ["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "];
 
 export function useGuide() {
@@ -49,6 +52,12 @@ export function useGuide() {
     kinds.forEach((k) => window.addEventListener(k, taken, { passive: true }));
     return () => kinds.forEach((k) => window.removeEventListener(k, taken));
   }, [guide]);
+
+  // (Not while the sheet of a short session is open: “5 more minutes” is pressed there.)
+  useGivesBack({
+    covered: !!r.sheet && (HELP.has(r.sheet) || r.sheet === "session"),
+    moving: () => (now.moving ? true : null), pause: () => guide?.pause(), resume: () => guide?.play(),
+  });
 
   useEffect(() => {
     if (!guide || !now.moving) return;
