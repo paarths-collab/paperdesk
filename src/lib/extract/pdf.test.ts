@@ -204,6 +204,20 @@ describe("lines that stay lines", () => {
     const next = page(piece("for the way home.", 72, 760, 110), piece("The boat leaves in the morning.", 50, 732, 200));
     expect(pdfBlocks([first, next]).filter((o) => o.t === "li")).toHaveLength(3);
   });
+  it("keeps a clause whole that breaks over a page after a hanging list of another kind", () => {
+    const first = page(wide, full("9. The landlord shall do the following before the first day of the lease", 720, 74), piece("and not later:", 50, 706, 70),
+      full("(a) clean the rooms and the stairs and hand over all of the keys to the", 692, 74), piece("tenant himself;", 92, 678, 80),
+      full("(b) show the tenant where the water and the gas can be turned off in the", 664, 74), piece("cellar of the house.", 92, 650, 100),
+      full("10. The tenant shall keep the garden and the path in good order before the", 636, 74));
+    const next = page(piece("work begins.", 50, 760, 70));
+    expect(texts(first, next).at(-1)).toBe("10. The tenant shall keep the garden and the path in good order before the work begins.");
+  });
+  it("leaves speech its dash when a short line of narration stands in between two speeches", () => {
+    const speech = "— Il fait froid, répondit le vieux, et la mer monte plus vite que tu ne le crois";
+    const got = texts(page(wide, piece("— Tu viens ?", 50, 720, 60), piece("Il se leva lentement.", 66, 706, 110), full(speech, 692), piece("quand tu dors.", 50, 678, 80),
+      piece("— Alors, on part.", 50, 664, 90), piece("Il prit sa veste.", 66, 650, 90), full(speech, 636), piece("quand tu dors.", 50, 622, 80)));
+    expect(got.filter((s) => s.startsWith("— Il fait froid"))).toHaveLength(2);
+  });
   // The second page's margin stands where the first one's does, or not: the inner and outer margins of a book.
   it.each([0, 30, -30])("keeps speech whole that begins on the last line of a page (margin moved by %i)", (by) => {
     const first = page(full("The old man looked at the sea for a long time before he gave her", 756, 66), full("an answer to the question that she had asked him by the old wall of the", 742),

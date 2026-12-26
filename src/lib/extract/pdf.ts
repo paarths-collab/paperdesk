@@ -337,6 +337,8 @@ export function pdfBlocks(input: PdfPageInput[]): PdfBlock[] {
   /** The line the point of a list began with, how far in from the margin of its page or column, and where that ended. */
   let point: Line | null = null;
   let pointIn = 0, pointFar = 0;
+  /** Signs of one list: letters, figures or bullets. A list of (a), (b) says nothing of the numbered clause after it. */
+  const sameKind = (a: Mark, b: Mark) => !!a.letter === !!b.letter && /\d/.test(a.sign) === /\d/.test(b.sign);
   /** A point of the list being read whose next line hung under its words. */
   let hung: Line | null = null;
   const flush = () => {
@@ -375,6 +377,7 @@ export function pdfBlocks(input: PdfPageInput[]): PdfBlock[] {
       if (code.length) flush();
       if (!l.as && !l.mark && ((l.h > body * 1.22 && t.length < 140) || l.sub)) {
         flush();
+        hung = null;
         const kind = l.sub ? "h3" : "h";
         const last = blocks[blocks.length - 1];
         if (last && last.t === kind && sameFlow && (l.sub ? was!.sub : was!.y - l.y < l.h * 1.8)) last.s = join(last.s, t);
@@ -394,9 +397,9 @@ export function pdfBlocks(input: PdfPageInput[]): PdfBlock[] {
       // The rest may stand at the top of the next page. Between columns a margin can't be told: a column may hold one line.
       // Nor can it on a page that holds nothing but the rest of an indented list, so a list whose points hang is left whole.
       const into = l.x - from.get(l.flow!)!;
-      const indentedSign = cur?.t === "li" && !!point && was === point && !l.mark && (sameFlow ? follows(point, l) : !point.flow && !l.flow && !(hung && Math.abs(hung.x - point.x) < body * 0.5)) && Math.abs(l.h - point.h) < body * 0.1 && into < pointIn - body * 0.3 && !endedSentence &&
+      const indentedSign = cur?.t === "li" && !!point && was === point && !l.mark && (sameFlow ? follows(point, l) : !point.flow && !l.flow && !(hung && Math.abs(hung.x - point.x) < body * 0.5 && sameKind(hung.mark!, point.mark!))) && Math.abs(l.h - point.h) < body * 0.1 && into < pointIn - body * 0.3 && !endedSentence &&
         point.right + (l.right - l.x) * (/^\S+/.exec(l.text)![0].length / l.text.length) + body >= (point.colRight ?? pointFar);
-      if (indentedSign) { cur = { t: "p", s: `${point!.mark!.sign} ${cur!.s}` }; point = null; }
+      if (indentedSign) { cur = { t: "p", s: `${point!.mark!.sign} ${cur!.s}` }; point = hung = null; }
       // A point ends where a line stands further out than its sign, or under the sign after a sentence or a line that
       // stops far short.
       const pastPoint = cur?.t === "li" && !!point && !l.mark && sameFlow && (l.x < point.x - body * 0.3 ||

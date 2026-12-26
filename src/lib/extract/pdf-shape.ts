@@ -52,9 +52,10 @@ export function shapeLines(lines: Line[], { body, lineGap, allMono, before }: Sh
     if (on && next.x > l.x + body * 0.5) return true;
     // The next point of a list, such as its last one, which ends with a full stop: the point above, past the lines that
     // hang under it, has the same sign at the same place. Where none hang, the line just above mustn't end a sentence.
+    // A line hangs only if there was no room for it above: a line of narration between two speeches stands in, too.
     let k = i - 1;
     while (follows(lines[k], lines[k + 1]) && !lines[k].mark && lines[k].x > l.x + body * 0.5) k--;
-    if (follows(lines[k], lines[k + 1]) && lines[k].mark?.sign === sign && near(lines[k], l) && (k < i - 1 || !ENDS.test(lines[i - 1].text))) return true;
+    if (follows(lines[k], lines[k + 1]) && lines[k].mark?.sign === sign && near(lines[k], l) && ((k < i - 1 && lines[k].right + firstWord(lines[k + 1]) + body >= colRight(lines[k])) || !ENDS.test(lines[i - 1].text))) return true;
     // A full line at the foot of a page or column goes on overleaf: where its other lines stand can't be seen here.
     // Footnotes in small letters may stand under it.
     if ((!next || next.flow !== l.flow || next.h < l.h - body * 0.1) && l.right + body * 3 > colRight(l)) return false;
