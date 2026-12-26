@@ -9,7 +9,8 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Highlight from "@tiptap/extension-highlight";
 import { Placeholder } from "@tiptap/extensions";
 import { closeHistory } from "@tiptap/pm/history";
-import { getSchema } from "@tiptap/core";
+import { Selection, TextSelection } from "@tiptap/pm/state";
+import { createDocument, getSchema } from "@tiptap/core";
 import type { Note } from "../lib/types";
 import { cleanHref, countWords, docToMarkdown, docToText, isEmptyDoc, markdownToDoc, quotesInDoc, titleFromText, type PMNode } from "../lib/notesMarkdown";
 import { createAutosave, noteTitle, type SaveStatus } from "../lib/notesAutosave";
@@ -83,6 +84,40 @@ export function placeBlocks(editor: Editor, nodes: PMNode[], range: Range, repla
     }
   }
   return editor.chain().command(({ tr }) => { closeHistory(tr); return true; }).insertContentAt(target, content as never, { updateSelection: true }).scrollIntoView().run();
+}
+
+/**
+ * Shows a newer stored version of the open note. Only the part that differs is replaced, outside the Undo history,
+ * and the cursor stays with the words it was among. A cursor at the very end stays at the very end.
+ */
+function takeIn(editor: Editor, stored: unknown) {
+  const { state } = editor;
+  const next = createDocument((shelve(stored, state.schema) ?? "") as never, state.schema);
+  const start = state.doc.content.findDiffStart(next.content);
+  if (start == null) return;
+  let { a: endA, b: endB } = state.doc.content.findDiffEnd(next.content)!;
+  const overlap = start - Math.min(endA, endB);
+  if (overlap > 0) { endA += overlap; endB += overlap; }
+  const tr = state.tr.replace(start, endA, next.slice(start, endB)).setMeta("addToHistory", false).setMeta("preventUpdate", true).setMeta("preventAutolink", true);
+  const sel = state.selection;
+  if (sel.empty && sel.to >= state.doc.content.size - 1) tr.setSelection(Selection.atEnd(tr.doc));
+  else if (sel instanceof TextSelection) {
+    // With changes above and below it, the cursor's own line lies inside what was replaced: find it by its words.
+    const place = (pos: number) => {
+      const $pos = state.doc.resolve(pos), mapped = tr.mapping.map(pos);
+      if (!$pos.parent.content.size) return mapped;
+      let best = -1;
+      tr.doc.descendants((node, at) => {
+        if (!node.eq($pos.parent)) return true;
+        const there = at + 1 + $pos.parentOffset;
+        if (best < 0 || Math.abs(there - mapped) < Math.abs(best - mapped)) best = there;
+        return false;
+      });
+      return best < 0 ? mapped : best;
+    };
+    tr.setSelection(TextSelection.between(tr.doc.resolve(place(sel.anchor)), tr.doc.resolve(place(sel.head))));
+  }
+  editor.view.dispatch(tr);
 }
 
 const EXTENSIONS = [
@@ -281,11 +316,7 @@ export function NotesEditor(props: {
     savedDoc.current = note.doc;
     name.current = note.title;
     if (JSON.stringify(note.doc) === JSON.stringify(latest.current.doc)) return;
-    const { from, to, empty } = editor.state.selection;
-    const atEnd = empty && to >= editor.state.doc.content.size - 1;
-    editor.chain().command(({ tr }) => { tr.setMeta("addToHistory", false); return true; }).setContent(shelve(note.doc, editor.schema) ?? "", { emitUpdate: false }).run();
-    const end = editor.state.doc.content.size;
-    editor.commands.setTextSelection(atEnd ? end : { from: Math.min(from, end), to: Math.min(to, end) });
+    takeIn(editor, note.doc);
     latest.current = { doc: note.doc, text: note.text, quotes: note.quotes || [], at: 0 };
     cb.current.onWords?.(countWords(note.text));
   }, [editor, note, run, saver]);

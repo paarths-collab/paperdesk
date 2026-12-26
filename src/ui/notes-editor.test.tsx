@@ -421,6 +421,25 @@ describe("written in from elsewhere, or by a newer Paperdesk", () => {
     expect(counted).toHaveBeenLastCalledWith(6);
   });
 
+  it("keeps the cursor in its line when another tab adds a line above it", async () => {
+    const handle = createRef<NotesEditorHandle>();
+    const el = document.body.appendChild(document.createElement("div")), root = createRoot(el);
+    const rerender = async (ui: React.ReactNode) => { await act(async () => root.render(ui)); await flush(); };
+    await rerender(shown(at(1, "Garden", "three four", "last line"), handle));
+    const editor = (el.querySelector(".ProseMirror") as unknown as { editor: Editor }).editor;
+    const typed = async (words: string) => { await act$(() => editor.commands.insertContent(words)); await savedDraft(handle); return editor.getText({ blockSeparator: " / " }); };
+    await act$(() => editor.commands.setTextSelection(14)); // after "three"
+    await rerender(shown(at(2, "Garden plan", "bread and milk", "three four", "last line"), handle));
+    expect(await typed("AND")).toBe("Garden plan / bread and milk / threeAND four / last line");
+    // Changes above and below at once, as a device that was away brings them.
+    vi.mocked(deps.saveNote).mockClear();
+    await rerender(shown(at(Date.now(), "Garden", "bread and milk", "threeAND four", "last line", "eggs"), handle));
+    expect(deps.saveNote).not.toHaveBeenCalled();
+    expect(await typed("!")).toBe("Garden / bread and milk / threeAND! four / last line / eggs");
+    await act(async () => root.unmount());
+    el.remove();
+  });
+
   it("takes the cursor in the same moment, so that no key falls through to the page", async () => {
     const { el, handle, editor } = await open();
     act(() => {
