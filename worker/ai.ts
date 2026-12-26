@@ -5,7 +5,7 @@ import { AiHttpError, NOT_SET_UP, openAiError } from "./aiErrors";
 import { FetchError } from "./errors";
 import { DATA_TASKS, type DataTask } from "../src/lib/aiTasks";
 import { schemaOf } from "../src/lib/shape";
-import { READING_INSTRUCTIONS, STYLE } from "./tasks";
+import { MARKS, READING_INSTRUCTIONS, STYLE } from "./tasks";
 import { AI_TASKS, planFor, type AiEffortChoice, type AiModelChoice, type AiTask, type Plan } from "./models";
 import { readUsage, takeUsage, type UsageEnv, type Who } from "./usage";
 
@@ -178,7 +178,7 @@ const SAFETY =
   "You can't change the person's library or notes; you only write a reply.";
 
 export const INSTRUCTIONS: Record<AiTask, string> = {
-  ask: `You help someone understand what they are reading. Answer their question using the quoted material first, and your general knowledge only where it helps (say when you do). ${STYLE}`,
+  ask: `You help someone understand what they are reading. Answer their question using the quoted material first, and your general knowledge only where it helps (say when you do). ${MARKS} ${STYLE}`,
   goal: `You help someone read with a goal in mind (for example "reading for an essay on X"). Help them plan, find the parts that matter for their goal, or check what they took away, as they ask. ${STYLE}`,
   "note-action":
     "You edit the person's notes as they ask (summarise, tidy up, turn into a list, improve the writing, and so on). " +
