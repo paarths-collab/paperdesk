@@ -4,6 +4,8 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Doc, Highlight, Layouts, Position, Settings } from "../lib/types";
 import { deviceName, dropOtherPlace, getDoc, getPosition, getSettings, listHighlights, markOpened, quotedHighlightIds, setPosition, setSettings, updateDoc } from "../lib/repo";
 import { useLive } from "../lib/useLive";
+import { isLater } from "../lib/bring/lists/mark";
+import { NotYet } from "../ui/later/NotYet";
 import { readFurther } from "../lib/joinRows";
 import { sanitizeArticle } from "../lib/extract/index";
 import { applyAppearance, mirrorAppearance, pickLook, POCKET_BELOW } from "./appearance";
@@ -240,6 +242,7 @@ export function ReaderScreen({ docId }: { docId: string }) {
   };
 
   if (doc === "missing") return <Missing docId={docId} />;
+  if (doc && isLater(doc)) return <NotYet doc={doc} />;
   // Before the view in the tree, so that its effect comes first: the engine measures the page the way it is going to look.
   const appearance = settings && look ? <Appearance settings={settings} look={look} visit={visit} api={apiRef} /> : null;
   if (!loaded || !highlights || !settings || position === undefined || !look) {

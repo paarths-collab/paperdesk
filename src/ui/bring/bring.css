@@ -63,3 +63,13 @@
   .ui .bring .btn, .ui .bring select, .ui .bring-title, .ui .bring-into .btn, .ui .bring-into select, .ui .bring-hand .btn { min-height: 44px; }
   .ui .bring-tick input, .ui .bring-check input { width: 26px; height: 26px; }
 }
+
+.ui .lists-check { display: flex; align-items: center; gap: 10px; min-height: 44px; }
+.ui .lists-found { border-bottom: 1px solid var(--rule); padding-bottom: 10px; }
+.ui .lists-found fieldset { border: 0; margin: 0; padding: 0; }
+.ui .lists-folders { max-height: 40vh; overflow: auto; }
+.ui .lists-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.ui .lists-books { list-style: none; padding: 0; }
+.ui .lists-books li { padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.ui .lists-books li > span { display: block; }
+.ui .lists-review { white-space: pre-wrap; }

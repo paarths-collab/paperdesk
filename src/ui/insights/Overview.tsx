@@ -9,6 +9,7 @@ import { countToday } from "../practice/sitting";
 import { inDays } from "../practice/wording";
 import { hrefFor } from "../router";
 import { Columns, dayHref, Key, Numbers, type Column } from "./charts";
+import { FromGoodreads } from "./Goodreads";
 import { Helps } from "./Helps";
 import { came, daysCsv, daysToWait, fading, finishing, following, stays, titleMap, week, type Came, type Finishing, type Following, type Fading, type Stays, type Week, since, WEEKS } from "./logic";
 import type { Data } from "./useData";
@@ -153,6 +154,7 @@ export function Overview({ data }: { data: Data }) {
       {made && <CameOfIt c={all.came} />}
       {all.finishing.length > 0 && <Finish list={all.finishing} now={now} />}
       {read && <Year days={all.days} now={now} />}
+      <FromGoodreads now={now} />
       {coming.length > 0 && (
         <section className="in-part" aria-labelledby="in-coming">
           <h2 id="in-coming">{read || made || rated ? "Still to come" : "Nothing to show yet"}</h2>

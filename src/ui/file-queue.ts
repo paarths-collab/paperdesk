@@ -179,7 +179,7 @@ export function takeIn(files: File[], folder: string): "one" | "list" | null {
 }
 
 /** A dropped folder with nothing in it that can be read. */
-export const NOTHING_THERE = "Nothing in this folder can be opened here. Paperdesk reads EPUB, PDF, Word, Markdown, text, web pages and saved letters.";
+export const NOTHING_THERE = "Nothing in this folder can be opened here. Paperdesk reads books and documents, such as EPUB, PDF, Word, Kindle files and saved letters.";
 
 /** Stops the one being read and leaves out those that are waiting. What was added stays. */
 export function stopFiles(): void {
@@ -216,7 +216,7 @@ export function handOver(files: File[]): void { handed = files; window.dispatchE
 export const takeFiles = (): File[] => { const f = handed; handed = []; return f; };
 export function onHanded(f: () => void): () => void { window.addEventListener(HANDED, f); return () => window.removeEventListener(HANDED, f); }
 
-const OURS = /\.(eml|epub|pdf|docx|md|markdown|txt|html?|xhtml)$/i;
+const OURS = /\.(eml|epub|pdf|docx|md|markdown|txt|html?|xhtml|mobi|prc|azw[34]?|fb2|fbz|fb2\.zip|rtf|odt|odp|pptx|mht|mhtml|webarchive)$/i;
 /** The files that were dropped, and those inside dropped folders (only kinds that can be read; a folder of books has all sorts of things in it). */
 export async function filesIn(data: DataTransfer): Promise<File[]> {
   const entries = [...(data.items ?? [])].filter((i) => i.kind === "file").map((i) => i.webkitGetAsEntry?.() ?? null);

@@ -149,7 +149,6 @@ function studyDeps() {
 /** Files and doubles: every file turns out to be a small book, and nothing looks like anything else. */
 function fileDeps() {
   return {
-    ACCEPT: ".epub,.pdf",
     fileKey: vi.fn(async (f: File) => `file:${f.name}`),
     importFile: vi.fn(async (f: File, _onProgress?: (p: Progress) => void, _o?: { signal?: AbortSignal; key?: string }) => imported(f)),
     wasStopped: (e: unknown) => (e as Error | null)?.name === "AbortError",

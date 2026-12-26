@@ -18,7 +18,7 @@ export function Cover({ d }: { d: Pick<Doc, "kind" | "title" | "author" | "leadI
 }
 
 /** "Finished", "42% read" or "Not started", as a coloured pill. */
-export function StatusPill({ d }: { d: Pick<Doc, "done" | "progress"> }) {
+export function StatusPill({ d }: { d: Pick<Doc, "done" | "progress"> & Partial<Pick<Doc, "extractor">> }) {
   const st = statusOf(d);
-  return <span className={`pill is-${st}`}>{st === "finished" ? "Finished" : st === "reading" ? `${Math.round((d.progress || 0) * 100)}% read` : "Not started"}</span>;
+  return <span className={`pill is-${st}`}>{st === "finished" ? "Finished" : st === "reading" ? `${Math.round((d.progress || 0) * 100)}% read` : st === "later" ? "Not fetched yet" : "Not started"}</span>;
 }

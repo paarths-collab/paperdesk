@@ -14,6 +14,7 @@ import { BackupReminder, ago } from "./backup";
 import { prefs, KEYS } from "./prefs";
 import { countItems, Crumbs, DRAG_TYPE, FolderMenu, FolderTiles, MOVED, UNFILED, useFolderActions, useFolders } from "./Folders";
 import { Cover, StatusPill } from "./Cover";
+import { LaterBar } from "./later/LaterBar";
 import {
   countHighlights, kindLabel, lengthLabel, matchDoc, removeQuestion, sortDocs, statusOf,
   type Filters, type HlCount, type Piece,
@@ -401,6 +402,7 @@ export function Library({ route }: { route: Route }) {
 
       {!folder && <div className="only-slim"><BackupReminder oldest={oldest} /></div>}
 
+      {!selecting && <LaterBar docs={folder ? scoped : docs} folder={!!folder} />}
       {home && blank && <Welcome />}
       {home && !blank && <>
         {!docs.length && <LibraryActions />}

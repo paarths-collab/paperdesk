@@ -1,0 +1,9 @@
+/* The two small pages for choosing files. They load nothing of the app's, so the colours are named here. */
+:root { color-scheme: light dark; --bg: #faf8f4; --ink: #26231f; --muted: #6b645b; --accent: #7a4a21; --on-accent: #fff; }
+@media (prefers-color-scheme: dark) { :root { --bg: #1b1a18; --ink: #ece8e1; --muted: #a8a197; --accent: #d9a066; --on-accent: #1b1a18; } }
+body { margin: 0 auto; max-width: 28rem; padding: 2rem 1.25rem; background: var(--bg); color: var(--ink); font: 1rem/1.5 system-ui, sans-serif; overflow-wrap: anywhere; }
+h1 { font-size: 1.35rem; margin: 0 0 1rem; }
+.note { color: var(--muted); }
+button, .btn { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; min-width: 44px; padding: 0 1.1rem; border: 1px solid var(--accent); border-radius: 999px; background: var(--accent); color: var(--on-accent); font: inherit; text-decoration: none; cursor: pointer; }
+a.back { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); }
+[hidden] { display: none; }

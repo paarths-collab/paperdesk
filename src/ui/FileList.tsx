@@ -1,4 +1,5 @@
 // The list of files that are brought in together: how far each one is, what came of it, and a way to open it.
+import { PROTECTED } from "../lib/import/protected";
 import { memo, useRef, useState } from "react";
 import { NO_FOLDER, pathLabel } from "../lib/folders";
 import { otherLang } from "./common";
@@ -34,6 +35,7 @@ const OneFile = memo(function OneFile({ row }: { row: Row }) {
         {state === "working" && <div className="bar"><span style={{ width: `${Math.round(row.part * 100)}%` }} /></div>}
       </div>
       <div className="file-does">
+        {text === PROTECTED && <a className="btn" href={hrefFor.bring()}>Bring highlights</a>}
         {(state === "added" || state === "known") && doc && <a className="btn" href={hrefFor.read(doc.id)} aria-label={`Open ${doc.title}`}>Open</a>}
         {state === "double" && doc && <>
           <a className="btn" href={hrefFor.read(doc.id)} aria-label={`Open that one: ${doc.title}`}>Open that one</a>

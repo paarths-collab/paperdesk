@@ -18,6 +18,7 @@ import { Drop, droppedFiles } from "./Drop";
 import { FROMS, GUIDES, type From, type What } from "./guide";
 import { Preview, worth, type Choice } from "./Preview";
 import "./bring.css";
+import { Lists } from "./Lists";
 
 interface Found { read: Read; files: File[]; choices: Choice[]; words: boolean }
 type Last = NonNullable<Awaited<ReturnType<typeof lastImportSaid>>>;
@@ -62,7 +63,11 @@ async function plan(books: BookIn[], extra: string[][], before: Choice[] = []): 
   });
 }
 
-export default function Bring() {
+export default function Screen() {
+  return useRoute().params.get("page") === "lists" ? <Lists /> : <Bring />;
+}
+
+function Bring() {
   const { params } = useRoute();
   const from = FROMS.find((f) => f === params.get("from"));
   const guide = from && GUIDES[from];
@@ -206,6 +211,9 @@ export default function Bring() {
               {title("Where do you read?")}
               <ul className="bring-choices">
                 {FROMS.map((f) => <li key={f}><a href={path(f)}><span><b>{GUIDES[f].name}</b>{GUIDES[f].about && <small>{GUIDES[f].about}</small>}</span><Icon name="chevron" /></a></li>)}
+              </ul>
+              <ul className="bring-choices">
+                <li><a href={`${hrefFor.bring()}?page=lists`}><span><b>Saved links and papers</b><small>Bookmarks, Pocket, Instapaper, Raindrop, Omnivore, Goodreads, Zotero and more</small></span><Icon name="chevron" /></a></li>
               </ul>
               <h3>Have the file already?</h3>
             </>

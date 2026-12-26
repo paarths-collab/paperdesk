@@ -231,6 +231,28 @@ Prices and limits were read in December 2026; check them again. None of the thre
 
 Sending things in and out (keys, the highlight feed, webhooks, Telegram, Discord) needs no setting beyond the above;
 see `docs/connect.md`.
+## Optional: “Choose from Dropbox” and “Choose from Google Drive”
+
+Neither is needed. Without them, the device’s own file window shows Dropbox and Google Drive when their app is installed, and share links to files in Dropbox or to Google Docs can be pasted into Add. Each button appears only once its variables are set on the Railway service. Paperdesk asks no fee for either, and neither service stated one for this use when this was written; check their current terms.
+
+Both are built against stand-ins and have not yet been tried with real accounts.
+
+### Dropbox
+
+1. In the [Dropbox App Console](https://www.dropbox.com/developers/apps), choose **Create app**, then **Scoped access** and **App folder** (the narrowest choice; Paperdesk only uses the Chooser).
+2. On the app’s **Settings** page, under **Chooser / Saver / Embedder domains**, add your Paperdesk’s domain (for example `paperdesk.example.com`, without `https://`).
+3. Copy the **App key**. It is public. Set `DROPBOX_APP_KEY` on Railway to it and redeploy.
+
+A new Dropbox app is in development status, which is enough for your own use. For other people, apply for production on the same page.
+
+### Google Drive
+
+1. In the [Google Cloud console](https://console.cloud.google.com/), create a project and enable the **Google Drive API** and the **Google Picker API**.
+2. Under **Google Auth Platform**, fill in the app name (“Paperdesk”), a support email and your contact email, and add the scope `https://www.googleapis.com/auth/drive.file` (only the files you pick).
+3. Create a client of type **Web application**. Authorised JavaScript origin: `https://your-paperdesk-domain`. Authorised redirect address: `https://your-paperdesk-domain/pick/google.html`.
+4. Set `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` on Railway and redeploy. The secret stays on the server.
+
+While the Google app is in testing, only the accounts you list as test users can use it. Before it is open to everyone, Google asks for a domain you have verified, a home page, a privacy policy, and a brand check. In the app and on those pages write “Google Drive” in full; Google does not allow the name to be changed or shortened.
 
 ## Local checks and troubleshooting
 
