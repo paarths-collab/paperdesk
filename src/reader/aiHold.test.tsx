@@ -45,7 +45,7 @@ it("keeps an item's lock while it is in Trash, and takes no title for a note fro
   expect((await keptAway()).has(DOC.id)).toBe(true);
   const card = { type: "quoteCard", attrs: { docId: DOC.id, highlightId: "h", text: "PRIVATE", note: "", title: "Letter" } };
   const note = { type: "doc", content: [card, { type: "paragraph", content: [{ type: "text", text: "Mine" }] }] };
-  expect(await aboutNote("", "“PRIVATE”", note)).toEqual([{ label: "Note", title: "Mine", text: "Mine\n" }]);
+  expect((await aboutNote("", "“PRIVATE”", note)).context).toEqual([{ label: "Note", title: "Mine", text: "Mine\n" }]);
 });
 
 it("sends no quote and no notepad of an item that hasn't reached this device yet, until all has been read", async () => {

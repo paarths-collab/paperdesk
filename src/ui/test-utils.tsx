@@ -66,6 +66,7 @@ export function makeDeps() {
     docTitles: vi.fn(async () => (await listDocs()).map(({ id, title, noAi }) => ({ id, title, noAi }))),
     docLocks: vi.fn(async () => (await listDocs()).map(({ id, noAi }) => ({ id, noAi }))),
     docFolders: vi.fn(async () => [] as Pick<Doc, "id" | "folderId">[]),
+    keepNoteVersion: vi.fn(async () => {}),
     docPlaces: vi.fn(async () => (await listDocs()).map(({ id, title, noAi, folderId, tags, deleted }) => ({ id, title, noAi, folderId, tags, deleted }))),
     getDoc: vi.fn(async () => undefined),
     findBySource: vi.fn(async (_key: string): Promise<Doc | undefined> => undefined),

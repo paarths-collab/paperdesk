@@ -343,7 +343,7 @@ describe("AI actions", () => {
     await click(el.querySelector('button[aria-label="AI"]'));
     await click(byText(el.querySelector('[role="toolbar"][aria-label="AI"]')!, "button", "Explain"));
     await click(byText(el.querySelector(".note-ai-card")!, "button", "Insert"));
-    expect(md(handle)).toBe("## Plan\n\nfirst words\n\nAn explanation.\n");
+    expect(md(handle)).toMatch(/^## Plan\n\nfirst words\n\nAn explanation\.\n\n\*Written by AI · GPT-6 Luna, [^*]+\*\n$/);
   });
 
   it("explains errors in plain English and offers Try again for a server problem", async () => {
@@ -376,5 +376,98 @@ describe("AI actions", () => {
     await click(byText(el.querySelector(".note-ai-card")!, "button", "Use these"));
     expect(md(handle)).toBe("## Sleep plan\n\nfirst words\n");
     expect(deps.setNoteTags).toHaveBeenCalledWith("n7", ["old", "health", "sleep"]);
+  });
+});
+
+describe("an AI answer never takes away what it wasn't given and gave back", () => {
+  const t = (text: string, marks?: object[]) => ({ type: "text", text, ...(marks ? { marks } : {}) });
+  const p = (...content: object[]) => ({ type: "paragraph", content });
+  const item = (...content: object[]) => ({ type: "listItem", content: [p(...content)] });
+  const card = { type: "quoteCard", attrs: { docId: "d1", highlightId: "h1", color: "mint", text: "Quoted words", note: "my remark", title: "A book" } };
+  const rich = { type: "doc", content: [
+    { type: "heading", attrs: { level: 2 }, content: [t("Why I read slowly")] },
+    p(t("I has "), t("three", [{ type: "bold" }]), t(" reasons, see "), t("this page", [{ type: "link", attrs: { href: "https://example.com/" } }]), t(".")),
+    { type: "bulletList", content: [item(t("Focus are hard")), item(t("Words is long"))] },
+    { type: "taskList", content: [{ type: "taskItem", attrs: { checked: true }, content: [p(t("Buy a lamp"))] }] },
+    card,
+    p(t("The end")),
+  ] };
+  /** An AI that corrects exactly what it was sent. */
+  const corrects = () => vi.mocked(deps.askAi).mockImplementation((async (req: { context: { text: string }[] }) => ({ text: req.context[0].text.replace("I has", "I have").replace("are hard", "is hard"), sources: [], engine: "openai", modelName: "M" })) as never);
+  const sent = () => (vi.mocked(deps.askAi).mock.calls[0][0] as unknown as { context: { text: string }[] }).context;
+  async function run(el: Element, label: string) {
+    await click(el.querySelector('button[aria-label="AI"]'));
+    await click(byText(el.querySelector('[role="toolbar"][aria-label="AI"]')!, "button", label));
+    return el.querySelector(".note-ai-card")!;
+  }
+  const openRich = (doc: object = rich) => open(makeNote({ id: "n7", doc, text: "Why I read slowly" }));
+
+  it("keeps headings, bold, links, lists, ticks and quote cards through a rewrite, in one step of Undo", async () => {
+    corrects();
+    const { el, handle, editor } = await openRich();
+    const before = md(handle);
+    await act$(() => editor.commands.selectAll());
+    const made = await run(el, "Fix grammar");
+    expect(sent()).toHaveLength(1);
+    expect(sent()[0].text).toContain("**three**");
+    expect(sent()[0].text).not.toMatch(/Quoted words|my remark|A book/);
+    await click(byText(made, "button", "Replace"));
+    expect(md(handle)).toBe(before.replace("I has", "I have").replace("are hard", "is hard"));
+    expect(deps.keepNoteVersion).toHaveBeenCalledWith("n7");
+    await act$(() => editor.commands.undo());
+    expect(md(handle)).toBe(before);
+  });
+
+  it("replaces part of a list without joining or splitting its lines", async () => {
+    vi.mocked(deps.askAi).mockResolvedValue({ text: "- is hard\n- Words are long", sources: [], engine: "openai", modelName: "M" });
+    const { el, handle, editor } = await openRich();
+    let from = 0, to = 0;
+    editor.state.doc.descendants((n, pos) => {
+      if (n.text?.startsWith("Focus")) from = pos + "Focus ".length;
+      if (n.text?.startsWith("Words")) to = pos + n.text.length;
+    });
+    await act$(() => editor.commands.setTextSelection({ from, to }));
+    await click(byText(await run(el, "Fix grammar"), "button", "Replace"));
+    expect(md(handle)).toContain("- Focus is hard\n- Words are long\n\n- [x] Buy a lamp");
+  });
+
+  it("offers no Replace when the answer was cut short or stopped", async () => {
+    vi.mocked(deps.askAi).mockResolvedValue({ text: "first", sources: [], engine: "openai", modelName: "M", incomplete: true } as never);
+    const { el, editor } = await open();
+    await act$(() => editor.commands.selectAll());
+    let made = await run(el, "Shorter");
+    expect(byText(made, "button", "Replace")).toBeNull();
+    expect(made.textContent).toContain("can’t replace your words");
+    await click(byText(made, "button", "Discard"));
+    vi.mocked(deps.askAi).mockImplementation((async (req: { signal: AbortSignal }, on?: (s: string) => void) => {
+      on?.("first");
+      return new Promise((_, no) => req.signal.addEventListener("abort", () => no(new DOMException("stop", "AbortError"))));
+    }) as never);
+    made = await run(el, "Shorter");
+    await click(byText(made, "button", "Stop"));
+    expect(byText(el.querySelector(".note-ai-card")!, "button", "Replace")).toBeNull();
+    expect(byText(el.querySelector(".note-ai-card")!, "button", "Insert")).not.toBeNull();
+  });
+
+  it("puts the answer below when the selected text changed meanwhile", async () => {
+    vi.mocked(deps.askAi).mockResolvedValue({ text: "Better words", sources: [], engine: "openai", modelName: "M" });
+    const { el, handle, editor } = await open();
+    const start = editor.state.doc.child(0).nodeSize + 1;
+    await act$(() => editor.commands.setTextSelection({ from: start, to: start + 11 }));
+    const made = await run(el, "Clearer");
+    await act$(() => editor.commands.insertContentAt(start + 5, " new"));
+    await click(byText(made, "button", "Replace"));
+    expect(md(handle)).toContain("first new words\n\nBetter words\n\n*Written by AI");
+  });
+
+  it("asks nothing again once something that went along is kept away", async () => {
+    vi.mocked(deps.askAi).mockResolvedValue({ text: "- point", sources: [], engine: "openai", modelName: "M" });
+    const { el } = await openRich();
+    const made = await run(el, "Key points");
+    expect(JSON.stringify(sent())).toContain("Quoted words");
+    vi.mocked(deps.docLocks).mockResolvedValue([{ id: "d1", noAi: true }]);
+    await click(byText(made, "button", "Deeper"));
+    expect(deps.askAi).toHaveBeenCalledTimes(1);
+    expect(el.querySelector(".note-ai-card [role=alert]")?.textContent).toContain("keep away from AI since");
   });
 });

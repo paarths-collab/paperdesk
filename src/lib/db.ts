@@ -27,7 +27,7 @@ export interface MetaRow {
 export type SettingsRow = Settings & { key: "me" };
 export interface Revision {
   id: string; table: SyncTable; rowId: string; savedAt: number;
-  reason: "edit" | "sync-conflict" | "restore";
+  reason: "edit" | "sync-conflict" | "restore" | "ai";
   row: Record<string, any>;
   /** A clash: the fields of this row that were lost to the other side. */
   won?: string[];

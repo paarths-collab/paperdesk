@@ -854,6 +854,14 @@ export function saveNote(draft: NoteDraft, opts: { empty?: boolean; expectedDoc?
   );
 }
 
+/** The stored note goes into its history now, whenever the last version was: an AI's words are about to take its place. */
+export function keepNoteVersion(id: string): Promise<void> {
+  return write((d) => d.transaction("rw", d.notes, d.revisions, async () => {
+    const row = await d.notes.get(id);
+    if (row && !row.deleted) await keepRevision(d, "notes", row, "ai");
+  }));
+}
+
 async function patchNote(id: string, patch: Partial<Note>, opts: { deleted?: boolean } = {}): Promise<Note | undefined> {
   return write((d) =>
     d.transaction("rw", d.notes, d.outbox, async () => {

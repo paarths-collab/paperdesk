@@ -9,14 +9,16 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Highlight from "@tiptap/extension-highlight";
 import { Placeholder } from "@tiptap/extensions";
 import { closeHistory } from "@tiptap/pm/history";
+import { Slice, type Node as DocNode, type ResolvedPos } from "@tiptap/pm/model";
+import { Selection } from "@tiptap/pm/state";
 import type { Note } from "../lib/types";
 import { cleanHref, countWords, docToMarkdown, docToText, isEmptyDoc, markdownToDoc, quotesInDoc, titleFromText, type PMNode } from "../lib/notesMarkdown";
 import { createAutosave, type SaveStatus } from "../lib/notesAutosave";
 import { forgetUnsaved, keepUnsaved, unsavedFor } from "../lib/unsavedNotes";
-import { getDoc, getNote, getSettings, listHighlights, saveNote, setNoteTags } from "./notesDeps";
+import { getDoc, getNote, getSettings, keepNoteVersion, listHighlights, saveNote, setNoteTags } from "./notesDeps";
 import { Collapsible, CollapsibleContent, CollapsibleSummary, QuoteCard, canMove, insertCollapsible, moveBlock, slashMatch, type SlashMatch } from "./notesNodes";
 import {
-  DRAFT_ACTION, LANGUAGES, NOTE_COMMANDS, ONLY_SELECTION, SELECTION_ACTIONS, aiProblem, articleFor, buildRequest, cardsAsHighlights, fromHighlights, isAbort, parseTitleTags, withoutQuotesFrom,
+  DRAFT_ACTION, LANGUAGES, LEFT_OUT, NOTE_COMMANDS, ONLY_SELECTION, SELECTION_ACTIONS, aiByline, aiProblem, articleFor, buildRequest, cardsAsHighlights, faithful, fromHighlights, isAbort, markQuotes, parseTitleTags, restoreQuotes, sendableNote,
   type AiContextPart, type NoteAiAction, type NoteAiId,
 } from "./notesAi";
 import { AiCard, ask, keptAway, useAiOn, type AiRunView } from "./NotesAiUi";
@@ -83,6 +85,87 @@ export function placeBlocks(editor: Editor, nodes: PMNode[], range: Range, repla
   }
   return editor.chain().command(({ tr }) => { closeHistory(tr); return true; }).insertContentAt(target, content as never, { updateSelection: true }).scrollIntoView().run();
 }
+
+// ── Rewriting the selected words ──
+/** The selection without the blank ends, which an answer wouldn't bring back. */
+function picked(doc: DocNode, { from, to }: Range): Range {
+  const blank = (a: number) => /^\s$/.test(doc.textBetween(a, a + 1));
+  // A selection that begins at the very end of a line, or ends at the start of one, holds nothing of that line.
+  const $from = doc.resolve(from), $to = doc.resolve(to);
+  if ($from.parent.isTextblock && from === $from.end() && !$from.sameParent($to)) from = Selection.findFrom(doc.resolve($from.after()), 1, true)?.from ?? from;
+  if ($to.parent.isTextblock && to === $to.start() && !$from.sameParent($to)) to = Selection.findFrom(doc.resolve($to.before()), -1, true)?.to ?? to;
+  while (from < to && blank(from)) from++;
+  while (from < to && blank(to - 1)) to--;
+  return { from, to };
+}
+
+/** Words within one line, to be replaced without touching what kind of line it is. */
+const oneLine = ($from: ResolvedPos, $to: ResolvedPos) => $from.sameParent($to) && $from.parent.isTextblock;
+
+/** The selected piece as a document of its own, lists and headings around it included. */
+function pieceOf(doc: DocNode, { from, to }: Range): PMNode {
+  const $from = doc.resolve(from), $to = doc.resolve(to);
+  if (!oneLine($from, $to)) return doc.cut(from, to).toJSON() as PMNode;
+  const words = $from.parent.content.cut($from.parentOffset, $to.parentOffset).toJSON() as PMNode[] | null;
+  return { type: "doc", content: [{ type: "paragraph", content: words ?? [] }] };
+}
+
+/** A selection from line to line that ends inside a table or a folding section: what it cuts apart can't be put back. */
+function cutsApart(doc: DocNode, { from, to }: Range): boolean {
+  const $from = doc.resolve(from), $to = doc.resolve(to);
+  const held = ($at: ResolvedPos) => Array.from({ length: $at.depth }, (_, d) => $at.node(d + 1).type.name).some((n) => n === "table" || n === "collapsible");
+  return !oneLine($from, $to) && (held($from) || held($to));
+}
+
+/** How far into these blocks a piece may be left open, to join what stays on that side of the selection. */
+function openness(blocks: DocNode, $at: ResolvedPos, end: boolean): number {
+  let node = blocks;
+  for (let d = 1; d <= $at.depth; d++) {
+    const child = end ? node.lastChild : node.firstChild;
+    if (child?.type !== $at.node(d).type) return 0;
+    node = child;
+  }
+  return $at.depth;
+}
+
+/** Puts the answer where the selection was, as one step in the undo history. */
+function replacePicked(editor: Editor, nodes: PMNode[], range: Range): boolean {
+  const { doc, schema } = editor.state, $from = doc.resolve(range.from), $to = doc.resolve(range.to);
+  if (!nodes.length) return false;
+  if (oneLine($from, $to)) {
+    const line = nodes.length === 1 && ["paragraph", "heading", "codeBlock"].includes(nodes[0].type ?? "");
+    if (!line) return placeBlocks(editor, nodes, range, true);
+    return editor.chain().command(({ tr }) => { closeHistory(tr); return true; }).insertContentAt(range, (nodes[0].content || []) as never, { updateSelection: true }).scrollIntoView().run();
+  }
+  const blocks = schema.nodeFromJSON({ type: "doc", content: nodes });
+  const openStart = openness(blocks, $from, false), openEnd = openness(blocks, $to, true);
+  let { from, to } = range;
+  // A side that is not joined takes whole blocks with it, so no empty one stays behind.
+  if (!openStart) for (let d = $from.depth; d > 0 && range.from === $from.start(d) + ($from.depth - d); d--) from = $from.before(d);
+  if (!openEnd) for (let d = $to.depth; d > 0 && range.to === $to.end(d) - ($to.depth - d); d--) to = $to.after(d);
+  return editor.chain().command(({ tr }) => { closeHistory(tr); tr.replace(from, to, new Slice(blocks.content, openStart, openEnd)); return true; }).scrollIntoView().run();
+}
+
+/** An AI request from a note, kept so that it can be run again and its answer put in. */
+interface Asked {
+  action: NoteAiAction;
+  label: string;
+  prompt: string;
+  context: AiContextPart[];
+  /** The note, or the piece of it, as it was sent. */
+  sent: unknown;
+  left: boolean;
+  /** There is a selection that an answer could take the place of. */
+  selected: boolean;
+  /** Why it may not ("" when it may). */
+  keeps: string;
+  /** The quotes a rewrite leaves where they are. */
+  cards: PMNode[];
+  /** The selection as it was, to see whether it changed meanwhile. */
+  was: string;
+}
+const rewrites = (a: NoteAiAction) => !["explain", "summarise-sel"].includes(a.id);
+const CUT_SHORT = "The answer was cut short.";
 
 export function NotesEditor(props: {
   note: Note;
@@ -228,8 +311,8 @@ export function NotesEditor(props: {
   }, [editor]);
 
   // ── AI runs ──
-  const [run, setRun] = useState<(AiRunView & { action: NoteAiAction; prompt: string; context: AiContextPart[] }) | null>(null);
-  const [undo, setUndo] = useState<{ doc: unknown; tags?: string[] } | null>(null);
+  const [run, setRun] = useState<(AiRunView & Asked) | null>(null);
+  const [undo, setUndo] = useState<{ doc: unknown; tags?: string[]; replaced?: boolean } | null>(null);
   const range = useRef<Range | null>(null);
   const ctrl = useRef<AbortController | null>(null);
   const seq = useRef(0);
@@ -257,20 +340,30 @@ export function NotesEditor(props: {
     return { from, to };
   }, [editor]);
 
-  async function execute(base: { action: NoteAiAction; prompt: string; context: AiContextPart[]; canReplace: boolean; label: string }, opts: { model?: "quick" | "deeper"; engine?: "openai" } = {}) {
+  async function execute(base: Asked, opts: { model?: "quick" | "deeper"; engine?: "openai" } = {}) {
     ctrl.current?.abort();
     const c = new AbortController();
     ctrl.current = c;
     const key = ++seq.current;
-    const view = { ...base, status: "streaming" as const, text: "", model: opts.model, replaceFirst: base.canReplace && !["explain", "summarise-sel"].includes(base.action.id), titleTags: null };
-    setRun(view);
+    const hints = base.left ? [LEFT_OUT] : [];
+    setRun({ ...base, status: "streaming", text: "", model: opts.model, canReplace: false, replaceFirst: false, titleTags: null, hints });
     const mine = () => ctrl.current === c && seq.current === key;
+    const fail = (message: string, retry = false) => setRun((r) => (r ? { ...r, status: "error", text: "", problem: { message, retry, useOpenAi: false } } : r));
     try {
-      const res = await ask({ task: "note-action", prompt: base.prompt, context: base.context, model: opts.model, engine: opts.engine, signal: c.signal }, (soFar) => { if (mine()) setRun((r) => (r ? { ...r, text: soFar } : r)); });
+      // Asked again each time: what went along last time may have been kept away since.
+      const away = await keptAway();
       if (!mine()) return;
-      const text = (res.text || "").trim();
-      if (!text) { setRun((r) => (r ? { ...r, status: "error", text: "", problem: { message: "The AI sent back nothing. Try again.", retry: true, useOpenAi: false } } : r)); return; }
-      setRun((r) => (r ? { ...r, status: "done", text, modelName: res.modelName, titleTags: base.action.id === "title-tags" ? parseTitleTags(text) : null } : r));
+      if (note.docId && away.has(note.docId)) return fail(away.get(note.docId)!);
+      if (sendableNote(base.sent, "", away).left) return fail("This note quotes something you keep away from AI since. Start again, and that is left out.");
+      const res = await ask({ task: "note-action", prompt: base.prompt, context: base.context, model: opts.model, engine: opts.engine, signal: c.signal }, (soFar) => { if (mine()) setRun((r) => (r ? { ...r, text: restoreQuotes(soFar, base.cards).md } : r)); });
+      if (!mine()) return;
+      const answer = (res.text || "").trim();
+      if (!answer) return fail("The AI sent back nothing. Try again.", true);
+      const { md: text, whole } = restoreQuotes(answer, base.cards);
+      // Only a whole answer that brings everything back may take the place of the person's words.
+      const why = !base.selected ? "" : res.incomplete ? `${CUT_SHORT} You can insert it, but it can’t replace your words.` : base.keeps || (whole ? "" : "The answer lost a quote, so it can only be inserted.");
+      const canReplace = base.selected && !why, told = why || (res.incomplete ? CUT_SHORT : "");
+      setRun((r) => (r ? { ...r, status: "done", text, modelName: res.modelName, canReplace, replaceFirst: canReplace && rewrites(base.action), hints: told ? [...hints, told] : hints, titleTags: base.action.id === "title-tags" ? parseTitleTags(text) : null } : r));
     } catch (e) {
       if (!mine()) return;
       if (isAbort(e)) setRun((r) => (r ? { ...r, status: "stopped" } : r));
@@ -281,25 +374,37 @@ export function NotesEditor(props: {
   async function startAi(action: NoteAiAction, opts: { language?: string } = {}) {
     if (!editor) return;
     setUndo(null);
-    const sel = editor.state.selection;
-    const selection = action.on === "selection" && !sel.empty ? editor.state.doc.textBetween(sel.from, sel.to, "\n") : "";
-    range.current = action.on === "selection" ? { from: sel.from, to: sel.to } : action.id === "draft" ? { from: editor.state.doc.content.size, to: editor.state.doc.content.size } : (() => { const w = where(); return { from: w.to, to: w.to }; })();
+    const { doc, selection: sel } = editor.state;
+    const selected = action.on === "selection" && !sel.empty, at = selected ? picked(doc, sel) : null;
+    const end = action.id === "draft" ? doc.content.size : where().to;
+    range.current = at ?? { from: end, to: end };
     const written = editor.getJSON();
+    const piece = at && at.from < at.to ? pieceOf(doc, at) : null;
+    const was = at ? JSON.stringify(doc.slice(at.from, at.to).toJSON()) : "";
     const label = action.id === "translate" ? `Translate into ${opts.language || "English"}` : SELECTION_ACTIONS.slice(0, 4).includes(action) ? `Improve: ${action.label.toLowerCase()}` : action.label;
-    const canReplace = action.on === "selection" && !sel.empty;
-    const fail = (message: string) => setRun({ action, prompt: "", context: [], label, status: "error", text: "", canReplace: false, replaceFirst: false, problem: { message, retry: false, useOpenAi: false } });
+    const none = { action, label, prompt: "", context: [], sent: null, left: false, selected: false, keeps: "", cards: [], was: "" };
+    const fail = (message: string) => setRun({ ...none, status: "error", text: "", canReplace: false, replaceFirst: false, problem: { message, retry: false, useOpenAi: false } });
     try {
       const away = await keptAway();
       if (note.docId && away.has(note.docId)) return fail(away.get(note.docId)!);
-      const docJson = withoutQuotesFrom(written, away), md = docToMarkdown(docJson), share = (await getSettings()).ai.share;
+      // A rewrite stands its quotes aside, so nothing of them is sent and they stay as they are.
+      const marked = piece && rewrites(action) ? markQuotes(piece) : null;
+      const clean = sendableNote(marked?.doc ?? piece ?? written, "", away), docJson = clean.doc, md = docToMarkdown(docJson), share = (await getSettings()).ai.share;
+      const code = !!at && doc.resolve(at.from).parent.type.name === "codeBlock" && oneLine(doc.resolve(at.from), doc.resolve(at.to));
       const d = note.docId && action.on === "note" ? await getDoc(note.docId) : undefined, article = articleFor(share, d);
       let highlights: { text: string; note?: string; title?: string }[] | undefined;
       if (action.needs === "highlights") {
         if (action.id === "outline" && note.docId) highlights = fromHighlights(await listHighlights(note.docId), d?.title);
         if (!highlights?.length) highlights = cardsAsHighlights(docJson);
+        if (!highlights.length && clean.left) return fail(LEFT_OUT);
       }
+      const selection = !at || !piece ? "" : code ? doc.textBetween(at.from, at.to, "\n") : md;
       const built = buildRequest(action, { selection, note: { title: titleFromText(docToText(docJson)), markdown: md }, article, noArticle: d?.text.trim() && share === "passage" ? ONLY_SELECTION : "", highlights, language: opts.language });
-      await execute({ action, label, canReplace, ...built });
+      const keeps = !piece || code ? ""
+        : clean.left ? "It can only be inserted, so that what was left out stays in your note."
+        : !rewrites(action) && markQuotes(piece).cards.length ? "It can only be inserted, so that your quotes stay."
+        : faithful(piece) && !cutsApart(doc, at!) && sel.ranges.length === 1 ? "" : "It can only be inserted: replacing would lose some of your layout.";
+      await execute({ action, label, ...built, sent: docJson, left: clean.left, selected: !!piece, keeps, cards: marked?.cards ?? [], was });
     } catch (e) {
       fail(e instanceof Error && e.message ? e.message : "That didn’t work. Try again.");
     }
@@ -308,6 +413,7 @@ export function NotesEditor(props: {
   function discard() {
     ctrl.current?.abort();
     ctrl.current = null;
+    seq.current++; // an answer still being put in is not wanted any more
     setRun(null);
     editor?.commands.focus(undefined, { scrollIntoView: false });
   }
@@ -316,18 +422,39 @@ export function NotesEditor(props: {
     if (!editor || !run || !run.text.trim()) return;
     ctrl.current?.abort();
     ctrl.current = null;
-    const r = range.current || where();
+    const key = ++seq.current;
+    if (replace || run.titleTags) {
+      // The note as it is goes into its history first, however soon after the last version.
+      try {
+        await saver.flush();
+        if (saver.busy()) throw new Error();
+        await keepNoteVersion(savingId.current);
+      } catch {
+        toast("Your note couldn’t be saved first, so nothing was changed.", true);
+        return;
+      }
+      if (seq.current !== key) return; // pressed twice
+      seq.current++;
+    }
     if (run.titleTags) {
       await applyTitleTags(run.titleTags);
       setRun(null);
       return;
     }
-    let ok: boolean;
-    const nodes = markdownToDoc(run.text).content || [];
-    if (replace && r.from < r.to) ok = placeBlocks(editor, nodes, r, true);
-    else ok = placeBlocks(editor, nodes, { from: r.to, to: r.to }, false);
+    const r = range.current || where();
+    const same = r.from < r.to && JSON.stringify(editor.state.doc.slice(r.from, r.to).toJSON()) === run.was;
+    if (replace && !same) toast("The text has changed meanwhile, so the answer was put below it.");
+    const over = replace && same;
+    // New text of the AI's says so where it stays; a rewrite of the person's own words is still theirs.
+    const said = over && rewrites(run.action) ? run.text : `${run.text}\n\n${aiByline(run.modelName)}`;
+    const code = over && editor.state.doc.resolve(r.from).parent.type.name === "codeBlock" && oneLine(editor.state.doc.resolve(r.from), editor.state.doc.resolve(r.to));
+    const nodes = markdownToDoc(said).content || [];
+    // Inside a block of code the answer is more code, whatever it looks like.
+    const ok = code ? editor.chain().command(({ tr }) => { closeHistory(tr); tr.insertText(run.text.replace(/^```.*\n|\n```$/g, ""), r.from, r.to); return true; }).run()
+      : over ? replacePicked(editor, nodes, r)
+      : placeBlocks(editor, nodes, { from: r.to, to: r.to }, false);
     setRun(null);
-    if (ok) setUndo({ doc: editor.state.doc });
+    if (ok) setUndo({ doc: editor.state.doc, replaced: over });
     else toast("That couldn’t be added to the note.", true);
   }
 
@@ -465,7 +592,7 @@ export function NotesEditor(props: {
       ) : null}
       {undo && !run ? (
         <div className="note-ai-done" role="status">
-          <span>Added to the note</span>
+          <span>{undo.replaced ? "Replaced in your note" : "Added to the note"}</span>
           <button className="btn sm" type="button" onClick={() => void undoAi()}>Undo</button>
           <button className="btn ghost sm" type="button" aria-label="Dismiss" onClick={() => setUndo(null)}><Icon name="x" /></button>
         </div>
