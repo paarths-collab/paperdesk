@@ -19,6 +19,7 @@ import { HighlightPicker, ToneCards } from "../ui/ColourChoices";
 import { LayoutSheet } from "./LayoutSheet";
 import { TurnChoice } from "./pages/TurnChoice";
 import { ReaderMenu } from "./ReaderMenu";
+import { setChoosing } from "./beside/open";
 import { editLayout } from "./layouts";
 import { useFocusInside } from "./sheet";
 import { usualComfort } from "./ways/aids";
@@ -236,6 +237,7 @@ export function StudioView(props: ViewProps) {
                     !bar("ask") && { label: "Ask AI", icon: "sparkles", run: () => panel.question() },
                   ],
                   [
+                    { label: "Open beside…", icon: "panel", run: () => setChoosing(true) },
                     reader.can("session") && { label: "Short session", icon: "clock", run: () => reader.run("session") },
                     reader.can("digest") && { label: "Main points", icon: "points", run: () => reader.run("digest") },
                     reader.can("check") && { label: "Check what you remember", icon: "cards", run: () => reader.run("check") },

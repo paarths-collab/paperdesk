@@ -145,6 +145,15 @@ async function standInAi(page) {
   await page.route('**/api/ai/usage', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ available: true, day: '2026-01-01', quick: count, deeper: count, web: count, voice: count }) }));
 }
 
+/** A sound file that pauses as speech does: so many stretches of tone, each followed by quiet. */
+function spokenLike(stretches, rate = 8000) {
+  const each = rate * 2.5, data = Buffer.alloc(stretches * each * 2);
+  for (let i = 0; i < stretches * each; i++) if (i % each < rate * 2) data.writeInt16LE(Math.round(9000 * Math.sin(i / 3)), i * 2);
+  const head = Buffer.alloc(44);
+  head.write('RIFF'); head.writeUInt32LE(36 + data.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(data.length, 40);
+  return Buffer.concat([head, data]);
+}
 async function check() {
   const chromium = await findPlaywright();
   if (!chromium) return withoutPlaywright('read in');
@@ -315,10 +324,55 @@ async function check() {
       await expectMark(page, 'kit-word', /\S/);
       await press(/^Pause$/);
     });
+    await step('a recording of one’s own is added, read with, and removed', async () => {
+      await go(`#/item/${item}`);
+      await page.getByText('Recording', { exact: true }).click();
+      await page.locator('.ab-panel input[type=file]').setInputFiles({ name: 'habit.wav', mimeType: 'audio/wav', buffer: spokenLike(40) });
+      await page.getByRole('button', { name: 'Remove the recording' }).waitFor();
+      await page.evaluate(axe);
+      assert.deepEqual(await faults(page), []);
+      await go(`#/read/${item}`);
+      await press('Listen');
+      // Where its sentences are has been worked out from the pauses, and kept.
+      for (let i = 0; i < 50 && !(await table(page, 'kept')).some((k) => k.kind === 'audio' && k.key.startsWith('part:')); i++) await page.waitForTimeout(100);
+      assert.ok((await table(page, 'kept')).some((k) => k.kind === 'audio' && k.key.startsWith('part:') && k.data.spans.length > 3));
+      await press('Stop listening');
+      await go(`#/item/${item}`);
+      await page.getByText('Recording', { exact: true }).click();
+      page.once('dialog', (d) => void d.accept());
+      await press('Remove the recording');
+      await page.getByRole('button', { name: 'Add a recording' }).waitFor();
+    });
     await step('without AI, two people talking gives way to reading it aloud', async () => {
       await go(`#/read/${item}?do=podcast`);
       await page.getByRole('button', { name: 'Listen to it read aloud' }).waitFor();
       await page.keyboard.press('Escape');
+    });
+    await step('something is opened beside the text, and what is marked there is kept with it', async () => {
+      await page.setViewportSize(DESK);
+      await go(`#/read/${item}`);
+      await page.locator('.s-more > button, .p-more > button').click();
+      await page.getByRole('menuitem', { name: 'Open beside…' }).click();
+      await page.getByRole('button', { name: 'My note on this' }).click();
+      await page.locator('.bs .ProseMirror').waitFor();
+      await go(`#/read/${item}?beside=i%3A${item}`);
+      const words = page.locator('.bs .article-body p').first();
+      await words.waitFor();
+      const before = (await table(page, 'highlights')).length;
+      await words.selectText();
+      await page.locator('.bs-swatch').first().click();
+      for (let i = 0; i < 50 && (await table(page, 'highlights')).length === before; i++) await page.waitForTimeout(100);
+      const made = (await table(page, 'highlights')).at(-1);
+      assert.equal((await table(page, 'highlights')).length, before + 1);
+      assert.equal(made.docId, item);
+      await page.locator('.bs-head').getByRole('button', { name: 'Close' }).click();
+      await page.locator('.bs').waitFor({ state: 'detached' });
+      // The same address on a phone shows one text, with the other a press away.
+      await page.setViewportSize(PHONE);
+      await go(`#/read/${item}?beside=n%3A`);
+      await page.getByRole('button', { name: 'Open it' }).waitFor();
+      await page.getByRole('button', { name: 'Dismiss' }).click();
+      await table(page, 'highlights', [{ ...made, deleted: true, updatedAt: Date.now() }]);
     });
     await step('a search finds words in a text, and a note is written', async () => {
       await go('#/explore?q=beetle');
@@ -749,7 +803,7 @@ async function check() {
     });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
-      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/explore?ask=street', `#/explore?compare=${item}`, '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/map', '#/map?c=attention', '#/bring', '#/letters', '#/following', '#/books', '#/bring?page=lists', '#/recovery', '#/setup', `${read}?do=overview`, `${read}?do=podcast`, read];
+      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/explore?ask=street', `#/explore?compare=${item}`, '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/map', '#/map?c=attention', '#/bring', '#/letters', '#/following', '#/books', '#/bring?page=lists', '#/recovery', '#/setup', `${read}?do=overview`, `${read}?do=podcast`, `${read}?beside=i%3A${item}`, `${read}?beside=n%3A`, read];
       const over = { w: 'Ways to read', r: 'Reading help', c: 'Contents', t: 'Reading settings', o: 'One sentence at a time', q: 'Quick check', p: 'Main points', '?': 'Keyboard shortcuts', '\\': 'Side panel', l: 'Listening' };
       const wrong = new Map();
       let looked = 0;
@@ -767,6 +821,14 @@ async function check() {
         for (const name of [/I’m bored/, /Explain it back/]) await page.getByRole('button', { name }).click();
         await page.waitForTimeout(500);
         await look(page, `Explain it back (${size})`);
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(350);
+        // Nor has choosing what to open beside.
+        await page.locator('.s-more > button, .p-more > button').first().click();
+        await page.getByRole('menuitem', { name: 'Open beside…' }).click();
+        await page.getByRole('dialog').waitFor();
+        await page.waitForTimeout(300);
+        await look(page, `Open beside (${size})`);
         await page.keyboard.press('Escape');
         await page.waitForTimeout(350);
         // A translation and who is who have no key either.

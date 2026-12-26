@@ -38,6 +38,7 @@ function Scans() {
   const { doc } = useReader();
   return doc.extractor === "pdf-scan" || doc.extractor === "photos" ? <Suspense fallback={null}><ScanPages /></Suspense> : null;
 }
+import { Audiobook } from "./audiobook/Audiobook";
 
 export function Extras() {
   return (
@@ -66,6 +67,7 @@ export function Extras() {
       <Footnotes />
       <Pictures />
       <Scans />
+      <Audiobook />
       <OnOpen />
       {/* Focus mode hides the bars, but help stays in reach. */}
       <HelpButton className="focus-help" />

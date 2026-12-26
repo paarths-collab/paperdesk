@@ -300,3 +300,4 @@
   .ui .add .seg.tabs button { padding-inline: 6px; justify-content: center; flex: 1; }
   .ui .add .seg.tabs .i { display: none; }
 }
+.ui .d-related button.d-beside { min-height: 44px; text-decoration: underline; text-underline-offset: 3px; color: var(--muted); }

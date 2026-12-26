@@ -7,16 +7,14 @@ import { useLive } from "../lib/useLive";
 import { isLater } from "../lib/bring/lists/mark";
 import { NotYet } from "../ui/later/NotYet";
 import { readFurther } from "../lib/joinRows";
-import { sanitizeArticle } from "../lib/extract/index";
 import { applyAppearance, mirrorAppearance, pickLook, POCKET_BELOW } from "./appearance";
-import { esc, type HighlightOp, type KitApi, type SavedSpot } from "./kit";
+import { type HighlightOp, type KitApi, type SavedSpot } from "./kit";
 import { Notices, type Offer } from "./dock";
 import { PocketView } from "./PocketView";
 import { StudioView } from "./StudioView";
 import { forgetAsk } from "./ask/talk";
 import type { Jump, ViewProps } from "./shared";
 import type { Start } from "./reader";
-import { inParts } from "./parts";
 import { followLink } from "./nav/links";
 import { isCommand } from "../lib/commands";
 import { wayBack } from "../ui/router";
@@ -28,6 +26,8 @@ import { looseDoc } from "../lib/feeds/loose";
 import { useLooseItem } from "./loose";
 import { errorCode } from "../ui/errors";
 import { BringBack, useInTrash } from "../ui/BringBack";
+import { Beside, useBesideNotice } from "./beside/Beside";
+import { itemHtml } from "./beside/text";
 import "./reader.css";
 
 /** iPadOS briefly reports wrong sizes while switching apps: the layout follows a new size only after it has held this long. */
@@ -94,9 +94,6 @@ function readGoal(doc: Doc): string {
   if (typeof g === "string") return g;
   try { return localStorage.getItem(goalKey(doc.id)) || ""; } catch { return ""; }
 }
-
-/** Plain text (a PDF or pasted text with no HTML) as paragraphs. */
-const textToHtml = (text: string) => text.split(/\n\s*\n/).map((p) => p.trim()).filter(Boolean).map((p) => `<p>${esc(p)}</p>`).join("");
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -220,10 +217,11 @@ export function ReaderScreen({ docId }: { docId: string }) {
 
   const rawHtml = loaded ? loaded.html : "";
   const rawText = loaded && !loaded.html ? loaded.text : "";
-  const html = useMemo(() => inParts(rawHtml ? sanitizeArticle(rawHtml) : rawText ? textToHtml(rawText) : ""), [rawHtml, rawText]);
+  const html = useMemo(() => itemHtml({ html: rawHtml, text: rawText }), [rawHtml, rawText]);
   const elsewhere = useElsewhere(docId, engine, positionRef);
   usePictures(engine, loaded);
   const loose = useLooseItem(docId, (e) => warn(e));
+  const beside = useBesideNotice(docId);
   // What this screen has to say goes into the reader's column of bars, so that it lies on none of them.
   const saveNow = useRef<(change: Partial<Settings>) => void>(() => {});
   const notices = useMemo(() => [
@@ -233,7 +231,8 @@ export function ReaderScreen({ docId }: { docId: string }) {
     }] : []),
     ...(elsewhere.offer ? [elsewhere.offer] : []),
     ...(loose.offer ? [loose.offer] : []),
-  ] satisfies Offer[], [undo, elsewhere.offer, loose.offer]);
+    ...(beside ? [beside] : []),
+  ] satisfies Offer[], [undo, elsewhere.offer, loose.offer, beside]);
 
   const warn = (e: unknown) => {
     const msg = e instanceof Error && e.message ? e.message : "Couldn't save on this device.";
@@ -318,6 +317,7 @@ export function ReaderScreen({ docId }: { docId: string }) {
       {appearance}
       <Notices.Provider value={notices}>
         <View key={look} {...props} />
+        <Beside doc={loaded} engine={engine} />
       </Notices.Provider>
     </>
   );

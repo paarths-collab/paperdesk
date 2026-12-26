@@ -7,6 +7,7 @@ import { useAiHelp } from "../aiHelp";
 import { silence } from "../listen/device";
 import type { PaidVoice } from "../kit";
 import { useReader } from "../reader";
+import { useActive } from "../audiobook/active";
 
 /** May this item's words be sent to the paid voice at all? "yes": it is there, AI is on, and the item isn't kept from
  *  it. "selection": only words the person selects may leave the device, and a voice reads the text on by itself. */
@@ -35,7 +36,9 @@ export function makeNatural(docId: string, player: SoundPlayer = makeSoundPlayer
 }
 
 export function useNaturalVoice(): void {
-  const { api, doc, settings } = useReader(), may = useMaySpeak(), on = may && !!settings.paidVoice;
+  const { api, doc, settings } = useReader(), may = useMaySpeak(), recorded = !!useActive();
+  // A recording that is switched on is the voice.
+  const on = may && !!settings.paidVoice && !recorded;
   useEffect(() => {
     if (!api || !on) return;
     api.narrator.setPaid(makeNatural(doc.id));

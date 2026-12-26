@@ -131,6 +131,7 @@ export async function epubToResult(zip: Zip, file: File, work: Work): Promise<Co
       leadImage: book.cover ? await coverOf(zip, book.cover) : "", previewOnly: false, extractor: "epub", lang: languageOf(book.lang, text) || undefined,
       notes: [
         ...(missing ? [missing === 1 ? "One chapter is missing in this file." : `${missing} chapters are missing in this file.`] : []),
+        ...(zip.names.some((n) => /\.smil$/i.test(n)) ? ["This book brings its own narration. Keep the original file to hear it."] : []),
         ...(lost ? [lost === 1 ? "One picture couldn’t be shown, so it was left out." : `${lost} pictures couldn’t be shown, so they were left out.`] : []),
       ],
     },

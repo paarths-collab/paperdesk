@@ -24,6 +24,7 @@ import { FinishCard } from "./item/FinishCard";
 import { Aim, Blocks, ByMeaning, leftLabel, WhereYouAre } from "./item/ItemBlocks";
 import { nextToRead, numbersOf } from "./item/numbers";
 import { useItem } from "./item/useItem";
+import { openBeside } from "../reader/beside/open";
 import { kindLabel, lengthLabel, relatedDocs, removeQuestion, statusOf } from "./library-logic";
 import { TooLong } from "./TooLong";
 import { useAsksToLeave } from "./leave";
@@ -33,6 +34,8 @@ import { ItemIdeas } from "./map/ItemIdeas";
 import { NoteText } from "./map/NoteText";
 import { hrefFor, navigate, parseHash, type Route } from "./router";
 import { toast } from "./toast";
+
+const ItemSound = lazy(() => import("../reader/audiobook/Panel").then((m) => ({ default: m.ItemSound })));
 
 // Loaded only for items made from another reader's highlights; offline without it, the page just does without.
 const IntoBook = lazy(() => import("./bring/IntoBook").catch(() => ({ default: () => null })));
@@ -139,6 +142,7 @@ function ReadingCard({ doc: d, marks, keep }: { doc: Doc; marks: number; keep: R
         </dl>
         {d.tags.length > 0 && <div className="d-tags"><h2>Tags</h2><p>{d.tags.map((t) => <span key={t}>#{t}</span>)}</p></div>}
         <TooLong id={d.id} />
+        <Suspense fallback={null}><ItemSound key={d.id} doc={d} /></Suspense>
         <div className="d-actions">
           <a className="btn primary" href={st === "finished" ? hrefFor.passage(d.id, { offset: 0, snippet: "" }) : hrefFor.read(d.id)}><Icon name="book" />{st === "reading" ? "Continue reading" : st === "finished" ? "Read again" : "Start reading"}</a>
           <a className="btn" href={hrefFor.item(d.id, { ...keep, tab: "edit" })}><Icon name="pencil" />Edit details</a>
@@ -235,6 +239,7 @@ function Overview({ doc: d, docs, marks, note, related, keep }: { doc: Doc; docs
               {related.map((r) => (
                 <li key={r.id} style={{ "--c": genreColor(r.genre) } as CSSProperties}>
                   <a href={hrefFor.item(r.id, keep)}><Cover d={r} /><b lang={otherLang(r.lang)}>{r.title}</b><span className="muted">{kindLabel(r.kind)} · {lengthLabel(r)}</span></a>
+                  <button type="button" className="d-beside" aria-label={`Open beside: ${r.title}`} onClick={() => openBeside({ kind: "item", id: r.id }, d)}>Open beside</button>
                 </li>
               ))}
             </ul>

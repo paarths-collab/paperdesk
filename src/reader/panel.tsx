@@ -13,6 +13,7 @@ import type { NotepadApi } from "./NotepadTab";
 import type { SearchApi } from "./SearchTab";
 import type { AskRequest, Passage } from "./AskTab";
 import type { AiTask } from "../lib/ai";
+import { useIsBeside } from "./beside/open";
 import "./panel.css";
 
 const EMPTY = new Set<string>();
@@ -87,6 +88,13 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
   const openPanel = useCallback((t?: TabId, justNow?: boolean) => { if (t) setTab(t); setOpen(true, justNow); }, [setOpen]);
   const close = useCallback(() => setOpen(false), [setOpen]);
   const toggle = useCallback(() => setOpen(!now.current.open), [setOpen]);
+  // Something opened beside the text takes a docked panel's room: the panel folds away for as long.
+  const beside = useIsBeside();
+  useEffect(() => {
+    if (!beside || !now.current.open || now.current.placement === "sheet") return;
+    setOpen(false, true);
+    return () => setOpen(true, true);
+  }, [beside]); // eslint-disable-line react-hooks/exhaustive-deps
   // A tab that's hidden in the layout still opens when asked for; the first shown tab otherwise.
   useEffect(() => { if (!tabs.includes(tab) && tab !== "ask" && tab !== "search" && tab !== "chart") setTab(tabs[0]); }, [tabs.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
