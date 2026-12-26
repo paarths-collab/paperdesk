@@ -2,7 +2,7 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { AiRequest } from "../../lib/ai";
-import { digestKey } from "../../lib/digest";
+import { digestKey, FINISHED } from "../../lib/digest";
 import { saveDoc } from "../../lib/repo";
 import { keep, listCards, listKept } from "../../lib/study";
 import type { Highlight } from "../../lib/types";
@@ -461,6 +461,28 @@ describe("finishing", () => {
     await end();
     await s!.act(() => {});
     expect(card()).toBeNull();
+  });
+
+  it("doesn't come back to an item that isn't finished any more", async () => {
+    await keep("finish-3", FINISHED, "", { said: "" });
+    await open({ doc: { id: "finish-3" } });
+    await s!.act(() => {});
+    expect(card()).toBeNull();
+  });
+
+  it("stays away after it is taken back as finished, until it is marked so again", async () => {
+    await open({ doc: { id: "finish-4" } });
+    await end();
+    await seen(() => expect(card()).not.toBeNull());
+    // As the button that says Finished does it: the item's own flag changes, and the reader is drawn again.
+    const mark = (done: boolean) => s!.act(() => { s!.r.doc.done = done; s!.r.onSettings({ size: done ? 20 : 19 }); });
+    await mark(true);
+    await mark(false);
+    await end();
+    await s!.act(() => {});
+    expect(card()).toBeNull();
+    await mark(true);
+    await seen(() => expect(card()).not.toBeNull());
   });
 
   it("is not for someone who only skimmed down to look, or who had finished it before", async () => {

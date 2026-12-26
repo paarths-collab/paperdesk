@@ -18,7 +18,7 @@ const WORDS = 150, SHARE = 0.4;
 export function Finish() {
   const r = useReader(), { api, doc, attention } = r;
   const [card, setCard] = useState<{ numbers: Numbers; next?: Doc; marked: boolean; draft: string } | null>(null);
-  const [host, setHost] = useState<HTMLElement | null>(null), latest = useRef(r), asked = useRef(false);
+  const [host, setHost] = useState<HTMLElement | null>(null), latest = useRef(r), asked = useRef(false), takenBack = useRef(false);
   const wasDone = useRef(doc.done), wasRead = useRef(doc.done || doc.progress > 0.97);
   latest.current = r;
 
@@ -31,12 +31,15 @@ export function Finish() {
   }, [api]);
 
   const finish = useCallback(async (marked: boolean) => {
-    if (asked.current) return;
+    // Marked as not finished in this visit: only marking it finished brings the card back, not reading at its end.
+    if (asked.current || (!marked && takenBack.current)) return;
     asked.current = true;
     const { doc, api } = latest.current;
     const row = await getKept<Finished>(doc.id, FINISHED);
     if (row && !cardWaits(row)) return;
     const [cards, tasks, sessions, docs] = await Promise.all([listCards(doc.id), listTasks(doc.id), listSessions(), listDocs()]);
+    // Taken back while this was being put together.
+    if (!asked.current) return;
     if (!row) await keep(doc.id, FINISHED, "", { said: "" });
     setCard({ marked, draft: row?.data.said ?? "", numbers: numbersOf(api?.highlights.length ?? 0, cards, tasks, sessions.filter((s) => s.docId === doc.id)), next: nextToRead(docs, doc) });
   }, []);
@@ -46,11 +49,12 @@ export function Finish() {
   useEffect(() => {
     if (doc.done === wasDone.current) return;
     wasDone.current = doc.done;
+    takenBack.current = !doc.done;
     if (doc.done) show(true); else { asked.current = false; setCard(null); }
   }, [doc.done, show]);
-  // One that was neither answered nor closed is still there the next time.
+  // One that was neither answered nor closed is still there the next time, if the item is still finished.
   useEffect(() => {
-    if (api) void getKept(latest.current.doc.id, FINISHED).then((row) => { if (cardWaits(row)) show(false); }, () => {});
+    if (api && wasRead.current) void getKept(latest.current.doc.id, FINISHED).then((row) => { if (cardWaits(row)) show(false); }, () => {});
   }, [api, show]);
   useEffect(() => {
     if (!api || !attention || wasRead.current) return;
