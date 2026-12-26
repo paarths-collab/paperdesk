@@ -64,7 +64,8 @@ export function whyNot(from: Captured, err: unknown): string {
   if (code === "no-article" && from.part === "page") return "Paperdesk couldn’t find an article on this page. Select the words you want there and save only the selection.";
   if (from.part === "link" && code && OPEN_IT.has(code)) return `This site didn’t let Paperdesk download the page. ${from.shared ? "Open it, select the words you want and share those with Paperdesk." : "Open it in your browser, where you can see it, and save it from there."}`;
   if (from.part === "link" && code === "no-server") return "Saving a link needs the Paperdesk server, which can’t be reached right now. Try again when you’re online.";
-  return messageFor(err);
+  // These screens offer "Try again" with what they hold; reloading the page would lose it.
+  return messageFor(err).replace("reload the page, ", "");
 }
 
 /** Saves at once, for somebody who already pressed Save. */

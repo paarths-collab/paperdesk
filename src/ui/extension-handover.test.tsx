@@ -277,6 +277,18 @@ describe("from the extension to the library", () => {
     await vi.waitFor(() => expect(heard).toEqual([expect.objectContaining({ state: "known", id: "old" })]));
   });
 
+  it("keeps the page for another try when a part of the app didn’t load", async () => {
+    await save("later");
+    vi.mocked(deps.extractArticle).mockRejectedValueOnce(new TypeError("Failed to fetch dynamically imported module: x.js"));
+    const el = await openTab();
+    expect(el.textContent).toContain("Check your connection, then try again.");
+    expect(el.textContent).not.toContain("reload");
+    await click(byText(el, "button", "Try again"));
+    await act(() => flush());
+    expect(el.textContent).toContain("Saved");
+    expect(deps.saveDoc).toHaveBeenCalledTimes(1);
+  });
+
   it("says what went wrong, here and in the popup", async () => {
     openPopup();
     vi.mocked(deps.extractArticle).mockRejectedValueOnce(Object.assign(new Error("none"), { code: "no-article" }));
