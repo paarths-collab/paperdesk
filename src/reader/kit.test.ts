@@ -879,3 +879,16 @@ describe("the number keys", () => {
     expect(onCommand).toHaveBeenCalledWith("mark", expect.anything());
   });
 });
+
+describe("a command about a certain place", () => {
+  it("isn't turned to the words selected in the meantime", () => {
+    const onCommand = vi.fn(), a = mount({ onCommand }), run = vi.fn();
+    a.setActions([{ id: "explain", label: "Explain", icon: "help", run }]);
+    selectText(para(0), "small sound");
+    a.run("explain", { offset: 5, end: 9 });
+    expect(onCommand).toHaveBeenCalledWith("explain", { offset: 5, end: 9 });
+    expect(run).not.toHaveBeenCalled();
+    a.run("explain");
+    expect(run).toHaveBeenCalled();
+  });
+});

@@ -1033,7 +1033,8 @@ export function create(opts) {
       return true;
     }
     if (id === "back" || id === "forward") return id === "back" ? api.back() : api.forward();
-    const r = currentRange();
+    // A command that says which place it is about (an offer's "Explain") means that one, whatever is selected by now.
+    const r = arg?.offset === undefined ? currentRange() : null;
     if (r) {
       const act = id === "highlight" ? null : id;
       if (act === null || ["note", "ask"].includes(act) || actions.some((a) => a.id === act)) {
