@@ -104,7 +104,10 @@ export async function makeCards(list: Highlight[], about: (h: Highlight) => { do
       rows.push(await newCard(h, does, p, title, known));
       from.push(h);
     }
-    await addCards(rows);
+    // One time for them all, taken just before they are saved: working out a batch can take seconds on a slow phone, and
+    // takeBack knows a row that nobody has touched by its two times lying together.
+    const now = Date.now();
+    await addCards(rows.map((r) => ({ ...r, ...firstReview(now), created: now })), now);
     done.push(...from);
     await new Promise((r) => setTimeout(r));
   }

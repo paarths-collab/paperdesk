@@ -4,6 +4,9 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../deps", async () => (await import("./test-practice")).realDeps());
 import { db } from "../../lib/db";
+import type { Highlight } from "../../lib/types";
+import { makeCards, takeBack } from "../../reader/after/made";
+import { plainPassage } from "../../reader/after/make";
 import { daysLater } from "../../lib/recall";
 import { byText, cleanup, click, render, type } from "../test-utils";
 import * as deps from "../deps";
@@ -133,6 +136,28 @@ describe("before", () => {
     await click(button(el, "Undo"));
     await until(() => el.textContent!.includes("1 flashcard removed"));
     expect((await db().cards.get("h1:card"))!.deleted).toBe(true);
+  });
+
+  it("takes every card back, however long a batch took to work out", async () => {
+    const marks = [1, 2, 3].map((i) => ({ id: `s${i}`, docId: "d1" }) as Highlight);
+    const p = (h: Highlight) => ({ ...plainPassage(`Sleep keeps memory number ${h.id}.`, "", "en"), before: "", after: "" });
+    // Each card takes three seconds to work out, as a batch does on a slow phone.
+    const done = await makeCards(marks, (h) => { later(3000); return { does: "new", p: p(h) }; }, "Why we sleep");
+    expect((await Promise.all(done.map(takeBack))).filter((m) => m.card)).toHaveLength(3);
+    expect((await db().cards.toArray()).map((c) => c.deleted)).toEqual([true, true, true]);
+  });
+
+  it("says how many it really took back", async () => {
+    const words = "Sleep matters. The brain replays the day. Then it rests.", quotes = ["The brain replays the day.", "Then it rests."];
+    await put([], [{ id: "d1", title: "Why we sleep", text: words, openedAt: 5 }]);
+    await db().highlights.bulkPut(quotes.map((q, i) => ({ id: `h${i}`, docId: "d1", color: "yellow", text: q, start: words.indexOf(q), end: words.indexOf(q) + q.length, note: "", prefix: "", suffix: "", created: 1, updatedAt: 1, deleted: false })));
+    const el = await open();
+    await until(() => button(el, "Make flashcards from your highlights"));
+    await click(button(el, "Make flashcards from your highlights"));
+    await until(() => el.querySelector(".note-undo"));
+    await db().cards.update("h0:card", { reviews: 1 }); // answered somewhere else meanwhile
+    await click(button(el, "Undo"));
+    await until(() => el.textContent!.includes("1 flashcard removed"));
   });
 
   it("explains where cards come from while there are none, and where to try it", async () => {

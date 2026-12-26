@@ -58,11 +58,12 @@ export function Start({ which, settings, back, onBegin }: Props) {
 
 /** What was just made from the highlights, with the way to take it all back. */
 function Made({ list, onDone }: { list: Highlight[]; onDone(): void }) {
-  const many = list.length === 1 ? "1 flashcard" : `${list.length} flashcards`;
-  const undo = () => Promise.all(list.map(takeBack)).then(() => { onDone(); toast(`${many} removed`); }, () => toast("Couldn’t take them back.", true));
+  const many = (n: number) => (n === 1 ? "1 flashcard" : `${n} flashcards`);
+  // (One that was answered or changed meanwhile stays, so what went is counted.)
+  const undo = () => Promise.all(list.map(takeBack)).then((gone) => { onDone(); toast(`${many(gone.filter((m) => m.card).length)} removed`); }, () => toast("Couldn’t take them back.", true));
   return (
     <div className="note-undo">
-      <span>{many} made</span>
+      <span>{many(list.length)} made</span>
       <button className="btn sm" type="button" onClick={() => void undo()}>Undo</button>
       <button className="btn ghost sm" type="button" aria-label="Dismiss" onClick={onDone}><Icon name="x" /></button>
     </div>
