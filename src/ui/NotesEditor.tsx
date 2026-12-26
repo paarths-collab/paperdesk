@@ -153,14 +153,12 @@ export function NotesEditor(props: {
   onAsk?: () => void;
   /** Start this AI action as soon as the note is open (e.g. a first draft from highlights). */
   autoAi?: NoteAiId;
-  /** The note was saved under another id (it had changed elsewhere), and nothing typed is waiting. */
-  onMoved?: (id: string, hadFocus: boolean) => void;
-  /** This is that other note: say why one is here. */
-  recovered?: boolean;
+  /** The words went into another note, as this one had changed elsewhere. The editor goes on in that one: keep it and pass it that note. */
+  onMoved?: (to: Note) => void;
 }) {
   const { note } = props;
   // Text from an earlier visit that never reached the database comes back first.
-  const restored = useMemo(() => unsavedFor(note.id, note.updatedAt, note.text), [note.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const [restored] = useState(() => unsavedFor(note.id, note.updatedAt, note.text));
   const latest = useRef<Content>({ ...(restored ?? { doc: note.doc, text: note.text, quotes: note.quotes || [] }), at: restored?.at ?? 0 });
   // Copies kept from then on are this editor's own, so a later save of its words makes them needless.
   const since = useRef(restored?.at ?? Date.now());
@@ -173,6 +171,7 @@ export function NotesEditor(props: {
   const hasRow = useRef(note.updatedAt > 0);
   const name = useRef(note.title);
   const [recoveredId, setRecoveredId] = useState<string | null>(null);
+  const closed = useRef(false);
   const cb = useRef(props);
   cb.current = props;
   const aiOn = useAiOn();
@@ -181,20 +180,24 @@ export function NotesEditor(props: {
     () =>
       createAutosave<Content>({
         save: async (c) => {
-          const result = await saveNote({ id: savingId.current, title: noteTitle(c.text, name.current), doc: c.doc, text: c.text, docId: note.docId || "", quotes: c.quotes }, { empty: isEmptyDoc(c.doc), expectedDoc: savedDoc.current });
-          if (result && result.id !== savingId.current) { savingId.current = result.id; setRecoveredId(result.id); }
-          if (result) { name.current = result.title; savedAt.current = result.updatedAt; }
+          const from = savingId.current;
+          const result = await saveNote({ id: from, title: noteTitle(c.text, name.current), doc: c.doc, text: c.text, docId: cb.current.note.docId || "", quotes: c.quotes }, { empty: isEmptyDoc(c.doc), expectedDoc: savedDoc.current });
+          if (result) { savingId.current = result.id; name.current = result.title; savedAt.current = result.updatedAt; }
           savedDoc.current = c.doc;
-          forgetStored(note.id, c, since.current);
+          forgetStored(from, c, since.current);
+          if (result && result.id !== from) {
+            forgetStored(result.id, c, since.current);
+            setRecoveredId(result.id);
+            if (!closed.current) cb.current.onMoved?.(result);
+          }
           return result;
         },
         onStatus: (s) => {
           lastStatus.current = s;
           cb.current.onStatus?.(s);
-          if (s === "saved" && savingId.current !== note.id) cb.current.onMoved?.(savingId.current, hadFocus.current);
         },
       }),
-    [note.id], // eslint-disable-line react-hooks/exhaustive-deps
+    [], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   // "/" menu state; the editor's key handler reads it through a ref.
@@ -226,18 +229,19 @@ export function NotesEditor(props: {
     },
     onFocus() { hadFocus.current = true; },
     onBlur() { void saver.flush(); },
-  }, [note.id]);
+  }, []);
 
-  useEffect(() => { cb.current.onWords?.(countWords(latest.current.text)); }, [note.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { cb.current.onWords?.(countWords(latest.current.text)); }, []);
 
   // Never lose a draft: save when the tab is hidden, when the page goes away and when this note closes.
   // A save that is still running or has failed also leaves a copy in localStorage, which is synchronous and
   // so survives the tab closing; it is offered back the next time this note opens.
   useEffect(() => {
+    closed.current = false;
     if (restored) { saver.change(latest.current); toast("Restored text that hadn’t been saved yet.", true); }
     const save = () => { void saver.flush(); };
     const onVisible = () => { if (document.visibilityState === "hidden") save(); };
-    const keep = (c: Content) => keepUnsaved(note.id, { ...c, docId: note.docId });
+    const keep = (c: Content) => keepUnsaved(savingId.current, { ...c, docId: cb.current.note.docId });
     const onHide = () => { save(); if (saver.busy()) keep(latest.current); };
     const onLeave = (e: BeforeUnloadEvent) => {
       if (!saver.busy() || (lastStatus.current !== "error" && lastStatus.current !== "failed")) return;
@@ -248,17 +252,19 @@ export function NotesEditor(props: {
     window.addEventListener("pagehide", onHide);
     window.addEventListener("beforeunload", onLeave);
     return () => {
+      closed.current = true;
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pagehide", onHide);
       window.removeEventListener("beforeunload", onLeave);
+      const id = savingId.current;
       const last = saver.flush().then(() => {
         const left = saver.unsaved();
         if (left === undefined) return;
         toast(keep(left)
           ? "The last changes to that note couldn’t be saved. A copy is kept in this browser and comes back when you open the note."
           : "The last changes to that note couldn’t be saved.", true);
-      }).finally(() => { if (closing.get(note.id) === last) closing.delete(note.id); });
-      closing.set(note.id, last);
+      }).finally(() => { if (closing.get(id) === last) closing.delete(id); });
+      closing.set(id, last);
     };
   }, [saver]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -501,8 +507,7 @@ export function NotesEditor(props: {
 
   return (
     <div className="note-editor">
-      {props.recovered && <p className="warn-note" role="status">This note changed in another tab or on another device. Your edits are saved in a separate recovered note.</p>}
-      {recoveredId && <p className="warn-note" role="status">This note changed in another tab or on another device. Your edits are saved in a separate recovered note. <a href={`#/notes/${encodeURIComponent(recoveredId)}`}>Open recovered note</a></p>}
+      {recoveredId && <p className="warn-note" role="status">This note changed in another tab or on another device. Your edits are saved in a separate recovered note.{recoveredId === note.id ? null : <> <a href={`#/notes/${encodeURIComponent(recoveredId)}`}>Open recovered note</a></>}</p>}
       <Toolbar voice={<Tool label="Voice dictation" icon="mic" active={voiceOpen} disabled={voiceBusy} onClick={() => setVoiceOpen(v => !v)} />}
         editor={editor} ai={aiOn} hasArticle={!!note.docId} onAi={(a, lang) => void startAi(a, { language: lang })} onAsk={props.onAsk} />
       {voiceOpen && <Dictation onBusy={setVoiceBusy} noteId={note.id} onInsert={async (text) => {

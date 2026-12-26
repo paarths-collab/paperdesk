@@ -19,7 +19,7 @@ vi.mock("./NotesEditor", async () => {
   const toDoc = (text: string) => ({ type: "doc", content: text.split("\n").map((l) => ({ type: "paragraph", content: l ? [{ type: "text", text: l }] : [] })) });
   return {
     whenSaved: async () => {},
-    NotesEditor(props: { note: { id: string; text: string }; fresh?: boolean; handle?: unknown; onStatus?: (s: string) => void; onWords?: (n: number) => void }) {
+    NotesEditor(props: { note: { id: string; text: string }; fresh?: boolean; handle?: unknown; onStatus?: (s: string) => void; onWords?: (n: number) => void; onMoved?: (to: unknown) => void }) {
       const text = useRef(props.note.text);
       useImperativeHandle(props.handle as never, () => ({
         flush: async () => {},
@@ -32,6 +32,8 @@ vi.mock("./NotesEditor", async () => {
           defaultValue={props.note.text}
           onChange={async (e) => {
             text.current = e.target.value;
+            // Words ending "(clash)" stand for a note that had changed elsewhere: they go into a note of their own.
+            if (text.current.endsWith("(clash)")) return props.onMoved?.(await saveNote({ id: "recovered", title: "Recovered: A", doc: toDoc(text.current), text: text.current }, { empty: false }));
             await saveNote({ id: props.note.id, title: text.current.split("\n")[0], doc: toDoc(text.current), text: text.current }, { empty: !text.current.trim() });
             props.onStatus?.("saved");
           }}
@@ -172,6 +174,21 @@ describe("the Notes screen", () => {
     expect((await listNotes()).map((x) => x.title)).toEqual(["Keep me"]);
     expect(location.hash).toBe("#/notes/k");
     expect(el.querySelector("textarea")?.value).toBe("Keep me\na line");
+  });
+
+  it("keeps the same editor when its words go into a recovered note", async () => {
+    await store("a", "A");
+    location.hash = "#/notes/a";
+    const el = await render(<Screen />);
+    await settle();
+    const box = el.querySelector("textarea")!;
+    await type(box, "A (clash)");
+    await settle();
+    expect(location.hash).toBe("#/notes/recovered");
+    expect(el.querySelector("textarea")).toBe(box); // a new editor would have lost the cursor
+    await go("#/notes/a");
+    expect(el.querySelector("textarea")!.value).toBe("A");
+    expect(el.querySelector("textarea")).not.toBe(box);
   });
 
   it("says so when the note in the address isn't there", async () => {

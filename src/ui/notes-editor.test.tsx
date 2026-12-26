@@ -456,17 +456,25 @@ describe("written in from elsewhere, or by a newer Paperdesk", () => {
     localStorage.clear();
   });
 
-  it("goes on in the recovered note once nothing typed is waiting, under a name that says so", async () => {
+  it("goes on in the recovered note in the same editor, with the cursor where it was", async () => {
     const moved = vi.fn();
     vi.mocked(deps.saveNote).mockImplementation(async (d) => makeNote({ ...(d as object), id: "other", title: "Recovered: Garden", updatedAt: 3 }));
     const h = createRef<NotesEditorHandle>();
-    const el = await render(<div className="ui"><NotesEditor note={at(1, "Garden")} onMoved={moved} handle={h} /></div>);
+    const el = document.body.appendChild(document.createElement("div")), root = createRoot(el);
+    const rerender = async (note: ReturnType<typeof makeNote>) => { await act(async () => root.render(<div className="ui"><NotesEditor note={note} onMoved={moved} handle={h} /></div>)); await flush(); };
+    await rerender(at(1, "Garden", "first", "last"));
     const editor = (el.querySelector(".ProseMirror") as unknown as { editor: Editor }).editor;
-    await act$(() => editor.commands.insertContentAt(editor.state.doc.content.size, para("peas")));
+    await act$(() => { editor.commands.setTextSelection(14); editor.commands.insertContent(" peas"); }); // the end of the second line
     await savedDraft(h);
-    expect(moved).toHaveBeenCalledWith("other", false);
-    await act$(() => editor.commands.insertContentAt(editor.state.doc.content.size, para("hose")));
+    expect(moved).toHaveBeenCalledWith(expect.objectContaining({ id: "other" }));
+    await rerender(moved.mock.calls[0][0]);
+    expect((el.querySelector(".ProseMirror") as unknown as { editor: Editor }).editor).toBe(editor);
+    expect(el.querySelector(".warn-note a")).toBeNull();
+    await act$(() => editor.commands.insertContent(" and hose"));
+    expect(editor.getText({ blockSeparator: " / " })).toBe("Garden / first peas and hose / last");
     expect(await savedDraft(h)).toMatchObject({ id: "other", title: "Recovered: Garden" });
+    await act(async () => root.unmount());
+    el.remove();
   });
 
   it("stores a new note with its first words, not after a pause", async () => {
