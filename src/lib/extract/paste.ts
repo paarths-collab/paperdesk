@@ -110,23 +110,30 @@ function firstSentence(line: string): string {
   return one.slice(0, space > 20 ? space : 80).trim();
 }
 
-/** A heading further down is the title only with little before it and more than that after it. Without the second, a
- *  signature ("Thanks", "Sam"), which plain text can't tell from a heading, would be taken out of a short message. */
-function opens(blocks: Element[], at: number): boolean {
+/** A sentence or a greeting: what stands before a title, a section's name or a byline, ends like neither. */
+const SAYS = /[.!?,…।॥。！？，、][”"’)\]」』）]*$/;
+
+/** A heading further down is the title only with little before it. A short line of plain text also comes as a heading
+ *  (h2) and may be a sign-off ("Thanks", "Sam"), which would be taken out of a short message. So unless it was the
+ *  page's main heading (`main`, its h1), nothing before it may be a sentence, and more has to follow it than leads
+ *  up to it. */
+function opens(blocks: Element[], at: number, main: string): boolean {
   const length = (some: Element[]) => flat(some.map((el) => el.textContent).join(" ")).length;
-  const before = length(blocks.slice(0, at));
-  return !before || (before <= BEFORE_HEADING && length(blocks.slice(at + 1)) > before);
+  const lead = blocks.slice(0, at), before = length(lead);
+  if (!before) return true;
+  if (before > BEFORE_HEADING) return false;
+  return flat(blocks[at].textContent) === main || (!lead.some((el) => SAYS.test(flat(el.textContent))) && length(blocks.slice(at + 1)) > before);
 }
 
 /** Title of a pasted text: its first heading; else a short first line (both are taken out); else its first sentence. */
-function takeTitle(html: string, given?: string): { title: string; html: string } {
+function takeTitle(html: string, given?: string, main = ""): { title: string; html: string } {
   const doc = new DOMParser().parseFromString(`<!doctype html><body>${html}`, "text/html");
   let title = flat(given);
   if (!title) {
     const found = Array.from(doc.body.querySelectorAll(LEAVES)).filter((el) => !el.querySelector(LEAVES) && flat(el.textContent));
     const blocks = found.length ? found : [doc.body];
     const at = blocks.findIndex((el) => /^H[1-4]$/.test(el.tagName) && flat(el.textContent).length <= 200);
-    if (at >= 0 && opens(blocks, at)) {
+    if (at >= 0 && opens(blocks, at, main)) {
       title = flat(blocks[at].textContent);
       // A text of one line stays: without it there would be nothing to save.
       if (flat(doc.body.textContent) !== title) blocks[at].remove();
@@ -165,7 +172,9 @@ export async function extractPasted(html: string, link?: string): Promise<Extrac
     try { base = parseWebUrl(link).href; } catch { base = ""; }
   }
   const clean = cleanPasted(html, base);
-  const t = takeTitle(clean);
+  // Cleaning makes every h1 an h2.
+  const main = flat(new DOMParser().parseFromString(html, "text/html").querySelector("h1")?.textContent);
+  const t = takeTitle(clean, undefined, main);
   const said = /<(?:html|body)\b[^>]*\slang=["']?([\w-]+)/i.exec(html)?.[1];
   return build(t.html, t.title, link || "", "paste", said);
 }

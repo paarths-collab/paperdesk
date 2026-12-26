@@ -71,6 +71,8 @@ export function textOfHtml(html: string): string {
 /** Ends a sentence or leads on: a line that does is no heading. Hindi and Chinese marks count too. */
 const CLOSING = /[.!?:,;”"’)…।॥。！？：，；、」』）]$/;
 const ENDS_SENTENCE = /[.!?…।॥。！？][”"’)\]」』）]*$/;
+/** The end of a sentence with more after it, also inside a line. Not the stop of "Mr." or of an initial. */
+const SENTENCE_END = /(?:(?<!(?<![\p{L}\p{M}])(?:Mr|Mrs|Ms|Dr|Prof|St|\p{Lu})(?=\.))[.!?…।॥][”"’)\]]*(?=\s+(?!\p{Ll})|$)|[。！？][”"’)\]」』）]*)/gu;
 const BULLET = /^([-*•·–—])\s+(?=\S)/, NUMBER = /^(\d{1,3})[.)]\s+(?=\S)/;
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/g;
 /** How wide a line looks: Chinese signs take twice the room, marks on letters none. */
@@ -132,18 +134,29 @@ function paragraphs(lines: string[]): string[][] {
   // Long lines are paragraphs of their own, as phones and chat programs write them.
   if (lines.reduce((n, l) => n + wide(l), 0) / lines.length > 100) return lines.map((l) => [l]);
   // Else a paragraph ends where a sentence does and the next word would still have fitted, or at the end of a sentence
-  // once there is plenty. So that a long text never stays in one piece, it also ends at the end of a line when no
-  // sentence has ended for long, or none has at the end of a line.
+  // once there is plenty. When none ends where a line does, it ends inside the line. Only when no sentence has ended
+  // for long does it end in the middle of one, so that a long text never stays in one piece.
   const widths = lines.map(wide).sort((a, b) => a - b), width = widths[Math.floor(widths.length * 0.9)];
+  const count = (t: string) => (t ? t.split(/\s+/).length : 0);
   const out: string[][] = [[]];
   let words = 0, unended = 0;
   lines.forEach((l, i) => {
-    out[out.length - 1].push(l);
-    const n = l.split(/\s+/).length;
+    const next = lines[i + 1], ends = Array.from(l.matchAll(SENTENCE_END), (m) => m.index + m[0].length);
+    const n = count(l), at = ends.length ? ends[ends.length - 1] : 0, rest = l.slice(at).trim();
     words += n;
-    unended = /[.!?…।॥。！？]/.test(l) ? 0 : unended + n;
-    const next = lines[i + 1];
-    if (next && (unended >= 250 || words >= 400 || (ENDS_SENTENCE.test(l) && (words > 150 || wide(l) + 1 + wide(next.split(/\s/)[0]) < width * 0.85)))) { out.push([]); words = unended = 0; }
+    unended = at ? count(rest) : unended + n;
+    if (next && at === l.length && (words > 150 || wide(l) + 1 + wide(next.split(/\s/)[0]) < width * 0.85)) {
+      out[out.length - 1].push(l);
+      out.push([]);
+      words = unended = 0;
+    } else if (words > 200 && at && rest) {
+      out[out.length - 1].push(l.slice(0, at));
+      out.push([rest]);
+      words = unended = count(rest);
+    } else {
+      out[out.length - 1].push(l);
+      if (next && unended >= 250) { out.push([]); words = unended = 0; }
+    }
   });
   return out;
 }

@@ -111,6 +111,26 @@ describe("a short message with a signature", () => {
   });
 });
 
+describe("a longer footer and a byline", () => {
+  it("leave the sign-off of a message where it is", async () => {
+    for (const [first, rest] of [
+      ["See you on Friday at nine.", ["Best regards", "Sam Miller", "Harbour Office, 12 Quay Street, Leith. Phone 0131 555 0100."]],
+      ["Yes, that works.", ["Thanks", "Sam", "Sent from my phone, so please forgive the spelling."]],
+    ] as const) {
+      const text = [first, ...rest].join("\n\n");
+      // Add → Paste makes HTML of plain text first; sharing doesn't.
+      for (const r of [textToResult(text), await extractPasted(textToHTML(text))]) {
+        expect(r.title).toBe(first);
+        for (const line of [first, ...rest]) expect(r.text).toContain(line);
+      }
+    }
+  });
+  it("don't take the place of a real heading with little under it", async () => {
+    const r = await extractPasted("<p>By Ann Writer, 12 May 2024, Travel section</p><h1>The Road</h1><p>It goes down.</p>");
+    expect(r.title).toBe("The Road");
+  });
+});
+
 describe("very long plain text", () => {
   const paragraphs = (html: string) => [...bodyOf(html).querySelectorAll("p")].map((p) => p.textContent!.split(/\s+/).length);
   const talk = "so today we are going to talk about the way that people read and what they do";
@@ -121,6 +141,34 @@ describe("very long plain text", () => {
     expect(performance.now() - from).toBeLessThan(8_000);
     expect(() => textToHTML(Array.from({ length: 200_000 }, () => "word").join("\n"))).not.toThrow();
   }, 60_000);
+  it("is cut where a sentence ends, also when none ends where a line does", () => {
+    const some = [
+      "The harbour was quiet that morning and the boats lay still beside the long wall.",
+      "Nobody spoke for a while, because there was nothing that anybody wanted to say about the night before.",
+      "She waited.",
+      "When the tide came in at last, the children ran down the steps with their shoes in their hands and their coats open, and the old man who kept the lamp called after them that the stones were slippery.",
+      "He was right, of course.",
+      "It took Mr. Hale an hour to reach the point, where the wind was stronger and the birds stood in rows along the edge of the water.",
+      "What they found there was not what they had expected to find.",
+    ];
+    for (let seed = 1; seed <= 5; seed++) {
+      let n = seed, words = 0;
+      const said: string[] = [];
+      while (words < 5000) {
+        n = (n * 1103515245 + 12345) % 2147483648;
+        const one = some[Math.floor(n / 256) % some.length];
+        said.push(one);
+        words += one.split(" ").length;
+      }
+      const text = said.join(" ");
+      for (const width of [36, 44, 60, 72]) {
+        const html = textToHTML(wrap(text, width)), got = [...bodyOf(html).querySelectorAll("p")].map((p) => p.textContent!);
+        expect(got.filter((p) => !/[.!?]$/.test(p) || /Mr\.$/.test(p))).toEqual([]);
+        expect(Math.max(...paragraphs(html))).toBeLessThan(450);
+        expect(got.join(" ")).toBe(text);
+      }
+    }
+  });
   it("of 5,000 words is never one paragraph, however narrow it was wrapped", () => {
     const sentences = Array.from({ length: 230 }, () => LONG).join(" "), unmarked = sentences.replace(/\./g, "");
     for (const text of [sentences, unmarked]) for (const width of [36, 40, 44, 60]) {
