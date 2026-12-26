@@ -15,6 +15,12 @@ describe("walk", () => {
       .toEqual(["<p>Loose <b>bold </b>words</p>", "<p>One two.</p>", "<p>and <em>more</em></p>"]);
   });
 
+  it("keeps a formula's value, also in a book that writes it under a prefix", () => {
+    const half = "<m:mfrac><m:mn>1</m:mn><m:mn>2</m:mn></m:mfrac>";
+    expect(blocks(`<h2>Half is <math><mfrac><mn>1</mn><mn>2</mn></mfrac></math></h2>`)[0].text).toBe("Half is 1/2");
+    expect(html(`<p>x = <m:math>${half}</m:math></p>`)).toEqual(["<p>x = <code>1/2</code></p>"]);
+  });
+
   it("keeps the places links point to, on the block or on a small anchor", () => {
     expect(html('<section id="s"><div id="d"><p id="p">One <span id="m"></span>two</p></div></section>')).toEqual(['<p id="s"><a id="d"></a><a id="p"></a>One <a id="m"></a>two</p>']);
     expect(html('<div id="d"><ul id="u"><li id="l">x</li></ul></div>')).toEqual(['<ul id="d"><li id="l"><a id="u"></a>x</li></ul>']);

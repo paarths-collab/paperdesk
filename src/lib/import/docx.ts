@@ -1,5 +1,6 @@
 // Word (.docx) → a reading item. What matters is what the document means (headings, lists, quotes, notes), not how it
 // looks: fonts, colours, headers and footers stay behind.
+import { formulaText } from "../extract/formula";
 import { flat } from "../extract/text";
 import { blockHtml, escAttr, escText, GAP, inner, noteMark, notesHtml, SAME_IDS, whole, type Block } from "./blocks";
 import { boldHeadings, loose, scenes } from "./chapters";
@@ -12,19 +13,6 @@ import { authorUnder, dropRepeats, firstHeading, firstTitle, saidName, saidTitle
 import { isOn, kid, kids, listHtml, listType, Lists, readStyles, val, type Item, type Style } from "./wordstyles";
 import { all, attr, parseXml, plainName, resolve, textIn, titleFromName } from "./xml";
 import { damaged, type Zip } from "./zip";
-
-/** Formulas as one line of text: a fraction is "(a)/(b)", a power "x^2". */
-function formula(el: Element): string {
-  const part = (name: string) => formula(kid(el, name) ?? el.ownerDocument.createElement("x")), group = (s: string) => (s.length > 1 ? `(${s})` : s);
-  switch (plainName(el)) {
-    case "t": return el.textContent ?? "";
-    case "f": return `${group(part("num"))}/${group(part("den"))}`;
-    case "ssup": return `${part("e")}^${group(part("sup"))}`;
-    case "ssub": return `${part("e")}_${group(part("sub"))}`;
-    case "rad": return `√${group(part("e"))}`;
-    default: return [...el.children].map(formula).join("");
-  }
-}
 
 interface Piece { html: string; text: string; tags: string }
 /** `raw` is the text with all its spaces, for code. */
@@ -102,7 +90,7 @@ class Reader {
           await walk(c, to?.outside && /^(https?|mailto):/i.test(to.to) ? to.to : attr(c, "anchor") ? `#b-${attr(c, "anchor")}` : "");
         } else if (name === "fldsimple") await walk(c, this.linkOf(attr(c, "instr")));
         else if (name === "bookmarkstart") { const id = `b-${attr(c, "name")}`; if (pieces.length) put("", "", anchor([id])); else ids.push(id); }
-        else if (name === "omath" || name === "omathpara") put(formula(c), "code");
+        else if (name === "omath" || name === "omathpara") put(formulaText(c), "code");
         else if (/^(ins|moveto|smarttag|sdt|sdtcontent|dir|bdo|customxml)$/.test(name)) await walk(c, link);
       }
     };

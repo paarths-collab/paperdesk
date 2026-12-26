@@ -43,6 +43,8 @@ const HTML = /^ {0,3}<(?:!--|\/?(?:address|article|aside|audio|blockquote|center
 /** A line of "=" or "-" under a line makes that a heading. */
 const UNDER = /^ {0,3}(=+|-{2,})\s*$/;
 const DIVIDER = /^ {0,3}\|?\s*:?-+:?\s*(?:\|\s*:?-+:?\s*)*\|?\s*$/;
+/** A formula set on lines of its own, from "$$" or "\[" on. */
+const DISPLAY = /^ {0,3}(\$\$|\\\[)/;
 const NOTE = /^ {0,3}\[\^([^\]\s]+)\]:\s*(.*)$/, LINK = /^ {0,3}\[([^\]^][^\]]*)\]:\s*<?([^\s<>]+)>?(?:\s+["'(](.*)["')])?\s*$/;
 
 /** The start of a list item: its sign, and how far its words are in. */
@@ -53,7 +55,7 @@ function itemAt(line: string): { indent: number; inside: number; sign: string; n
   return { indent: m[1].length, inside: m[1].length + m[2].length + (gap > 4 ? 1 : gap), sign: m[2].slice(-1), n: m[3] === undefined ? -1 : Number(m[3]), rest: (gap > 4 ? " ".repeat(gap - 1) : "") + (m[5] ?? "") };
 }
 /** Does this line end the paragraph before it? */
-const interrupts = (l: string) => HEADING.test(l) || FENCE.test(l) || RULE.test(l) || QUOTE.test(l) || HTML.test(l) || (() => { const it = itemAt(l); return !!it && it.indent < 4 && !!it.rest.trim() && (it.n < 0 || it.n === 1); })();
+const interrupts = (l: string) => /^ {0,3}(\$\$|\\\[)\s*$/.test(l) || HEADING.test(l) || FENCE.test(l) || RULE.test(l) || QUOTE.test(l) || HTML.test(l) || (() => { const it = itemAt(l); return !!it && it.indent < 4 && !!it.rest.trim() && (it.n < 0 || it.n === 1); })();
 
 function cellsOf(line: string): string[] {
   const s = line.trim().replace(/^\|/, "").replace(/(^|[^\\])\|$/, "$1"), out = [""];
@@ -182,14 +184,27 @@ class Markdown {
     return { block: [...walk(parsePage(lines.slice(from, i + 1).join("\n")).body, this.how, [])], end: i + 1 };
   }
 
+  /** A formula on lines of its own, kept line by line. A line such as "= x" or "- y" in it is no heading and no list. */
+  private math(lines: string[], i: number): { block: Block[]; end: number } | null {
+    const open = DISPLAY.exec(lines[i])![1], close = open === "$$" ? "$$" : "\\]";
+    for (let k = i; k < lines.length && !isBlank(lines[k]); k++) {
+      const line = lines[k].trimEnd();
+      if (!line.endsWith(close) || (k === i && line.trim().length < 4)) continue;
+      const block = this.paragraph(lines.slice(i, k + 1));
+      return { block: [block], end: k + 1 };
+    }
+    return null;
+  }
+
   /** Lines → blocks, one call for the text and one for each list item and quote inside it. */
   *each(lines: string[]): Generator<Block> {
     for (let i = 0; i < lines.length;) {
       const l = lines[i], from = i, fence = FENCE.exec(l), heading = HEADING.exec(l);
+      let math: ReturnType<Markdown["math"]> = null;
       if (isBlank(l)) { i++; continue; }
       if (heading) { i++; if (heading[2]) yield this.paragraph([heading[2]], heading[1].length); continue; }
       if (RULE.test(l)) { i++; yield whole("<hr>", ""); continue; }
-      const found = fence ? this.code(lines, i, fence[1]) : QUOTE.test(l) ? this.quote(lines, i) : HTML.test(l) ? this.html(lines, i) : itemAt(l) && indentOf(l) < 4 ? this.list(lines, i) : null;
+      const found = fence ? this.code(lines, i, fence[1]) : (math = DISPLAY.test(l) ? this.math(lines, i) : null) ? math : QUOTE.test(l) ? this.quote(lines, i) : HTML.test(l) ? this.html(lines, i) : itemAt(l) && indentOf(l) < 4 ? this.list(lines, i) : null;
       if (found) { i = found.end; yield* found.block; continue; }
       if (indentOf(l) >= 4) {
         while (i < lines.length && (isBlank(lines[i]) || indentOf(lines[i]) >= 4)) i++;

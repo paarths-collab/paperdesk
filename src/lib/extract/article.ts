@@ -1,5 +1,6 @@
 // Web page → article: Defuddle and Readability both run, and the better result wins on quality.
 import Defuddle from "defuddle";
+import { formulaText } from "./formula";
 import { Readability } from "@mozilla/readability";
 import { ReaderError, type ExtractResult } from "../types";
 import { isBlockPage } from "./blocked";
@@ -302,6 +303,8 @@ export function extractArticleDetailed(html: string, pageUrl: string): Extracted
   if (isBlockPage(doc, html)) throw new ReaderError("blocked", "The site showed a bot check instead of the article. Try opening it in your browser and pasting the text.");
   const meta = readMeta(doc);
   preparePage(doc);
+  // The extractors keep of a formula only its letters, unless it says itself how it reads.
+  doc.querySelectorAll("math").forEach((m) => { const said = formulaText(m); if (said) m.setAttribute("data-latex", said); });
   const base = baseOf(doc, pageUrl);
   const caps = collectCaptions(doc, base);
   const ref = meta.articleBodyWords >= 50 ? meta.articleBody : "";

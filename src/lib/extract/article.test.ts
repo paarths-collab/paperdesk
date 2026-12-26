@@ -39,6 +39,13 @@ describe("extractArticle", () => {
     expect(odd.html).toContain('href="https://www.example.com/deep/notes/one"');
   });
 
+  it("keeps a formula's value in an article that gives no TeX for it", async () => {
+    const extra = `<p>${sentence(500)} Take <math><mfrac><mn>1</mn><mn>2</mn></mfrac></math> of it.</p><math display="block"><msup><mi>x</mi><mn>2</mn></msup></math>`;
+    const r = await extractArticle(page({ extra }), "https://www.example.com/sums");
+    expect(r.text).toContain("Take 1/2 of it.");
+    expect(r.text).toContain("x²");
+  });
+
   it("extracts the article with metadata from JSON-LD, the sponsored words and the real caption", async () => {
     const r = await extractArticle(page(), "https://www.example.com/world/island");
     expect(r.title).toBe("The Island Story");

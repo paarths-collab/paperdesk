@@ -36,6 +36,23 @@ function endOfCode(s: string, i: number): number {
   return -1;
 }
 
+/** Where the formula in TeX that starts at `i` ends, or -1. In "$…$" no space stands inside the signs, so that sums of money stay words; "\(…\)" needs a sign only TeX uses, because some programs write every bracket as "\[1\]". */
+function endOfMath(s: string, i: number): number {
+  if (s.startsWith("$$", i)) { const end = s.indexOf("$$", i + 2); return end > i + 2 ? end + 2 : -1; }
+  if (s[i] === "$") {
+    if (/[\s$]/.test(s[i + 1] ?? " ")) return -1;
+    for (let k = i + 1; k < s.length; k++) {
+      if (s[k] === "\\") k++;
+      else if (s[k] === "$") return !SPACE.test(s[k - 1]) && !/\d/.test(s[k + 1] ?? "") ? k + 1 : -1;
+    }
+    return -1;
+  }
+  const open = s[i + 1];
+  if (s[i] !== "\\" || (open !== "(" && open !== "[")) return -1;
+  const end = s.indexOf(open === "(" ? "\\)" : "\\]", i + 2);
+  return end > 0 && /[\\^_{}=+]/.test(s.slice(i + 2, end)) ? end + 2 : -1;
+}
+
 /** Where the bracket that opens at `i` closes, or -1. */
 function closing(s: string, i: number): number {
   let depth = 0;
@@ -125,6 +142,10 @@ export function inline(s: string, around: Around, inLink = false): string {
 
   while (i < s.length) {
     const c = s[i], next = s[i + 1] ?? "";
+    // Formulas stay as they were typed: their backslashes, stars and underscores aren't marks.
+    const math = c === "$" || c === "\\" ? endOfMath(s, i) : -1;
+    if (math > 0) { const tex = s.slice(i, math), shown = /^(\$\$|\\\[)/.test(tex); put(escText(tex).replace(/\n/g, shown ? "<br>" : " "), math); continue; }
+    if (c === "$" && next === "$") { words += "$$"; i += 2; continue; }
     if (c === "\\" && (next === "\n" || CAN_ESCAPE.test(next))) { if (next === "\n") put("<br>", i + 2); else { words += next; i += 2; } continue; }
     if (c === "\n") { const breaks = / {2,}$/.test(words); words = words.trimEnd(); if (breaks) put("<br>", i + 1); else { words += " "; i++; } continue; }
     if (c === "`") {

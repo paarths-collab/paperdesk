@@ -28,6 +28,16 @@ describe("markdownToResult", () => {
     expect((await open("# Tides\n\nBy the sea it was quiet.\n\nText.")).result).toMatchObject({ author: "", html: "<p>By the sea it was quiet.</p>\n<p>Text.</p>" });
   });
 
+  it("leaves formulas in TeX as they were typed, those on lines of their own line by line", async () => {
+    expect(await html("So $\\{a_1\\, *b*\\} \\\\ c$ and \\(a_b\\) hold.")).toBe("<p>So $\\{a_1\\, *b*\\} \\\\ c$ and \\(a_b\\) hold.</p>");
+    expect(await html("Then:\n$$\ny\n= x_1 \\\\\n- 2\n$$\nDone.")).toBe("<p>Then:</p>\n<p>$$<br>y<br>= x_1 \\\\<br>- 2<br>$$</p>\n<p>Done.</p>");
+    expect(await html("\\[\nx^2 < 4\n\\]")).toBe("<p>\\[<br>x^2 &lt; 4<br>\\]</p>");
+  });
+
+  it("reads money and brackets with a backslash as words", async () => {
+    expect(await html("It costs $5 and *not* $10, see \\[1\\] \\(below\\).")).toBe("<p>It costs $5 and <em>not</em> $10, see [1] (below).</p>");
+  });
+
   it.each([
     ["emphasis", "*a* _b_ **c** __d__ ***e*** ~~f~~ **bold *and* slanted**", "<em>a</em> <em>b</em> <strong>c</strong> <strong>d</strong> <em><strong>e</strong></em> <s>f</s> <strong>bold <em>and</em> slanted</strong>"],
     ["signs that are only signs", "2 * 3 * 4, snake_case_name, 5*4, a_ b, ~x~, a == b", "2 * 3 * 4, snake_case_name, 5*4, a_ b, ~x~, a == b"],

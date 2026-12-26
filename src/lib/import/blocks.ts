@@ -2,6 +2,7 @@
 // Wrappers are dropped (the reader cuts long items between blocks), but links into them still find their place: a
 // block carries the ids that were on it or on a wrapper that began with it. Spaces are tidied here once and for all,
 // because highlights count letters.
+import { formulaText } from "../extract/formula";
 import { flat } from "../extract/text";
 
 export interface Block {
@@ -99,7 +100,9 @@ function runOf(nodes: Iterable<Node>, how: How, heading = false): Run {
     if (/\bpagebreak\b/.test(roleOf(n)) || tag === "RP") return;
     if (tag === "BR") { if (!heading) put("<br>", "\n"); else if (!space) put(" ", " "); space = true; return; }
     if (tag === "IMG" || tag === "SVG") { picture(n); return; }
-    if (tag === "MATH") { put(n.outerHTML, flat(n.textContent)); return; }
+    // The sanitiser writes the formula out; under a prefix ("m:math") it wouldn't find it.
+    if (tag === "MATH") { put(n.outerHTML, formulaText(n)); return; }
+    if (tag.endsWith(":MATH")) { const t = formulaText(n); if (t) put(`<code>${escText(t)}</code>`, t); return; }
     if (tag === "RT") { const t = flat(n.textContent); if (t) put(`(${escText(t)})`, `(${t})`); return; }
     if (tag === "A") { link(n); return; }
     if (n.matches(BLOCKS) && !space) { put(" ", " "); space = true; }

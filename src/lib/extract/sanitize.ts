@@ -1,4 +1,5 @@
 import DOMPurify, { type Config } from "dompurify";
+import { formulaText } from "./formula";
 import { esc } from "./text";
 import { absolutize } from "./url";
 
@@ -91,7 +92,7 @@ function isVideo(el: Element, link: string): boolean {
   try { return VIDEO_HOST.test(new URL(link).hostname); } catch { return false; }
 }
 
-/** Structural clean-up DOMPurify can't do: embeds become links, math becomes its TeX, h1 becomes h2. */
+/** Structural clean-up DOMPurify can't do: embeds become links, math becomes a line of text, h1 becomes h2. */
 function prepare(doc: Document, base: string): void {
   const body = doc.body;
   // Old-style footnote targets (<a name="f1n">): keep them as ids so "#f1n" links still land.
@@ -103,10 +104,9 @@ function prepare(doc: Document, base: string): void {
   // Only imported files have pictures of their own; on a page from the web the same name means something else.
   if (base) body.querySelectorAll("[data-asset]").forEach((n) => n.removeAttribute("data-asset"));
 
-  // Math: keep the formula as text (its TeX source when there is one).
+  // Math: keep the formula as a line of text (its TeX source when there is one).
   body.querySelectorAll("math").forEach((m) => {
-    const tex = m.getAttribute("alttext") || m.querySelector('annotation[encoding="application/x-tex"]')?.textContent || m.getAttribute("data-latex") || "";
-    const text = (tex || m.textContent || "").replace(/^\{\\displaystyle\s*(.*)\}$/s, "$1").trim();
+    const text = formulaText(m);
     if (!text) { m.remove(); return; }
     const code = doc.createElement("code");
     code.textContent = text;

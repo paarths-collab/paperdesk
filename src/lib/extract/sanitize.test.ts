@@ -23,6 +23,12 @@ describe("sanitizeArticle", () => {
     expect(sanitizeArticle(`<ol type="a" start="2"><li type="i">b</li></ol><ol type="I"><li>one</li></ol><ol type="x"><li>1<ol type="1"><li>one</li></ol></li></ol><ul type="a"><li>dot</li></ul><p><a type="a" href="#x">x</a></p>`))
       .toBe(`<ol type="a" start="2"><li>b</li></ol><ol type="I"><li>one</li></ol><ol><li><p>1</p><ol type="1"><li>one</li></ol></li></ol><ul><li>dot</li></ul><p><a href="#rd-x">x</a></p>`);
   });
+  it("writes a formula without TeX out as a line that keeps its value", () => {
+    const math = "<math><mfrac><mn>1</mn><mn>2</mn></mfrac><mo>+</mo><msup><mn>10</mn><mn>6</mn></msup><mo>+</mo><msqrt><mn>2</mn></msqrt></math>";
+    expect(sanitizeArticle(`<p>${math}</p>`)).toBe("<p><code>1/2+10⁶+√2</code></p>");
+    // What stands in a formula is only ever words.
+    expect(sanitizeArticle('<p><math><mtext>&lt;img src=x onerror=alert(1)&gt;</mtext></math></p>')).not.toContain("<img");
+  });
   it("turns h1 into h2 and math into its TeX", () => {
     const b = dom(sanitizeArticle(`<h1>Title</h1><p>Let <math alttext="x^2"><mi>x</mi></math> be.</p>`));
     expect(b.querySelector("h1")).toBeNull();
