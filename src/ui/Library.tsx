@@ -19,6 +19,7 @@ import {
   type Filters, type HlCount, type Piece,
 } from "./library-logic";
 import { removeItem } from "./removing";
+import { SummaryBy } from "./SummaryBy";
 
 const SORTS: Filters["sort"][] = ["recent", "opened", "title", "progress", "length"];
 
@@ -252,7 +253,7 @@ export function Library({ route }: { route: Route }) {
     list = rows.slice(0, upTo).map(({ d, m }) => {
       const where = folderOfDoc(tree, d);
       return (
-        <Item key={d.id} d={d} details={hrefFor.item(d.id, scope ? { folder: scope } : undefined)} snippet={m!.snippet} hl={counts.get(d.id)} fresh={fresh === d.id}
+        <Item key={d.id} d={d} details={hrefFor.item(d.id, scope ? { folder: scope } : undefined)} snippet={m!.snippet} told={m!.summary} hl={counts.get(d.id)} fresh={fresh === d.id}
           folderLabel={where && where !== scope ? pathLabel(tree, where) : ""}
           selecting={selecting} picked={selected.has(d.id)} onPick={() => toggleSelect(d.id)}
           dragIds={() => (selected.has(d.id) ? [...selected] : [d.id])}
@@ -425,7 +426,7 @@ export function Library({ route }: { route: Route }) {
 }
 
 function Item(props: {
-  d: Doc; details: string; snippet: Piece[]; hl?: HlCount; fresh: boolean; menuOpen: boolean; folderLabel: string;
+  d: Doc; details: string; snippet: Piece[]; told?: boolean; hl?: HlCount; fresh: boolean; menuOpen: boolean; folderLabel: string;
   selecting: boolean; picked: boolean; onPick: () => void; dragIds: () => string[];
   onMenu: () => void; onMove: () => void; onGenre: (g: string) => void; onRemove: () => void;
 }) {
@@ -456,6 +457,7 @@ function Item(props: {
           lang={otherLang(d.lang)} onClick={props.selecting ? (e) => { e.preventDefault(); props.onPick(); } : undefined}>{d.title}</a></h3>
         {props.snippet.length ? <Snippet pieces={props.snippet} lang={otherLang(d.lang)} /> :
           <p className="snippet" lang={otherLang(d.lang)}>{d.text.slice(0, 220)}</p>}
+        {props.told && <SummaryBy doc={d} />}
         <div className="meta">
           {d.author && <span>{d.author}</span>}
           <span>{kindLabel(d.kind)}</span>

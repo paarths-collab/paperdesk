@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db, setCurrentUser } from "./db";
 import { MAX_RECORDING_BYTES, recoverInterruptedRecordings, saveAudioFile, startRecording, transcribeDraft } from "./dictation";
 import { ReaderError } from "./types";
+import { getSettings, setSettings } from "./repo";
 beforeEach(() => setCurrentUser(`voice-${crypto.randomUUID()}`));
 afterEach(() => vi.unstubAllGlobals());
 const file = () => new File(["artificial test audio"], "test.webm", { type: "audio/webm" });
@@ -22,6 +23,12 @@ describe("recoverable voice drafts", () => {
   it("stores the transcript before insertion and reuses it without another paid call", async () => {
     const draft = await saveAudioFile(file(), "note"); const f = vi.fn(async () => Response.json({ text: "Hello <script> stays literal." })); vi.stubGlobal("fetch", f);
     expect((await transcribeDraft(draft.id)).text).toBe("Hello <script> stays literal."); await transcribeDraft(draft.id); expect(f).toHaveBeenCalledTimes(1); expect((await db().dictations.get(draft.id))?.audio.size).toBeGreaterThan(0);
+  });
+  it("sends nothing while AI is off, also when a saved recording is retried, and keeps the recording", async () => {
+    const draft = await saveAudioFile(file(), "note"); const f = vi.fn(); vi.stubGlobal("fetch", f);
+    const s = await getSettings(); await setSettings({ ai: { ...s.ai, enabled: false } });
+    await expect(transcribeDraft(draft.id)).rejects.toThrow("AI is off");
+    expect(f).not.toHaveBeenCalled(); expect((await db().dictations.get(draft.id))?.audio.size).toBeGreaterThan(0);
   });
   it("refuses empty, unsupported or oversized uploads before storage", async () => {
     await expect(saveAudioFile(new File([], "empty.webm"), "n")).rejects.toThrow(/nonempty/);

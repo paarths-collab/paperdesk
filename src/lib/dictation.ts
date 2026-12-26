@@ -1,6 +1,7 @@
 import { aiHold, type Hold } from "./aiHold";
 import { assertCurrentVersion, db, mapStorageError, type DictationDraft } from "./db";
 import { isOnline } from "./online";
+import { getSettings } from "./repo";
 import { apiFetch } from "./workspace";
 
 /** Matches the server's limit: two minutes at the 64 kbps the recorder uses. */
@@ -24,6 +25,9 @@ export const HELD: Record<Exclude<Hold, "">, string> = {
   checking: "This recording isn’t turned into text until your other devices have been checked.",
 };
 
+/** With AI switched off no recording leaves the device, whoever asks. */
+export const AI_OFF = "AI is off, so nothing is sent. Your recording is kept in Recovery, and can be turned into text once AI is on.";
+
 const inFlight = new Map<string, Promise<DictationDraft>>();
 /** One paid request per recording at a time: a second call while one is running (a double click on Retry) shares it. */
 export function transcribeDraft(id: string): Promise<DictationDraft> {
@@ -41,6 +45,7 @@ async function transcribe(id: string): Promise<DictationDraft> {
   const hold = await recordingHold(draft);
   if (hold) throw new Error(`${HELD[hold]} It is kept in Recovery.`);
   try {
+    if (!(await getSettings()).ai.enabled) throw new Error(AI_OFF);
     if (draft.audio.size > MAX_RECORDING_BYTES) throw new Error("This recording is over 1 MB. Download it and split it into recordings of two minutes or less.");
     const response = await apiFetch("/api/transcribe", {
       method: "POST", headers: { "content-type": draft.audio.type || "audio/webm" }, body: draft.audio,

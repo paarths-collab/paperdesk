@@ -98,7 +98,7 @@ Every way to read has its own switch and can be combined with the others.
 | Highlights stay in place when fonts and layout change | ✅ | Checked in a browser with every typeface, size and both looks. |
 | Old libraries upgrade without loss | ✅ | Checked with a library made by the version before this work. |
 | Complete data export | ✅ | One file with your library (in parts if it is too large for one), and Markdown for highlights and notes. The original files you added (EPUB, PDF, Word) aren’t in it: keep your own copies. More formats come in milestone 4. |
-| Control over what AI may see | ✅ | Off, only what I select, the part I'm in, or the whole text; of a story you haven't finished only what you have read; single items can be kept away from AI altogether. AI never runs without being asked, except in libraries that already sorted new articles with AI: they keep doing so. |
+| Control over what AI may see | ✅ | Off, only what I select, the part I'm in, or the whole text; of a story you haven't finished only what you have read; single items can be kept away from AI altogether, also their quotes and titles in your notes. With words selected in a note, only those are sent. Summaries and notes that AI wrote say so. With AI off, a voice recording never leaves the device. AI never runs without being asked, except in libraries that already sorted new articles with AI: they keep doing so. |
 | Right-to-left texts and other languages | ✅ | Hindi and Arabic were tried. The app's own words are English. |
 | Works with the keyboard, a screen reader's names, large text, reduced motion | ✅ | Checked by tools and in Chromium; real screen readers and iPhones still need a person. |
 | The browser's own text-size setting | ⏭️ | Not yet: the app's buttons and lists don't grow with it. The browser's zoom works, and the text of an item has its own size in Paperdesk. |
@@ -175,7 +175,7 @@ Everything not named here works without an account, a key or a payment. Checked 
 | What | Who has to get it | What to get | Cost | What works without it |
 |---|---|---|---|---|
 | All AI help (explain, questions, recap, translation, chat, pictures, teach-back …) | the owner of this Paperdesk | an OpenAI API key (`OPENAI_API_KEY`) on the server | paid by use; daily limits are built in | the whole core: reading modes, read-aloud, highlights, flashcards, sessions, search, offline |
-| Voice dictation | the same key | — | paid by use | typing; the device's own dictation |
+| Voice dictation | the same key | — | paid by use | typing; the device's own dictation; the recording itself, kept on the device |
 | Sync between devices | the owner | the server and database this repository describes (Railway, Neon, Vercel; free or small plans) | see DEPLOYMENT.md | everything on one device, backup files |
 | A personal e-mail address for newsletters | the owner | a mail receiver: Cloudflare Email Routing with a domain of its own, or Resend's ready-made address | about $10 a year for a domain; or free up to 100 letters a day | forwarding by copy and paste; saved `.eml` letters and the newsletter's feed (milestone 4) |
 | "Choose from Dropbox" button | the owner | a free Dropbox app key (`DROPBOX_APP_KEY`) | none stated | the device's own file window (shows Dropbox when its app is installed); Dropbox share links (milestone 4) |

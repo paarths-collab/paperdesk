@@ -1,5 +1,6 @@
 // An item's own page: what it is, how far you are, its highlights and notepad, what is related, and a form to
 // correct any of it. Reading itself happens in the reader; this page is about the item.
+import { SummaryBy } from "./SummaryBy";
 import { lazy, Suspense, useMemo, useRef, useState, type CSSProperties, type FormEvent, type ReactNode } from "react";
 import type { Doc, Highlight, Note } from "../lib/types";
 import { SOURCE_NAMES } from "../lib/bring/types";
@@ -166,7 +167,7 @@ function Overview({ doc: d, docs, marks, note, related, keep }: { doc: Doc; docs
         {finished && <FinishCard docId={d.id} numbers={numbersOf(marks.length, item.cards, item.tasks, item.sessions)} goal={d.goal ?? ""} next={nextToRead(docs, d)} onKeep={takeAway} onClose={() => setFinished(false)} />}
         <ReadingCard doc={d} marks={marks.length} keep={keep} />
 
-        {d.summary && <section className="d-summary"><h2>Summary</h2><p lang={otherLang(d.lang)}>{d.summary}</p></section>}
+        {d.summary && <section className="d-summary"><h2>Summary</h2><p lang={otherLang(d.lang)}>{d.summary}</p><SummaryBy doc={d} /></section>}
         {d.extractor in SOURCE_NAMES && <Suspense fallback={null}><IntoBook docId={d.id} /></Suspense>}
 
         <section className="card d-marks" aria-labelledby="marks-h">

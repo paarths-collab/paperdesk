@@ -29,7 +29,8 @@ const MOMENT = 2000;
 const asMade = (r: { created: number; updatedAt: number }) => r.updatedAt - r.created < MOMENT;
 /** Makes a row the person's own, however soon after it was made: it won't be taken back any more. */
 export const theirs = (r: { created: number }) => ({ created: r.created - MOMENT });
-const untouchedCard = (c: Card) => c.source === "auto" && !c.reviews && !c.suspended && asMade(c);
+// (Only asked of the cards a colour made, by their ids: "ai" there means a looked-up meaning, not a card the person chose.)
+const untouchedCard = (c: Card) => c.source !== "me" && !c.reviews && !c.suspended && asMade(c);
 const untouchedTask = (t: Task) => !t.done && !t.due && !t.repeat && !t.remind && asMade(t);
 
 /** Takes away what a colour made of this highlight, as long as nobody has touched it. Returns what went. */
@@ -50,7 +51,8 @@ export async function bringBack({ card, task }: Made): Promise<void> {
 }
 /** The person wants to keep it whatever happens to the highlight. */
 export async function keepIt({ card, task }: Made): Promise<void> {
-  if (card) await updateCard(card.id, { source: "me" });
+  // What an AI wrote keeps its label, and is kept all the same.
+  if (card) await updateCard(card.id, card.source === "ai" ? theirs(card) : { source: "me" });
   if (task) await updateTask(task.id, theirs(task));
 }
 
@@ -70,9 +72,10 @@ export async function wordCard(word: string): Promise<Card | undefined> {
 type Known = (p: Passage) => Promise<string>;
 /** The card a meaning makes of a passage. Said in full, because a removed row with this id may be there from before. */
 async function newCard(h: Mark, does: MeaningId, p: Passage, title: string, known?: Known): Promise<NewCard> {
-  const word = does === "word" && isPhrase(p), text = word ? wordCardFor(p, known ? await known(p) : "") : cardFor(p, title), created = Date.now();
+  // A meaning that is known was looked up with the AI, and the card says so.
+  const word = does === "word" && isPhrase(p), meaning = word && known ? await known(p) : "", text = word ? wordCardFor(p, meaning) : cardFor(p, title), created = Date.now();
   return {
-    id: idFor(h, word ? "word" : "card"), docId: h.docId, highlightId: h.id, created, ...text, source: "auto",
+    id: idFor(h, word ? "word" : "card"), docId: h.docId, highlightId: h.id, created, ...text, source: meaning ? "ai" : "auto",
     ...firstReview(created), last: 0, reviews: 0, right: 0, lapses: 0, suspended: false, history: [],
   };
 }

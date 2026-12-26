@@ -18,10 +18,10 @@ export function Dictation({ noteId, onInsert, onBusy }: { onBusy?: (busy: boolea
   return <div className="dictation-bar">
     <VoiceCard voice={voice} />
     <div className="row">
-      <button className="btn ghost sm" type="button" disabled={busy} onClick={voice.upload}>Upload audio</button>
+      {!voice.off && <button className="btn ghost sm" type="button" disabled={busy} onClick={voice.upload}>Upload audio</button>}
       <a className="small" href="#/recovery">Saved recordings</a>
     </div>
-    <p className="muted small">OpenAI transcribes when you stop or upload audio. Up to 2 minutes or 1 MB.</p>
+    <p className="muted small">{voice.off ? "AI is off, so nothing is sent. A recording is only kept on this device." : "OpenAI transcribes when you stop or upload audio. Up to 2 minutes or 1 MB."}</p>
     {voice.extras}
   </div>;
 }

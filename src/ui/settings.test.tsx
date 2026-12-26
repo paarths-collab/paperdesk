@@ -96,6 +96,16 @@ describe("Settings", () => {
     expect(deps.setSettings).toHaveBeenCalledWith({ ai: expect.objectContaining({ share: "passage", enabled: true }) });
   });
 
+  it("says how much goes along with a question, also for the two smaller choices", async () => {
+    const el = await render(<Settings route={parseHash("#/settings?section=privacy")} />);
+    expect(el.querySelector("#privacy")!.textContent).not.toContain("Only words you select yourself are sent.");
+    for (const [share, says] of [["part", "Questions send about two pages around the place you’re reading. A short text is sent whole."], ["passage", "Only words you select yourself are sent, with the heading or title above them."]] as const) {
+      cleanup();
+      vi.mocked(deps.getSettings).mockResolvedValue({ ...SETTINGS, ai: { ...SETTINGS.ai, share } });
+      expect((await render(<Settings route={parseHash("#/settings?section=privacy")} />)).querySelector("#privacy")!.textContent).toContain(says);
+    }
+  });
+
   it("says truly when something goes to the AI, and lists what is kept away from it", async () => {
     const show = async (over: Partial<typeof SETTINGS.ai>) => {
       cleanup();

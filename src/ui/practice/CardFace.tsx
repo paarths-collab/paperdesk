@@ -63,9 +63,10 @@ export function CardFace(props: FaceProps) {
           {answer && <p className="pc-back" data-size={size(answer)} {...own}>{answer}</p>}
           {!answer && !gap && !quiz && (props.onAnswer ? <Missing word={word} onAnswer={props.onAnswer} /> : <p className="pc-hint">No answer is written on this card yet.</p>)}
           {source && <p className="pc-context" {...own}>{source}</p>}
-          {c.source === "ai" && <AiBy by="" />}
         </div>
       )}
+      {/* A question of the AI's says so before it is answered. A word is the person's own; only its meaning isn't. */}
+      {c.source === "ai" && (shown || !word) && <AiBy by="" />}
     </div>
   );
 }

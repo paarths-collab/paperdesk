@@ -1,4 +1,5 @@
 import { otherLang } from "./common";
+import { SummaryBy } from "./SummaryBy";
 import { useVoiceInput, VoiceCard } from "./VoiceInput";
 import { WorkspaceStatus } from "./WorkspaceStatus";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
@@ -72,12 +73,14 @@ function Composer({ initial, close }: { initial: string; close: () => void }) {
     <form onSubmit={submit}>
       <div className="compose-top"><span className="personal-avatar">P</span><strong>Personal</strong><span>Private note</span></div>
       {recording && <VoiceCard voice={voice} />}
+      {recording && voice.off && <p className="muted small">AI is off, so nothing is sent. A recording is only kept on this device.</p>}
       {voice.extras}
       <textarea ref={field} autoFocus hidden={recording} aria-label="Note" placeholder="What’s on your mind?" value={text} readOnly={busy}
         onChange={e => setText(e.target.value)} onKeyDown={e => { if ((e.metaKey || e.ctrlKey) && e.key === "Enter") e.currentTarget.form?.requestSubmit(); }} />
       {error && <p role="alert">{error}</p>}
       <div className="compose-bottom"><span className="muted"><Icon name="note" />Only you</span>
-        {!recording && <button className="btn" type="button" disabled={busy} aria-label="Dictate note" title="Dictate with OpenAI · Audio stays in Recovery" onClick={voice.record}><Icon name="mic" /></button>}
+        {!recording && <button className="btn" type="button" disabled={busy} aria-label={voice.off ? "Record only. AI is off, so it isn’t turned into text" : "Dictate note"}
+          title={voice.off ? "Record only. AI is off, so it isn’t turned into text" : "Dictate with OpenAI · Audio stays in Recovery"} onClick={voice.record}><Icon name="mic" /></button>}
         <button className="btn" type="button" disabled={busy} onClick={close}>Cancel</button>
         <button className="btn primary" disabled={busy || recording || !text.trim()}>{busy ? "Saving…" : "Save"}</button>
       </div>
@@ -217,6 +220,7 @@ export function Home() {
                     <span className="feed-source">{article.siteName || article.genre} · {left ? `${inMinutes(left.min)} left` : `${lengthLabel(article)} read`}</span>
                     <strong lang={otherLang(article.lang)}>{article.title}</strong>
                     <span className="feed-intro" lang={otherLang(article.lang)}>{article.summary || text.slice(0, 350).split("\n")[0]}</span>
+                    <SummaryBy doc={article} />
                   </button>
                 </div>}
                 {note && <a className="feed-text" href={hrefFor.notes(note.id)}>{text || note.title || "Untitled note"}</a>}

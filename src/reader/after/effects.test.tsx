@@ -10,6 +10,7 @@ import { AfterHighlight } from "./AfterHighlight";
 import { saveHighlight } from "../highlightSaves";
 import { hideMarks } from "./hide";
 import { patient } from "./test-patient";
+import * as define from "./define";
 
 const ai = vi.hoisted(() => ({ on: false, asked: vi.fn() }));
 vi.mock("../../lib/ai", async (original) => ({
@@ -131,6 +132,15 @@ describe("the other meanings", () => {
     expect(s!.r.list).toHaveLength(2);
     expect(await cards()).toHaveLength(1);
     expect(last().msg).toBe("“ennui” is already in your words");
+  });
+  it("New vocabulary: a meaning that was looked up before makes the card the AI's, and Undo still takes it back", async () => {
+    await show();
+    const known = vi.spyOn(define, "knownMeaning").mockResolvedValueOnce("a beam of light");
+    await mark("spotlight", WORD);
+    expect(await cards()).toMatchObject([{ back: "a beam of light", source: "ai" }]);
+    await s!.run("undo");
+    expect(await cards()).toEqual([]);
+    known.mockRestore();
   });
   it("New vocabulary: a whole sentence becomes an ordinary flashcard", async () => {
     await show();

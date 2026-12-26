@@ -2,7 +2,7 @@
 // Everything the AI reads (selection, note, article, highlights) goes in `context` as quoted material;
 // the prompt itself only says what to do with it. Results are previews: nothing goes into a note until
 // the person accepts it.
-import { docToText, titleFromText } from "../lib/notesMarkdown";
+import { docToMarkdown, docToText, markdownToDoc, titleFromText, type PMNode } from "../lib/notesMarkdown";
 import { articleContext, savedReading, type Share } from "../lib/aiContext";
 import type { Highlight } from "../lib/types";
 
@@ -87,6 +87,8 @@ const PROMPTS: Record<NoteAiId, string> = {
 // ── What the person lets the AI see (Settings → Privacy, and "Keep away from AI" on an item) ──
 /** The notepad of an item that is kept away belongs to it. */
 export const AWAY_NOTE = "You keep this item away from AI, and its notepad with it. You can change that on the item’s page, under Edit.";
+/** Said wherever something was left out of a request because of that choice. */
+export const LEFT_OUT = "What you keep away from AI was left out.";
 export const ONLY_SELECTION = "Your settings send only words you select, so the article stays here. You can change that in Settings → AI and privacy.";
 
 /** The article a note belongs to, as much of it as may be sent; null when none of it may. */
@@ -100,11 +102,95 @@ export function withoutQuotesFrom<T>(doc: T, away: Pick<ReadonlySet<string>, "ha
   return clean(doc as Node) as T;
 }
 
-/** A note as it may be sent: without those quotes, and without a title taken from one of them. */
-export function sendableNote<T>(doc: T, title: string, away: Parameters<typeof withoutQuotesFrom>[1]): { doc: T; title: string } {
-  const clean = withoutQuotesFrom(doc, away), left = docToText(clean);
-  return { doc: clean, title: left === docToText(doc) ? title : titleFromText(left) || "Untitled" };
+const plain = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+/** Does a heading or a title name one of these items? A very short name only counts when it is all there is. */
+function names(said: string, titles: ReadonlySet<string>): boolean {
+  const s = plain(said);
+  return [...titles].some((t) => s === t || s === `notes on ${t}` || (t.length >= 8 && s.includes(t)));
 }
+
+type Kept = { has(docId: string): boolean; titles?: readonly string[] };
+
+/** What the items kept away are called: now, and when a quote in this note was taken from them (they may be renamed). */
+export function keptTitles(doc: unknown, away: Kept): string[] {
+  const titles = new Set(away.titles?.map(plain));
+  for (const q of quoteNodes(doc)) if (away.has(String(q.attrs?.docId ?? ""))) titles.add(plain(String(q.attrs?.title ?? "")));
+  titles.delete("");
+  return [...titles];
+}
+
+/** Does this heading of the note name an item that is kept away? */
+export const namesAway = (heading: PMNode, doc: unknown, away: Kept): boolean => names(docToText(heading), new Set(keptTitles(doc, away)));
+
+/**
+ * A note as it may be sent: without those quotes, and without headings or a title that name one of those items
+ * ("Notes on …" is the app's own wording for a note made from highlights). `left`: something was left out.
+ */
+export function sendableNote<T>(doc: T, title: string, away: Kept): { doc: T; title: string; left: boolean } {
+  const titles = new Set(keptTitles(doc, away));
+  const unnamed = (n: PMNode): PMNode => (Array.isArray(n?.content) ? { ...n, content: n.content.filter((c) => !(c.type === "heading" && names(docToText(c), titles))).map(unnamed) } : n);
+  const clean = unnamed(withoutQuotesFrom(doc, away) as PMNode) as T;
+  const left = JSON.stringify(clean) !== JSON.stringify(doc), renamed = left || names(title, titles);
+  const own = renamed ? titleFromText(docToText(clean)) : title;
+  return { doc: clean, title: renamed ? (own && !names(own, titles) ? own : "Untitled") : title, left: renamed };
+}
+
+// ── Rewriting selected words ──
+const quoteNodes = (doc: unknown): PMNode[] => {
+  const n = doc as PMNode | undefined;
+  return n?.type === "quoteCard" ? [n] : (Array.isArray(n?.content) ? n.content.flatMap(quoteNodes) : []);
+};
+const MARKER = /^([ \t>]*)⟦quote (\d+)⟧[ \t]*$/gm;
+
+/** A piece of a note with each quote card stood in for by a marker, so a rewrite never sends or touches a quote. */
+export function markQuotes(doc: unknown): { doc: PMNode; cards: PMNode[] } {
+  const cards: PMNode[] = [];
+  const walk = (n: PMNode): PMNode => (n.type === "quoteCard" ? { type: "paragraph", content: [{ type: "text", text: `⟦quote ${cards.push(n)}⟧` }] }
+    : Array.isArray(n.content) ? { ...n, content: n.content.map(walk) } : n);
+  return { doc: walk(doc as PMNode), cards };
+}
+
+/** The quotes back where their markers stand. `whole`: every one is there, once. */
+export function restoreQuotes(md: string, cards: PMNode[]): { md: string; whole: boolean } {
+  if (!cards.length) return { md, whole: true };
+  const seen: number[] = [];
+  const out = md.replace(MARKER, (all, indent: string, n: string) => {
+    const card = cards[Number(n) - 1];
+    if (!card) return all;
+    seen.push(Number(n));
+    return docToMarkdown({ type: "doc", content: [card] }).trimEnd().split("\n").map((l) => indent + l).join("\n");
+  });
+  return { md: out, whole: seen.length === cards.length && new Set(seen).size === cards.length };
+}
+
+/** A line's words, each letter with its marks. Blanks at its ends, and whether a mark takes in a blank, lose nothing. */
+function lineShape(content: PMNode[]): string {
+  return content.map((c) => {
+    if (c.type !== "text") return c.type === "hardBreak" ? "\n" : shape(c);
+    const marks = (c.marks || []).map((m) => `\u0001${m.type}${m.attrs?.href ?? ""}`).sort().join("");
+    const code = c.marks?.some((m) => m.type === "code");
+    return [...(c.text || "")].map((ch) => (!code && (ch === " " || ch === "\t") ? " " : `${ch}${marks}\u0002`)).join("");
+  }).join("").replace(/^[ ]+|[ ]+$/gm, "");
+}
+
+/** What a piece of a note holds, leaving aside what makes no difference (empty lines, blanks at a line's ends, how a link opens). */
+function shape(n: PMNode): string {
+  const line = n.type === "paragraph" || n.type === "heading" ? lineShape(n.content || []) : null;
+  if (n.type === "paragraph" && !line) return "";
+  const a = n.attrs || {};
+  const attrs = [a.level, a.checked, a.start > 1 && a.start, a.language, a.colspan > 1 && a.colspan, a.rowspan > 1 && a.rowspan, a.colwidth,
+    ...(n.type === "quoteCard" ? [a.text, a.note, a.title, a.docId, a.highlightId, a.color] : [])].map((v) => v || "");
+  return `(${n.type} ${attrs.join("|")} ${line ?? (n.content || []).map((c) => (c.type === "text" ? c.text : shape(c))).join("")})`;
+}
+/** Can this piece go to the AI as Markdown and come back the same? A replacement must not quietly lose anything. */
+export const faithful = (doc: PMNode): boolean => shape(doc) === shape(markdownToDoc(docToMarkdown(doc)));
+
+/** The line under AI text that stays in a note. */
+export const aiByline = (modelName?: string): string =>
+  `*Written by AI${modelName ? ` · ${modelName}` : ""}, ${new Date().toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}*`;
+
+/** Most of a selection that one action takes: what is longer isn't sent at all, so nothing is ever cut off it. */
+const SELECTION_MAX = 12_000;
 
 /** Trim long material to a safe size, saying so. */
 export function clip(text: string, max: number): string {
@@ -130,11 +216,14 @@ export interface BuildInput {
 export function buildRequest(action: NoteAiAction, input: BuildInput): { prompt: string; context: AiContextPart[] } {
   const context: AiContextPart[] = [];
   const noteText = clip(input.note.markdown, 24_000);
+  let quotes = "";
   if (action.on === "selection") {
+    // Only the words picked go: nothing of the note around them.
     const sel = (input.selection || "").trim();
-    if (!sel) throw new Error("Select some text in the note first.");
-    context.push({ label: "Selected text", text: clip(sel, 12_000) });
-    if (noteText && noteText !== sel) context.push({ label: "The rest of the note (for context only; don't rewrite it)", title: input.note.title, text: clip(noteText, 8_000) });
+    if (!sel.replace(MARKER, "").trim()) throw new Error("Select some text of your own in the note first.");
+    if (sel.length > SELECTION_MAX) throw new Error("That’s too much for one go. Select a shorter part and try again.");
+    if (sel.search(MARKER) >= 0) quotes = " A line such as ⟦quote 1⟧ stands for a quote: keep each one, on a line of its own, where it is.";
+    context.push({ label: "Selected text", text: sel });
   } else if (action.needs === "article") {
     if (!input.article?.text.trim()) throw new Error(input.noArticle || "This works in an article's notepad, once the article has text.");
     context.push({ ...input.article, text: clip(input.article.text, 60_000) });
@@ -147,7 +236,7 @@ export function buildRequest(action: NoteAiAction, input: BuildInput): { prompt:
     context.push({ label: "Note", title: input.note.title, text: noteText });
     if (input.article?.text.trim() && action.id !== "title-tags") context.push({ label: "The article this note is about (background)", title: input.article.title, text: clip(input.article.text, 20_000) });
   }
-  const prompt = PROMPTS[action.id].replace("{lang}", input.language || "English");
+  const prompt = PROMPTS[action.id].replace("{lang}", input.language || "English") + quotes;
   return { prompt, context };
 }
 

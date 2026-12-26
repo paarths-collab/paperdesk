@@ -1,0 +1,4 @@
+/* Quiet, and on a line of its own, wherever a summary stands. */
+.summary-by { display: block; font: 500 12px/1.4 var(--ui-font); color: var(--muted); }
+.rd .dek + .summary-by { margin: -12px 0 16px; }
+.ui .feed-open .summary-by { color: inherit; }

@@ -4,13 +4,13 @@ import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
 import { CHECKING, type Share } from "../lib/aiContext";
 import { stillChecking } from "../lib/aiHold";
 import { docToMarkdown, markdownToDoc, type PMNode } from "../lib/notesMarkdown";
-import { aiProblem, articleFor, AWAY_NOTE, isAbort, sendableNote, type AiContextPart, type AiProblem } from "./notesAi";
+import { aiByline, aiProblem, articleFor, AWAY_NOTE, isAbort, LEFT_OUT, sendableNote, type AiContextPart, type AiProblem } from "./notesAi";
 import * as nd from "./notesDeps";
 import { ChatInput, useChatOptions, type ChatOptions } from "./ChatInput";
 import { Icon } from "./icons";
 
 // ── AI through deps, tolerant of test stand-ins that don't have it ──
-type AskFn = (req: Record<string, unknown>, onText?: (soFar: string) => void) => Promise<{ text: string; sources?: { title: string; url: string }[]; modelName?: string }>;
+type AskFn = (req: Record<string, unknown>, onText?: (soFar: string) => void) => Promise<{ text: string; sources?: { title: string; url: string }[]; modelName?: string; incomplete?: boolean }>;
 function pick<T>(name: string): T | undefined {
   try { return (nd as Record<string, unknown>)[name] as T | undefined; } catch { return undefined; }
 }
@@ -25,26 +25,36 @@ const useAiSettingsHook: SettingsHook = pick<SettingsHook>("useAiSettings") ?? (
 export const useAiOn = () => useAiSettingsHook()?.enabled !== false;
 
 /** Whether an item's words stay here, and what to say then. */
-export interface Away { has(docId: string): boolean; get(docId: string): string | undefined }
+export interface Away { has(docId: string): boolean; get(docId: string): string | undefined; /** Their names, which stay here too. */ titles: string[] }
 /** The items whose words stay here, each with what to say about its notepad (see aiHold.ts for the waiting ones). */
 export async function keptAway(): Promise<Away> {
   const checking = await stillChecking(); // first: once everything is read, the list after it is up to date
   const locks = new Map((await nd.docLocks()).map((d) => [d.id, d.noAi]));
   // An item that isn't here yet may be locked too, for as long as not everything has been read.
   const why = (id: string) => (!id ? undefined : locks.get(id) ? AWAY_NOTE : checking && locks.get(id) === undefined ? CHECKING : undefined);
-  return { has: (id) => !!why(id), get: why };
+  const titles = (await nd.docPlaces()).filter((d) => why(d.id)).map((d) => d.title);
+  return { has: (id) => !!why(id), get: why, titles };
 }
 
 /** What goes along with a question about a note: the note, and as much of its article as the person allows. */
-export async function aboutNote(docId: string, title: string, doc: unknown): Promise<AiContextPart[]> {
+export interface About {
+  context: AiContextPart[];
+  /** The note as it was sent, to see later whether all of it still may be. */
+  sent: unknown;
+  left: boolean;
+}
+export async function aboutNote(docId: string, title: string, doc: unknown): Promise<About> {
   const away = await keptAway();
   if (docId && away.has(docId)) throw Object.assign(new Error(away.get(docId)), { code: "away" });
   const [d, { ai }] = await Promise.all([docId ? nd.getDoc(docId).catch(() => undefined) : undefined, nd.getSettings()]), article = articleFor(ai.share, d);
   const note = sendableNote(doc, title, away);
-  return [
-    { label: "Note", title: note.title, text: docToMarkdown(note.doc).slice(0, 40_000) || "(The note is empty.)" },
-    ...(article ? [{ ...article, label: article.label === "Article" ? "The article this note belongs to" : `This note’s article. ${article.label}` }] : []),
-  ];
+  return {
+    sent: note.doc, left: note.left,
+    context: [
+      { label: "Note", title: note.title, text: docToMarkdown(note.doc).slice(0, 40_000) || "(The note is empty.)" },
+      ...(article ? [{ ...article, label: article.label === "Article" ? "The article this note belongs to" : `This note’s article. ${article.label}` }] : []),
+    ],
+  };
 }
 
 // ── Markdown preview ──
@@ -103,6 +113,8 @@ export interface AiRunView {
   canReplace: boolean;
   /** Replace is the main button (rewrites); otherwise Insert is. */
   replaceFirst: boolean;
+  /** A few words on what was left out, or why Replace isn't offered. */
+  hints?: string[];
   /** "Suggest title and tags": one "Use these" button instead of Insert / Replace. */
   titleTags?: { title: string; tags: string[] } | null;
 }
@@ -146,6 +158,7 @@ export function AiCard(props: {
           <p className="note-ai-wait">{busy ? "Writing…" : "Nothing came back."}</p>
         )}
         {run.status === "stopped" ? <p className="note-ai-hint">Stopped. You can still insert what arrived.</p> : null}
+        {run.hints?.map((h) => <p key={h} className="note-ai-hint">{h}</p>)}
       </div>
       <footer>
         {busy ? (
@@ -171,12 +184,12 @@ export function AiCard(props: {
 }
 
 // ── Ask this note ──
-interface Msg { role: "user" | "assistant"; text: string; status?: "streaming" | "done" | "error"; problem?: AiProblem; modelName?: string; sources?: { title: string; url: string }[] }
+interface Msg { role: "user" | "assistant"; text: string; status?: "streaming" | "done" | "error"; problem?: AiProblem; modelName?: string; sources?: { title: string; url: string }[]; /** What the note looked like when it went with this question. */ sent?: unknown; left?: boolean }
 
 export function AskPanel(props: {
   noteId: string;
   /** The note as it is right now, and its article (see aboutNote). */
-  about: () => Promise<AiContextPart[]>;
+  about: () => Promise<About>;
   /** It is the notepad of an article. */
   article?: boolean;
   onInsert?: (md: string) => void;
@@ -196,7 +209,6 @@ export function AskPanel(props: {
   async function send(question: string, history: Msg[], engine?: "openai") {
     const text = question.trim();
     if (!text || busy) return;
-    const past = history.filter((m) => m.status !== "error" && m.text.trim()).map((m) => ({ role: m.role, text: m.text }));
     const base = [...history, { role: "user" as const, text }];
     setMsgs([...base, { role: "assistant", text: "", status: "streaming" }]);
     ctrl.current?.abort();
@@ -204,8 +216,12 @@ export function AskPanel(props: {
     ctrl.current = c;
     const set = (m: Partial<Msg>) => setMsgs((all) => (ctrl.current === c ? [...all.slice(0, -1), { ...all[all.length - 1], ...m }] : all));
     try {
-      const context = await props.about();
+      const { context, sent, left } = await props.about();
       if (c.signal.aborted) return set({ status: "done" });
+      // An earlier answer may quote what has been kept away since: it and its question stay here then.
+      const away = await keptAway();
+      const past = history.filter((m) => m.status !== "error" && m.text.trim() && !(m.sent && sendableNote(m.sent, "", away).left)).map((m) => ({ role: m.role, text: m.text }));
+      setMsgs((all) => (ctrl.current === c ? [...all.slice(0, -2), { ...all[all.length - 2], sent }, { ...all[all.length - 1], sent, left }] : all));
       const res = await ask({
         task: "ask-note",
         prompt: `${text}\n\nAnswer only from the note${context.length > 1 ? " and its article" : ""} given as context. If the answer isn't there, say so plainly.`,
@@ -249,11 +265,12 @@ export function AskPanel(props: {
             ) : (
               <>
                 {m.text ? <MarkdownPreview md={m.text} /> : <p className="note-ai-wait">Thinking…</p>}
+                {m.left ? <p className="note-ai-hint">{LEFT_OUT}</p> : null}
                 {m.sources?.length ? <p className="note-ask-src">{m.sources.map((s, j) => <a key={j} href={s.url} target="_blank" rel="noopener noreferrer">{s.title || s.url}</a>)}</p> : null}
                 {m.status === "done" && m.text.trim() ? (
                   <p className="note-ask-acts">
                     {m.modelName ? <span className="note-ai-model">{m.modelName}</span> : null}
-                    {props.onInsert ? <button className="btn sm" type="button" onClick={() => props.onInsert!(m.text)}>Add to note</button> : null}
+                    {props.onInsert ? <button className="btn sm" type="button" onClick={() => props.onInsert!(`${m.text.trim()}\n\n${aiByline(m.modelName)}`)}>Add to note</button> : null}
                   </p>
                 ) : null}
               </>

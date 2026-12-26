@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DRAFT_ACTION, NOTE_COMMANDS, ONLY_SELECTION, SELECTION_ACTIONS, actionById, aiProblem, articleFor, buildRequest, cardsAsHighlights, clip, parseTitleTags, withoutQuotesFrom } from "./notesAi";
+import { DRAFT_ACTION, NOTE_COMMANDS, ONLY_SELECTION, SELECTION_ACTIONS, actionById, aiProblem, articleFor, buildRequest, cardsAsHighlights, clip, faithful, markQuotes, parseTitleTags, restoreQuotes, sendableNote, withoutQuotesFrom } from "./notesAi";
 
 const note = { title: "Plan", markdown: "# Plan\n\nSome words." };
 
@@ -9,12 +9,12 @@ describe("notes AI requests", () => {
     expect(NOTE_COMMANDS.map((a) => a.label)).toEqual(["Continue writing", "Summarise this article into notes", "Key points", "Outline from my highlights", "Questions to think about", "Flashcards", "Action items", "Make a table", "Suggest title and tags"]);
   });
 
-  it("sends the selection as quoted material, with the note for context", () => {
+  it("sends only the selected words, as quoted material: nothing of the note around them", () => {
     const r = buildRequest(actionById("grammar")!, { selection: "teh cat", note });
     expect(r.prompt).toMatch(/grammar/i);
     expect(r.prompt).not.toContain("teh cat");
     expect(r.context[0]).toEqual({ label: "Selected text", text: "teh cat" });
-    expect(r.context[1].text).toContain("Some words.");
+    expect(r.context).toHaveLength(1);
   });
 
   it("puts the language into Translate", () => {
@@ -56,6 +56,50 @@ describe("notes AI requests", () => {
     expect(cardsAsHighlights(withoutQuotesFrom(doc, new Set(["secret"]))).map((c) => c.text)).toEqual(["a", "c"]);
     expect(withoutQuotesFrom(doc, new Set())).toEqual(doc);
     expect(cardsAsHighlights(doc)).toHaveLength(4); // the note itself isn't touched
+  });
+
+  it("never takes part of a long selection: nothing is sent instead", () => {
+    expect(() => buildRequest(actionById("grammar")!, { selection: "word ".repeat(3000), note })).toThrow(/too much for one go/);
+  });
+
+  it("leaves out headings and a title that name an item kept away, also one that is in Trash", () => {
+    const line = (type: string, text: string) => ({ type, content: [{ type: "text", text }] });
+    const card = { type: "quoteCard", attrs: { docId: "secret", text: "hidden words", title: "Old name" } };
+    const doc = { type: "doc", content: [line("heading", "Notes on Lantern secrets"), card, line("heading", "Old name"), line("heading", "My own"), line("paragraph", "mine")] };
+    // The set comes from every row, removed ones too (see keptAway); the name the quote was taken under counts as well.
+    const out = sendableNote(doc, "Notes on Lantern secrets", { has: (id) => id === "secret", titles: ["Lantern secrets"] });
+    expect(JSON.stringify(out)).not.toMatch(/Lantern|hidden|Old name/);
+    expect(out).toMatchObject({ title: "My own", left: true });
+    // The quote is gone already, only the title the app made is left.
+    expect(sendableNote({ type: "doc", content: [line("heading", "Notes on Tea")] }, "Notes on Tea", { has: () => true, titles: ["Tea"] })).toMatchObject({ title: "Untitled", left: true });
+    expect(sendableNote(doc, "Kept", { has: () => false, titles: [] })).toEqual({ doc, title: "Kept", left: false });
+  });
+
+  it("stands quotes aside for a rewrite and puts them back as they were", () => {
+    const card = { type: "quoteCard", attrs: { docId: "d", highlightId: "h", color: "mint", text: "As written", note: "my remark", title: "A book" } };
+    const doc = { type: "doc", content: [{ type: "paragraph", content: [{ type: "text", text: "teh" }] }, card] };
+    const { doc: marked, cards } = markQuotes(doc);
+    expect(JSON.stringify(marked)).not.toMatch(/As written|A book|my remark/);
+    const back = restoreQuotes("the\n\n⟦quote 1⟧", cards);
+    expect(back.whole).toBe(true);
+    expect(back.md).toContain("> As written");
+    expect(faithful(doc)).toBe(true);
+    expect(restoreQuotes("the", cards).whole).toBe(false);
+    expect(restoreQuotes("⟦quote 1⟧\n⟦quote 1⟧", cards).whole).toBe(false);
+  });
+
+  it("counts blanks at a line's ends, or just inside a mark, as nothing lost", () => {
+    const t = (text: string, mark?: string) => ({ type: "text", text, ...(mark ? { marks: [{ type: mark }] } : {}) });
+    const p = (...content: object[]) => ({ type: "paragraph", content });
+    const holds = (...content: object[]) => faithful({ type: "doc", content } as never);
+    expect(holds(p(t("I like reeding. ")), p(t("It is slow.")))).toBe(true);
+    expect(holds(p(t("First")), p(t(" Second.")))).toBe(true);
+    expect(holds({ type: "bulletList", content: [{ type: "listItem", content: [p(t("one "))] }, { type: "listItem", content: [p(t("two"))] }] })).toBe(true);
+    expect(holds(p(t("a "), t("bold ", "bold"), t("b")))).toBe(true);
+    expect(holds(p(t("a"), t(" bold", "bold")))).toBe(true);
+    expect(holds({ type: "heading", attrs: { level: 2 }, content: [t("Head ")] })).toBe(true);
+    // A line break after a blank would still be lost.
+    expect(holds(p(t("a "), { type: "hardBreak" }, t("b")))).toBe(false);
   });
 
   it("clips long material and says so", () => {

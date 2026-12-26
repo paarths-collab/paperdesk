@@ -74,7 +74,7 @@ export function Settings({ route }: { route: Route }) {
       <AiSection settings={settings} active={tab.sections.includes("ai")} />
       <PrivacySection settings={settings} />
       <Section id="voice" title="Voice dictation" lead="Choose the microphone in a note or article notepad, then Dictate. Stop to transcribe and insert your words.">
-        <p className="muted">Voice uses OpenAI independently of the text AI switch. Each recording stops at two minutes or 1 MB. You can also upload audio of up to two minutes. Recordings and transcript copies stay in Recovery on this device; saved notes can sync across devices.</p>
+        <p className="muted">Voice uses OpenAI. With AI off nothing is sent: a recording is only kept on this device. Each recording stops at two minutes or 1 MB. You can also upload audio of up to two minutes. Recordings and transcript copies stay in Recovery on this device; saved notes can sync across devices.</p>
         <p><a href="#/recovery">Open saved voice recordings</a></p>
       </Section>
       </>)}

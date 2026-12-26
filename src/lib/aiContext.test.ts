@@ -48,6 +48,7 @@ describe("what goes to the AI with a question", () => {
       expect(p.end).toBeGreaterThanOrEqual(Math.min(at, book.length));
     }
     expect(sharedNote("passage", false)).toMatch(/select some first/);
+    expect(sharedNote("passage", true)).toBe("Only the words you selected are sent, with the heading or title above them.");
   });
 
   it("sends nothing of an item that is kept away, not even what was selected", () => {

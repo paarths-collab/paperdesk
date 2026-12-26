@@ -3,8 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act } from "react";
 vi.mock("./deps", async () => (await import("./test-utils")).makeDeps());
 import * as deps from "./deps";
+import { getSettings, setSettings } from "../lib/repo";
 import { Home } from "./Home";
-import { cleanup, click, makeDoc, makeNote, render, submit, type } from "./test-utils";
+import { SETTINGS, cleanup, click, makeDoc, makeNote, render, submit, type } from "./test-utils";
 
 beforeEach(() => {
   localStorage.clear();
@@ -102,7 +103,7 @@ it("opens one chat card, keeps follow-ups when minimized and saves a reply as a 
   expect(el.querySelector(".hc-card")).toBeNull();
   await toggle();
   await click(el.querySelector(".hc-actions button:last-child"));
-  expect(deps.saveNote).toHaveBeenCalledWith(expect.objectContaining({ title: "Reading tips?", text: "An answer." }));
+  expect(deps.saveNote).toHaveBeenCalledWith(expect.objectContaining({ title: "Reading tips?", text: expect.stringMatching(/^An answer\.\nWritten by AI · Test model, /) }));
   await type(el.querySelector(".hc-card textarea"), "Why?");
   await submit(el.querySelector(".hc-compose"));
   expect(vi.mocked(deps.askAi).mock.calls[1][0].history).toEqual([
@@ -209,6 +210,46 @@ it.each([
   await submit(el.querySelector(".hc-compose"));
   await vi.waitFor(() => expect(deps.askAi).toHaveBeenCalled());
   expect(vi.mocked(deps.askAi).mock.calls[0][0]).toMatchObject({ context: [{ label: "Note", title: "My thoughts", text: "My thoughts" }] });
+});
+
+it.each([["in the library", false], ["in Trash", true]])("sends neither quote nor title of a kept-away item %s with a note made from its highlights", async (_, deleted) => {
+  const line = (type: string, text: string) => ({ type, content: [{ type: "text", text }] });
+  const card = { type: "quoteCard", attrs: { docId: "d2", highlightId: "h", text: "Zebrafish glimmer", note: "", title: "Lantern secrets" } };
+  vi.mocked(deps.listDocs).mockResolvedValue(deleted ? [] : [makeDoc({ id: "d2", title: "Lantern secrets", noAi: true })]);
+  vi.mocked(deps.docLocks).mockResolvedValue([{ id: "d2", noAi: true }]);
+  vi.mocked(deps.docPlaces).mockResolvedValue([{ id: "d2", title: "Lantern secrets", noAi: true, folderId: "", tags: [], deleted }]);
+  vi.mocked(deps.listNotes).mockResolvedValue([makeNote({ title: "Notes on Lantern secrets", doc: { type: "doc", content: [line("heading", "Notes on Lantern secrets"), card, line("paragraph", "My thoughts")] } })]);
+  vi.mocked(deps.askAi).mockResolvedValue({ engine: "openai", modelName: "Test model", text: "Answer", sources: [] });
+  vi.mocked(deps.useAiSettings).mockReturnValue({ ...SETTINGS.ai, available: true });
+  const el = await render(<Home />);
+  await click(el.querySelector(".hc-launch"));
+  const select = el.querySelector<HTMLSelectElement>(".hc-context select")!;
+  await act(async () => { select.value = "note:n1"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  await type(el.querySelector(".hc-card textarea"), "What did I write?");
+  await submit(el.querySelector(".hc-compose"));
+  await vi.waitFor(() => expect(el.textContent).toContain("Answer"));
+  expect(JSON.stringify(vi.mocked(deps.askAi).mock.calls[0][0])).not.toMatch(/Lantern|Zebrafish/);
+  expect(el.querySelector(".hc-turn")!.textContent).toContain("What you keep away from AI was left out.");
+  expect(el.querySelector(".hc-card")!.textContent).toContain("Your chat and this note are sent to OpenAI.");
+});
+
+it("has no microphone in the chat when AI is off", async () => {
+  vi.mocked(deps.useAiSettings).mockReturnValue({ ...SETTINGS.ai, enabled: false, available: true });
+  const el = await render(<Home />);
+  await click(el.querySelector(".hc-launch"));
+  expect(el.querySelector(".hc-compose [aria-label='Dictate question']")).toBeNull();
+  expect(el.querySelector(".hc-compose [aria-label='Upload audio']")).toBeNull();
+});
+
+it("says, with AI off, that the New note microphone only records", async () => {
+  const before = await getSettings();
+  await setSettings({ ai: { ...before.ai, enabled: false } });
+  const el = await render(<Home />);
+  await click(el.querySelector(".compose-trigger"));
+  const mic = el.querySelector<HTMLButtonElement>(".compose-bottom [aria-label^='Record only']")!;
+  expect(mic.title).toBe("Record only. AI is off, so it isn’t turned into text");
+  expect(el.querySelector(".compose-dialog")!.innerHTML).not.toContain("OpenAI");
+  await setSettings({ ai: before.ai });
 });
 
 it("sends nothing of the notepad of an item that is kept away and in Trash", async () => {

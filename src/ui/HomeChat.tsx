@@ -5,17 +5,19 @@ import type { Doc, Note } from "../lib/types";
 import { docToText, markdownToDoc, titleFromText } from "../lib/notesMarkdown";
 import { Answer } from "./Answer";
 import { ChatInput, useChatOptions } from "./ChatInput";
-import { askAi, getDoc, getSettings, newNote, saveNote, useAiSettings } from "./deps";
-import { articleContext, savedReading, CHECKING, KEPT_AWAY } from "../lib/aiContext";
+import { askAi, docLocks, getDoc, getSettings, newNote, saveNote, useAiSettings } from "./deps";
+import { useLive } from "../lib/useLive";
+import { articleContext, canSpoil, savedReading, CHECKING, KEPT_AWAY, PART_MAX, WHOLE_MAX } from "../lib/aiContext";
 import { aiHold, useChecking } from "../lib/aiHold";
 import { Icon } from "./icons";
-import { aiProblem, sendableNote } from "./notesAi";
+import { aiByline, aiProblem, LEFT_OUT, sendableNote } from "./notesAi";
 import { keptAway } from "./NotesAiUi";
 import { toast } from "./toast";
 import "./home-chat.css";
 
 type Library = { docs: Doc[]; notes: Note[] };
-type Turn = { question: string; source?: string; text: string; result?: AiResult; error?: string };
+// `about` and `sent`: the item and the note that went with it, so that an answer isn't sent on once they are kept away.
+type Turn = { question: string; source?: string; text: string; result?: AiResult; error?: string; about?: string; sent?: unknown; left?: boolean };
 type Chat = { turns: Turn[]; draft: string; source: string };
 const emptyChat = (): Chat => ({ turns: [], draft: "", source: "" });
 
@@ -55,7 +57,8 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
   const sourceTitle = item && (item.title || titleFromText(item.text) || "Untitled");
   // An item kept away from the AI, and its notepad; with sync on, also one that may be on another device.
   const checking = useChecking();
-  const secret = new Map(docs.filter((d) => d.noAi || (checking && d.noAi === undefined)).map((d) => [d.id, d.noAi ? "kept away from AI" : "checking with your other devices"]));
+  const locks = useLive(() => docLocks(), [], [] as Awaited<ReturnType<typeof docLocks>>);
+  const secret = new Map([...locks.filter((d) => d.noAi), ...docs.filter((d) => d.noAi || (checking && d.noAi === undefined))].map((d) => [d.id, d.noAi ? "kept away from AI" : "checking with your other devices"]));
   const about = item && ("docId" in item ? item.docId : item.id), away = !!about && secret.has(about);
   const hasChoices = docs.length > 0 || notes.length > 0;
   const panel = useRef<HTMLDivElement>(null);
@@ -118,19 +121,21 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
       const doc = docs.find((d) => d.id === about);
       if (doc && await aiHold(doc)) return;
       const note = source.startsWith("note:") ? item as Note | undefined : undefined;
-      const kept = note && await keptAway(), why = about ? kept?.get(about) : undefined;
+      const kept = await keptAway(), why = note && about ? kept.get(about) : undefined;
       if (why) { toast(why); return; }
       if (controller.signal.aborted) return;
       asked = true;
       follow.current = true;
-      update({ draft: "", turns: [...turns, { question, source: sourceTitle, text: "" }] });
-      const history = turns.filter(t => t.result).slice(-6).flatMap(t => [
+      const clean = note && sendableNote(note.doc, sourceTitle ?? "", kept);
+      update({ draft: "", turns: [...turns, { question, source: sourceTitle, text: "", about, sent: clean?.doc, left: clean?.left }] });
+      // Also not an earlier answer about something that has been kept away since it was given.
+      const stays = (t: Turn) => !(t.about && kept.has(t.about)) && !(t.sent && sendableNote(t.sent, "", kept).left);
+      const history = turns.filter(t => t.result && stays(t)).slice(-6).flatMap(t => [
         { role: "user" as const, text: t.question },
         { role: "assistant" as const, text: t.text.slice(0, 8000) },
       ]);
       // Only the start of a long book is in the list: the rest is read from the library.
       const full = item && "apart" in item && item.apart ? await getDoc(item.id) : item;
-      const clean = note && sendableNote(note.doc, sourceTitle ?? "", kept!);
       const result = await askAi({
         task: note ? "ask-note" : "ask", prompt: question, history,
         context: clean ? [{ label: "Note", title: clean.title, text: docToText(clean.doc).slice(0, 60000) }]
@@ -205,17 +210,26 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
         {source && !item && <p role="alert">This item is unavailable. Choose another or remove it.</p>}
         {away && <p role="alert">{secret.get(about!) === "kept away from AI" ? KEPT_AWAY : CHECKING} Choose another or remove it.</p>}
         <ChatInput alwaysExpanded input={input} options={options} onOptions={setOptions} draft={draft} onDraft={draft => update({ draft })}
-          placeholder="Message Paperdesk AI…" busy={busy} stop={() => request.current?.abort()} web={web} toggleWeb={() => setWeb(!web)} />
+          placeholder="Message Paperdesk AI…" busy={busy} stop={() => request.current?.abort()} web={web} toggleWeb={() => setWeb(!web)} voiceEnabled={ai.enabled} />
         <small>{!ai.enabled ? <a href="#/settings?section=ai">Turn on AI in Settings</a> :
           !online ? OFFLINE_MESSAGE :
           !ai.available && !ai.unknown ? <a href="#/settings?section=ai">Check OpenAI setup in Settings</a> :
           !item ? "Only this conversation is sent to OpenAI."
           : source.startsWith("doc:") && ai.share === "passage" ? <>Your settings send only words you select while reading, so this article isn’t sent. <a href="#/settings?section=privacy">Change this</a></>
-          : source.startsWith("doc:") && ai.share === "part" ? "Your chat and about two pages of this article are sent to OpenAI."
-          : "Your chat and selected text are sent to OpenAI."}</small>
+          : `Your chat and ${goes(item, ai.share)} are sent to OpenAI.`}</small>
       </form>
     </>}
   </div>;
+}
+
+/** What of the chosen item goes along, in words (see articleContext). */
+function goes(item: Doc | Note, share: string): string {
+  if (!("progress" in item)) return "this note";
+  if (canSpoil(item)) return share === "part" ? "about two pages of what you’ve read" : "what you’ve read of this";
+  // A long book is in the list with its start only.
+  const long = item.apart || item.text.length > (share === "part" ? PART_MAX : WHOLE_MAX);
+  if (!long) return "this article";
+  return share === "part" ? "about two pages of this article" : "the part of this article around where you are";
 }
 
 function ReplyActions({ turn }: { turn: Turn }) {
@@ -226,7 +240,7 @@ function ReplyActions({ turn }: { turn: Turn }) {
     setSaving(true);
     try {
       const sources = result.sources.map(s => s.url).join("\n");
-      const doc = markdownToDoc(result.text + (sources ? "\n\n" + sources : ""));
+      const doc = markdownToDoc([result.text.trim(), sources, aiByline(result.modelName)].filter(Boolean).join("\n\n"));
       const note = await saveNote({ ...newNote(), title: titleFromText(turn.question), doc, text: docToText(doc) });
       if (!note) throw new Error();
       setSaved(true);
@@ -235,6 +249,7 @@ function ReplyActions({ turn }: { turn: Turn }) {
     finally { setSaving(false); }
   }
   return <>
+    {turn.left && <p>{LEFT_OUT}</p>}
     {result.incomplete && <p>Answer cut short. Ask to continue.</p>}
     {result.sources.map((s, i) => <a key={i} href={s.url} target="_blank" rel="noopener noreferrer">{s.title || s.url} ↗</a>)}
     <div className="hc-actions">

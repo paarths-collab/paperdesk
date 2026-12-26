@@ -1,6 +1,7 @@
 // "What is this about?", before reading: is it worth the time now, and what is in it. At once and without AI: how long
 // it takes at their own pace, how hard it reads, its parts, how it begins, the sentences and words that carry it. On
 // request the AI says more, without giving a story away. One optional line about what they want from it.
+import { SummaryBy } from "../../ui/SummaryBy";
 import { useEffect, useRef, useState } from "react";
 import type { DataOf } from "../../lib/aiTasks";
 import { beforeReading, isStory, type Before } from "../../lib/digest";
@@ -79,6 +80,7 @@ export function Overview() {
       </div>}
     >
       {doc.summary && <p className="dg-summary" lang={doc.lang} dir="auto">{doc.summary}</p>}
+      <SummaryBy doc={doc} />
       <div className="rescue-answer" aria-busy={task.state === "asking"}>
         {task.state === "asking" && <AiWait onStop={task.stop}>Reading it for you…</AiWait>}
         {task.state === "failed" && <AiProblem error={task.error} onRetry={tell} />}
