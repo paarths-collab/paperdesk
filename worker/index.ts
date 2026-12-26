@@ -8,6 +8,8 @@ import { fetchPage } from "./fetchPage";
 import { handleFreeCopy } from "./freeCopy";
 import { handleInbox } from "./inbox";
 import { handlePicture } from "./picture";
+import { handleFeed } from "./feed";
+import { handleCatalogue, handleCatalogueFile } from "./catalogue";
 import { handleTranscription } from "./transcribe";
 import { handleLookup } from "./lookup";
 import { handleSpeech } from "./speech";
@@ -47,6 +49,10 @@ export interface Env {
   /** The speech model for the paid voice (unset = none) and its requests a day per person. */
   SPEECH_MODEL?: string;
   SPEECH_LIMIT?: string;
+  /** How the sources of books and feeds can reach the owner of this server. */
+  READER_CONTACT?: string;
+  /** Home book servers with private addresses that may be called (see DEPLOYMENT.md). */
+  CATALOGUE_PRIVATE_HOSTS?: string;
   ASSETS?: { fetch(request: Request): Promise<Response> };
 }
 
@@ -121,6 +127,10 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
     if (pathname === "/api/picture") {
       if (request.method !== "GET") return methodNotAllowed("GET");
       return await handlePicture(request, env);
+    }
+    if (pathname === "/api/feed" || pathname === "/api/catalogue" || pathname === "/api/catalogue/file") {
+      if (request.method !== "GET") return methodNotAllowed("GET");
+      return await (pathname === "/api/feed" ? handleFeed : pathname === "/api/catalogue" ? handleCatalogue : handleCatalogueFile)(request, env);
     }
     if (pathname === "/api/lookup") {
       if (request.method !== "GET") return methodNotAllowed("GET");

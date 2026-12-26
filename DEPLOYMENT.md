@@ -155,6 +155,21 @@ npm run setup:hosted -- https://YOUR-FRONTEND.vercel.app
 
 If the OpenAI key was exposed as well, revoke it in the OpenAI dashboard and set a new `OPENAI_API_KEY` in Railway.
 
+## Following sites and free books
+
+Both work through your server, for signed-in people only, and store nothing on it.
+
+| Variable | Value |
+| --- | --- |
+| `READER_CONTACT` | An e-mail address or a web page where you can be reached. It is put in the `User-Agent` of requests for feeds and books. Project Gutenberg, Open Library and Wikisource ask for one: without it Paperdesk doesn’t call them, and sends the person to the book’s own page, to download it and choose the file in Paperdesk. |
+| `CATALOGUE_PRIVATE_HOSTS` | Optional, and only for a Paperdesk you run at home. A comma-separated list of exact hosts, such as `nas.lan:8080, 192.168.1.5`, whose book catalogues may be reached although they are on a private network. |
+
+`CATALOGUE_PRIVATE_HOSTS` has a risk: everyone who can sign in to this Paperdesk can then ask the server to read anything those hosts serve. List only your book server, with its port, and leave the variable unset on a server that others use. A Paperdesk on the internet can’t reach a server in your home.
+
+Books from Project Gutenberg are free. **No paid feature may ever stand in front of them.** “Project Gutenberg” is a registered trademark: a paid or renamed service that hands out these books must follow [their licence](https://www.gutenberg.org/policy/license.html), so leave the licence text inside each book and don’t use the name as your own.
+
+arXiv asks for one request every three seconds. Paperdesk queues them in each server process; on a host that runs several copies at once (such as serverless functions), the pace is per copy.
+
 ## 5. Connect the Mac and phone
 
 1. On the Mac, use **Settings → Backup and storage → Export everything (JSON)** before the first merge. Keep this file outside the browser. Download raw recordings separately if needed.

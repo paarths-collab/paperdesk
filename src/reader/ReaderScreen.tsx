@@ -22,6 +22,8 @@ import type { Visit } from "../lib/presets";
 import { deviceWidth, layoutsOf, sizeFor } from "./layouts";
 import { usePictures } from "./assets";
 import { dropHighlight, saveHighlight } from "./highlightSaves";
+import { looseDoc } from "../lib/feeds/loose";
+import { useLooseItem } from "./loose";
 import { errorCode } from "../ui/errors";
 import { BringBack, useInTrash } from "../ui/BringBack";
 import "./reader.css";
@@ -97,7 +99,7 @@ const textToHtml = (text: string) => text.split(/\n\s*\n/).map((p) => p.trim()).
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 export function ReaderScreen({ docId }: { docId: string }) {
-  const doc = useLive<Doc | "missing" | null>(async () => (await getDoc(docId)) ?? "missing", [docId], null);
+  const doc = useLive<Doc | "missing" | null>(async () => (await getDoc(docId)) ?? (await looseDoc(docId)) ?? "missing", [docId], null);
   const highlights = useLive<Highlight[] | null>(() => listHighlights(docId), [docId], null);
   const liveSettings = useLive<Settings | null>(() => getSettings(), [], null);
   const [position, setPos] = useState<Position | null | undefined>(undefined);
@@ -219,6 +221,7 @@ export function ReaderScreen({ docId }: { docId: string }) {
   const html = useMemo(() => inParts(rawHtml ? sanitizeArticle(rawHtml) : rawText ? textToHtml(rawText) : ""), [rawHtml, rawText]);
   const elsewhere = useElsewhere(docId, engine, positionRef);
   usePictures(engine, loaded);
+  const loose = useLooseItem(docId, (e) => warn(e));
   // What this screen has to say goes into the reader's column of bars, so that it lies on none of them.
   const saveNow = useRef<(change: Partial<Settings>) => void>(() => {});
   const notices = useMemo(() => [
@@ -227,7 +230,8 @@ export function ReaderScreen({ docId }: { docId: string }) {
       actions: [{ label: "Undo", run: () => { saveNow.current({ layouts: undo.prev }); setUndo(null); } }],
     }] : []),
     ...(elsewhere.offer ? [elsewhere.offer] : []),
-  ] satisfies Offer[], [undo, elsewhere.offer]);
+    ...(loose.offer ? [loose.offer] : []),
+  ] satisfies Offer[], [undo, elsewhere.offer, loose.offer]);
 
   const warn = (e: unknown) => {
     const msg = e instanceof Error && e.message ? e.message : "Couldn't save on this device.";
@@ -285,7 +289,7 @@ export function ReaderScreen({ docId }: { docId: string }) {
     onHighlightsChange: (_list: Highlight[], op: HighlightOp) => {
       const h = { ...op.highlight, docId };
       if (op.type === "remove") dropHighlight(h.id).catch(warn);
-      else saveHighlight(h).catch((e) => {
+      else (loose.on ? loose.keep().then(() => saveHighlight(h)) : saveHighlight(h)).catch((e) => {
         if (errorCode(e) !== "quota") warn(e);
         else apiRef.current?.toast("This highlight isn’t saved yet: the storage is full. Paperdesk keeps trying while it is open.", true);
       });
@@ -296,9 +300,9 @@ export function ReaderScreen({ docId }: { docId: string }) {
       const aside = elsewhere.unanswered.current;
       if (aside && readFurther({ ...pos, by: deviceName() }, { ...aside, docId })) pos.other = { offset: aside.offset, snippet: aside.snippet, progress: aside.progress, by: aside.by, updatedAt: aside.updatedAt };
       positionRef.current = pos;
-      setPosition(pos).catch(warn);
+      setPosition(pos).then(() => loose.moved(pos.offset)).catch(warn);
     },
-    onDone: (done) => { updateDoc(docId, { done }).catch(warn); },
+    onDone: (done) => { loose.keep().then(() => updateDoc(docId, { done })).catch(warn); },
     onGoal: (goal) => {
       setGoalHere(goal);
       try { localStorage.setItem(goalKey(docId), goal); } catch { /* private mode */ }
