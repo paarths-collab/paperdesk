@@ -6,7 +6,7 @@ import type { Settings } from "../../lib/types";
 import { saveSettings } from "../common";
 import { parseHash } from "../router";
 import { refusal, swapKeys, usualKey, withKey, type OwnKeys } from "./keys";
-import { Row, Section } from "./parts";
+import { Row, Section, Switch } from "./parts";
 import "./shortcuts.css";
 
 const GROUPS = [...new Set(COMMANDS.map((c) => c.group))];
@@ -41,10 +41,23 @@ function Keys({ own, fingers }: { own: OwnKeys; fingers: boolean }) {
         <section key={g}>
           <h3>{g}</h3>
           {COMMANDS.filter((c) => c.group === g).map((c) => <KeyRow key={c.id} command={c} own={own} editing={editing === c.id} onEdit={(on) => setEditing(on ? c.id : "")} />)}
+          {g === "Marking" && <Numbers own={own} />}
         </section>
       ))}
       <AllUsual what="All keys are" own={own} save={saveKeys} />
       <p className="lead-s muted">On every screen, <kbd>{keyLabel("mod+k")}</kbd> opens a small window to jump to an item, note or screen.</p>
+    </div>
+  );
+}
+
+/** The number keys pick a colour by its place in the person's list. They can't be changed, only switched off. */
+function Numbers({ own }: { own: OwnKeys }) {
+  const on = own.digits !== "", name = "Highlight in one of your colours, keys 1 to 6";
+  const set = () => { const { digits: _, ...rest } = own; void saveKeys(on ? { ...own, digits: "" } : rest); };
+  return (
+    <div className="sk-row">
+      <span className="sk-name">{name}</span>
+      <Switch name={name} on={on} onChange={set} />
     </div>
   );
 }

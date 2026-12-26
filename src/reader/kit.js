@@ -713,7 +713,7 @@ export function create(opts) {
   // ── Selection toolbar ──
   // Each colour stands next to what it means, so nobody has to tell the colours apart.
   const swatchName = (c) => { const label = labelOf(c, meanings), name = colorName(c); return label === name ? name : `${label} (${name.toLowerCase()})`; };
-  const swatchHTML = () => chosen.map((c, i) => `<button class="kit-swatch" data-color="${c}" style="--sw:var(--sw-${c})" aria-label="Highlight ${esc(swatchName(c))}" title="${esc(swatchName(c))}, key ${i + 1}${i === 0 && keyFor("highlight", ownKeys) ? ` or ${esc(keyLabel(keyFor("highlight", ownKeys)))}` : ""}">${esc(shortLabelOf(c, meanings))}</button>`).join("");
+  const swatchHTML = () => chosen.map((c, i) => `<button class="kit-swatch" data-color="${c}" style="--sw:var(--sw-${c})" aria-label="Highlight ${esc(swatchName(c))}" title="${esc(swatchName(c))}${ownKeys.digits === "" ? "" : `, key ${i + 1}`}${i === 0 && keyFor("highlight", ownKeys) ? ` or ${esc(keyLabel(keyFor("highlight", ownKeys)))}` : ""}">${esc(shortLabelOf(c, meanings))}</button>`).join("");
   // What other parts of the reader can do with a passage (explain it, make a card…): see api.setActions.
   let actions = [];
   const actionHTML = (more) => actions.filter((a) => !!a.more === more).map((a) => `<button data-act="${esc(a.id)}" title="${esc(a.title || a.label)}">${icon(a.icon)}<span class="kit-label">${esc(a.label)}</span></button>`).join("");
@@ -1056,7 +1056,7 @@ export function create(opts) {
     if (e.key === "Escape" && !(e.metaKey || e.ctrlKey || e.altKey)) { closePop(); toolbar.classList.remove("is-open"); opts.onEscape && opts.onEscape(); return; }
     const press = pressed(e), selected = !!currentRange();
     // 1–6: the colours of the menu, for the selected words or else the sentence being read.
-    const color = press && /^[1-9]$/.test(press) ? chosen[press - 1] : undefined;
+    const color = press && ownKeys.digits !== "" && /^[1-9]$/.test(press) ? chosen[press - 1] : undefined;
     if (color) { if (api.run(selected ? "highlight" : "mark", { color })) e.preventDefault(); return; }
     // Enter and Space belong to the button or link they are on.
     if ((press === "enter" || press === "space") && t && t.closest("button, a, summary, [role=button]")) return;

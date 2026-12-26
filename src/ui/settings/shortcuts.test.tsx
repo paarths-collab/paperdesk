@@ -41,6 +41,15 @@ describe("Settings → Shortcuts", () => {
     expect(key(await open(), "Next section").textContent).toBe("Shift + J");
   });
 
+  it("switches the number keys off and on again", async () => {
+    const el = await open(), name = "Highlight in one of your colours, keys 1 to 6";
+    const flip = () => click(row(el, name).querySelector<HTMLElement>(".switch")!);
+    await flip();
+    expect(now.keys).toEqual({ digits: "" });
+    await flip();
+    expect(now.keys).toEqual({});
+  });
+
   it("gives a command the next key that is pressed", async () => {
     const el = await open();
     await record(el, "Next section", "n");

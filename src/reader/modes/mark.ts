@@ -1,5 +1,5 @@
-// `mark`: highlights the sentence being read, without having to select it. The same again takes it off. Both can be
-// taken back.
+// `mark`: highlights the sentence being read, without having to select it. The same again takes it off (a number key
+// opens one that has a note instead). Both can be taken back.
 import type { CommandArg } from "../../lib/commands";
 import { canonColor } from "../../lib/palette";
 import type { Place } from "../../lib/search";
@@ -31,13 +31,16 @@ export function toMark(r: Pick<Reader, "api" | "attention">, arg: CommandArg, no
 const bare = ({ _pos, ...h }: EngineHighlight) => h;
 
 /** Highlights, recolours or clears this place, says so and offers Undo. */
-function change(api: KitApi, place: Place, color: string | undefined, toast: Reader["toast"]): boolean {
+function change(api: KitApi, place: Place, color: string | undefined, toast: Reader["toast"], stray: boolean): boolean {
   const range = api.rangeAt(place[0], place[1]), anchor = range && api.anchorFrom(range);
   if (!anchor) return false;
   const there = api.highlights.find((h) => h._pos && h._pos[0] === anchor.start && h._pos[1] === anchor.end);
   const same = there && (!color || canonColor(there.color) === canonColor(color));
   // Said first: what a colour does ("Added to your questions") may have something better to say. The Undo stays with it.
-  if (there && same) {
+  if (there && same && there.note && stray) {
+    // A number key too many mustn't take a note with it: the highlight opens, where removing it is a button.
+    api.openHighlight(there.id);
+  } else if (there && same) {
     const gone = bare(there);
     toast("Highlight removed", false, { label: "Undo", stays: true, run: () => { api.putBack(gone); toast("Highlight restored"); } });
     api.remove(there.id);
@@ -59,5 +62,6 @@ export function mark(r: Reader, arg: CommandArg, now: Marked | null): boolean {
   // Words are selected: those are meant.
   if (arg.offset === undefined && selected(r.api)) return r.run("highlight", { color: arg.color });
   const place = toMark(r, arg, now);
-  return !!place && change(r.api, place, arg.color, r.toast);
+  // A colour and no place is a number key.
+  return !!place && change(r.api, place, arg.color, r.toast, !!arg.color && arg.offset === undefined);
 }

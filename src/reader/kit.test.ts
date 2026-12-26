@@ -866,3 +866,16 @@ function selectText(el: Element, words: string) {
   const node = el.firstChild as Text, i = node.data.indexOf(words);
   window.getSelection()!.setBaseAndExtent(node, i, node, i + words.length);
 }
+
+describe("the number keys", () => {
+  const press = (key: string) => document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  it("do nothing once they are switched off", () => {
+    const onCommand = vi.fn();
+    const a = mount({ onCommand, settings: { keys: { digits: "" } } as never });
+    press("1");
+    expect(onCommand).not.toHaveBeenCalled();
+    a.setSettings({ keys: {} } as never);
+    press("1");
+    expect(onCommand).toHaveBeenCalledWith("mark", expect.anything());
+  });
+});

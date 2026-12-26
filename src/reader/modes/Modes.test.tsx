@@ -422,3 +422,14 @@ describe("in a browser that can’t draw on text", () => {
     expect(document.querySelector(".kit-guide")!.textContent).toMatch(/^Working memory/);
   });
 });
+
+describe("marking the same sentence again", () => {
+  it("never removes a highlight that has a note: it opens", async () => {
+    await show({ guide: "sentence" });
+    await s.run("mark", { color: "yellow" });
+    await s.act(() => { s.api.update(s.api.highlights[0].id, { note: "Mine" }); });
+    await s.run("mark", { color: "yellow" }); // as the key 1 does
+    expect(s.api.highlights.map((h) => h.note)).toEqual(["Mine"]);
+    expect(document.querySelector<HTMLTextAreaElement>(".kit-pop textarea")?.value).toBe("Mine");
+  });
+});
