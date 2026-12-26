@@ -173,3 +173,9 @@ it("stops a streaming reply and makes a failed question editable", async () => {
   expect(el.querySelector(".hc-log")?.textContent).toContain("Connection lost");
   expect(vi.mocked(deps.askAi).mock.calls[1][0].history).toEqual([]);
 });
+
+it("recommends only what isn't in the library, so nothing under way stands there a second time", async () => {
+  vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ title: "Half read", progress: 0.5, words: 2000 })]);
+  const el = await render(<Home />);
+  expect(el.querySelector(".feed-recs")!.textContent).not.toContain("Half read");
+});

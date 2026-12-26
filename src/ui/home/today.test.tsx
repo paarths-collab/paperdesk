@@ -322,9 +322,12 @@ describe("the hint to install the app, on an iPhone", () => {
 });
 
 describe("finish tonight", () => {
-  it("lists what has fifteen minutes or less to go, in the reading list and as a filter", async () => {
+  /** Enough long reads that the library's shelf, which shows five, is full before the short ones. */
+  const fillShelf = Array.from({ length: 5 }, (_, i) => ({ id: `long${i}`, title: `Long ${i}`, words: 9000 }));
+
+  it("lists what has fifteen minutes or less to go, in the side column and as a filter", async () => {
     const el = await home({ docs: [
-      { id: "long", title: "Long", words: 9000 }, { id: "nearly", title: "Nearly done", words: 9000, progress: 0.9, openedAt: 4 }, { id: "short", title: "Short", words: 400 },
+      ...fillShelf, { id: "nearly", title: "Nearly done", words: 9000, progress: 0.9, openedAt: 4 }, { id: "short", title: "Short", words: 400 },
       { id: "read", title: "Read", words: 100, done: true },
     ] });
     const shelf = byText(el, ".feed-aside h3", "Finish tonight")!.nextElementSibling!;
@@ -333,6 +336,13 @@ describe("finish tonight", () => {
     await act(async () => { filter.value = "Finish tonight"; filter.dispatchEvent(new Event("change", { bubbles: true })); });
     expect([...el.querySelectorAll(".feed-post .feed-open strong")].map((s) => s.textContent)).toEqual(["Nearly done", "Short"]);
     expect(el.querySelector(".feed-source")!.textContent).toContain("4 min left");
+  });
+
+  it("isn't listed again when the shelf above shows it all, and an empty library has no list at all", async () => {
+    const el = await home({ docs: [{ id: "short", words: 400 }] });
+    expect([...el.querySelectorAll(".feed-aside :is(h2, h3)")].map((h) => h.textContent!.replace("See all", ""))).toEqual(["Library", "Recommended for you"]);
+    cleanup();
+    expect([...(await home({})).querySelectorAll(".feed-aside h2")].map((h) => h.textContent!.replace("See all", ""))).toEqual(["Recommended for you"]);
   });
 
   it("isn't there when nothing is that short", async () => {

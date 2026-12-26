@@ -152,20 +152,19 @@ export function Home() {
   ].sort((a,b) => b.time - a.time);
   const samples = editions.filter(d => !docs.some(x => x.sourceKey === d.sourceKey));
   if (!docs.length || mode === "Liked" || mode === "Recommended") posts.push(...samples.map(article => ({ article, key: postKey(article), time: 0 })));
-  const recommended = [...docs.filter(d => statusOf(d) === "reading"), ...samples];
   const filtered = mode === "Finish tonight" ? tonight.map(({ d }) => ({ key: postKey(d), article: d, time: d.openedAt || d.addedAt })) : posts.filter(p => {
     switch (mode) {
       case "For you": return true;
       case "Reading": return "article" in p;
       case "Notes": return "note" in p;
       case "Liked": return likes.includes(p.key);
-      case "Recommended": return "article" in p && recommended.includes(p.article);
+      case "Recommended": return "article" in p && samples.includes(p.article);
     }
   });
-  const shelf = docs.length
-    ? docs.slice(0, 5).map(d => ({ d, unread: statusOf(d) === "unread" }))
-    : samples.slice(0, 3).map(d => ({ d, unread: true }));
-  const suggestions = recommended.slice(0, 5);
+  const shelf = docs.slice(0, 5);
+  // Each thing once: what is under way has the start of the page, and this evening's list is only worth it for what the shelf above doesn't show.
+  const moreTonight = tonight.some(({ d }) => !shelf.includes(d));
+  const suggestions = samples.slice(0, 5);
   const asked = today.settings.setupAt > 0;
   function show(next: typeof mode) {
     setMode(next);
@@ -235,25 +234,24 @@ export function Home() {
       </div>
       <aside className="feed-aside">
         <Search />
-        <section>
-          <h2>{docs.length ? "Library" : "Reading list"}</h2>
+        {docs.length > 0 && <section>
+          <h2>Library</h2>
           <div className="feed-shelf">
-            {shelf.map(({ d, unread }) => <button key={postKey(d)} className={unread ? "unread" : ""} onClick={() => open(d)} title={d.title}><Cover d={d} /><span>{d.title}</span></button>)}
+            {shelf.map(d => <button key={postKey(d)} className={statusOf(d) === "unread" ? "unread" : ""} onClick={() => open(d)} title={d.title}><Cover d={d} /><span>{d.title}</span></button>)}
           </div>
-          {tonight.length > 0 && <>
+          {moreTonight && <>
             <h3>Finish tonight{tonight.length > 5 && <button type="button" onClick={() => seeAll("Finish tonight")}>See all</button>}</h3>
             <div className="feed-shelf">
               {tonight.slice(0, 5).map(({ d, min }) => <button key={d.id} onClick={() => open(d)} title={d.title}><Cover d={d} /><span>{d.title}</span><small>{min} min</small></button>)}
             </div>
           </>}
-        </section>
+        </section>}
         {suggestions.length > 0 && <section>
           <h2>Recommended for you<button type="button" onClick={() => seeAll("Recommended")}>See all</button></h2>
           <div className="feed-recs">
             {suggestions.map(d => <div key={postKey(d)}>
               <button onClick={() => open(d)}><Cover d={d} /><span>{d.title}<small>{d.author || d.siteName || d.genre}</small></span></button>
-              {d.id ? <a className="feed-action" href={hrefFor.read(d.id)}>Read</a> :
-                <button className="feed-action" disabled={saving} onClick={() => void save(d)}>Save</button>}
+              <button className="feed-action" disabled={saving} onClick={() => void save(d)}>Save</button>
             </div>)}
           </div>
         </section>}
