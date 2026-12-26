@@ -83,3 +83,54 @@ describe("plain text", () => {
     expect((await extractPasted("<p>राम नदी के किनारे रहता था और वह हर दिन वहाँ जाता था। उसने पानी को देखा।</p>")).lang).toBe("hi");
   });
 });
+
+describe("line breaks in what is pasted", () => {
+  const lines = "The road goes down<br>the light goes with it<br>slowly to the sea";
+  it("are kept between loose lines that stand beside a block", async () => {
+    for (const html of [`<h1>The Road at Dusk</h1>${lines}`, `<div>Hi all</div>${lines}`, `<ul><li>one</li></ul>\n${lines}`, `${lines}<div>After.</div>`]) {
+      const r = await extractPasted(html);
+      expect(r.html).toContain("The road goes down<br>the light goes with it<br>slowly to the sea");
+      expect(r.text).not.toContain("downthe");
+    }
+  });
+  it("go when they only stand between paragraphs", async () => {
+    const r = await extractPasted("<p>One.</p><br>\n<br><p>Two.</p><br><br><br>");
+    expect(r.html).not.toContain("<br");
+  });
+});
+
+describe("a short message with a signature", () => {
+  it("keeps the signature and takes its title from the first line", () => {
+    const one = textToResult("Remember to ring the clinic tomorrow.\n\nSam");
+    expect(one.title).toBe("Remember to ring the clinic tomorrow.");
+    expect(one.text).toContain("Sam");
+    const two = textToResult("Hi Ann,\n\nCan you bring the blue book on Friday?\n\nThanks\n\nSam");
+    expect(two.title).toBe("Hi Ann,");
+    expect(two.text).toContain("Thanks");
+    expect(two.text).toContain("Sam");
+  });
+});
+
+describe("very long plain text", () => {
+  const paragraphs = (html: string) => [...bodyOf(html).querySelectorAll("p")].map((p) => p.textContent!.split(/\s+/).length);
+  const talk = "so today we are going to talk about the way that people read and what they do";
+  it("of 20,000 lines takes no time to speak of", () => {
+    const n = 20_000, each = (f: (i: number) => string) => Array.from({ length: n }, (_, i) => f(i)).join("\n");
+    const from = performance.now();
+    for (const text of [each(() => talk), each(() => `- ${talk}.`), each(() => `1. ${talk}`), each((i) => (i === n - 1 ? `${talk} and ${talk}` : "A short one")), each((i) => `${(i % 2) + 1}. ${i % 2 ? "Two" : "One"}\nThen.`)]) textToHTML(text);
+    expect(performance.now() - from).toBeLessThan(8_000);
+    expect(() => textToHTML(Array.from({ length: 200_000 }, () => "word").join("\n"))).not.toThrow();
+  }, 60_000);
+  it("of 5,000 words is never one paragraph, however narrow it was wrapped", () => {
+    const sentences = Array.from({ length: 230 }, () => LONG).join(" "), unmarked = sentences.replace(/\./g, "");
+    for (const text of [sentences, unmarked]) for (const width of [36, 40, 44, 60]) {
+      const got = paragraphs(textToHTML(wrap(text, width)));
+      expect(Math.max(...got)).toBeLessThan(500);
+    }
+    const hindi = paragraphs(textToHTML(wrap("राम नदी के किनारे रहता था और वह हर दिन वहाँ जाता था। ".repeat(400), 40)));
+    expect(Math.max(...hindi)).toBeLessThan(500);
+    const poem = textToHTML(Array.from({ length: 200 }, () => "The road goes down to the water,").join("\n"));
+    expect(poem.match(/<br>/g)!.length).toBeGreaterThan(190);
+    expect(Math.max(...paragraphs(poem))).toBeLessThan(500);
+  });
+});

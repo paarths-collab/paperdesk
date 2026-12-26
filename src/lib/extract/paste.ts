@@ -45,6 +45,13 @@ function wordLists(doc: Document): void {
   }
 }
 
+/** The next node on one side that has something in it, looking past other line breaks. */
+function beside(node: Node, side: "previousSibling" | "nextSibling"): Element | null {
+  let n = node[side];
+  while (n && (n.nodeName === "BR" || n.nodeType === 8 || (n.nodeType === 3 && !n.nodeValue?.trim()))) n = n[side];
+  return n?.nodeType === 1 ? (n as Element) : null;
+}
+
 /** What writing programs put on the clipboard says bold, slanted and "list" in ways that would otherwise be lost. */
 function fromPrograms(doc: Document): void {
   // Google Docs wraps the whole text in a <b> that says it isn't bold.
@@ -55,8 +62,10 @@ function fromPrograms(doc: Document): void {
     if (/font-weight\s*:\s*(bold|[6-9]00)\b/i.test(style) && !span.closest("b, strong, h1, h2, h3, h4, h5, h6")) within(span, "strong");
   });
   wordLists(doc);
-  // Line breaks between paragraphs only make holes.
-  doc.querySelectorAll("br").forEach((br) => { if (br.previousElementSibling?.matches(BLOCKS) || br.nextElementSibling?.matches(BLOCKS)) br.remove(); });
+  // Line breaks right next to a paragraph only make holes. Next to loose words they are what keeps the lines apart.
+  Array.from(doc.querySelectorAll("br"))
+    .filter((br) => beside(br, "previousSibling")?.matches(BLOCKS) || beside(br, "nextSibling")?.matches(BLOCKS))
+    .forEach((br) => br.remove());
 }
 
 /** Clipboard HTML with what the program meant written out, ready to be cleaned. */
@@ -101,6 +110,14 @@ function firstSentence(line: string): string {
   return one.slice(0, space > 20 ? space : 80).trim();
 }
 
+/** A heading further down is the title only with little before it and more than that after it. Without the second, a
+ *  signature ("Thanks", "Sam"), which plain text can't tell from a heading, would be taken out of a short message. */
+function opens(blocks: Element[], at: number): boolean {
+  const length = (some: Element[]) => flat(some.map((el) => el.textContent).join(" ")).length;
+  const before = length(blocks.slice(0, at));
+  return !before || (before <= BEFORE_HEADING && length(blocks.slice(at + 1)) > before);
+}
+
 /** Title of a pasted text: its first heading; else a short first line (both are taken out); else its first sentence. */
 function takeTitle(html: string, given?: string): { title: string; html: string } {
   const doc = new DOMParser().parseFromString(`<!doctype html><body>${html}`, "text/html");
@@ -109,7 +126,7 @@ function takeTitle(html: string, given?: string): { title: string; html: string 
     const found = Array.from(doc.body.querySelectorAll(LEAVES)).filter((el) => !el.querySelector(LEAVES) && flat(el.textContent));
     const blocks = found.length ? found : [doc.body];
     const at = blocks.findIndex((el) => /^H[1-4]$/.test(el.tagName) && flat(el.textContent).length <= 200);
-    if (at >= 0 && flat(blocks.slice(0, at).map((el) => el.textContent).join(" ")).length <= BEFORE_HEADING) {
+    if (at >= 0 && opens(blocks, at)) {
       title = flat(blocks[at].textContent);
       // A text of one line stays: without it there would be nothing to save.
       if (flat(doc.body.textContent) !== title) blocks[at].remove();

@@ -81,83 +81,122 @@ const SHORT_LINE = 55;
 /** A short line that no sentence ends: it can stand as a heading or a title. */
 export const isTitleLine = (l: string): boolean => l.length < 80 && !CLOSING.test(l) && l.split(/\s+/).length < 12 && !BULLET.test(l);
 
+// Spread into Math.max, a very long list is more arguments than a call can take.
+const widest = (lines: string[]) => lines.reduce((most, l) => Math.max(most, wide(l)), 0);
+/** Verse and addresses are rarely longer than this without an empty line. */
+const VERSE_LINES = 40;
+
 /** Short lines that are verse or an address, not one sentence running over several of them. */
 function onPurpose(lines: string[]): boolean {
-  const widest = Math.max(...lines.map(wide));
-  if (widest > SHORT_LINE || lines.some((l, i) => i < lines.length - 1 && /\p{L}-$/u.test(l))) return false;
-  const running = lines.filter((l, i) => i > 0 && !CLOSING.test(lines[i - 1]) && /^\p{Ll}/u.test(l)).length;
-  return widest <= 45 || running * 2 <= lines.length - 1;
+  const width = widest(lines);
+  if (width > SHORT_LINE || lines.some((l, i) => i < lines.length - 1 && /\p{L}-$/u.test(l))) return false;
+  // Longer than that, narrow lines alone don't say it: few of them may go on from the line above. Letters without
+  // capitals (Hindi, Arabic) count as going on there.
+  const long = lines.length > VERSE_LINES, goesOn = long ? /^[\p{Ll}\p{Lo}]/u : /^\p{Ll}/u;
+  const running = lines.filter((l, i) => i > 0 && !CLOSING.test(lines[i - 1]) && goesOn.test(l)).length;
+  if (long) return running * 3 < lines.length - 1;
+  return width <= 45 || running * 2 <= lines.length - 1;
+}
+
+/** A long poem stays line by line, in pieces: reading by paragraph would else have one without an end. */
+function verse(lines: string[]): string[] {
+  const out: string[] = [];
+  for (let from = 0, i = 0; i < lines.length; i++) {
+    const n = i - from + 1;
+    if (i < lines.length - 1 && n < VERSE_LINES && !(n >= VERSE_LINES / 2 && lines.length - from > VERSE_LINES && ENDS_SENTENCE.test(lines[i]))) continue;
+    out.push(`<p>${lines.slice(from, i + 1).map(esc).join("<br>")}</p>`);
+    from = i + 1;
+  }
+  return out;
 }
 
 /** Puts lines that were broken to fit back together. A word cut in two loses its hyphen when the text knows it whole. */
 function joined(lines: string[], known: (word: string) => boolean): string {
-  return lines.reduce((a, b) => {
-    const cut = /([\p{L}\p{M}]+)-$/u.exec(a), rest = /^[\p{Ll}\p{M}]+/u.exec(b);
-    if (cut && rest) return (known(cut[1] + rest[0]) ? a.slice(0, -1) : a) + b;
-    return a + (/—$/.test(a) || (a.slice(-1).match(CJK) && b.slice(0, 1).match(CJK)) ? "" : " ") + b;
-  });
+  // Only the end of the line before is looked at: going through everything joined so far again would take minutes
+  // for a long text.
+  const parts = [lines[0]];
+  for (let i = 1; i < lines.length; i++) {
+    const a = parts[parts.length - 1], b = lines[i];
+    const cut = a.endsWith("-") ? /([\p{L}\p{M}]+)-$/u.exec(a) : null, rest = cut && /^[\p{Ll}\p{M}]+/u.exec(b);
+    if (cut && rest) parts[parts.length - 1] = (known(cut[1] + rest[0]) ? a.slice(0, -1) : a) + b;
+    else {
+      if (!(a.endsWith("—") || (a.slice(-1).match(CJK) && b.slice(0, 1).match(CJK)))) parts.push(" ");
+      parts.push(b);
+    }
+  }
+  return parts.join("");
 }
 
 /** Where the paragraphs are in lines with no empty line between them. */
 function paragraphs(lines: string[]): string[][] {
   // Long lines are paragraphs of their own, as phones and chat programs write them.
   if (lines.reduce((n, l) => n + wide(l), 0) / lines.length > 100) return lines.map((l) => [l]);
-  // Else a paragraph ends where a sentence does and the next word would still have fitted, or, so that a long text
-  // never stays in one piece, at the end of a sentence once there is plenty.
+  // Else a paragraph ends where a sentence does and the next word would still have fitted, or at the end of a sentence
+  // once there is plenty. So that a long text never stays in one piece, it also ends at the end of a line when no
+  // sentence has ended for long, or none has at the end of a line.
   const widths = lines.map(wide).sort((a, b) => a - b), width = widths[Math.floor(widths.length * 0.9)];
   const out: string[][] = [[]];
-  let words = 0;
+  let words = 0, unended = 0;
   lines.forEach((l, i) => {
     out[out.length - 1].push(l);
-    words += l.split(/\s+/).length;
+    const n = l.split(/\s+/).length;
+    words += n;
+    unended = /[.!?…।॥。！？]/.test(l) ? 0 : unended + n;
     const next = lines[i + 1];
-    if (next && ENDS_SENTENCE.test(l) && (words > 150 || wide(l) + 1 + wide(next.split(/\s/)[0]) < width * 0.85)) { out.push([]); words = 0; }
+    if (next && (unended >= 250 || words >= 400 || (ENDS_SENTENCE.test(l) && (words > 150 || wide(l) + 1 + wide(next.split(/\s/)[0]) < width * 0.85)))) { out.push([]); words = unended = 0; }
   });
   return out;
 }
 
-function prose(lines: string[], known: (word: string) => boolean): string[] {
+function prose(lines: string[], known: (word: string) => boolean, headings = 3): string[] {
   const [first, ...rest] = lines;
   const single = (l: string) => (isTitleLine(l) ? `<h2>${esc(l)}</h2>` : `<p>${esc(l)}</p>`);
   if (!rest.length) return [single(first)];
-  if (onPurpose(lines)) return [`<p>${lines.map(esc).join("<br>")}</p>`];
-  // A heading with its text right under it: it ends far short of the lines below.
-  if (isTitleLine(first) && /^\p{Lu}/u.test(rest[0]) && wide(first) < Math.max(...rest.map(wide)) * 0.6) return [`<h2>${esc(first)}</h2>`, ...prose(rest, known)];
+  if (onPurpose(lines)) return verse(lines);
+  // A heading with its text right under it: it ends far short of the lines below. Only a few can stand on each other.
+  if (headings && isTitleLine(first) && /^\p{Lu}/u.test(rest[0]) && wide(first) < widest(rest) * 0.6) return [`<h2>${esc(first)}</h2>`, ...prose(rest, known, headings - 1)];
   return paragraphs(lines).map((p) => `<p>${esc(joined(p, known))}</p>`);
 }
 
-/** Where a list begins among these lines: at least two of its signs, numbers counting up. */
-function listAt(lines: string[]): { at: number; sign: RegExp } | null {
-  for (let at = 0; at < lines.length; at++) {
-    const sign = BULLET.test(lines[at]) ? BULLET : NUMBER.test(lines[at]) ? NUMBER : null;
+const signOf = (line: string): RegExp | null => (BULLET.test(line) ? BULLET : NUMBER.test(line) ? NUMBER : null);
+
+/** The lines a list can begin at: at least two of its signs from there on, numbers counting up. One pass from the end,
+ *  so that thousands of numbered lines that are no list don't take seconds. */
+function listStarts(lines: string[]): number[] {
+  const seen = new Map([BULLET, NUMBER].map((sign) => [sign, { count: 0, ends: 0, number: 0 }])), starts: number[] = [];
+  for (let at = lines.length - 1; at >= 0; at--) {
+    const line = lines[at], sign = signOf(line);
     if (!sign) continue;
-    const marked = lines.slice(at).filter((l) => sign.test(l));
-    if (marked.length < 2 || (sign === NUMBER && Number(NUMBER.exec(marked[1])![1]) !== Number(NUMBER.exec(marked[0])![1]) + 1)) continue;
+    const s = seen.get(sign)!, number = sign === NUMBER ? Number(NUMBER.exec(line)![1]) : 0, counts = sign !== NUMBER || s.number === number + 1;
+    s.count++;
+    s.ends += ENDS_SENTENCE.test(line) ? 1 : 0;
+    s.number = number;
     // Talk is written with dashes too, but it ends like sentences do.
-    if (/^[-–—]/.test(marked[0]) && marked.filter((l) => ENDS_SENTENCE.test(l)).length * 2 > marked.length) continue;
-    return { at, sign };
+    if (s.count > 1 && counts && !(/^[-–—]/.test(line) && s.ends * 2 > s.count)) starts.push(at);
   }
-  return null;
+  return starts.reverse();
 }
 
 function block(lines: string[], known: (word: string) => boolean): string[] {
-  const list = listAt(lines);
-  if (!list) return prose(lines, known);
-  const { at, sign } = list, items: string[][] = [];
-  let i = at;
-  for (; i < lines.length; i++) {
-    const l = lines[i], item = items[items.length - 1];
-    if (sign.test(l)) items.push([l.replace(sign, "")]);
-    // A line without a sign goes on with the item when that was broken to fit; else the list is over.
-    else if (/^\p{Ll}/u.test(l) || wide(item[item.length - 1]) > SHORT_LINE) item.push(l);
-    else break;
+  const out: string[] = [];
+  let from = 0;
+  for (const at of listStarts(lines)) {
+    if (at < from) continue; // inside the list before
+    if (at > from) for (const html of prose(lines.slice(from, at), known)) out.push(html);
+    const sign = signOf(lines[at])!, items: string[][] = [];
+    let i = at;
+    for (; i < lines.length; i++) {
+      const l = lines[i], item = items[items.length - 1];
+      if (sign.test(l)) items.push([l.replace(sign, "")]);
+      // A line without a sign goes on with the item when that was broken to fit; else the list is over.
+      else if (/^\p{Ll}/u.test(l) || wide(item[item.length - 1]) > SHORT_LINE) item.push(l);
+      else break;
+    }
+    const tag = sign === NUMBER ? "ol" : "ul", start = sign === NUMBER ? Number(NUMBER.exec(lines[at])![1]) : 1;
+    out.push(`<${tag}${start > 1 ? ` start="${start}"` : ""}>${items.map((it) => `<li>${esc(joined(it, known))}</li>`).join("")}</${tag}>`);
+    from = i;
   }
-  const tag = sign === NUMBER ? "ol" : "ul", start = sign === NUMBER ? Number(NUMBER.exec(lines[at])![1]) : 1;
-  return [
-    ...(at ? prose(lines.slice(0, at), known) : []),
-    `<${tag}${start > 1 ? ` start="${start}"` : ""}>${items.map((it) => `<li>${esc(joined(it, known))}</li>`).join("")}</${tag}>`,
-    ...(i < lines.length ? block(lines.slice(i), known) : []),
-  ];
+  return from < lines.length ? out.concat(prose(lines.slice(from), known)) : out;
 }
 
 /** Plain text → headings, paragraphs and lists; short lines without end punctuation become headings. */

@@ -47,10 +47,14 @@ describe("fetchPage", () => {
 
   it("gives up on a connection that doesn't answer", async () => {
     vi.useFakeTimers();
-    fetchMock.mockImplementation((_u: string, init: RequestInit) => new Promise((_, no) => init.signal!.addEventListener("abort", () => no(new DOMException("aborted", "AbortError")))));
-    const asked = expect(fetchPage("https://example.com")).rejects.toMatchObject({ code: "no-server", message: expect.stringContaining("Paste the article instead") });
-    await vi.advanceTimersByTimeAsync(30_000);
-    await asked;
+    // Without a signal nothing ever ends the wait, as with a real connection that hangs.
+    fetchMock.mockImplementation((_u: string, init: RequestInit) => new Promise((_, no) => init.signal?.addEventListener("abort", () => no(new DOMException("aborted", "AbortError")))));
+    let ended: { code?: string; message?: string } | undefined;
+    fetchPage("https://example.com").catch((e) => { ended = e; });
+    await vi.advanceTimersByTimeAsync(29_000);
+    expect(ended).toBeUndefined();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(ended).toMatchObject({ code: "no-server", message: expect.stringContaining("Paste the article instead") });
     vi.useRealTimers();
   });
 
