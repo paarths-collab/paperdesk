@@ -277,13 +277,19 @@ export function pdfBlocks(input: PdfPageInput[]): PdfBlock[] {
     for (const l of new Set([...pg.rows, ...pg.lines])) if (l.edge) { const t = norm(l.text), at = places.get(t); if (at) at.push({ page, y: l.y }); else places.set(t, [{ page, y: l.y }]); }
   });
   const inMargin = (l: Line, box: number[] | null) => !box || l.y > box[3] - (box[3] - box[1]) * 0.1 || l.y < box[1] + (box[3] - box[1]) * 0.1;
+  const headings = new Set(allLines.filter((l) => l.h > body * 1.22 && /\p{L}{2}/u.test(l.text)).map((l) => norm(l.text)));
+  /** A height in the margin where heads stand: other words come back there, too. */
+  const headAt = (l: Line, t: string) => [...places].some(([words, at]) => words !== t && at.length > 2 && at.filter((o) => Math.abs(o.y - l.y) < 3).length > 2);
   const repeated = (l: Line, pg: Page) => {
-    const all = places.get(norm(l.text)) ?? [], here = pages.indexOf(pg), margin = !!pg.box && inMargin(l, pg.box);
+    const t = norm(l.text), all = places.get(t) ?? [], here = pages.indexOf(pg), margin = !!pg.box && inMargin(l, pg.box);
     const same = new Set(all.filter((o) => Math.abs(o.y - l.y) < 3).map((o) => o.page)), many = pages.length * 0.3;
     if (pages.length < 5) return margin && pages.length > 1 && same.size === pages.length;
     if (same.size > many || (inMargin(l, pg.box) && new Set(all.map((o) => o.page)).size > many)) return true;
-    // The name of the chapter stands on its own pages only, often on every other one.
-    return margin && [1, 2].some((step) => { let n = 1; for (const way of [-step, step]) for (let k = here + way; same.has(k); k += way) n++; return n > 2; });
+    // The name of the chapter stands on its own pages only, often on every other one, and may come just twice.
+    if (!margin) return false;
+    if (headings.has(t) && l.h <= body * 1.05) return true;
+    const inStep = Math.max(...[1, 2].map((step) => { let n = 1; for (const way of [-step, step]) for (let k = here + way; same.has(k); k += way) n++; return n; }));
+    return inStep > 2 || (inStep === 2 && l.h <= body * 1.05 && headAt(l, t));
   };
   const isFurniture = (l: Line, pg: Page) => !!l.edge && (isPageNumber(l.text) ? l.h <= body * 1.15 && (inMargin(l, pg.box) || repeated(l, pg)) :
     l.h <= body * 1.22 && !ROMAN.test(l.text.trim().toLowerCase()) && repeated(l, pg));
@@ -340,6 +346,8 @@ export function pdfBlocks(input: PdfPageInput[]): PdfBlock[] {
     if (cur) blocks.push(cur);
     cur = null;
   };
+  /** The last line of the page before. */
+  let foot: Line | undefined;
   pages.forEach((pg, pi) => {
     const pageRight = Math.max(...pg.lines.map((l) => l.right));
     // A page with nothing but short lines (a poem) still ends where the margin on the other side begins.
@@ -347,7 +355,9 @@ export function pdfBlocks(input: PdfPageInput[]): PdfBlock[] {
     const far = box && pageRight - start < (box[2] - box[0]) / 2 ? (mirrored ? -box[0] : box[2]) - side : pageRight;
     const lines = pg.lines.filter((l) => !dropped(l, pg));
     markSubheads(lines, pageRight, pg.box);
-    shapeLines(lines, { body, lineGap, allMono }, far);
+    shapeLines(lines, { body, lineGap, allMono, before: foot }, far);
+    // How far it reaches counts against its own page, not against the next one.
+    foot = lines.length ? { ...lines.at(-1)!, colRight: lines.at(-1)!.colRight ?? pageRight } : undefined;
     lines.forEach((l) => {
       const t = l.mark ? l.mark.rest : l.text;
       const samePage = pi === prevPage && !!prevLine;
@@ -371,6 +381,12 @@ export function pdfBlocks(input: PdfPageInput[]): PdfBlock[] {
       const indented = l.x > (l.colLeft ?? left) + body * 0.8;
       const spanGap = samePage && !sameFlow && (SPAN.test(was!.flow || "") || SPAN.test(l.flow || "")) && was!.y - l.y > lineGap * 1.45;
       const lined = l.as === "row" || l.as === "verse", goesOn = !!cur && !!was && was.as === l.as;
+      const follows = (a: Line, b: Line) => a.y > b.y && a.y - b.y <= lineGap * 1.45;
+      // An indented first line that begins with a number or a dash: the rest stands further out than the sign. It is one
+      // paragraph, with its sign, unless that first line ended a sentence or had room for the next word.
+      const indentedSign = cur?.t === "li" && !!point && was === point && !l.mark && sameFlow && follows(point, l) && Math.abs(l.h - point.h) < body * 0.1 && l.x < point.x - body * 0.3 && !endedSentence &&
+        point.right + (l.right - l.x) * (/^\S+/.exec(l.text)![0].length / l.text.length) + body >= (point.colRight ?? far);
+      if (indentedSign) { cur = { t: "p", s: `${point!.mark!.sign} ${cur!.s}` }; point = null; }
       // A point ends where a line stands further out than its sign, or under the sign after a sentence or a line that
       // stops far short.
       const pastPoint = cur?.t === "li" && !!point && !l.mark && sameFlow && (l.x < point.x - body * 0.3 ||
@@ -429,14 +445,18 @@ const NOBODY = /^\(?(anonymous|unspecified|unknown)\)?$/i;
 const said = (v: unknown) => { const s = typeof v === "string" ? v.trim() : ""; return NOBODY.test(s) ? "" : s; };
 
 /** The line in large letters on the first page: what the text is called when the file doesn't say. */
-export function titleOnPage(parts: Part[], body: number): string {
+export function titleOnPage(parts: Part[], body: number, later: Part[][] = []): string {
   // A large first letter of a paragraph is no title, and would take its line with it.
   const lines = toLines(parts.filter((p) => !p.turned && !(p.h >= body * 1.8 && CAP.test(p.s.trim()))));
   const word = (l: Line) => (l.text.match(/\p{L}/gu)?.length ?? 0) > 2;
   const size = Math.max(0, ...lines.filter(word).map((l) => l.h));
   if (size < body * 1.3) return "";
+  // Large lines of the same size on later pages are chapter headings: the first of them isn't the name of the book.
   let i = lines.findIndex((l) => word(l) && l.h > size - 0.5), title = lines[i].text;
   for (; lines[i + 1] && Math.abs(lines[i + 1].h - size) < 0.5 && lines[i].y - lines[i + 1].y < size * 1.8; i++) title += ` ${lines[i + 1].text}`;
+  // Lines of the same size further on are headings of chapters: the first of them isn't the name of the whole book.
+  const same = (h: number, text: string) => Math.abs(h - size) < 0.5 && (text.match(/\p{L}/gu)?.length ?? 0) > 2;
+  if (lines.slice(i + 1).some((l) => same(l.h, l.text)) || later.some((page) => page.some((p) => !p.turned && same(p.h, p.s)))) return "";
   // The signs of a page may be in the order they are drawn, so the title is put right the same way the text is.
   title = hindiOrder(lines.map((l) => l.text))(title).replace(/[⁰¹²³⁴-⁹]+$/u, "");
   const chapter = headingIn(title);
@@ -490,7 +510,7 @@ export async function pdfToResult(file: File, onProgress?: (done: number, total:
     const info = ((meta && meta.info) || {}) as { Title?: string; Author?: string; CreationDate?: string };
     const metaTitle = saidTitle(said(info.Title));
     const body = median(pages.slice(0, 5).flatMap((pg) => pg.parts!).map((p) => p.h));
-    const onPage = metaTitle.length > 2 ? "" : titleOnPage(pages[0]?.parts ?? [], body);
+    const onPage = metaTitle.length > 2 ? "" : titleOnPage(pages[0]?.parts ?? [], body, pages.slice(1).map((pg) => pg.parts!));
     const title = (metaTitle.length > 2 ? metaTitle : onPage || file.name.replace(/\.pdf$/i, "").replace(/[_-]+/g, " ").trim()).slice(0, 160) || "Untitled PDF";
     await new Promise((r) => setTimeout(r));
     const html = sanitizeArticle(blocksToHtml(blocks, title));

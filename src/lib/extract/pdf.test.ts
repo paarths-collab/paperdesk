@@ -167,6 +167,35 @@ describe("lines that stay lines", () => {
     const blocks = pdfBlocks([page(wide, ...lines(720, "The sea is wide", "the sea is deep", "the sailors sail", "while others sleep"))]);
     expect(blocksToHtml(blocks, "x")).toContain("<p>The sea is wide<br> the sea is deep<br> the sailors sail<br> while others sleep</p>");
   });
+  // Full lines reach from 50 to 500; the first line of a paragraph begins at 66.
+  const full = (str: string, y: number, x = 50) => piece(str, x, y, 500 - x);
+  it("keeps speech that begins with a dash whole, with its dash", () => {
+    const talk = page(full("The old man looked at the sea for a long time before he gave her", 742, 66),
+      full("an answer to the question that she had asked him by the old wall of the", 728), full("harbour, where the boats lay all night while the wind came down from the", 714), full("hills and nobody at all came out of the houses to look for any of them.", 700),
+      full("— Bonjour, dit-il enfin, tu es venue de bonne heure ce matin et tu", 686, 66), piece("dois avoir bien froid.", 50, 672, 140),
+      piece("— Non, répondit-elle.", 66, 658, 150), full("— Alors assieds-toi près du feu et raconte-moi ce qui s’est passé", 644, 66), piece("hier soir au port.", 50, 630, 120));
+    expect(texts(talk).slice(1)).toEqual(["— Bonjour, dit-il enfin, tu es venue de bonne heure ce matin et tu dois avoir bien froid.", "— Non, répondit-elle.", "— Alors assieds-toi près du feu et raconte-moi ce qui s’est passé hier soir au port."]);
+    // Without an indent, the lines of a speech stand where its dash stands.
+    const flat = page(full("— Bonjour, dit-il enfin, tu es venue de bonne heure ce matin et tu", 714), piece("dois avoir bien froid.", 50, 700, 140), full("– Non, répondit-elle, et elle regarda longtemps la mer qui était", 670), piece("grise.", 50, 656, 40));
+    expect(pdfBlocks([flat]).map((b) => [b.t, b.s[0]])).toEqual([["p", "—"], ["p", "–"]]);
+  });
+  it("still makes a list of points after long dashes that hang or are short", () => {
+    const list = page(wide, item("– warm coat", 60, 720), item("– good boots", 60, 706), full("— take the bus that goes to the old harbour and get off at the", 670, 60), piece("last stop.", 72, 656, 60), full("— walk along the wall to the lighthouse and wait there for the", 642, 60), piece("others.", 72, 628, 40));
+    expect(pdfBlocks([list]).filter((b) => b.t === "li")).toHaveLength(4);
+  });
+  it("keeps a numbered paragraph with an indented first line whole", () => {
+    const law = page(full("1. The tenant shall keep the garden in good order and shall not cut down any", 714, 66), piece("tree without asking.", 50, 700, 130),
+      full("2. The tenant shall pay the rent on the first day of each month and shall give", 686, 66), piece("notice in writing.", 50, 672, 120));
+    expect(texts(law)).toEqual(["1. The tenant shall keep the garden in good order and shall not cut down any tree without asking.", "2. The tenant shall pay the rent on the first day of each month and shall give notice in writing."]);
+  });
+  it("never takes running text for verse when a word is parted or the sentence comes over from the page before", () => {
+    const narrow = (str: string, y: number) => piece(str, 50, y, 200);
+    const parted = page(narrow("auf die Öffnung warteten und Käsebröt‐", 700), piece("chen aßen.", 50, 686, 50));
+    expect(texts(parted)).toEqual(["auf die Öffnung warteten und Käsebrötchen aßen."]);
+    const before = page(narrow("The boats lay by the old wall while the", 700), narrow("men sat there and talked about the", 686));
+    const after = page(narrow("weather that was to", 700), piece("come.", 50, 686, 40));
+    expect(texts(before, after).join(" ")).not.toContain("\n");
+  });
   it("leaves a full paragraph alone, whatever a line begins with", () => {
     const full = "it was the year that everybody remembered for the long winter and the deep snow of it all";
     expect(texts(page(...lines(720, full, "1984. Nobody had seen the like of it in the town before and all of them spoke about it", full)))).toHaveLength(1);
@@ -182,6 +211,24 @@ describe("running heads and headings", () => {
   it("drops the name of a chapter at the top of its own pages", () => {
     const pages = Array.from({ length: 20 }, (_, i) => page(item(i < 4 ? "The Quay" : `Part of ${"x".repeat(i)}`, 250, 780, 8), ...lines(700, LONG, LONG)));
     expect(texts(...pages).join(" ")).not.toContain("The Quay");
+  });
+  it("drops a chapter's name that heads only two of its pages", () => {
+    const pages = ["The Quay", "A Letter Home"].flatMap((name) => [
+      page(item(name, 50, 760, 20), ...lines(700, LONG, LONG)),
+      ...[2, 3, 4, 5, 6].map((n) => page(item(n % 2 ? name : "Jane Writer", 250, 780, 8), ...lines(700, LONG, LONG))),
+    ]);
+    const found = pdfBlocks(pages);
+    expect(found.filter((b) => b.t === "h").map((b) => b.s)).toEqual(["The Quay", "A Letter Home"]);
+    expect(found.filter((b) => b.t !== "h").map((b) => b.s).join(" ")).not.toMatch(/Quay|Letter|Jane/);
+    // A shortened name, which no heading says, is found by where it stands.
+    const short = pages.map((p) => ({ ...p, items: p.items.map((i) => (i.height === 8 && i.str !== "Jane Writer" ? { ...i, str: `${i.str.slice(-4)}.` } : i)) }));
+    expect(texts(...short).join(" ")).not.toMatch(/Quay\.|Home\./);
+  });
+  it("doesn't call a book by the name of its first chapter", () => {
+    const first = toParts([item("Глава первая", 50, 760, 20), item(LONG, 50, 700)]), next = toParts([item("Глава вторая", 50, 760, 20), item(LONG, 50, 700)]);
+    expect(titleOnPage(first, 10, [next])).toBe("");
+    expect(titleOnPage([...first, ...toParts([item("Глава вторая", 50, 400, 20)])], 10)).toBe("");
+    expect(titleOnPage(first, 10, [toParts([item(LONG, 50, 700), item("Smaller heading", 50, 740, 14)])])).toBe("Глава первая");
   });
   it("drops the head of a short file too", () => {
     const pages = [1, 2].map(() => page(item("Town school handout", 250, 780, 8), ...lines(700, LONG, "and on")));

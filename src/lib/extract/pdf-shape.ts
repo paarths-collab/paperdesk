@@ -5,9 +5,11 @@ import type { Line } from "./pdf";
 
 /** What a point begins with. `n` counts on ("1.", "b)"), 0 is a dot or a dash. */
 export interface Mark { sign: string; n: number; letter: boolean; rest: string }
-export interface Shape { body: number; lineGap: number; /** All of the text is set like code. */ allMono: boolean }
+export interface Shape { body: number; lineGap: number; /** All of the text is set like code. */ allMono: boolean; /** The line in front of this page's first. */ before?: Line }
 
 const DOT = /^([•◦▪▫‣⁃●○■□◆◇►▶➢➤✓✔❖∙\uf000-\uf0ff])\s*(?=\S)/u, DASH = /^([-–—*·o+])\s+(?=\S)/, COUNT = /^(\(?(\p{Nd}{1,3}|[a-z])[.)])\s+(?=\S)/u, BARE = /^((\d{1,2}))\s+(?=\S)/;
+/** Dashes that open speech in French, Russian, Polish and many other languages, and not only points of a list. */
+const SPEECH = /^[–—]$/, ENDS = /[.!?…]['"”’»«]*$/;
 const NAMED = /^(fig(ure)?|table|abb(ildung)?|tab(elle)?|tableau)\b/i;
 
 function markOf(l: Line, how: RegExp): Mark | null {
@@ -20,7 +22,7 @@ function markOf(l: Line, how: RegExp): Mark | null {
 const digit = (d: string) => { let c = d.codePointAt(0)!; const from = c; while (/\p{Nd}/u.test(String.fromCodePoint(c - 1)) && from - c < 9) c--; return /\d/.test(d) ? Number(d) : from - c; };
 
 /** Marks each line with what it is; lines that are running text are left alone. */
-export function shapeLines(lines: Line[], { body, lineGap, allMono }: Shape, pageRight: number): void {
+export function shapeLines(lines: Line[], { body, lineGap, allMono, before }: Shape, pageRight: number): void {
   const wide = (l: Line) => l.right - l.x, chars = (l: Line) => l.text.replace(/\p{M}/gu, "").length;
   const follows = (a: Line | undefined, b: Line | undefined, gap = 1.45) => !!a && !!b && a.flow === b.flow && a.y > b.y && a.y - b.y <= lineGap * gap;
   const colRight = (l: Line) => l.colRight ?? pageRight;
@@ -43,6 +45,13 @@ export function shapeLines(lines: Line[], { body, lineGap, allMono }: Shape, pag
   const upTo = (i: number, by: number, test: (l: Line) => boolean) => { for (let k = i + by, n = 0; n < 25 && lines[k] && lines[k].flow === lines[i].flow; k += by, n++) if (test(lines[k])) return true; return false; };
   /** Running text may have a dash or a figure at the start of a line, too, but then the line above is full. */
   const starts = (i: number) => { const a = lines[i - 1], l = lines[i]; return !follows(a, l) || !plain(a) || !!a.as || !!a.mark || !near(a, l) || a.right + firstWord(l) + body < colRight(a) || /[.!?;:।。]$/.test(a.text); };
+  /** A long dash is a list sign only where it can't be speech: the rest hangs under the words, or a point of one line
+   *  ends without a full stop. */
+  const pointed = (i: number, sign: string) => {
+    const l = lines[i], next = lines[i + 1], on = follows(l, next);
+    if (on && next.x > l.x + body * 0.5) return true;
+    return !ENDS.test(l.text) && (!on || (near(l, next) && markOf(next, DASH)?.sign === sign));
+  };
   lines.forEach((l, i) => {
     if (l.as || !plain(l)) return;
     const dot = markOf(l, DOT);
@@ -53,6 +62,7 @@ export function shapeLines(lines: Line[], { body, lineGap, allMono }: Shape, pag
       if (!m) continue;
       // A bare figure has to stand apart from its line, as it does in front of a point and in no sentence.
       if (how === BARE && !(l.parts[1] && l.parts[0].s.trim() === m.sign && l.parts[1].x - l.parts[0].x - l.parts[0].w > body * 0.5)) continue;
+      if (how === DASH && SPEECH.test(m.sign) && !pointed(i, m.sign)) continue;
       const other = (o: Line) => { const k = near(o, l) && markOf(o, how); return !!k && (how === DASH ? k.sign === m.sign : k.letter === m.letter && Math.abs(k.n - m.n) === 1); };
       if (upTo(i, 1, other) || upTo(i, -1, other)) { l.mark = m; return; }
     }
@@ -81,8 +91,13 @@ export function shapeLines(lines: Line[], { body, lineGap, allMono }: Shape, pag
     const fits = (k: number, right: number) => run[k].right + firstWord(run[k + 1]) + body * 0.8 < right;
     // One line each, a wide space apart and each a whole sentence: paragraphs of one line.
     const apart = run.length > 1 && run.every((l, k) => /[.!?…।॥۔؟。！？]["”’»)]*$/.test(l.text) && (!k || run[k - 1].y - l.y > body * 1.9));
+    // Running text in a narrow column can look like verse: a word parted at the end of a line says it isn't, and so does
+    // a first line that only goes on with the full line at the foot of the page or column before.
+    const last = i ? lines[i - 1] : before;
+    const turns = !!last && (!i || last.flow !== run[0].flow) && plain(last) && !last.as && !last.mark && !short(last) && !ENDS.test(last.text) && /^[\p{Ll}\p{Lo}]/u.test(run[0].text);
+    const prose = turns || run.some((l, k) => /\p{L}[-\u2010\u00ad]$/u.test(l.text) && /^\p{Ll}|^$/u.test(run[k + 1]?.text ?? ""));
     if (apart) run.slice(1).forEach((l) => { l.stop = true; });
-    else if (run.length > 1 && run.every(short)) {
+    else if (!prose && run.length > 1 && run.every(short)) {
       // A narrow column beside a picture looks the same, but its lines are as full as they can be.
       const early = run.slice(1).filter((_, k) => fits(k, edge) && run[k].right < edge - (edge - left) * 0.12).length, talk = run[0].text;
       if (!NAMED.test(talk) && (run.reduce((n, l) => n + chars(l), 0) / run.length < 26 || early * 3 >= run.length - 1)) for (const l of run) l.as = "verse";
