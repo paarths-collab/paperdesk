@@ -113,8 +113,28 @@ const ENTRY_JOINS: Record<string, Join> = {
   },
 };
 
+/**
+ * The list of tags both sides started from, found again by its hash: tags are added at the end and renamed in place, so
+ * it is nearly always some of one side's tags, in their order. Undefined when neither side holds all of it any more.
+ */
+function tagsBefore(was: string, mine: string[], theirs: string[]): string[] | undefined {
+  for (const side of [theirs, mine]) {
+    if (side.length > 12) continue; // 4,096 tries at most
+    for (let pick = (1 << side.length) - 1; pick >= 0; pick--) {
+      const some = side.filter((_, i) => pick & (1 << i));
+      if (hash(some) === was) return some;
+    }
+  }
+  return undefined;
+}
+/** Both sides' tags. One that either side took away since they last agreed stays away, when that can be told. */
+function joinTags(mine: string[], theirs: string[], was?: string): string[] {
+  const all = union<string>(theirs, mine), before = was === undefined ? undefined : tagsBefore(was, mine, theirs);
+  return before ? all.filter((t) => !before.includes(t) || (mine.includes(t) && theirs.includes(t))) : all;
+}
+
 /** Lists and words that both sides add to. Undefined for a field where one side has to win. */
-function both(table: Collection, field: string, mine: unknown, theirs: unknown, known: boolean): { value: unknown } | undefined {
+function both(table: Collection, field: string, mine: unknown, theirs: unknown, known: boolean, was?: string): { value: unknown } | undefined {
   // What was brought in on two devices: neither side's marks are forgotten.
   if (table === "kept" && field === "data" && isBrought(mine) && isBrought(theirs)) return { value: joinBrought(theirs, mine) };
   if (field === "userSet") return { value: { ...obj(theirs), ...obj(mine) } };
@@ -122,7 +142,7 @@ function both(table: Collection, field: string, mine: unknown, theirs: unknown, 
   if (field === "log") return { value: union<number>(mine, theirs).sort((a, b) => a - b).slice(-LOG_MAX) };
   if (field === "data" && Array.isArray(mine) && Array.isArray(theirs)) return { value: union(theirs, mine) };
   // Without knowing who changed what, only a highlight's tags are safe to put together.
-  if (field === "tags" && (known || table === "highlights")) return { value: union(theirs, mine) };
+  if (field === "tags" && (known || table === "highlights")) return { value: joinTags((mine as string[]) ?? [], (theirs as string[]) ?? [], was) };
   if (field === "note" && known && (table === "highlights" || table === "bookmarks")) return { value: stack(String(theirs ?? ""), String(mine ?? "")) };
   return undefined;
 }
@@ -179,7 +199,7 @@ export function joinRows<T extends { updatedAt: number }>(table: Collection, min
     // A highlight brought in on two devices was made apart under one id: a note written on either side stays.
     const entry = table === "kept" ? ENTRY_JOINS[`${a.kind}:${field}`] : undefined;
     if (entry) { out[field] = later === "mine" ? entry(b[field], a[field]) : entry(a[field], b[field]); continue; }
-    const joined = both(table, field, a[field], b[field], !!base || (table === "highlights" && String(a.id).startsWith(MADE)));
+    const joined = both(table, field, a[field], b[field], !!base || (table === "highlights" && String(a.id).startsWith(MADE)), base && (base[field] ?? hash(undefined)));
     if (joined) { out[field] = joined.value; continue; }
     if (later === "mine") take(keys, a);
     if (!WORKED_OUT.has(field) && table !== "sessions") dropped.push(...differs);

@@ -153,3 +153,20 @@ describe("rows kept as one value for two devices", () => {
     expect(joinRows("kept", mine, theirs, { base: oldBase(was) }).row.data).toMatchObject({ on: true });
   });
 });
+
+describe("a tag taken away on one device", () => {
+  const mark = (tags: string[], updatedAt = 1) => ({ id: "h", docId: "d", tags, updatedAt }) as unknown as Highlight;
+  const tags = (was: string[] | undefined, mine: string[], theirs: string[]) =>
+    joinRows("highlights", mark(mine), mark(theirs, 2), { base: was && hashes("highlights", mark(was)) }).row.tags!;
+
+  it("stays away when the other device only added one", () => {
+    expect(tags(["exam", "brain"], ["exam", "mind"], ["exam", "brain", "new"]).sort()).toEqual(["exam", "mind", "new"]);
+    expect(tags(["exam", "brain"], ["exam", "brain", "new"], ["mind"]).sort()).toEqual(["mind", "new"]);
+    expect(tags(["brain"], ["brain", "new"], []).sort()).toEqual(["new"]);
+  });
+
+  it("is kept when what was there before can’t be told: nothing is lost", () => {
+    expect(tags(undefined, ["exam", "mind"], ["exam", "brain", "new"]).sort()).toEqual(["brain", "exam", "mind", "new"]);
+    expect(tags(["a", "b"], ["a", "x"], ["b", "y"]).sort()).toEqual(["a", "b", "x", "y"]);
+  });
+});
