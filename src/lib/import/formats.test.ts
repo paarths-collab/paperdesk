@@ -18,7 +18,7 @@ const linked = (html: string) => html.replace("filepos=0000000000", `filepos=${S
 
 describe("Kindle books", () => {
   it("unpacks what PalmDOC packed", () => {
-    const text = enc.encode("the cat sat on the mat, the cat sat on the mat. Ünïcode too.".repeat(20));
+    const text = new Uint8Array(enc.encode("the cat sat on the mat, the cat sat on the mat. Ünïcode too.".repeat(20)));
     expect([...palmDoc(palmPack(text))]).toEqual([...text]);
   });
 

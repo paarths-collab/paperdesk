@@ -3,7 +3,7 @@ const enc = new TextEncoder();
 const u16 = (n: number) => [(n >> 8) & 255, n & 255];
 const u32 = (n: number) => [(n >>> 24) & 255, (n >>> 16) & 255, (n >>> 8) & 255, n & 255];
 const ascii = (s: string) => [...enc.encode(s)];
-const join = (list: (Uint8Array | number[])[]) => { const out = new Uint8Array(list.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of list) { out.set(p, at); at += p.length; } return out; };
+const join = (list: (Uint8Array | number[])[]): Uint8Array<ArrayBuffer> => { const out = new Uint8Array(list.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of list) { out.set(p, at); at += p.length; } return out; };
 
 /** PalmDOC: literals, runs of them, a space before a letter, and copies from a little way back. */
 export function palmPack(b: Uint8Array): Uint8Array {
