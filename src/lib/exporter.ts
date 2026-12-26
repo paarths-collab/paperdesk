@@ -7,6 +7,7 @@ import { lightDoc, wholeDoc } from "./content";
 import type { StudyRows } from "./studyRows";
 import { buildTree, pathLabel } from "./folders";
 import { DEFAULT_SETTINGS, mergeRows, mergeSettings, safeColor, type Merged } from "./repo";
+import { mdQuote, mdRemark } from "./mdLines";
 import { docToMarkdown } from "./notesMarkdown";
 
 /** Learning and habits, each a list of its own; older backups don't have them. */
@@ -216,8 +217,6 @@ export async function snapshotFiles(json: string, limit = PART_BYTES): Promise<B
   return filesOf({ ...backup, docs, revisions }, limit);
 }
 
-const quoteLines = (s: string) => s.trim().split(/\r?\n/).map((l) => `> ${l}`).join("\n");
-
 /** Every highlight and its note, grouped by article (the most recently highlighted first), then the notes written in the Notes tab. */
 export async function exportNotesMarkdown(): Promise<Blob> {
   const d = db();
@@ -237,8 +236,8 @@ export async function exportNotesMarkdown(): Promise<Blob> {
     if (where) out.push(`Folder: ${where}`, "");
     for (const h of hs.sort((a, b) => a.start - b.start)) {
       if (h.section) out.push(`*${h.section}*`, "");
-      out.push(quoteLines(h.text || ""), "");
-      if (h.note.trim()) out.push(`**Note:** ${h.note.trim()}`, "");
+      out.push(mdQuote(h.text || ""), "");
+      if (h.note.trim()) out.push(`**Note:** ${mdRemark(h.note)}`, "");
     }
   }
   if (!order.length) out.push("No highlights yet.", "");

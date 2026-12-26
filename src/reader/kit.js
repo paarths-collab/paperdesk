@@ -13,6 +13,7 @@ import { HL_COLORS, canonColor, validColors } from "../lib/palette";
 import { commandFor, keyFor, keyLabel, pressed } from "../lib/commands";
 import { DEFAULT_MEANINGS, colorName, labelOf, shortLabelOf } from "../lib/meanings";
 import { firstWhere } from "../lib/values";
+import { mdQuote, mdRemark } from "../lib/mdLines";
 import { makeNarrator, pieces, readingBlocks } from "./narrator";
 import { keepMarkRules } from "./markRules";
 import { fitParts } from "./parts";
@@ -645,8 +646,8 @@ export function create(opts) {
     let sec = "";
     for (const h of list) {
       if (h.section !== sec) { sec = h.section; lines.push(`## ${sec || "Introduction"}`, ""); }
-      lines.push(`> ${h.text}`, "");
-      if (h.note) lines.push(h.note, "");
+      lines.push(mdQuote(h.text), "");
+      if (h.note) lines.push(mdRemark(h.note), "");
     }
     return lines.join("\n");
   };

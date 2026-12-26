@@ -103,7 +103,7 @@ describe("backup", () => {
     expect(md).toContain("Exported from Paperdesk");
     expect(md.indexOf("## Essay Two (removed from the library)")).toBeLessThan(md.indexOf("## Essay One"));
     expect(md).toContain("Mira Holt · Example · <https://example.com/quiet>");
-    expect(md).toContain("> first line\n> and more");
+    expect(md).toContain("> first line\\\n> and more");
     expect(md).toContain("**Note:** My thought");
     expect(md).toContain("*Part I*");
     expect(md.indexOf("first line")).toBeLessThan(md.indexOf("second passage"));
