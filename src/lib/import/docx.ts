@@ -7,6 +7,7 @@ import { collector, type Converted } from "./collect";
 import { languageOf } from "./language";
 import { picturesIn, type Pictures } from "./pictures";
 import type { Work } from "./steps";
+import { SIGN_FONTS, signs } from "./symbols";
 import { authorUnder, dropRepeats, firstHeading, firstTitle, saidName, saidTitle } from "./title";
 import { isOn, kid, kids, listHtml, listType, Lists, readStyles, val, type Item, type Style } from "./wordstyles";
 import { all, attr, parseXml, plainName, resolve, textIn, titleFromName } from "./xml";
@@ -35,6 +36,8 @@ class Reader {
   private fields: { code: string; shown: boolean }[] = [];
   notes: { kind: string; id: string }[] = [];
   lost = 0;
+  /** Signs from fonts like Wingdings that nobody knows. */
+  unknown = 0;
 
   constructor(private zip: Zip, private main: string, private links: Map<string, { to: string; outside: boolean }>, private style: (id: string) => Style, private lists: Lists, private pics: Pictures, private work: Work) {}
 
@@ -58,6 +61,7 @@ class Reader {
       const tags = [!heading && (isOn(props, "b") || (s.bold && !kid(props, "b"))) && "strong", (isOn(props, "i") || (s.slanted && !kid(props, "i"))) && "em", !link && !heading && isOn(props, "u") && "u",
         isOn(props, "strike") && "s", up === "superscript" && "sup", up === "subscript" && "sub", /code|verbatim/.test(s.name) && "code"].filter(Boolean);
       const field = this.fields.findLast((f) => f.shown && this.linkOf(f.code)), to = link || (field ? this.linkOf(field.code) : ""), as = [to && `a href="${escAttr(to)}"`, ...tags].filter(Boolean).join("|");
+      const font = attr(kid(props, "rfonts"), "ascii") || attr(kid(props, "rfonts"), "hAnsi"), written = (text: string, font: string) => { const s = signs(text, font); this.unknown += s.unknown; put(s.text, as); };
       for (const c of r.children) {
         const name = plainName(c);
         if (name === "fldchar") {
@@ -65,7 +69,9 @@ class Reader {
           if (type === "begin") this.fields.push({ code: "", shown: false }); else if (type === "end") this.fields.pop(); else if (this.fields.length) this.fields.at(-1)!.shown = true;
         } else if (name === "instrtext") { if (this.fields.length) this.fields.at(-1)!.code += c.textContent ?? ""; }
         else if (toc || this.fields.some((f) => !f.shown)) continue;
-        else if (name === "t") put((c.textContent ?? "").replace(/[\u00ad\u200b\u2060\ufeff]/g, "").replace(/\s/g, " "), as);
+        else if (name === "t") written((c.textContent ?? "").replace(/[\u00ad\u200b\u2060\ufeff]/g, "").replace(/\s/g, " "), font);
+        // Insert, Symbol: a font and a code in it.
+        else if (name === "sym") written(String.fromCharCode(parseInt(attr(c, "char"), 16) || 0xf0ff), attr(c, "font"));
         else if (name === "tab") put(" ", as);
         else if (name === "nobreakhyphen") put("-", as);
         else if ((name === "br" && !/page|column/.test(attr(c, "type"))) || name === "cr") put("\n", "", "<br>");
@@ -192,6 +198,9 @@ class Reader {
   }
 }
 
+/** Marks in a Word file that say nothing about its words. */
+const LOOKS = new RegExp(`<w:(?:proofErr|lastRenderedPageBreak|noProof|lang|rFonts(?![^>]*["']${SIGN_FONTS})|sz|szCs|color|kern|spacing|w)\\b[^>]*/>`, "gi");
+
 async function readLinks(zip: Zip, main: string): Promise<Map<string, { to: string; outside: boolean }>> {
   const rels = parseXml(await textIn(zip, main.replace(/([^/]+)$/, "_rels/$1.rels")));
   return new Map(all(rels, "relationship").map((r) => {
@@ -204,8 +213,9 @@ export async function docxToResult(zip: Zip, file: File, work: Work): Promise<Co
   const roots = all(parseXml(await textIn(zip, "_rels/.rels")), "relationship"), main = zip.find(attr(roots.find((r) => /\/officeDocument$/.test(attr(r, "Type"))), "Target").replace(/^\//, "")) || zip.find("word/document.xml");
   if (!main) throw damaged();
   work.say("Opening the document");
-  // Word marks up spelling and editing sessions word by word. Without that there is much less to read through.
-  const xml = (await textIn(zip, main)).replace(/ w:rsid\w*="[^"]*"/g, "").replace(/<w:(?:proofErr|lastRenderedPageBreak|noProof|lang|rFonts|sz|szCs|color|kern|spacing|w)\b[^>]*\/>/g, "");
+  // Word marks up spelling and editing sessions word by word. Without that there is much less to read through. Of the
+  // fonts only those count that show signs instead of letters.
+  const xml = (await textIn(zip, main)).replace(/ w:rsid\w*="[^"]*"/g, "").replace(LOOKS, "");
   await work.step();
   const body = all(parseXml(xml), "body")[0], links = await readLinks(zip, main), beside = (kind: string, fallback: string) => [...links.values()].find((l) => l.to.endsWith(kind))?.to || resolve(main, fallback)!.path;
   if (!body) throw damaged();
@@ -233,12 +243,15 @@ export async function docxToResult(zip: Zip, file: File, work: Work): Promise<Co
   const out = collector(work);
   for (const b of loose(scenes(blocks), 0, true).blocks) await out.add(blockHtml(b, SAME_IDS));
   await out.add(notesHtml(notes));
-  const { html, text, words } = await out.finish(), { html: filled, left } = await pics.fill(html, text, work), lost = pics.lost() + reader.lost;
+  const { html, text, words } = await out.finish(), { html: filled, left } = await pics.fill(html, text, work), readers = [reader, ...[...noteFiles.values()].map((f) => f.reader)], lost = pics.lost() + readers.reduce((n, r) => n + r.lost, 0), unknown = readers.reduce((n, r) => n + r.unknown, 0);
   return {
     result: {
       title, author, siteName: file.name, published: "", url: "", html: filled, text, words, leadImage: "", previewOnly: false, extractor: "docx",
       lang: languageOf(about("language") || attr(all(all(styles, "docdefaults")[0], "lang")[0], "val"), text) || undefined,
-      notes: lost ? [lost === 1 ? "One picture or chart couldn’t be shown, so it was left out." : `${lost} pictures or charts couldn’t be shown, so they were left out.`] : [],
+      notes: [
+        ...(lost ? [lost === 1 ? "One picture or chart couldn’t be shown, so it was left out." : `${lost} pictures or charts couldn’t be shown, so they were left out.`] : []),
+        ...(unknown ? [unknown === 1 ? "One sign couldn’t be read. It is shown as □." : `${unknown} signs couldn’t be read. They are shown as □.`] : []),
+      ],
     },
     summary: "", tags: [], genre: "", left,
   };

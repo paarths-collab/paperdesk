@@ -81,6 +81,14 @@ describe("docxToResult", () => {
     expect(out.match(/In a box/g)).toHaveLength(1);
   });
 
+  it("keeps the signs of Insert, Symbol, and says how many it couldn't read", async () => {
+    const sym = (font: string, code: string) => `<w:r><w:sym w:font="${font}" w:char="${code}"/></w:r>`, symbol = '<w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/>';
+    const c = await open(para(run("Take 250 ") + sym("Symbol", "F06D") + run("g at 37") + sym("Symbol", "f0b0") + run("C, never ") + sym("Symbol", "00A3") + run("200")) + para(sym("Wingdings", "F0FC") + run(" done ") + sym("Wingdings", "F0E0") + run(" next ") + sym("Wingdings", "F06F") + run(" open ") + sym("Wingdings 2", "F052") + run(" ticked ") + sym("Cambria Math", "2264") + run(" less"))
+      + para(run("b", symbol) + run(" and b, ") + run("\uf062 \uf0ae", symbol) + run(", ") + run("→", symbol)) + para(run("\uf041", '<w:rFonts w:ascii="Calibri"/>') + sym("Wingdings", "F0CC") + sym("Marlett", "F061")) + P);
+    expect(c.result.text).toMatch(/^Take 250 μg at 37°C, never ≤200\n\n✓ done → next ☐ open ☑ ticked ≤ less\n\nβ and b, β →, →\n\n□□□\n/);
+    expect(c.result.notes).toEqual(["3 signs couldn’t be read. They are shown as □."]);
+  });
+
   it("takes short bold lines for headings in a document that has none", async () => {
     const b = (t: string) => para(run(t, "<w:b/>"));
     expect(await html(b("Morning") + P + P + b("Evening") + P + P)).toMatch(/^<h2>Morning<\/h2>[\s\S]*<h2>Evening<\/h2>/);
