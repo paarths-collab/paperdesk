@@ -1,11 +1,12 @@
-// The Highlights view in Notes: every highlight in the library, filterable by colour and article.
+// The Highlights view in Notes: every highlight in the library, filterable by what its colour stands for and by article.
 // Select several and make a note from them (quote cards), optionally with an AI first draft.
 import { useMemo, useState } from "react";
-import type { Highlight } from "../lib/types";
+import type { Highlight, Settings } from "../lib/types";
 import { docToText, quoteHref, quotesInDoc, titleFromText } from "../lib/notesMarkdown";
 import { allHighlights, docTitles, newNote, saveNote, useLive } from "./notesDeps";
+import { labelOf } from "../lib/meanings";
 import { HL_COLORS, canonColor } from "../lib/palette";
-import { ShowMore } from "./common";
+import { ShowMore, useSettings } from "./common";
 import { cardColor, quoteAttrs } from "./quoteCard";
 import { useAiOn } from "./NotesAiUi";
 import { hrefFor, navigate } from "./router";
@@ -17,11 +18,12 @@ export interface HlRow { h: Highlight; title: string; docGone: boolean }
 const PAGE = 100;
 const byName = new Intl.Collator().compare;
 
-/** Filter by colour, article and words; reading order inside one article, else newest first. */
-export function filterHighlights(rows: HlRow[], f: { color: string; docId: string; q: string }): HlRow[] {
-  const words = f.q.toLowerCase().split(/\s+/).filter(Boolean);
+/** Filter by colour, article and words; reading order inside one article, else newest first. Two colours that are
+ *  called the same are one. */
+export function filterHighlights(rows: HlRow[], f: { color: string; docId: string; q: string }, meanings?: Settings["meanings"]): HlRow[] {
+  const words = f.q.toLowerCase().split(/\s+/).filter(Boolean), label = f.color && labelOf(f.color, meanings);
   const out = rows.filter((r) =>
-    (!f.color || canonColor(r.h.color) === f.color) &&
+    (!label || labelOf(r.h.color, meanings) === label) &&
     (!f.docId || r.h.docId === f.docId) &&
     words.every((w) => `${r.h.text}\n${r.h.note}\n${r.title}`.toLowerCase().includes(w)));
   return f.docId ? out.sort((a, b) => a.h.start - b.h.start) : out.sort((a, b) => b.h.created - a.h.created);
@@ -50,6 +52,7 @@ export function noteFromHighlights(rows: HlRow[]): { doc: unknown; text: string;
 export function HighlightsView() {
   const hs = useLive(() => allHighlights(), [], undefined as Highlight[] | undefined);
   const docs = useLive(() => docTitles(), [], [] as Awaited<ReturnType<typeof docTitles>>);
+  const { meanings, colors: menu } = useSettings();
   const aiOn = useAiOn();
   const [color, setColor] = useState("");
   const [docId, setDocId] = useState("");
@@ -60,8 +63,12 @@ export function HighlightsView() {
 
   const titles = useMemo(() => new Map(docs.map((d) => [d.id, d.title || "Untitled"])), [docs]);
   const rows: HlRow[] = useMemo(() => (hs || []).map((h) => ({ h, title: titles.get(h.docId) || "Removed article", docGone: !titles.has(h.docId) })), [hs, titles]);
-  const shown = useMemo(() => filterHighlights(rows, { color, docId, q }), [rows, color, docId, q]);
-  const colors = useMemo(() => HL_COLORS.filter(({ id }) => rows.some((r) => canonColor(r.h.color) === id)), [rows]);
+  const shown = useMemo(() => filterHighlights(rows, { color, docId, q }, meanings), [rows, color, docId, q, meanings]);
+  /** What the colours in use are called, in the order of the menu they were picked from. */
+  const kinds = useMemo(() => {
+    const used = new Set(rows.map((r) => canonColor(r.h.color))), all = new Set([...menu, ...HL_COLORS.map((c) => c.id)]);
+    return [...all].filter((id) => used.has(id)).map((id) => ({ id, label: labelOf(id, meanings) })).filter((k, i, list) => list.findIndex((x) => x.label === k.label) === i);
+  }, [rows, menu, meanings]);
   const articles = useMemo(() => {
     const count = new Map<string, number>();
     for (const { h } of rows) count.set(h.docId, (count.get(h.docId) ?? 0) + 1);
@@ -111,11 +118,11 @@ export function HighlightsView() {
               <input type="search" value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search your highlights" aria-label="Search your highlights" />
             </label>
             <div className="hl-filter-row">
-              <div className="hl-colors" role="group" aria-label="Colour">
-                <button type="button" className="chip" aria-pressed={!color} onClick={() => setColor("")}>All colours</button>
-                {colors.map(({ id, name }) => (
+              <div className="hl-colors" role="group" aria-label="Meaning of the highlight">
+                <button type="button" className="chip" aria-pressed={!color} onClick={() => setColor("")}>All</button>
+                {kinds.map(({ id, label }) => (
                   <button key={id} type="button" className="chip" aria-pressed={color === id} onClick={() => setColor(color === id ? "" : id)} style={{ "--c": cardColor(id) } as React.CSSProperties}>
-                    <span className="dot" aria-hidden="true" />{name}
+                    <span className="dot" aria-hidden="true" />{label}
                   </button>
                 ))}
               </div>
@@ -149,7 +156,7 @@ export function HighlightsView() {
                     <blockquote>{h.text}</blockquote>
                     {h.note.trim() ? <p className="hl-note">{h.note}</p> : null}
                     <p className="hl-src">
-                      <span>{title}</span>
+                      <span><b>{labelOf(h.color, meanings)}</b> · {title}</span>
                       {!docGone ? <a href={quoteHref(h.docId, h.id)} aria-label={`Show in ${title}`} title="Show in the article">↗</a> : null}
                     </p>
                   </div>

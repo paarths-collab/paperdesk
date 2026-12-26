@@ -4,10 +4,11 @@ import { useMemo, useRef, useState, type CSSProperties, type FormEvent, type Rea
 import type { Doc, Highlight, Note } from "../lib/types";
 import { coverFromFile } from "../lib/cover-image";
 import { flatten, folderOfDoc, NO_FOLDER, pathLabel } from "../lib/folders";
+import { labelOf } from "../lib/meanings";
 import { canonColor, genreColor } from "../lib/palette";
 import { inMinutes } from "../lib/reading";
 import { Activity } from "./Activity";
-import { Empty } from "./common";
+import { Empty, useSettings } from "./common";
 import { Cover, StatusPill } from "./Cover";
 import { allHighlights, GENRES, getDoc, listDocs, listNotes, moveDocs, removeDoc, updateDoc, useLive } from "./deps";
 import { messageFor } from "./errors";
@@ -117,7 +118,7 @@ function ReadingCard({ doc: d, marks, keep }: { doc: Doc; marks: number; keep: R
 }
 
 function Overview({ doc: d, marks, note, related, keep }: { doc: Doc; marks: Highlight[]; note?: Note; related: Doc[]; keep: Record<string, string> }) {
-  const st = statusOf(d);
+  const st = statusOf(d), { meanings } = useSettings();
   const pct = st === "finished" ? 100 : Math.round((d.progress || 0) * 100);
   async function finish(done: boolean) {
     // Past the end already: not finished again means starting over, or it would count as finished still.
@@ -139,7 +140,7 @@ function Overview({ doc: d, marks, note, related, keep }: { doc: Doc; marks: Hig
               <tbody>
                 {marks.map((h) => (
                   <tr key={h.id} style={{ "--hc": `var(--sw-${canonColor(h.color)})` } as CSSProperties}>
-                    <td><a href={`${hrefFor.read(d.id)}?h=${encodeURIComponent(h.id)}`} title="Open in the text"><span>{h.text}</span></a></td>
+                    <td><a href={`${hrefFor.read(d.id)}?h=${encodeURIComponent(h.id)}`} title="Open in the text"><b>{labelOf(h.color, meanings)} </b><span>{h.text}</span></a></td>
                     <td className={h.note ? undefined : "none"}><span className="sr">Your note: </span>{h.note || "None"}</td>
                     <td>{day(h.created)}</td>
                   </tr>

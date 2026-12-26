@@ -318,6 +318,7 @@
 .ui .d-marks td:last-child, .ui .d-marks td.none { color: var(--muted); }
 .ui .d-marks td:last-child { width: 1%; white-space: nowrap; }
 .ui .d-marks a { display: block; padding-left: 12px; border-left: 3px solid var(--hc); text-decoration: none; }
+.ui .d-marks a b { display: block; color: var(--muted); font-size: 13px; font-weight: 600; }
 .ui .d-marks a span { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .ui .d-marks a:hover { color: var(--accent); }
 .ui .d-side { display: grid; gap: 24px; align-content: start; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }

@@ -7,7 +7,7 @@ import { coverFromFile, coverSize } from "../lib/cover-image";
 import type { Doc } from "../lib/types";
 import { Details, publishedLabel } from "./Details";
 import { parseHash } from "./router";
-import { byText, cleanup, click, makeDoc, makeFolder, makeNote, render, submit, type } from "./test-utils";
+import { byText, cleanup, click, makeDoc, makeFolder, makeNote, render, SETTINGS, submit, type } from "./test-utils";
 
 const doc = makeDoc({
   id: "a", title: "Moon notes", author: "Ann Writer", genre: "Science", folderId: "p", tags: ["space"], summary: "About the moon.",
@@ -43,12 +43,19 @@ describe("an item's page", () => {
     expect(el.querySelector(".d-facts")!.textContent).toContain("Psychology");
     expect(el.querySelector(".d-stats")!.textContent).toContain("Highlights2");
     const rows = [...el.querySelectorAll(".d-marks tbody tr")];
-    expect(rows.map((r) => r.querySelector("a")!.textContent)).toEqual(["moon", "far"]);
+    expect(rows.map((r) => r.querySelector("a")!.textContent)).toEqual(["Important moon", "Important far"]); // what it means stands beside its colour
     expect(rows[0].textContent).toContain("mine");
     expect(rows[0].querySelector("a")!.getAttribute("href")).toBe("#/read/a?h=h2");
     expect(el.querySelector(".d-note")!.textContent).toBe("Look this up");
     expect([...el.querySelectorAll(".d-related li b")].map((b) => b.textContent)).toEqual(["Tides"]);
     expect(byText(el, ".d-actions a", "Continue reading")!.getAttribute("href")).toBe("#/read/a");
+  });
+
+  it("calls a highlight what the person calls its colour", async () => {
+    vi.mocked(deps.getSettings).mockResolvedValue({ ...SETTINGS, meanings: { ...SETTINGS.meanings, coral: { label: "Ask Dr Rao", does: "confusing" } } });
+    vi.mocked(deps.allHighlights).mockResolvedValue([mark({ color: "coral" }), mark({ id: "h2", start: 20, color: "green" })] as never);
+    const el = await show();
+    expect([...el.querySelectorAll(".d-marks a b")].map((b) => b.textContent!.trim())).toEqual(["Ask Dr Rao", "Actionable"]);
   });
 
   it("goes back to the folder it was opened from", async () => {
