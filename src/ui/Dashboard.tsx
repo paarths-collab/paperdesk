@@ -9,6 +9,7 @@ import { Icon } from "./icons";
 import { lengthLabel, statusOf } from "./library-logic";
 import { hrefFor, navigate } from "./router";
 import { toast } from "./toast";
+import { trapTab } from "./focusTrap";
 
 export function LibraryActions() {
   return (
@@ -51,7 +52,7 @@ function StarterShelf() {
           </button>
         ))}
       </div>
-      <dialog ref={dialog} className="story-preview" aria-labelledby="story-title">
+      <dialog ref={dialog} className="story-preview" aria-labelledby="story-title" onKeyDown={(e) => trapTab(e.currentTarget, e)}>
         <button type="button" className="btn ghost icon" aria-label="Close preview" onClick={() => dialog.current?.close()}><Icon name="x" /></button>
         {article && <>
           <div className="muted">{article.genre} · {lengthLabel(article)}</div>

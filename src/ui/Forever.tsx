@@ -6,6 +6,7 @@ import { downloadBackup } from "./backup";
 import { messageFor } from "./errors";
 import { toast } from "./toast";
 import "./export/export.css";
+import { trapTab } from "./focusTrap";
 
 const count = (n: number, one: string, many = `${one}s`) => (n ? `${n.toLocaleString("en-GB")} ${n === 1 ? one : many}` : "");
 const list = (parts: string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts[0] ?? "");
@@ -39,7 +40,7 @@ export function Forever({ targets, onClose }: { targets: Target[]; onClose(delet
     try { await deleteForGood(targets); toast("Deleted for good"); onClose(true); } catch (e) { toast(messageFor(e), true); onClose(false); }
   };
   return (
-    <dialog ref={box} className="take" aria-labelledby="forever-h" aria-describedby="forever-t" onClose={() => onClose(false)}>
+    <dialog ref={box} className="take" aria-labelledby="forever-h" aria-describedby="forever-t" onClose={() => onClose(false)} onKeyDown={(e) => trapTab(e.currentTarget, e)}>
       <div className="take-in">
         <div className="take-head"><h2 id="forever-h">Delete for good?</h2></div>
         <div className="take-body" aria-live="polite"><p id="forever-t" dir="auto">{loss ? lossText(loss) : "Looking…"}</p>{loss?.files && <p>A backup keeps your words, not files: originals, recordings and photos of pages aren’t in it.</p>}</div>

@@ -22,6 +22,7 @@ import {
 import { PlayAll } from "./PlayAll";
 import { removeItem } from "./removing";
 import { SummaryBy } from "./SummaryBy";
+import { backToOpener } from "./focusTrap";
 
 const SORTS: Filters["sort"][] = ["recent", "opened", "title", "progress", "length"];
 
@@ -127,7 +128,7 @@ export function Library({ route }: { route: Route }) {
   // "/" jumps to search; Escape closes a menu.
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") { setMenuFor(null); if (!dialogOpen) setSelecting(false); }
+      if (e.key === "Escape") { backToOpener(document.activeElement?.closest(".more")); setMenuFor(null); if (!dialogOpen) setSelecting(false); }
       const t = e.target as HTMLElement | null;
       // Not while typing, with a modifier key, or on a button, link or other control (Enter and Space belong to them).
       const onControl = t && (t.isContentEditable || t.closest?.("input, textarea, select, button, a[href], summary, [contenteditable], [role=button], [role=menuitem], [role=tab], [role=textbox], [role=checkbox], [role=switch]"));
@@ -261,7 +262,7 @@ export function Library({ route }: { route: Route }) {
           dragIds={() => (selected.has(d.id) ? [...selected] : [d.id])}
           menuOpen={menuFor === d.id}
           onMenu={() => { if (resorting) return toast("Re-sorting your library. Try again in a moment."); setMenuFor(menuFor === d.id ? null : d.id); }}
-          onMove={() => { setMenuFor(null); actions.open({ kind: "move-docs", ids: [d.id], from: folderOfDoc(tree, d) }); }}
+          onMove={() => { backToOpener(document.activeElement?.closest(".more")); setMenuFor(null); actions.open({ kind: "move-docs", ids: [d.id], from: folderOfDoc(tree, d) }); }}
           onGenre={(g) => changeGenre(d, g)} onRemove={() => remove(d)} />
       );
     });

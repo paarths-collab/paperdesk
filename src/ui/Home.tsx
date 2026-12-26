@@ -29,6 +29,7 @@ import { usePhone } from "./home/usePhone";
 import { useToday } from "./home/useToday";
 import { HomeSuggestion } from "./insights/HomeSuggestion";
 import { InstallHint } from "./pwa";
+import { trapTab } from "./focusTrap";
 
 type Post = { key: string; time: number; article: Doc | NewDoc } | { key: string; time: number; note: Note };
 const modes = ["For you", "Reading", "Finish tonight", "Notes", "Liked", "Recommended"] as const;
@@ -53,6 +54,9 @@ function Composer({ initial, close }: { initial: string; close: () => void }) {
   const recording = voice.phase !== "idle";
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // Taken before the box has the keyboard: taking the dialog away gives it back to nothing by itself.
+  const [opener] = useState(() => document.activeElement as HTMLElement | null);
+  useEffect(() => () => { setTimeout(() => { if (opener?.isConnected && document.activeElement === document.body) opener.focus(); }); }, [opener]);
   useEffect(() => {
     dialog.current?.showModal();
     if (kept) field.current?.setSelectionRange(start.length, start.length); // go on where it was left
@@ -72,7 +76,7 @@ function Composer({ initial, close }: { initial: string; close: () => void }) {
       toast("Saved to Notes");
     } catch (e) { setError(messageFor(e)); setBusy(false); }
   }
-  return <dialog className="compose-dialog" aria-label="New note" ref={dialog} onCancel={e => { e.preventDefault(); if (!busy) close(); }}>
+  return <dialog className="compose-dialog" aria-label="New note" ref={dialog} onKeyDown={e => trapTab(e.currentTarget, e)} onCancel={e => { e.preventDefault(); if (!busy) close(); }}>
     <form onSubmit={submit}>
       <div className="compose-top"><span className="personal-avatar">P</span><strong>Personal</strong><span>Private note</span></div>
       {recording && <VoiceCard voice={voice} />}
@@ -269,7 +273,7 @@ export function Home() {
       </aside>
       <HomeChat docs={docs} notes={notes} />
       {draft !== undefined && <Composer initial={draft} close={() => setDraft(undefined)} />}
-      <dialog className="feed-preview" aria-labelledby="preview-title" ref={modal} onClose={() => setPreview(undefined)}>
+      <dialog className="feed-preview" aria-labelledby="preview-title" ref={modal} onClose={() => setPreview(undefined)} onKeyDown={e => trapTab(e.currentTarget, e)}>
         {preview && <>
           <header><span>Paperdesk Editions</span><button className="btn ghost icon" aria-label="Close preview" onClick={() => modal.current?.close()}><Icon name="x" /></button></header>
           <h2 id="preview-title">{preview.title}</h2>

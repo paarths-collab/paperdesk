@@ -16,6 +16,7 @@ import { Icon } from "../icons";
 import { hrefFor } from "../router";
 import { toast } from "../toast";
 import "./export.css";
+import { trapTab } from "../focusTrap";
 
 /** The whole address of a place here, so that another app can lead back. */
 export const linkHere: Link = (docId, id) => location.origin + location.pathname + (id ? hrefFor.highlight(docId, id) : hrefFor.read(docId));
@@ -141,7 +142,7 @@ export default function Sheet({ scope, to, onClose }: { scope: Scope; /** The pl
   const ready = !!bundle && (target.id === "ereader" ? !!source : files.length > 0);
 
   return (
-    <dialog ref={box} className="take" aria-labelledby={`${name}-h`} onClose={onClose} onClick={(e) => { if (e.target === box.current) close(); }}>
+    <dialog ref={box} className="take" aria-labelledby={`${name}-h`} onClose={onClose} onClick={(e) => { if (e.target === box.current) close(); }} onKeyDown={(e) => trapTab(e.currentTarget, e)}>
       <div className="take-in">
         <header className="take-head">
           <h2 id={`${name}-h`}>Take it with you</h2>

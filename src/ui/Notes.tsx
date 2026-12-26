@@ -16,7 +16,7 @@ import { downloadBlob } from "./download";
 import { toast } from "./toast";
 import { Icon } from "./icons";
 import { SaveFailed } from "./SaveFailed";
-import { focusMenu, menuKeyDown } from "./focusTrap";
+import { backToOpener, focusMenu, menuKeyDown } from "./focusTrap";
 import "./notes.css";
 
 const STATUS: Record<SaveStatus, string> = { idle: "", pending: "Saving…", saving: "Saving…", saved: "Saved", error: "Not saved yet. Trying again…", failed: "Not saved" };
@@ -407,7 +407,7 @@ function OpenNote(props: {
   useEffect(() => {
     if (!menu) return;
     const away = (e: Event) => { if (!(e.target as HTMLElement).closest?.(".note-more")) setMenu(false); };
-    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") setMenu(false); };
+    const esc = (e: KeyboardEvent) => { if (e.key === "Escape") { backToOpener(document.activeElement?.closest(".note-more")); setMenu(false); } };
     document.addEventListener("pointerdown", away);
     document.addEventListener("keydown", esc);
     return () => { document.removeEventListener("pointerdown", away); document.removeEventListener("keydown", esc); };
