@@ -242,4 +242,14 @@ describe("when the time of a short session is up", () => {
     await s.press("A bit more");
     expect([moving(), !!stopOffer()]).toEqual([true, false]);
   }, 30_000);
+
+  it("a passage read slowly from help doesn’t answer the offer", async () => {
+    s = await showPart(<><Rescue /><Sitting /></>, { html: long, doc: { id: "up-slowly" } });
+    await s.run("session", { minutes: 2 });
+    for (let i = 0; i < 400 && !stopOffer(); i++) await pass(1);
+    await s.run("explain", { offset: 0, end: 39 });
+    await s.press("Read it slowly");
+    expect(state().aside).toBe(true);
+    expect(stopOffer()).toBeTruthy();
+  }, 30_000);
 });

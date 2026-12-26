@@ -249,7 +249,8 @@ export function makeSitting(reader: () => Reader, changed: () => void): Sitting 
     place, speed,
     onVoice(s) {
       const run = stay.run, { api } = reader();
-      if (!api || !run) return;
+      // (A passage read as help is not reading on.)
+      if (!api || !run || s.aside) return;
       if (s.playing) {
         // Started by hand: a paused session goes on with it, and an offer to stop has been answered.
         if (run.phase === "paused") { run.hushed = false; run.phase = "on"; changed(); }
