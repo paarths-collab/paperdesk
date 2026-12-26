@@ -1,3 +1,19 @@
+# The reading core, December 2026
+
+What was built is listed in [FEATURES.md](./FEATURES.md). This is how it was checked, and what still needs a person.
+
+**Checked for every change:** types, about 2,900 unit tests, sync against a real PostgreSQL, the built local server, the built Railway entry, the Vercel output, the offline test in a real browser (`npm run test:offline`, not part of CI) and `npm audit`.
+
+**Checked by hand and by script in Chromium,** on phone-sized and desktop-sized screens, in light and dark:
+
+- A library made by the version before this work opens with everything in place: items, highlights with their notes, folders, notes, positions, versions and Trash. The first start also makes a safety snapshot.
+- Two signed-in devices with one library: changes, conflicts, reading positions, signing out elsewhere, starting without a connection.
+- Highlights stay on their words with every typeface, size and layout; the line being read stays where it is when a phone is turned.
+- Speed, on a processor made four times slower: the app opens in half a second and an article in one second once it is on the device; a saved text opens in 0.3 to 0.5 seconds, a book of 250,000 words in one second, and scrolls without long pauses; a library of 2,000 items opens in 0.3 seconds.
+- Every screen, sheet and window was run through an accessibility checker and a check of button sizes.
+
+**Not checked, because it can’t be from here:** Safari and Firefox, real iPhones and Android phones, real screen readers, real voices, real answers from OpenAI, a live deployment on Railway, Neon and Vercel, and the extension in the browser stores. Please try these before relying on them.
+
 # Automatic sync
 
 Optional account-free sync now uses the hosted Node backend with Neon Postgres. The browser queues offline edits and connects only after opt-in. Read [deployment and first sync](./DEPLOYMENT.md) before enabling it. The local and hosted integration checks run on temporary loopback servers. Two-device tests use isolated IndexedDB instances and a disposable PostgreSQL server. Real Neon, Railway, Vercel, phone and live OpenAI verification remain separate deployment steps.

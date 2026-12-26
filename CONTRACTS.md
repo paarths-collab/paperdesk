@@ -8,7 +8,16 @@ The local API checks loopback request hostname, Origin, Referer and Fetch Metada
 
 ## Local data and notes
 
-The canonical IndexedDB remains `reader-local`; existing on-device data is not cleared. Six collections hold readings, folders, notes, highlights, positions and settings. Opting into sync enables the outbox and sends library changes to the private backend. Previous local account stores can still be migrated without deleting the source.
+The canonical IndexedDB remains `reader-local`; existing on-device data is not cleared. Collections (`src/lib/db.ts`, version 7): `docs`, `folders`, `notes`, `highlights`, `positions` and `settings`; for learning and habits `cards`, `tasks` (actions and habits), `sessions` (sittings), `bookmarks`, `feeds`, `presets` and `kept` (small results worth keeping, such as a recap, by item, kind and key). `contents` holds the text of items over 200,000 characters, so that the library opens without reading whole books; `files` holds original EPUB and PDF files. Opting into sync enables the outbox and sends library changes to the private backend. Previous local account stores can still be migrated without deleting the source.
+
+Rules for anyone who changes the code:
+
+- Every change goes through `src/lib/repo.ts` or `src/lib/study.ts`, in one transaction with the outbox. They stamp `updatedAt`, soft-delete (`deleted: true`) and keep versions. Nothing drops, rewrites or migrates rows that exist, except an added index or field with a default.
+- The HTML of an item never changes for the sake of a highlight. A highlight is a pair of offsets into the item’s text with the 32 characters before and after, and it is painted with the CSS Custom Highlight API. That is what keeps it on its words when the typeface, the size or the layout changes.
+- `settings` belongs to a device and isn’t synced. The choices that belong to the person (what colours mean, the daily goal, the learning plan, the setup answers, what AI may see) also travel as `kept` rows named `library:settings:<key>`.
+- An item with `noAi` is kept away from AI: nothing of it, not even its title, may be in a request. `src/reader/aiHelp.ts`, `src/lib/aiContext.ts` and `src/lib/once.ts` see to it.
+- A day starts at 4 in the morning (`src/lib/recall.ts`).
+- What keeps the app quick on an old phone: a `::highlight()` rule never has a page colour in front of it (`src/reader/markRules.ts` holds the ones of the colour in use, because the browser tries every such rule on every element); long lists grow as someone scrolls (`ShowMore` in `src/ui/common.tsx`); a list that shows only titles asks for `docTitles()`, never for whole articles; and what isn’t needed for the first page (the notes editor, the PDF reader, the page cleaner) is loaded when it is first used.
 
 Standalone notes have an empty `docId`; article notepads reference an article. The rich editor autosaves locally and keeps recovery versions. A stale editor save creates a recovered note instead of overwriting newer content. `#/notes?new=1` creates an unsaved personal draft; typing persists it. Empty drafts are not added to the library.
 
