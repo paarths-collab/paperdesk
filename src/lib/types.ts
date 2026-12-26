@@ -358,8 +358,10 @@ export interface ReadingModes {
   ruler: boolean;
   /** Text is marked under your finger or pointer. */
   finger: boolean;
-  /** Words per minute for phrases, speed reading and automatic scrolling (80 to 900). */
+  /** Words per minute for what moves by itself, and for speed reading until that has its own (80 to 900). */
   wpm: number;
+  /** Speed reading's own speed, once it was changed there; until then it is `wpm`. */
+  speedWpm?: number;
   /** Speed reading: words shown at a time (1 to 3). */
   chunk: number;
 }

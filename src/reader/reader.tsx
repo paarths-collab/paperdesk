@@ -77,6 +77,11 @@ export interface ReaderEvents {
   moodOver: Record<string, never>;
   /** The mood was kept as the usual way of reading: what it began is the person's own now. */
   moodKept: Record<string, never>;
+  /** A short session's time is up: what moves by itself waits ("wait") until that is answered, and then goes on ("go"), or
+   *  stays as it is because they have gone on or stopped by themselves ("forget"). */
+  rest: "wait" | "go" | "forget";
+  /** The voice is about to go on by itself where it stopped: the page stays where they are looking. */
+  carryOn: Record<string, never>;
   /** Help was asked for: which kind ("focus", "confused"…). */
   helped: { kind: string };
   /** Open what a highlight was made into (after/). */

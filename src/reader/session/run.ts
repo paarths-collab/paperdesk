@@ -21,6 +21,8 @@ export interface Run {
   hushed: boolean;
   /** A mood began it, so it goes with the mood. Not once the mood was kept, or more time was asked for. */
   mood?: boolean;
+  /** Whatever else moved by itself was told to wait, and is owed a word. */
+  rested: boolean;
   /** When and where it began, and how many words had been read in this visit by then. */
   began: number;
   from: number;
@@ -28,7 +30,7 @@ export interface Run {
 }
 
 export const startRun = (minutes: number, o: { until?: number | null; from: number; words: number; now: number }): Run =>
-  ({ total: minutes * 60_000, asked: minutes * 60_000, until: o.until ?? null, spent: 0, phase: "on", stop: null, hushed: false, began: o.now, from: o.from, words: o.words });
+  ({ total: minutes * 60_000, asked: minutes * 60_000, until: o.until ?? null, spent: 0, phase: "on", stop: null, hushed: false, rested: false, began: o.now, from: o.from, words: o.words });
 
 /** More time. It is added to what is left, or starts from now when the time was up. After reading to the end of a section it goes by the clock. */
 export function extend(run: Run, minutes: number): void {

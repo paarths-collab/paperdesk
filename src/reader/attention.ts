@@ -58,7 +58,8 @@ export function makeAttention(api: Pick<KitApi, "position" | "text" | "narrator"
   let recent: Amount[] = [];
   const playing = () => api.narrator.state().playing;
   const marked = (how: "place" | "chosen") => {
-    if (playing()) { const at = api.narrator.at(); if (at) return at[0]; }
+    const voice = api.narrator.state();
+    if (voice.playing && !voice.aside) { const at = api.narrator.at(); if (at) return at[0]; }
     for (let i = sources.length - 1; i >= 0; i--) { const at = sources[i][how](); if (at !== null) return at; }
     return null;
   };

@@ -854,6 +854,22 @@ describe("Search", () => {
     expect(container.textContent).toContain("Pencil history");
   });
 
+  it.each([["Search", "#rp-search-input"], ["Ask AI", "#rp-ask-input"]])("the button or menu entry “%s” puts the cursor where one types", async (name, field) => {
+    setWidth(375);
+    await render(<ReaderScreen docId="d1" />);
+    let press = q(`[aria-label="${name}"]`);
+    if (!press) { await click(q('[aria-label="More"]')); press = byText("[role=menuitem]", name, document.body); }
+    await act(async () => { press!.click(); await settle(120); });
+    expect(document.activeElement).toBe(q(field));
+  });
+
+  it("so does Ask AI for selected words", async () => {
+    await render(<ReaderScreen docId="d1" />);
+    select("pencil");
+    await act(async () => { document.querySelector<HTMLElement>('.kit-toolbar [data-act="ask"]')!.click(); await settle(120); });
+    expect(document.activeElement).toBe(q("#rp-ask-input"));
+  });
+
   it("“/” opens the Search tab", async () => {
     setWidth(1100);
     await render(<ReaderScreen docId="d1" />);
@@ -973,9 +989,9 @@ describe("Pocket sheets and focus", () => {
     setWidth(375);
     await render(<ReaderScreen docId="d1" />);
     const ds = document.documentElement.dataset;
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "f", bubbles: true })); });
     await click(q('[aria-label="Reading settings"]'));
     expect(q(".sheet.is-open")).not.toBeNull();
-    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "f", bubbles: true })); });
     expect(ds.focus).toBe("on");
     await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     expect(q(".sheet.is-open")).toBeNull();

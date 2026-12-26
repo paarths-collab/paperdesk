@@ -31,7 +31,7 @@ export const anyOn = (m: ReadingModes) => m.guide !== "off" || AIDS.some((a) => 
 export const allOff = (m: ReadingModes): ReadingModes => ({ ...m, guide: "off", spotlight: false, ruler: false, bionic: false, finger: false });
 /** The same aids are on, at whatever speed. */
 export const sameAids = (a: ReadingModes, b: ReadingModes) => a.guide === b.guide && AIDS.every(({ id }) => a[id] === b[id]);
-const sameModes = (a: ReadingModes, b: ReadingModes) => sameAids(a, b) && a.phrase === b.phrase && a.wpm === b.wpm && a.chunk === b.chunk;
+const sameModes = (a: ReadingModes, b: ReadingModes) => sameAids(a, b) && a.phrase === b.phrase && a.wpm === b.wpm && (a.speedWpm ?? a.wpm) === (b.speedWpm ?? b.wpm) && a.chunk === b.chunk;
 export const sameComfort = (a: Comfort, b: Comfort) => a.letter === b.letter && a.word === b.word && a.para === b.para && a.contrast === b.contrast;
 export const usualComfort = (c: Comfort) => sameComfort(c, DEFAULT_COMFORT);
 

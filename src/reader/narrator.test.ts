@@ -462,3 +462,70 @@ describe("stopping by itself", () => {
     expect(n.state().stopsIn).toBeNull();
   });
 });
+
+describe("a voice that comes over the internet and can’t be reached", () => {
+  const ONLINE = "Google UK English";
+  const offline = (yes: boolean) => vi.spyOn(window.navigator, "onLine", "get").mockReturnValue(!yes);
+  afterEach(() => vi.restoreAllMocks());
+  const picked = () => { const n = make(); n.setVoice(ONLINE, true); n.play(); return n; };
+
+  it.each(["synthesis-failed", "network", "voice-unavailable", "audio-busy"])("gives way to one of the device at once (%s)", (error) => {
+    const n = picked();
+    expect(now().voice?.name).toBe(ONLINE);
+    now().onerror?.({ error });
+    vi.advanceTimersByTime(100);
+    expect([said.length, now().voice?.localService, n.state().playing, n.state().silent]).toEqual([2, true, true, ""]);
+  });
+
+  it("gives way when it says nothing at all, also when voices have worked here before", () => {
+    const n = make();
+    n.play();
+    finish();
+    n.pause();
+    n.setVoice(ONLINE, true);
+    n.play();
+    expect(now().voice?.name).toBe(ONLINE);
+    vi.advanceTimersByTime(8000);
+    expect([now().voice?.localService, n.state().silent, toasts]).toEqual([true, "", []]);
+  });
+
+  it("gives way when it falls silent without a connection", () => {
+    const n = picked();
+    finish();
+    offline(true);
+    vi.advanceTimersByTime(8000);
+    expect([now().voice?.localService, n.state().playing, toasts]).toEqual([true, true, []]);
+  });
+
+  it("gets another try when the connection is back", () => {
+    const n = picked();
+    now().onerror?.({ error: "network" });
+    vi.advanceTimersByTime(100);
+    window.dispatchEvent(new Event("online"));
+    finish();
+    expect([now().voice?.name, n.state().playing]).toEqual([ONLINE, true]);
+  });
+
+  it("says the browser can’t read aloud only when a voice of the device failed too, and a voice picked by hand is tried", () => {
+    const n = picked();
+    now().onerror?.({ error: "synthesis-failed" });
+    vi.advanceTimersByTime(100);
+    expect(n.state().silent).toBe("");
+    now().onerror?.({ error: "synthesis-failed" });
+    vi.advanceTimersByTime(100);
+    expect(n.state().silent).toBe("voice");
+    const before = said.length;
+    n.setVoice("Samantha", true);
+    vi.advanceTimersByTime(1000);
+    expect([said.length > before, now().voice?.name, n.state().silent]).toEqual([true, "Samantha", ""]);
+  });
+});
+
+describe("a passage that was asked for", () => {
+  it("is not the whole text, even when the two end together", () => {
+    const n = make();
+    n.playAt(at("Second paragraph"), text().length);
+    finish();
+    expect(n.state()).toMatchObject({ playing: false, active: false, ended: "passage" });
+  });
+});

@@ -391,8 +391,10 @@ describe("Explain, without AI", () => {
     await s!.act(() => voice.setRate(1.5));
     await s!.run("explain");
     await s!.press("Read it slowly");
-    expect(told.at(-1)).toEqual({ id: "listen", arg: { offset: place("Attention works"), end: until("Working memory") } });
+    // Not as a command: a window underneath would take that for "read on".
+    expect(told.map((t) => t.id)).not.toContain("listen");
     expect(voice.state()).toMatchObject({ playing: true, rate: 0.75 });
+    expect(voice.state().sentence![0]).toBe(place("Attention works"));
     vi.spyOn(voice, "at").mockReturnValue([place("Working memory"), place("Working memory") + 7]);
     await s!.act(() => voice.playAt(place("Working memory")));
     expect(voice.state()).toMatchObject({ playing: false, rate: 1.5 });

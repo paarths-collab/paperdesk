@@ -10,7 +10,7 @@ import { unitsOf } from "../units";
 import { atEnd, pendingWords, placeOf, speedOf } from "./look";
 import { bringBack } from "./leaving";
 import { add, freshSeen, msOf, save, stayWith, wordsOf, type Seen, type Stay } from "./record";
-import { aBitMore, due, extend, nearlyUp, runSaid, startRun, stopSaid } from "./run";
+import { aBitMore, due, extend, nearlyUp, runSaid, startRun, stopSaid, type Run } from "./run";
 import { clearPlace, startAfter, startAgain, type Stop } from "./stopping";
 import { takeTurns } from "./turn";
 
@@ -112,7 +112,11 @@ export function makeSitting(reader: () => Reader, changed: () => void): Sitting 
     const before = runSaid(run);
     run.spent += ms;
     if (run.phase === "on") look();
-    else if (run.phase === "offered" && r.attention?.here() !== offeredAt && (readOn += ms) >= READ_ON_MS) letGo();
+    else if (run.phase === "offered") {
+      // Seen only now: words that were moving have stopped, and may have gone back to the start of their sentence.
+      const top = r.attention?.here() ?? -1;
+      if (offeredAt < 0) offeredAt = top; else if (top !== offeredAt && (readOn += ms) >= READ_ON_MS) letGo();
+    }
     if (runSaid(run) !== before) changed();
   }
   /** Is this the place to stop? */
@@ -128,8 +132,10 @@ export function makeSitting(reader: () => Reader, changed: () => void): Sitting 
     const r = reader(), run = stay.run;
     if (!run || !r.api) return;
     if (r.api.narrator.state().playing) { r.api.narrator.pause(); run.hushed = true; }
+    // The words, the sentences and the highlighting wait too.
+    r.emit("rest", "wait"); run.rested = true;
     run.phase = "offered"; run.stop = stop;
-    readOn = 0; offeredAt = r.attention?.here() ?? -1; voiceAt = -1;
+    readOn = 0; offeredAt = -1; voiceAt = -1;
     r.offer({
       id: "stop", icon: "clock", priority: 5, text: stopSaid(run, stop),
       actions: stop.kind === "end" ? [{ label: "Finish", run: () => sitting.finish(stop) }]
@@ -141,14 +147,21 @@ export function makeSitting(reader: () => Reader, changed: () => void): Sitting 
   }
   /** They read on: the offer goes, and the little bar says that the time is over. */
   function letGo() {
-    if (stay.run) stay.run.phase = "over";
+    const run = stay.run;
+    if (run) { run.phase = "over"; run.hushed = false; rest(run, "forget"); }
     reader().withdraw("stop");
     changed();
   }
-  /** The voice goes on when it was paused here. */
-  function wake(run: { hushed: boolean }) {
+  /** What waited for the offer to stop may go on, or is left as it is. */
+  function rest(run: Run, how: "go" | "forget") {
+    if (run.rested) reader().emit("rest", how);
+    run.rested = false;
+  }
+  /** The voice goes on when it was paused here, and what else moved by itself. */
+  function wake(run: Run) {
     if (run.hushed) reader().api?.narrator.play();
     run.hushed = false;
+    rest(run, "go");
   }
 
   const sitting: Sitting = {
@@ -161,7 +174,7 @@ export function makeSitting(reader: () => Reader, changed: () => void): Sitting 
       seen = freshSeen(stay); last = Date.now(); still = 0; spoke = false; unticked = 0;
       const run = stay.run;
       if (run) {
-        run.hushed = false; // the voice belongs to the view that went away
+        run.hushed = run.rested = false; // what was moving belongs to the view that went away
         const reopened = Date.now() - stay.left > REMADE_MS;
         if (run.phase === "offered" && run.stop && !reopened) offerStop(run.stop);
         else if (reopened && (run.phase === "offered" || run.phase === "over")) { stay.run = null; changed(); }
@@ -181,6 +194,7 @@ export function makeSitting(reader: () => Reader, changed: () => void): Sitting 
     begin(minutes, until, mood) {
       const r = reader();
       if (mood && stay.run && !stay.run.mood && stay.run.phase !== "over") return;
+      if (stay.run) rest(stay.run, "go");
       stay.run = { ...startRun(minutes, { until, from: place(), words: wordsOf(stay), now: Date.now() }), mood };
       stay.goalMinutes += minutes;
       ending = null;
@@ -214,6 +228,7 @@ export function makeSitting(reader: () => Reader, changed: () => void): Sitting 
     drop() {
       if (!stay.run?.mood) return;
       stay.goalMinutes -= stay.run.total / 60_000;
+      rest(stay.run, "go");
       stay.run = null;
       reader().withdraw("stop");
       changed();
@@ -232,6 +247,7 @@ export function makeSitting(reader: () => Reader, changed: () => void): Sitting 
         clear: clearPlace(units, { steady: attention.steady(), place: now, from: Math.max(began, section) }),
       };
       if (api.narrator.state().playing) api.narrator.pause();
+      if (run) rest(run, "forget");
       stay.run = null;
       r.withdraw("stop");
       // The page goes to where the card says the next time begins, and so that is where it opens. From a view over the
@@ -248,17 +264,20 @@ export function makeSitting(reader: () => Reader, changed: () => void): Sitting 
     place, speed,
     onVoice(s) {
       const run = stay.run, { api } = reader();
-      if (!api || !run) return;
+      // (A passage read as help is not reading on.)
+      if (!api || !run || s.aside) return;
       if (s.playing) {
         // Started by hand: a paused session goes on with it, and an offer to stop has been answered.
         if (run.phase === "paused") { run.hushed = false; run.phase = "on"; changed(); }
         else if (run.phase === "offered") { run.hushed = false; letGo(); }
+        // Read to again after the time was over: what waited stays waiting.
+        else if (run.phase === "over") rest(run, "forget");
         // A new paragraph: said before it is spoken, so a moment later there is still time to be quiet.
         else if (run.phase === "on") queueMicrotask(look);
         return;
       }
       const blocks = unitsOf(api).blocks, end = blocks[blocks.length - 1]?.end ?? 0;
-      if (!s.active && run.phase === "on" && voiceAt >= end - 40) offerStop({ at: end, kind: "end" });
+      if (s.ended === "text" && run.phase === "on" && voiceAt >= end - 40) offerStop({ at: end, kind: "end" });
     },
     onWord(p) {
       const run = stay.run;

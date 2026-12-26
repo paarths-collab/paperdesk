@@ -20,7 +20,7 @@ export function useOffers(): void {
 
   function theEnd() {
     // One sentence at a time has a last card of its own.
-    if (latest.current.sheet === "sentence") return;
+    if (latest.current.window === "sentence") return;
     // Once is enough: someone who listens to it again knows what can be done.
     if (ended.current) { r.toast("That’s the end"); return; }
     ended.current = true;

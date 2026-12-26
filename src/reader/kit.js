@@ -615,6 +615,8 @@ export function create(opts) {
     return true;
   };
   /** Goes to a place in the text (a section, the start of a sentence) and puts it just under the header. */
+  /** The very top, with the title. A place gone to like any other. */
+  api.toTop = (behavior) => { emit("jump", 0); win.scrollTo({ top: 0, behavior }); };
   api.goTo = (offset, { remember = true, share = (LINE + 16) / Math.max(1, win.innerHeight) } = {}) => {
     const text = textIndex().text;
     let o = clamp(Math.round(offset) || 0, 0, Math.max(0, text.length - 1));
@@ -945,6 +947,8 @@ export function create(opts) {
     doc.body.append(pop);
     place(pop, r.getBoundingClientRect(), true);
     const ta = pop.querySelector("textarea");
+    // With a mouse the cursor is in the note, where someone would type. (Not on a touch screen: its keyboard would cover the text.)
+    if (!touchy) { ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); }
     // An edited note is saved however the popover closes (Done, Ask AI, tapping outside, Esc), except Remove.
     keepDraft = () => {
       const cur = api.get(id), note = ta.value.trim();
@@ -998,6 +1002,9 @@ export function create(opts) {
     if (e.defaultPrevented) return;
     if (t && t.closest("input, textarea, select, [contenteditable=true], [contenteditable='']")) { if (e.key === "Escape") { if (pop && pop.contains(t)) closePop(); else t.blur(); } return; }
     if (e.key === "Escape" && !(e.metaKey || e.ctrlKey || e.altKey)) { closePop(); toolbar.classList.remove("is-open"); opts.onEscape && opts.onEscape(); return; }
+    // An open window or menu keeps the keys to itself: nothing happens unseen on the page behind it. (Closed sheets stay
+    // in the page as inert. The desktop's small card of reading settings lies beside the page, so it isn't one of these.)
+    if (doc.querySelector('[aria-modal="true"]:not([inert]), [role=menu], .kit-pop, dialog[open]')) return;
     const press = pressed(e), selected = !!currentRange();
     // 1–6: the colours of the menu, for the selected words or else the sentence being read.
     const color = press && /^[1-9]$/.test(press) ? chosen[press - 1] : undefined;
@@ -1259,6 +1266,8 @@ export function create(opts) {
     root, win, hasHighlights: hasHL, offsetOf: api.offsetOf, rangeAt: api.rangeAt, toast, later, cancel,
     text: () => textIndex().text, words: () => totalWords, here: () => api.openedAt() ?? spotNow().offset,
     onState(state) {
+      // A passage read as help leaves their place, and the progress, where they are.
+      if (state.aside) { opts.onNarration && opts.onNarration(state); emit("narration", state); return; }
       const at = state.sentence ? state.sentence[0] : -1, was = speaking, follows = was || state.playing || (at >= 0 && at !== told);
       speaking = state.playing; told = at; waits = state.active;
       // The place and the progress go along with the voice (the page may stand still, or be in a tab nobody sees).

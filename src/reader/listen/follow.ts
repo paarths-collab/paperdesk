@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { Place } from "../../lib/search";
 import type { KitApi } from "../kit";
-import { useKitEvent, useReader } from "../reader";
+import { useKitEvent, useReader, useReaderEvent } from "../reader";
 
 /** Something on the screen, in pixels from the top of the window. */
 export interface Lines { top: number; bottom: number }
@@ -32,6 +32,8 @@ export interface Follow {
   scrolled(by: number): void;
   /** Back to the voice. */
   back(): void;
+  /** The voice goes on by itself: the page stays where it is, and offers the way back if the voice is elsewhere. */
+  stay(): void;
 }
 
 /** Scrolling back by more than this share of the page means: I want to see something up here. */
@@ -75,6 +77,7 @@ export function makeFollow(page: Page, changed: () => void): Follow {
       go(w.off);
     },
     back() { held = false; go(null); bring(); },
+    stay() { const w = where(); if (w) go(w.off); },
   };
 }
 
@@ -147,7 +150,8 @@ function watchPage(api: KitApi, onScroll: (by: number) => void): Page & { stop()
       const sel = window.getSelection(), y = window.scrollY;
       // (The browser tells of a jump one frame late. Until then the page is only somewhere else than it was.)
       const jumped = Math.abs(y - lastY) > 2 && !gliding(y);
-      return finger || jumped || Date.now() - byHand < REST_MS || !!document.querySelector(".kit-pop") || (!!sel && !sel.isCollapsed && api.root.contains(sel.anchorNode));
+      // (Under one sentence at a time and its like, the window looks after the page.)
+      return finger || jumped || Date.now() - byHand < REST_MS || !!document.querySelector(".kit-pop, .rx-full") || (!!sel && !sel.isCollapsed && api.root.contains(sel.anchorNode));
     },
     stop: () => end.abort(),
   };
@@ -168,8 +172,11 @@ export function useFollow(): { away: Away; back(): void } {
     document.addEventListener("visibilitychange", seen);
     return () => { watched.stop(); clearTimeout(timer); document.removeEventListener("visibilitychange", seen); at.current = null; setAway(null); };
   }, [api]);
-  const hear = () => { if (document.visibilityState !== "hidden") at.current?.heard(api?.narrator.at() ?? null); };
+  // (A passage read as help doesn't take the page with it.)
+  const hear = () => { if (document.visibilityState !== "hidden" && !api?.narrator.state().aside) at.current?.heard(api?.narrator.at() ?? null); };
   useKitEvent("word", (w) => { if (w && api?.narrator.state().playing) hear(); });
+  // (Not a new start, so that what follows doesn't take them back.)
+  useReaderEvent("carryOn", () => { before.current = { ...before.current, playing: true }; at.current?.stay(); });
   useKitEvent("narration", (s) => {
     const was = before.current, sentence = s.sentence?.[0] ?? -1;
     before.current = { playing: s.playing, sentence };
