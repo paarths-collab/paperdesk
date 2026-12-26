@@ -117,6 +117,14 @@ describe("long texts", () => {
   });
 });
 
+it("footnote marks don't join sentences and aren't words", () => {
+  const steps = open('<p>Most are distracted.<sup><a href="#n1">[1]</a></sup> Distractibility<sup>2</sup> occurs.[3] The field is 4 km<sup>2</sup> wide.</p>');
+  const list = all(steps);
+  expect(list.map((s) => steps.say(s))).toEqual(["Most are distracted.", "Distractibility occurs.", "The field is 4 km2 wide."]);
+  expect(list.map(say)).toEqual(["Most are distracted.[1]", "Distractibility2 occurs.[3]", "The field is 4 km2 wide."]); // the mark stays with its sentence
+  expect(steps.words(list[1]).map(([a, b]) => api!.text().slice(a, b))).toEqual(["Distractibility", "occurs."]);
+});
+
 it("Hindi sentences end at a danda", () => {
   const steps = open("<p>पढ़ना एक आदत है। हर दिन थोड़ा पढ़ें।</p>");
   expect(kinds(steps).map(([, t]) => t)).toEqual(["पढ़ना एक आदत है।", "हर दिन थोड़ा पढ़ें।"]);

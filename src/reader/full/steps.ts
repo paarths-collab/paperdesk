@@ -7,6 +7,7 @@ import type { Place } from "../../lib/search";
 import { sentenceEnds, sentences, words as cutWords } from "../../lib/sentences";
 import { firstWhere } from "../../lib/values";
 import type { KitApi } from "../kit";
+import { unmarked } from "../noteMarks";
 
 export type StopKind = "text" | "heading" | "picture" | "table" | "code";
 /** A paragraph, heading, list item, picture…: the part of the page a step belongs to. */
@@ -79,19 +80,28 @@ function makeSteps(api: KitApi, text: string): Steps {
     return at;
   };
   /** The words from one place to another with a space for each line break, which the text itself doesn't have ("day?<br>Thou"). */
-  const spaced = (stop: Stop, start: number, end: number) => {
+  const spaced = (stop: Stop, start: number, end: number, source = text.slice(start, end)) => {
     const all = lineBreaks(stop.holder), breaks = all.slice(firstWhere(0, all.length, (i) => all[i] > start), firstWhere(0, all.length, (i) => all[i] >= end));
     const points = breaks.map((o, k) => o - start + k);
     return {
-      words: [start, ...breaks].map((from, k) => text.slice(from, breaks[k] ?? end)).join(" "),
+      words: [start, ...breaks].map((from, k) => source.slice(from - start, (breaks[k] ?? end) - start)).join(" "),
       back: ([a, b]: Place): Place => [a, b].map((i) => start + i - firstWhere(0, points.length, (k) => points[k] >= i)) as Place,
     };
+  };
+  /** The same without footnote marks. A stretch that is nothing but marks keeps them. */
+  const bare = (stop: Stop, start: number, end: number) => {
+    const words = unmarked(api, stop.holder, start, end);
+    return spaced(stop, start, end, /\S/.test(words) ? words : text.slice(start, end));
   };
   const list = (stop: Stop): Step[] => {
     let out = cut.get(stop);
     if (!out) {
-      const { words, back } = spaced(stop, stop.start, stop.end), one: Place = [stop.start, stop.end];
-      const places = stop.whole || stop.kind === "heading" ? [one] : sentences(words, lang).map(back);
+      const one: Place = [stop.start, stop.end];
+      let places = [one];
+      if (!stop.whole && stop.kind !== "heading") {
+        const { words, back } = bare(stop, stop.start, stop.end);
+        places = sentences(words, lang, spaced(stop, stop.start, stop.end).words).map(back);
+      }
       out = (places.length ? places : [one]).map(([start, end], n, all) => ({ stop, start, end, n, of: all.length }));
       cut.set(stop, out);
     }
@@ -114,10 +124,10 @@ function makeSteps(api: KitApi, text: string): Steps {
       return list(s.stop)[s.n - 1] ?? (prev ? list(prev)[list(prev).length - 1] : null);
     },
     words(s) {
-      const { words, back } = spaced(s.stop, s.start, s.end);
+      const { words, back } = bare(s.stop, s.start, s.end);
       return cutWords(words, lang).map(back);
     },
-    say: (s, [start, end] = [s.start, s.end]) => spaced(s.stop, start, end).words.replace(/\s+/g, " ").trim(),
+    say: (s, [start, end] = [s.start, s.end]) => bare(s.stop, start, end).words.replace(/\s+/g, " ").trim(),
   };
 }
 
