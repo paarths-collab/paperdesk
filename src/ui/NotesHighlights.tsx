@@ -9,6 +9,7 @@ import { HL_COLORS, canonColor } from "../lib/palette";
 import { ShowMore, useSettings } from "./common";
 import { cardColor, quoteAttrs } from "./quoteCard";
 import { useAiOn } from "./NotesAiUi";
+import { useShelf } from "./practice/shelf";
 import { hrefFor, navigate } from "./router";
 import { toast } from "./toast";
 import { Icon } from "./icons";
@@ -47,6 +48,18 @@ export function noteFromHighlights(rows: HlRow[]): { doc: unknown; text: string;
   const doc = { type: "doc", content };
   const text = docToText(doc);
   return { doc, text, title: titleFromText(text), quotes: quotesInDoc(doc) };
+}
+
+/** Nothing marked yet: how to mark, and where to try it (the same button as an empty Practice). */
+function NoHighlights() {
+  const shelf = useShelf(), item = shelf && (shelf.goOn ?? shelf.recent[0]);
+  return (
+    <div className="empty">
+      <b>No highlights yet</b>
+      <p>Select a few words while you read and choose a colour. What you mark is gathered here.</p>
+      {shelf && <a className="btn primary" href={item ? hrefFor.read(item.id) : hrefFor.add()}>{item ? "Try it now" : "Add something to read"}</a>}
+    </div>
+  );
 }
 
 export function HighlightsView() {
@@ -106,10 +119,7 @@ export function HighlightsView() {
   return (
     <div className="hl-view">
       {rows.length === 0 ? (
-        <div className="empty">
-          <b>No highlights yet</b>
-          Highlight passages while you read and they’ll all be gathered here.
-        </div>
+        <NoHighlights />
       ) : (
         <>
           <div className="hl-filters">

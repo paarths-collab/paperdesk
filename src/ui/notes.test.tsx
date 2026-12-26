@@ -278,6 +278,20 @@ describe("tags, article notepads and the Highlights view", () => {
     expect([...el.querySelectorAll(".hl-row blockquote")].map((x) => x.textContent)).toEqual(["Bit in mint", "Bit in lime"]);
   });
 
+  it("says how to mark when nothing is marked, and offers the text under way or something to add", async () => {
+    vi.mocked(deps.allHighlights).mockResolvedValue([]);
+    vi.mocked(deps.listDocs).mockResolvedValue([]);
+    const el = await render(<Screen />);
+    await go("#/notes?view=highlights");
+    expect(el.querySelector(".hl-view .empty")!.textContent).toContain("Select a few words while you read");
+    expect(byText(el, ".hl-view a.btn", "Add something to read")!.getAttribute("href")).toBe("#/add");
+    cleanup();
+    vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "new", addedAt: 9 }), makeDoc({ id: "going", addedAt: 1, openedAt: 5, progress: 0.3 })]);
+    const again = await render(<Screen />);
+    await settle();
+    expect(byText(again, ".hl-view a.btn", "Try it now")!.getAttribute("href")).toBe("#/read/going");
+  });
+
   it("draws a long list of highlights in steps, and selects all of them, drawn or not", async () => {
     vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "d1", title: "First article" })]);
     vi.mocked(deps.allHighlights).mockResolvedValue(Array.from({ length: 230 }, (_, i) => hl({ id: `h${i}`, docId: "d1", text: `Bit ${i}`, start: i * 10, created: 230 - i, color: i % 2 ? "mint" : "yellow" })) as never);
