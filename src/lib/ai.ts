@@ -83,7 +83,7 @@ async function errorFrom(res: Response): Promise<AiError> {
     return new AiError(res.status === 401 ? "unauthorized" : "server", `Paperdesk's server had a problem (error ${res.status}). Try again.`);
   }
   const code = CODES.includes(body.code as AiErrorCode) ? (body.code as AiErrorCode) : res.status === 401 ? "unauthorized" : "server";
-  return new AiError(code, body.error || "The AI request failed.");
+  return new AiError(code, byOwnClock(body.error) || "The AI request failed.");
 }
 
 interface StreamDone {
@@ -99,6 +99,13 @@ function cleanSources(v: unknown): AiSource[] {
   return v
     .filter((s): s is AiSource => !!s && typeof s.url === "string" && /^https?:\/\//i.test(s.url))
     .map((s) => ({ title: typeof s.title === "string" && s.title ? s.title : s.url, url: s.url }));
+}
+
+/** The server counts days by UTC: when the day's allowance is back is said by this device's clock. */
+export function byOwnClock(message: string, now = new Date()): string {
+  const next = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+  const day = next.toDateString() === now.toDateString() ? "" : " tomorrow";
+  return message.replace("The allowance resets at midnight UTC.", `You can ask again${day} from ${next.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" })}.`);
 }
 
 /** Reads Paperdesk's server-sent events: {"t"} pieces, then {"done"} or {"error"}. */
@@ -123,7 +130,7 @@ export async function readAiStream(res: Response, onText?: (soFar: string) => vo
       text += ev.t;
       onText?.(text);
     } else if (typeof ev.error === "string") {
-      throw new AiError(CODES.includes(ev.code as AiErrorCode) ? (ev.code as AiErrorCode) : "server", ev.error);
+      throw new AiError(CODES.includes(ev.code as AiErrorCode) ? (ev.code as AiErrorCode) : "server", byOwnClock(ev.error));
     } else if (ev.done === true) {
       const { done: _d, sources, model, incomplete, ...extra } = ev;
       done = { text, sources: cleanSources(sources), model: typeof model === "string" ? model : "", incomplete: incomplete === true, extra };

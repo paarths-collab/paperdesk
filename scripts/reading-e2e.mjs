@@ -474,6 +474,33 @@ async function check() {
       await page.getByText('Saved to your notes').waitFor();
       assert.match((await table(page, 'notes')).find((n) => n.id.startsWith('day:'))?.text ?? '', /\nRead by the window\.$/);
     });
+    await step('what is asked of the AI is answered where one can see it', async () => {
+      const answer = 'Read a little at a time, and stop to say what you have read. '.repeat(8) + '\n\n1. One\n- a\n2. Two\n\n| a | b |\n|---|---|\n| c | d |', counts = { used: 0, limit: 80 };
+      // On a phone, and in a low window, where the panel lies below the text.
+      const place = await table(phone.other.page, 'positions');
+      for (const { page, go, press } of [phone, phone.other]) {
+        await page.route('**/api/ai/usage', (r) => r.fulfill({ json: { available: true, day: '2026-01-01', quick: counts, deeper: counts, web: counts } }));
+        await page.route('**/api/ai', (r) => r.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify({ t: answer })}\n\ndata: ${JSON.stringify({ done: true, sources: [], model: 'Test' })}\n\n` }));
+        const wide = page !== phone.page;
+        if (wide) await page.setViewportSize({ width: 900, height: 600 });
+        await go(`#/read/${item}`);
+        if (wide) { await page.reload(); await page.locator('article p').first().waitFor(); await page.keyboard.press('\\'); await page.getByRole('tab', { name: 'Ask AI' }).click(); await page.locator('.rp-host.at-below').waitFor(); }
+        else await press('Ask AI');
+        for (const [turn, words] of ['What helps most?', 'And after that?'].entries()) {
+          await page.getByRole('textbox', { name: 'Your question' }).fill(words);
+          await page.keyboard.press('Enter');
+          await page.locator('.rp-answer').nth(turn).waitFor();
+          // The question just asked and the start of its answer, with nothing lying over them.
+          await until(async () => assert.ok(await page.evaluate(() => [...document.querySelectorAll('.rp-turn:last-child :is(.rp-q, .rp-answer)')].every((e) => { const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.left + 20, b.top + 8)); })), `${words} (${page.viewportSize().height} px high)`));
+        }
+        // Dash lines stand further in than the number above them, and a table has no empty strip in its cells.
+        assert.deepEqual(await page.evaluate(() => [parseFloat(getComputedStyle(document.querySelector('.rp-answer ol + ul')).marginInlineStart) > 0, getComputedStyle(document.querySelector('.rp-answer td p')).marginBottom]), [true, '0px']);
+        await page.unroute('**/api/ai'); await page.unroute('**/api/ai/usage');
+        await press('Close panel');
+        if (wide) await page.setViewportSize(DESK);
+      }
+      await table(phone.other.page, 'positions', place); // the wide window reads on from where it was
+    });
     await step('everything marked is in one place, leads back to its words, and comes back a few at a time', async () => {
       const [mine] = await table(page, 'highlights'), created = Date.now() - 3 * 86_400_000;
       await table(page, 'highlights', [{ ...mine, created, updatedAt: Date.now() }]);

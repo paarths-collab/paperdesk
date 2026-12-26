@@ -267,7 +267,7 @@ export interface AiProblem { message: string; useOpenAi: boolean; retry: boolean
 
 const ERR: Record<string, string> = {
   off: "AI is switched off. You can turn it on in Settings.",
-  "not-set-up": "AI isn’t set up yet: Paperdesk’s server has no OpenAI key.",
+  "not-set-up": "AI isn’t set up here yet. Everything else works.",
   limit: "You’ve reached today’s AI limit. It resets tomorrow.",
   unauthorized: "Sign in to Paperdesk again to use AI.",
   network: "Couldn’t reach the AI. Check your connection and try again.",

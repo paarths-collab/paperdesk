@@ -613,7 +613,7 @@ describe("Ask AI", () => {
   });
 
   it.each([
-    ["not-set-up", "AI isn’t set up yet", "Open Settings"],
+    ["not-set-up", "AI isn’t set up here yet", "Open Settings"],
     ["off", "AI is switched off", "Open Settings"],
     ["limit", "You’ve reached today’s limit", "Web 4 of 4"],
     ["network", "Couldn’t reach Paperdesk’s server", "Try again"],
@@ -650,8 +650,128 @@ describe("Ask AI", () => {
     await openAsk();
     expect(q(".rp-ask .rp-state")!.textContent).toContain("AI is switched off");
     expect(q<HTMLAnchorElement>(".rp-ask .rp-state a")!.getAttribute("href")).toBe("#/settings?section=ai");
+    // One true sentence: nothing about what is sent, no field to type in and no count. Copying still works.
+    expect(q(".rp-ask")!.textContent).not.toMatch(/is sent|Ask about this article|Today:/);
+    expect(q("#rp-ask-input")).toBeNull();
+    expect(byText(".rp-ask .kit-btn", "Copy for ChatGPT")).not.toBeNull();
     await act(async () => { byText(".goalcard .chip", "Am I on track?")!.click(); await settle(); });
     expect(ai.askAi).toHaveBeenCalledWith(expect.objectContaining({ task: "goal", prompt: expect.stringMatching(/^Am I on track for my goal: Learn about pencils\n/) }), expect.any(Function));
+  });
+
+  const ANSWER = { text: "Yes.", sources: [], engine: "openai", modelName: "GPT-6 Luna" };
+  const send = async (words: string) => {
+    await type(q<HTMLTextAreaElement>("#rp-ask-input")!, words);
+    await act(async () => { q<HTMLFormElement>(".rp-composer")!.requestSubmit(); await settle(); });
+  };
+  const chips = () => [...container.querySelectorAll(".rp-chip")].map((c) => c.textContent);
+  const askAbout = async (words: string) => {
+    select(words);
+    await act(async () => { document.querySelector<HTMLElement>('.kit-toolbar [data-act="ask"]')!.click(); await settle(); });
+  };
+
+  it("with only selected words allowed and none selected, offers nothing and sends nothing", async () => {
+    repo.getSettings.mockResolvedValue({ ...SETTINGS, ai: { ...SETTINGS.ai, share: "passage" } });
+    await render(<ReaderScreen docId="d1" />);
+    await openAsk();
+    expect(chips()).toEqual([]);
+    await send("Who is Tomas?");
+    expect(ai.askAi).not.toHaveBeenCalled();
+    expect(q(".rp-ask [role=alert]")!.textContent).toContain("Select some words first");
+    expect(q(".rp-ask [role=alert] a")!.getAttribute("href")).toBe("#/settings?section=privacy");
+    expect(q<HTMLTextAreaElement>("#rp-ask-input")!.value).toBe("Who is Tomas?");
+    await askAbout("pencil");
+    expect(q(".rp-ask [role=alert]")).toBeNull();
+    expect(chips()).toEqual(["Explain this passage"]);
+  });
+
+  it("an item without text is not asked about, unless the web is searched", async () => {
+    repo.getDoc.mockResolvedValue({ ...DOC, html: '<p><img src="data:," alt=""></p>' });
+    ai.askAi.mockResolvedValue(ANSWER);
+    await render(<ReaderScreen docId="d1" />);
+    await openAsk();
+    expect(q(".rp-empty")!.textContent).toContain("There’s no text here to ask about.");
+    expect(chips()).toEqual([]);
+    await send("What is this?");
+    expect(ai.askAi).not.toHaveBeenCalled();
+    await act(async () => { q<HTMLTextAreaElement>("#rp-ask-input")!.focus(); });
+    await click(q('[aria-label="Search the web"]'));
+    await send("What is this?");
+    expect(ai.askAi).toHaveBeenCalledTimes(1);
+  });
+
+  it("after an answer a newly picked passage can be explained with one press, and the tab says how long this stays", async () => {
+    ai.askAi.mockResolvedValue(ANSWER);
+    await render(<ReaderScreen docId="d1" />);
+    await openAsk();
+    expect(q(".rp-ask")!.textContent).not.toContain("stays here");
+    await send("One?");
+    expect(q(".rp-turn")!.textContent).toContain("This stays here until you leave this item. Clip what you want to keep.");
+    expect(chips()).toEqual([]);
+    await askAbout("pencil");
+    expect(chips()).toEqual(["Explain this passage"]);
+  });
+
+  it("a stopped question can be asked again or changed", async () => {
+    ai.askAi.mockImplementationOnce((req: { signal: AbortSignal }) => new Promise((_r, reject) => { req.signal.addEventListener("abort", () => reject(Object.assign(new Error("stop"), { name: "AbortError" }))); }));
+    ai.askAi.mockResolvedValue(ANSWER);
+    await render(<ReaderScreen docId="d1" />);
+    await openAsk();
+    await send("Why pencils?");
+    await click(q('.chat-round[aria-label="Stop"]'));
+    await act(async () => { await settle(); });
+    await click(byText(".rp-turn .kit-btn", "Edit question"));
+    expect(q<HTMLTextAreaElement>("#rp-ask-input")!.value).toBe("Why pencils?");
+    await act(async () => { byText(".rp-turn .kit-btn", "Ask again")!.click(); await settle(); });
+    expect(ai.askAi.mock.calls[1][0]).toMatchObject({ prompt: "Why pencils?" });
+  });
+
+  it("keeps the conversation when the window changes its look, and lets an answer arrive; leaving the item ends it", async () => {
+    let arrive!: (r: typeof ANSWER) => void, signal!: AbortSignal;
+    ai.askAi.mockImplementationOnce((req: { signal: AbortSignal }) => new Promise((ok) => { signal = req.signal; arrive = ok; }));
+    await render(<ReaderScreen docId="d1" />);
+    await openAsk();
+    await send("Why pencils?");
+    await resize(375);
+    expect(q(".rd-pocket")).not.toBeNull();
+    expect(signal.aborted).toBe(false);
+    await click(q('.tabbar [aria-label="Ask AI"]'));
+    await act(async () => { arrive(ANSWER); await settle(); });
+    expect(q(".rp-turn .rp-q")!.textContent).toContain("Why pencils?");
+    expect(q(".rp-answer")!.textContent).toBe("Yes.");
+    ai.askAi.mockImplementationOnce((req: { signal: AbortSignal }) => new Promise(() => { signal = req.signal; }));
+    await send("More?");
+    await unmount();
+    expect(signal.aborted).toBe(true);
+    await render(<ReaderScreen docId="d1" />);
+    await click(q('.tabbar [aria-label="Ask AI"]'));
+    expect(q(".rp-turn")).toBeNull();
+  });
+
+  it("asking makes the panel tall on a phone, and so does the field", async () => {
+    setWidth(375);
+    ai.askAi.mockResolvedValue(ANSWER);
+    await render(<ReaderScreen docId="d1" />);
+    await click(q('.tabbar [aria-label="Ask AI"]'));
+    expect(q(".rp-host.is-full")).toBeNull();
+    await act(async () => { byText(".rp-chip", "Summarise")!.click(); await settle(); });
+    expect(q(".rp-host.is-full")).not.toBeNull();
+    await click(q('.rp-grip [aria-label="Make the panel smaller"]'));
+    await act(async () => { q<HTMLTextAreaElement>("#rp-ask-input")!.focus(); });
+    expect(q(".rp-host.is-full")).not.toBeNull();
+  });
+
+  it("after Ask AI the notes button still opens the notes", async () => {
+    setWidth(375);
+    await render(<ReaderScreen docId="d1" />);
+    const notes = () => q('.tabbar [aria-label^="Notes and highlights"]');
+    await click(q('.tabbar [aria-label="Ask AI"]'));
+    await click(q('.rp [aria-label="Close panel"]'));
+    await click(notes());
+    expect(tab("Notepad")!.getAttribute("aria-selected")).toBe("true");
+    await click(tab("Highlights"));
+    await click(q('.rp [aria-label="Close panel"]'));
+    await click(notes());
+    expect(tab("Highlights")!.getAttribute("aria-selected")).toBe("true");
   });
 
   it("keeps to “only words you select” from the very first press, before the screen has the choice", async () => {
@@ -662,7 +782,9 @@ describe("Ask AI", () => {
     await render(<ReaderScreen docId="d1" />);
     await openAsk();
     await act(async () => { byText(".goalcard .chip", "Am I on track?")!.click(); await settle(); });
-    expect(ai.askAi.mock.calls[0][0].context).toEqual([{ label: "My reading goal", title: "", text: "Learn about pencils" }]);
+    // The goal alone gives nothing to judge by, so nothing at all goes out, and the tab says what is missing.
+    expect(ai.askAi).not.toHaveBeenCalled();
+    expect(q(".rp-ask [role=alert]")!.textContent).toContain("Select some words first");
   });
 
   it("sends nothing of a story from beyond the place being read", async () => {
@@ -746,7 +868,7 @@ describe("Layouts", () => {
     await render(<ReaderScreen docId="d1" />);
     await click(q('.rail [aria-label="Layout"]'));
     const sheet = () => q('[role="dialog"][aria-labelledby="lay-title"]')!;
-    expect(sheet().textContent).toContain("Wide (1024px and up)");
+    expect(sheet().textContent).toContain("Wide screen");
     await click(byText(".lay-seg button", "Research", sheet()));
     let saved = repo.setSettings.mock.calls.at(-1)![0].layouts;
     expect(saved.wide).toMatchObject({ preset: "research", side: 0.38, tabs: ["ask", "search", "notepad", "highlights"], contents: true });
@@ -774,8 +896,8 @@ describe("Layouts", () => {
     await click(q('.top [aria-label="More"]'));
     await click(byText(".rd-menu [role=menuitem]", "Layout…"));
     const sheet = q('[role="dialog"][aria-labelledby="lay-title"]')!;
-    expect([...sheet.querySelectorAll('[aria-label="Preset"] button')].map((b) => b.textContent)).toEqual(["Default", "Focus"]);
-    await click(byText(".lay-seg button", "Margins S", sheet));
+    expect([...sheet.querySelectorAll('[aria-label="Ready-made"] button')].map((b) => b.textContent)).toEqual(["Default", "Focus"]);
+    await click(byText(".lay-seg button", "Small", sheet));
     expect(repo.setSettings.mock.calls.at(-1)![0].layouts.phone.textWidth).toBe("wide");
     expect(document.documentElement.dataset.width).toBe("wide");
   });

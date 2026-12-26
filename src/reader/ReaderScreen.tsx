@@ -10,6 +10,7 @@ import { applyAppearance, mirrorAppearance, pickLook, POCKET_BELOW } from "./app
 import { esc, type HighlightOp, type KitApi, type SavedSpot } from "./kit";
 import { PocketView } from "./PocketView";
 import { StudioView } from "./StudioView";
+import { forgetAsk } from "./AskTab";
 import type { Jump, ViewProps } from "./shared";
 import type { Start } from "./reader";
 import { inParts } from "./parts";
@@ -208,6 +209,9 @@ export function ReaderScreen({ docId }: { docId: string }) {
     document.addEventListener("click", onClick);
     return () => document.removeEventListener("click", onClick);
   }, []);
+
+  // What was asked about an item goes when the item is left.
+  useEffect(() => () => forgetAsk(docId), [docId]);
 
   const rawHtml = loaded ? loaded.html : "";
   const rawText = loaded && !loaded.html ? loaded.text : "";

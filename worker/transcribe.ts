@@ -71,7 +71,7 @@ export async function handleTranscription(request: Request, env: Env): Promise<R
   // Never expose upstream messages: they may echo request headers or private content.
   if (!response.ok) {
     await response.body?.cancel();
-    if (response.status === 401) throw new AiHttpError("not-set-up", "OpenAI refused the server's key. Update OPENAI_API_KEY and try again.");
+    if (response.status === 401) throw new AiHttpError("not-set-up", "OpenAI refused Paperdesk's key. Whoever set Paperdesk up needs to give it a new one. Your recording is kept.");
     if (response.status === 429) throw new AiHttpError("server", "OpenAI is rate limited or out of credit. Check its billing and retry your saved recording later.");
     throw new AiHttpError("server", "OpenAI couldn't transcribe this recording. Check the configured voice model or retry a shorter recording.");
   }

@@ -36,6 +36,7 @@ interface Props {
   passage: Passage | null;
   onClearPassage(): void;
   askRequest: AskRequest | null;
+  onAsked(): void;
   charts: ChartItem[];
   meta: ArticleMeta;
   notepadRef: Ref<NotepadApi>;
@@ -122,6 +123,7 @@ export function SidePanel(p: Props) {
               passage={p.passage}
               onClearPassage={p.onClearPassage}
               request={p.askRequest}
+              onAsked={p.onAsked}
               clip={(md) => (p.notepadRef && "current" in p.notepadRef && p.notepadRef.current ? p.notepadRef.current.clip(md) : Promise.reject(new Error("no notepad")))}
               clipText={clipMarkdown}
               toast={p.toast}

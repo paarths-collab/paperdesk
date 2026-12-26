@@ -49,7 +49,8 @@
 .ui .hc-answer img { flex: none; }
 .ui .hc-answer b { font-weight: 600; }
 .ui .hc-answer small { margin-left: 5px; }
-.ui .hc-answer :is(p,ol,ul) { margin: 7px 0; line-height: 1.65; }
+.ui .hc-answer :is(p,ol,ul) { margin-block: 7px; line-height: 1.65; }
+.ui .hc-answer :is(th,td) p { margin: 0; }
 .ui .hc-answer ol { list-style: decimal; padding-left: 20px; }
 .ui .hc-answer ul { list-style: disc; padding-left: 20px; }
 .ui .hc-answer .rp-h { font-weight: 600; }

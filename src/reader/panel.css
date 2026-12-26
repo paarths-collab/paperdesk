@@ -99,7 +99,9 @@
 .rp-hint{margin:0 0 12px;font-size:13px;color:var(--muted)}
 
 /* ── Ask AI ── */
-.rp-body-ask{display:flex;flex-direction:column}
+.rp-body-ask{display:flex;flex-direction:column;container-type:size}
+/* Room below the newest question, so that it can stand at the top while its answer is still short. */
+.rp-turn:last-child{min-height:calc(100cqh - 110px)}
 .rp-ask{display:flex;flex-direction:column;flex:1}
 .rp-state{margin:0 0 14px;padding:12px 14px;border:1px solid var(--rule);border-radius:12px;background:color-mix(in srgb,var(--ink) 4%,transparent);font-size:14px;line-height:1.45}
 .rp-state b{display:block;margin-bottom:4px;color:var(--ink)}
@@ -115,16 +117,18 @@
 .rp-wait{margin:0;color:var(--muted);animation:rp-pulse 1.2s infinite}
 @keyframes rp-pulse{50%{opacity:.45}}
 @media (prefers-reduced-motion:reduce){.rp-wait{animation:none}}
-.rp-answer{font-family:var(--read-font);font-size:16px;line-height:1.6}
-.rp-answer p,.rp-answer ul,.rp-answer ol{margin:0 0 .7em}
-.rp-answer ul,.rp-answer ol{padding-left:1.3em}
-.rp-answer .rp-h{font-weight:700}
 .rp-sources ul{list-style:none;margin:0;padding:0}
 .rp-sources li{margin:0 0 6px}
 .rp-sources a{display:inline-flex;align-items:center;gap:5px;color:var(--ink);text-decoration:underline;text-underline-offset:2px;font-size:14px;overflow-wrap:anywhere}
 .rp-sources .i{width:13px;height:13px;flex:none;color:var(--muted)}
 .rp-engine{margin:6px 0 2px}
 .rp-composer{position:sticky;bottom:-24px;margin:8px -20px -24px;padding:10px 16px 14px;background:var(--surface);border-top:1px solid var(--rule)}
+/* A phone's sheet is low: only the field stays in sight, and the day's count and copying scroll with the answers. */
+.rp-host.at-sheet .rp-composer{display:contents}
+.rp-host.at-sheet .rp-entry{position:sticky;bottom:-24px;margin:8px -20px 0;padding:10px 16px;background:var(--surface);border-top:1px solid var(--rule)}
+.rp-host.at-sheet .rp-composer .rp-foot{margin:0 -20px -24px;padding:0 16px 14px}
+/* In a low tab (a small window, the panel below the text) a field that stays put would lie over the question and its answer. */
+@container (max-height:320px){.rp-composer{position:static}}
 .rp-input{display:block;width:100%;resize:vertical;min-height:52px;border:1px solid var(--rule);border-radius:10px;background:var(--bg);color:var(--ink);padding:10px 12px;font:16px/1.4 var(--ui-font);box-sizing:border-box}
 .rp-input{min-height:44px;resize:none;margin:0 0 10px}
 .rp-input:focus-visible,.rp-search-box input:focus-visible{outline:2px solid var(--accent);outline-offset:1px}

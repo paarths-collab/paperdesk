@@ -270,22 +270,25 @@
 .ui .note-ai-tt { display: grid; grid-template-columns: auto 1fr; gap: 6px 12px; margin: 0; font-size: 15px; }
 .ui .note-ai-tt dt { color: var(--muted); font-size: 13px; }
 .ui .note-ai-tt dd { margin: 0; display: flex; flex-wrap: wrap; gap: 4px; }
-.ui .note-ai-md { font-family: var(--read-font); font-size: 16px; line-height: 1.55; color: var(--ink); overflow-wrap: anywhere; }
+.ui .note-ai-md { font-family: var(--read-font); font-size: max(16px, calc(var(--fs, 17.8px) * .9)); line-height: var(--lh, 1.55); color: var(--ink); overflow-wrap: anywhere; }
 .ui .note-ai-md > :first-child { margin-top: 0; }
 .ui .note-ai-md > :last-child { margin-bottom: 0; }
 .ui .note-ai-md p, .ui .note-ai-md ul, .ui .note-ai-md ol, .ui .note-ai-md blockquote, .ui .note-ai-md pre { margin: 0 0 .6em; }
-.ui .note-ai-md ul, .ui .note-ai-md ol { padding-left: 1.4em; }
+.ui .note-ai-md ul, .ui .note-ai-md ol { padding-inline-start: 1.4em; }
+.ui .note-ai-md ul { list-style: disc; }
+.ui .note-ai-md ol { list-style: decimal; }
+.ui .note-ai-md ol + ul { margin-inline-start: 1.4em; }
 .ui .note-ai-md ul.task { list-style: none; padding-left: 0; }
 .ui .note-ai-md ul.task li { display: flex; gap: 8px; align-items: baseline; }
 .ui .note-ai-md h2, .ui .note-ai-md h3, .ui .note-ai-md h4 { margin: .8em 0 .3em; font-size: 1.08em; }
-.ui .note-ai-md blockquote { padding-left: .8em; border-left: 3px solid var(--rule); color: var(--muted); }
+.ui .note-ai-md blockquote { padding-inline-start: .8em; border-inline-start: 3px solid var(--rule); color: var(--muted); }
 .ui .note-ai-md code { font-family: var(--mono, ui-monospace, monospace); font-size: .88em; background: var(--chip); padding: .1em .3em; border-radius: 4px; }
 .ui .note-ai-md pre { padding: 10px; border: 1px solid var(--rule); border-radius: 8px; overflow-x: auto; }
 .ui .note-ai-md pre code { background: none; padding: 0; }
 .ui .note-ai-md a { color: var(--accent); }
 .ui .note-ai-md mark { background: var(--note-mark); color: inherit; }
 .ui .note-ai-md table { border-collapse: collapse; font-family: var(--ui-font); font-size: 14px; }
-.ui .note-ai-md th, .ui .note-ai-md td { border: 1px solid var(--rule); padding: 4px 8px; text-align: left; vertical-align: top; }
+.ui .note-ai-md th, .ui .note-ai-md td { border: 1px solid var(--rule); padding: 4px 8px; text-align: start; vertical-align: top; }
 .ui .note-ai-md th > p, .ui .note-ai-md td > p { margin: 0; }
 .ui .note-ai-md .tableWrapper { overflow-x: auto; margin: 0 0 .6em; }
 .ui .note-ai-done { flex: none; align-self: center; display: flex; align-items: center; gap: 8px; margin: 0 0 10px; padding: 6px 6px 6px 14px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); font-size: 14px; box-shadow: 0 8px 24px rgba(var(--shade), .2); }
