@@ -9,11 +9,13 @@ vi.mock("./notesDeps", async () => ({
 }));
 import { act, createRef } from "react";
 import { createRoot } from "react-dom/client";
-import type { Editor } from "@tiptap/core";
+import { createDocument, type Editor } from "@tiptap/core";
+import { TextSelection } from "@tiptap/pm/state";
 import * as deps from "./notesDeps";
 import { NotesEditor, whenSaved, type NotesEditorHandle } from "./NotesEditor";
 import { docToMarkdown } from "../lib/notesMarkdown";
 import { quoteCards } from "./quoteCard";
+import { shelve } from "./notesNodes";
 import type { Highlight } from "../lib/types";
 import { SETTINGS, TestAiError, byText, cleanup, click, flush, makeNote, render } from "./test-utils";
 
@@ -438,6 +440,75 @@ describe("written in from elsewhere, or by a newer Paperdesk", () => {
     expect(await typed("!")).toBe("Garden / bread and milk / threeAND! four / last line / eggs");
     await act(async () => root.unmount());
     el.remove();
+  });
+
+  describe("a change from elsewhere inside blocks shows exactly what is stored", () => {
+    const p = (t: string) => ({ type: "paragraph", content: t ? [{ type: "text", text: t }] : [] });
+    const D = (...content: object[]) => ({ type: "doc", content });
+    const table = (...rows: string[][]) => ({ type: "table", content: rows.map((r, i) => ({ type: "tableRow", content: r.map((c) => ({ type: i ? "tableCell" : "tableHeader", content: [p(c)] })) })) });
+    const fold = (title: string, body: string) => ({ type: "collapsible", attrs: { open: true }, content: [{ type: "collapsibleSummary", content: [{ type: "text", text: title }] }, { type: "collapsibleContent", content: [p(body)] }] });
+    /** One open editor that is handed one stored version after another. */
+    async function follow(first: object) {
+      const el = document.body.appendChild(document.createElement("div")), root = createRoot(el);
+      const handle = createRef<NotesEditorHandle>();
+      let t = 0;
+      const put = async (doc: object) => { await act(async () => root.render(<NotesEditor note={makeNote({ id: "n5", doc, text: "x", updatedAt: ++t })} handle={handle} />)); };
+      await put(first);
+      const editor = (el.querySelector(".ProseMirror") as unknown as { editor: Editor }).editor;
+      const stored = (doc: object) => createDocument(shelve(doc, editor.schema) as never, editor.schema);
+      return { editor, put, stored, close: async () => { await act(async () => root.unmount()); el.remove(); } };
+    }
+
+    it.each([
+      ["two cells of a table", D(p("Plan"), table(["Day", "Do"], ["Mon", "milk"]), p("end")), D(p("Plan"), table(["Day", "Do"], ["Monday", "bread"]), p("end"))],
+      ["a section's body and the line below it", D(p("Plan"), fold("Shop", "milk"), p("end")), D(p("Plan"), fold("Shop", "bread"), p("end now"))],
+    ])("%s", async (_name, before, after) => {
+      const note = await follow(before);
+      await note.put(after);
+      expect(note.editor.state.doc.toJSON()).toEqual(note.stored(after).toJSON());
+      await note.close();
+    });
+
+    it("after many random changes, with the cursor anywhere", async () => {
+      let seed = 1;
+      const rand = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+      const some = <T,>(f: () => T) => Array.from({ length: 1 + rand(3) }, f);
+      const word = () => p(["", "a", "ab", "milk", "bread"][rand(5)]);
+      const block = (depth = 0): any => {
+        const k = rand(depth > 1 ? 1 : 6);
+        if (k === 0) return word();
+        if (k === 1) return { type: "bulletList", content: some(() => ({ type: "listItem", content: [word()] })) };
+        if (k === 2) return { type: "blockquote", content: some(() => block(depth + 1)) };
+        if (k === 3) { const columns = 1 + rand(3); return { type: "table", content: some(() => ({ type: "tableRow", content: Array.from({ length: columns }, () => ({ type: "tableCell", content: [word()] })) })) }; }
+        if (k === 4) return { type: "collapsible", attrs: { open: true }, content: [{ type: "collapsibleSummary" }, { type: "collapsibleContent", content: some(() => block(depth + 1)) }] };
+        return { type: "quoteCard", attrs: { text: "q" + rand(3), highlightId: "h" + rand(3) } };
+      };
+      /** Changes up to three places: words anywhere inside, or a whole block added or taken away. */
+      const change = (doc: any) => {
+        const next = structuredClone(doc);
+        for (let i = rand(3); i >= 0; i--) {
+          const lines: any[] = [];
+          const walk = (n: any) => { if (n.type === "paragraph") lines.push(n); n.content?.forEach(walk); };
+          walk(next);
+          const k = rand(4);
+          if (k < 2 && lines.length) lines[rand(lines.length)].content = word().content;
+          else if (k === 2 && next.content.length > 1) next.content.splice(rand(next.content.length), 1);
+          else next.content.splice(rand(next.content.length + 1), 0, block());
+        }
+        if (next.content.at(-1).type !== "paragraph") next.content.push(word()); // as the editor keeps it
+        return next;
+      };
+      let doc: any = D(block(), block(), word());
+      const note = await follow(doc);
+      for (let i = 0; i < 150; i++) {
+        doc = change(doc);
+        const { state, view } = note.editor;
+        view.dispatch(state.tr.setSelection(TextSelection.near(state.doc.resolve(rand(state.doc.content.size + 1)))));
+        await note.put(doc);
+        expect(note.editor.state.doc.toJSON(), `change ${i}`).toEqual(note.stored(doc).toJSON());
+      }
+      await note.close();
+    }, 20_000);
   });
 
   it("takes the cursor in the same moment, so that no key falls through to the page", async () => {

@@ -10,6 +10,7 @@ import Highlight from "@tiptap/extension-highlight";
 import { Placeholder } from "@tiptap/extensions";
 import { closeHistory } from "@tiptap/pm/history";
 import { Selection, TextSelection } from "@tiptap/pm/state";
+import { StepMap } from "@tiptap/pm/transform";
 import { createDocument, getSchema } from "@tiptap/core";
 import type { Note } from "../lib/types";
 import { cleanHref, countWords, docToMarkdown, docToText, isEmptyDoc, markdownToDoc, quotesInDoc, titleFromText, type PMNode } from "../lib/notesMarkdown";
@@ -87,7 +88,7 @@ export function placeBlocks(editor: Editor, nodes: PMNode[], range: Range, repla
 }
 
 /**
- * Shows a newer stored version of the open note. Only the part that differs is replaced, outside the Undo history,
+ * Shows a newer stored version of the open note. Only the blocks that differ are replaced, outside the Undo history,
  * and the cursor stays with the words it was among. A cursor at the very end stays at the very end.
  */
 function takeIn(editor: Editor, stored: unknown) {
@@ -95,16 +96,23 @@ function takeIn(editor: Editor, stored: unknown) {
   const next = createDocument((shelve(stored, state.schema) ?? "") as never, state.schema);
   const start = state.doc.content.findDiffStart(next.content);
   if (start == null) return;
-  let { a: endA, b: endB } = state.doc.content.findDiffEnd(next.content)!;
+  // Whole top-level blocks go in: a cut through a table's cells or a section would be fitted back together wrongly.
+  const old = state.doc.content, most = Math.min(old.childCount, next.childCount);
+  let head = 0, tail = 0, from = 0, after = 0;
+  while (head < most && old.child(head).eq(next.child(head))) from += old.child(head++).nodeSize;
+  while (tail < most - head && old.child(old.childCount - 1 - tail).eq(next.child(next.childCount - 1 - tail))) after += old.child(old.childCount - 1 - tail++).nodeSize;
+  const tr = state.tr.replace(from, old.size - after, next.slice(from, next.content.size - after)).setMeta("addToHistory", false).setMeta("preventUpdate", true).setMeta("preventAutolink", true);
+  // Where the cursor was, going by the characters that differ: closer than the edges of the replaced blocks.
+  let { a: endA, b: endB } = old.findDiffEnd(next.content)!;
   const overlap = start - Math.min(endA, endB);
   if (overlap > 0) { endA += overlap; endB += overlap; }
-  const tr = state.tr.replace(start, endA, next.slice(start, endB)).setMeta("addToHistory", false).setMeta("preventUpdate", true).setMeta("preventAutolink", true);
+  const near = new StepMap([start, endA - start, endB - start]);
   const sel = state.selection;
   if (sel.empty && sel.to >= state.doc.content.size - 1) tr.setSelection(Selection.atEnd(tr.doc));
   else if (sel instanceof TextSelection) {
     // With changes above and below it, the cursor's own line lies inside what was replaced: find it by its words.
     const place = (pos: number) => {
-      const $pos = state.doc.resolve(pos), mapped = tr.mapping.map(pos);
+      const $pos = state.doc.resolve(pos), mapped = near.map(pos);
       if (!$pos.parent.content.size) return mapped;
       let best = -1;
       tr.doc.descendants((node, at) => {
