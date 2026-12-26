@@ -1,5 +1,7 @@
 import { type ReaderDB, type OutboxEntry, outboxVersion } from "./db";
 import { keepRevision } from "./recovery";
+import { isGone } from "./gone";
+import { clearCopies, eraseBelongings, eraseTables, markerOf } from "./forever";
 import { bumpDocsRev, queue, shareOwnDaily, showReading, usualShared, withReading } from "./repo";
 import { APART_FROM, lightDoc, putDoc, wholeDoc } from "./content";
 import { normalizeRow } from "./normalizeRow";
@@ -38,7 +40,7 @@ const version = async (d: ReaderDB, key: string): Promise<Version> => (await d.m
 const JOINED = "syncJoinedImports";
 const joinedImports = async (d: ReaderDB): Promise<string[]> => ((await d.meta.get(JOINED))?.value as string[] | undefined) ?? [];
 
-const tables = (d: ReaderDB) => [d.meta, d.outbox, d.revisions, d.contents, ...COLLECTIONS.map(name => d[name])];
+const tables = (d: ReaderDB) => [...new Set([d.meta, d.outbox, d.revisions, ...eraseTables(d), ...COLLECTIONS.map(name => d[name])])];
 const invalid = () => new Error("Invalid sync response. Local changes are safe. Check your Paperdesk deployment.");
 
 // Older installations may have rows with no pending write. Enrol every item
@@ -87,8 +89,9 @@ async function pull(d: ReaderDB, send: Transport) {
     if (!validItem(change) || !validNumber(change.rev) || change.rev <= after) throw invalid();
     after = change.rev;
     const raw = await unpackRow(change);
-    const row = normalizeRow(change.table, raw);
-    if ((change.table === "positions" ? row.docId : row.id) !== change.id || !validNumber(raw.updatedAt)) throw invalid();
+    // A marker stays as empty as it came: filling in the usual fields would make a row of it again.
+    const row = isGone(raw) ? markerOf(change.table, change.id, raw.updatedAt, (raw as { noAi?: boolean }).noAi) : normalizeRow(change.table, raw);
+    if ((change.table === "positions" ? (raw as { docId?: string }).docId : (raw as { id?: string }).id) !== change.id || !validNumber(raw.updatedAt)) throw invalid();
     if (change.table === "docs") delete row.apart; // only this device's own rows point to a text kept apart
     incoming.push({ change, raw, row, has: change.table === "positions" ? undefined : hashes(change.table, row) });
   }
@@ -119,6 +122,20 @@ async function pull(d: ReaderDB, send: Transport) {
         if (pending.v === v) await d.outbox.delete(key);
         continue;
       }
+      // Deleted for good wins over anything written meanwhile, here or there.
+      if (isGone(row)) {
+        const title = table === "docs" && stored ? await lostWith(d, id, !!pending) : "";
+        if (title) await d.meta.put({ key: LOST, value: [...await lostNames(d), title] });
+        if (table === "docs") { await eraseBelongings(d, id); docsChanged = true; }
+        await d.revisions.where("[table+rowId]").equals([table, id]).delete();
+        await (d[table] as { put(row: unknown): Promise<unknown> }).put(row);
+        await d.outbox.delete(key);
+        await d.meta.put({ key: ERASED, value: true });
+        continue;
+      }
+      if (isGone(stored) && pending) { await queue(d, table, id); continue; }
+      const itemId = (row as { docId?: string }).docId;
+      if (itemId && table !== "docs") await d.meta.put({ key: ARRIVED, value: [...new Set([...await arrivedFor(d), itemId])] });
       if (table === "positions") {
         // The later place counts, and what was collected on both sides is kept.
         const joined = stored && pending ? joinRows(table, stored as typeof row, row).row : row;
@@ -129,7 +146,9 @@ async function pull(d: ReaderDB, send: Transport) {
       }
       const previous = table === "docs" && stored && pending ? await wholeDoc(d, stored as Doc) : stored;
       let joined = row;
-      if (previous && pending) {
+      if (isGone(previous)) {
+        // Brought back from a backup on another device: nothing here to weigh it against.
+      } else if (previous && pending) {
         const mine = normalizeRow(table, previous);
         const result = joinRows(table, mine, row, { base: base.base ?? usualBase(table, row), raw });
         joined = result.row;
@@ -163,6 +182,37 @@ async function pull(d: ReaderDB, send: Transport) {
     if (docsChanged) await bumpDocsRev(d);
     await d.meta.put({ key: CURSOR, value: next });
     return { more, conflicts };
+  });
+}
+
+/** Set while there is something to tidy after a pull: markers that came, items that rows came for, names to tell. */
+const ERASED = "syncErased", ARRIVED = "syncArrivedFor", LOST = "syncLost";
+const lostNames = async (d: ReaderDB): Promise<string[]> => ((await d.meta.get(LOST))?.value as string[] | undefined) ?? [];
+const arrivedFor = async (d: ReaderDB): Promise<string[]> => ((await d.meta.get(ARRIVED))?.value as string[] | undefined) ?? [];
+
+/** The title of an item about to be erased, when this device had changes to it that no other device has seen. */
+async function lostWith(d: ReaderDB, docId: string, pending: boolean): Promise<string> {
+  const doc = await d.docs.get(docId);
+  if (!doc || isGone(doc)) return "";
+  let waiting = pending;
+  for (const table of ["highlights", "notes", "cards", "tasks", "bookmarks"] as const) {
+    if (waiting) break;
+    const keys = (await d[table].where("docId").equals(docId).primaryKeys()).map((id) => `${table}:${id}`);
+    waiting = (await d.outbox.bulkGet(keys)).some(Boolean);
+  }
+  return waiting ? doc.title || "Untitled" : "";
+}
+
+/**
+ * Once everything has arrived: a third device may have sent words for an item before it heard that the item was
+ * deleted for good. (Not page by page: an item brought back from a backup may come after its highlights.)
+ */
+async function sweep(d: ReaderDB) {
+  const ids = await arrivedFor(d);
+  if (!ids.length) return;
+  await d.transaction("rw", tables(d), async () => {
+    for (const id of ids) if (isGone(await d.docs.get(id))) { await eraseBelongings(d, id); await d.meta.put({ key: ERASED, value: true }); }
+    await d.meta.delete(ARRIVED);
   });
 }
 
@@ -263,6 +313,8 @@ export async function synchronize(d: ReaderDB, send: Transport) {
     conflicts += page.conflicts;
     if (page.more) continue;
     // Once everything has arrived: a page may still lack words that the other device brought in.
+    await sweep(d);
+    if ((await d.meta.get(ERASED))?.value) { await clearCopies(); await d.meta.delete(ERASED); }
     const joined = await joinedImports(d);
     if (joined.length) {
       await (await import("./bring/mend")).mendPages(d, [...new Set(joined)]);
@@ -273,7 +325,11 @@ export async function synchronize(d: ReaderDB, send: Transport) {
     const keeps = hasTables(await cursor(d));
     const long = await tooLong(d);
     const entries = await d.outbox.where("table").anyOf(keeps).filter(e => !skipped.has(e.key) && long[e.key] !== e.v).limit(MAX_BATCH).toArray();
-    if (!entries.length) return { conflicts, skipped: skipped.size };
+    if (!entries.length) {
+      const lost = await lostNames(d);
+      if (lost.length) await d.meta.delete(LOST);
+      return { conflicts, skipped: skipped.size, ...(lost.length ? { lost } : {}) };
+    }
     const stale = await push(d, send, entries, skipped);
     // A restored or incompatible backend must not cause an unbounded request loop.
     rejected = stale ? rejected + 1 : 0;

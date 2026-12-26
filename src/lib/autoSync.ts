@@ -71,7 +71,8 @@ export async function syncNow() {
       ? await navigator.locks.request("reader-library-sync", { signal: controller.signal }, run)
       : await run();
     if (controller.signal.aborted) return;
-    const warning = result.conflicts ? "Concurrent edits were kept in Recovery on this device." : state.warning;
+    const warning = result.lost ? `${result.lost.map((t) => `“${t}”`).join(", ")} ${result.lost.length === 1 ? "was" : "were"} deleted for good on another device, so your changes here went too.`
+      : result.conflicts ? "Concurrent edits were kept in Recovery on this device." : state.warning;
     if (result.skipped) {
       update({ warning });
       throw new Error(`${result.skipped} item(s) could not be uploaded. Check their size and export a backup. Other changes synced.`);

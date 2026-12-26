@@ -731,6 +731,14 @@ async function check() {
         await page.locator('.take-preview').waitFor();
         await look(page, `Take it with you (${size})`);
         await page.keyboard.press('Escape');
+        // The question before something is deleted for good.
+        await table(page, 'notes', [{ id: `binned-${size === 'phone' ? 1 : 2}`, title: 'An old list', text: 'x', doc: { type: 'doc', content: [] }, pinned: false, docId: '', tags: [], quotes: [], created: Date.now(), updatedAt: Date.now(), deleted: true }]);
+        await go('#/recovery');
+        await page.reload();
+        await page.getByRole('button', { name: 'Empty Trash…' }).click();
+        await page.getByText('This can’t be undone.').waitFor();
+        await look(page, `Delete for good (${size})`);
+        await page.getByRole('button', { name: 'Cancel' }).click();
         // A highlighted sentence, faded above the one being read.
         const [marked] = await table(page, 'highlights');
         await go(`${read}?h=${marked.id}`);

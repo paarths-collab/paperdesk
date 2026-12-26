@@ -1,6 +1,7 @@
 import Dexie from "dexie";
 import { assertCurrentVersion, db, isQuotaError, keepReserve, mapStorageError, openUserDB, readStoredSession, onLocalWrite, STUDY_TABLES, withRoom, type ReaderDB, type Revision, type SyncTable } from "./db";
 import { putDoc, wholeDoc } from "./content";
+import { isGone } from "./gone";
 import { keepUnsaid } from "./joinRows";
 import type { Doc } from "./types";
 
@@ -137,6 +138,46 @@ export function snapshotLibrary(force = false): Promise<SnapshotResult> {
   return run;
 }
 
+/**
+ * Takes out of every snapshot what has since been deleted for good. Says which items those are. It waits its turn
+ * behind a snapshot that is being made.
+ */
+export function stripSnapshots(): Promise<string[]> {
+  const run = snapshotQueue.then(async () => {
+    const d = db(), gone: Record<string, Set<string>> = {};
+    for (const t of ["docs", "highlights", "notes", "positions", "cards", "tasks", "bookmarks", "kept"] as const) {
+      const ids = gone[t] = new Set<string>();
+      await (d[t] as unknown as { each(f: (row: any) => void): Promise<void> }).each((row) => { if (isGone(row)) ids.add(t === "positions" ? row.docId : row.id); });
+    }
+    const docs = [...gone.docs];
+    if (!Object.values(gone).some((s) => s.size)) return docs;
+    // An older version of the app keeps the words as an earlier version when the marker arrives.
+    await d.revisions.filter((r) => !!gone[r.table]?.has(r.rowId) || gone.docs.has(r.row.docId)).delete();
+    const { checksum } = await import("./exporter");
+    for (const id of await d.snapshots.toCollection().primaryKeys()) {
+      const snapshot = await d.snapshots.get(id);
+      if (!snapshot) continue;
+      let data: any, changed = false;
+      try { data = JSON.parse(snapshot.json); } catch { continue; }
+      for (const [list, rows] of Object.entries(data)) {
+        if (!Array.isArray(rows)) continue;
+        const kept = rows.filter((r: any) => !gone[list]?.has(list === "positions" ? r.docId : r.id) && !(r.docId && list !== "sessions" && gone.docs.has(r.docId)));
+        const next = list === "sessions" ? kept.map((r: any) => (gone.docs.has(r.docId) ? { ...r, docId: "" } : r)) : kept;
+        if (next.length === rows.length && next.every((r, i) => r === rows[i])) continue;
+        data[list] = next;
+        changed = true;
+      }
+      if (!changed) continue;
+      const { integrity, ...content } = data;
+      const json = JSON.stringify(integrity ? { ...content, integrity: { ...integrity, checksum: await checksum(content) } } : content);
+      await d.snapshots.put({ id: snapshot.id, createdAt: snapshot.createdAt, json, size: new TextEncoder().encode(json).length });
+    }
+    return docs;
+  });
+  snapshotQueue = run.catch(() => {});
+  return run;
+}
+
 /** snapshotLibrary without the result, for callers that only wait for it. */
 export async function createRecoverySnapshot(force = false): Promise<void> { await snapshotLibrary(force); }
 
@@ -186,6 +227,7 @@ export async function restoreSnapshot(id: string): Promise<{ restored: number; t
         };
         for (let [rowId, { row, raw }] of wanted) {
           const stored = await target.get(rowId);
+          if (isGone(stored)) continue; // deleted for good since the copy was made
           const current = table === "docs" && stored && !row.apart ? await wholeDoc(d, stored) : stored;
           // What a copy from the former app doesn't mention, the lock among it, stays as it is now. Not in a
           // place: today's progress would then stand beside the old spot.

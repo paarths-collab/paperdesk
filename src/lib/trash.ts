@@ -1,5 +1,6 @@
 import { assertCurrentVersion, db, mapStorageError, notifyLocalWrite, withRoom } from "./db";
 import { bumpDocsRev, queue } from "./repo";
+import { isGone } from "./gone";
 import { hideGap } from "./recall";
 
 export type TrashTable = "docs" | "notes" | "highlights" | "cards" | "tasks";
@@ -18,7 +19,7 @@ export async function listTrash(): Promise<TrashItem[]> {
   const along = new Set<string>();
   for (const table of ["docs", "notes", "highlights", "cards", "tasks"] as const) {
     for (const row of await (d[table] as any).toArray()) {
-      if (!row.deleted) continue;
+      if (!row.deleted || isGone(row)) continue;
       // It comes back with its highlight, so it isn't listed a second time.
       if (along.has(`${table}:${row.id}`)) continue;
       // Highlights that went with their item when an import was undone come back with it.
@@ -45,7 +46,7 @@ export async function restoreFromTrash(table: TrashTable, id: string): Promise<v
     await withRoom(d, () => d.transaction("rw", tables, async () => {
       const target = d[table] as any;
       const row = await target.get(id);
-      if (!row?.deleted) return;
+      if (!row?.deleted || isGone(row)) return;
       const back = async (t: TrashTable, r: any) => {
         await (d[t] as any).put({ ...r, deleted: false, updatedAt: Math.max(Date.now(), r.updatedAt + 1) });
         await queue(d, t, r.id);
@@ -53,7 +54,7 @@ export async function restoreFromTrash(table: TrashTable, id: string): Promise<v
       if (table === "highlights") {
         for (const [t, kind] of MADE) {
           const made = await (d[t] as any).get(`${id}:${kind}`);
-          if (wentWith(made, row)) await back(t, made);
+          if (!isGone(made) && wentWith(made, row)) await back(t, made);
         }
       }
       if (table === "docs") {

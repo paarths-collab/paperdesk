@@ -118,6 +118,11 @@ export class ReaderDB extends Dexie {
           if (JSON.stringify(x.colors) === JSON.stringify(["yellow", "mint", "blue", "pink", "purple"])) x.colors = [...DEFAULT_COLORS];
         }),
       );
+    // Something brought back after it was deleted for good (from a backup, or made again) is no longer a marker.
+    for (const table of [this.docs, this.highlights, this.notes, this.cards, this.tasks, this.bookmarks, this.kept] as Table<any, string>[]) {
+      table.hook("creating", (_key, row) => { if (row.gone && !row.deleted) delete row.gone; });
+      table.hook("updating", (changes: any, _key, row) => ("deleted" in changes && !changes.deleted && row.gone ? { gone: undefined } : undefined));
+    }
     // Another tab (running newer code) wants to upgrade this database. Dexie's own handler, which runs
     // after this one, closes the connection so the upgrade can go ahead and reopens it on the next
     // read or write, so this tab keeps working. It is still running the old code though, so reload it once.

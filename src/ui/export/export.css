@@ -33,3 +33,5 @@
   .ui .take-in { max-height: 92dvh; }
 }
 @media (pointer: coarse) { .ui .take .seg button { min-height: 44px; } }
+.ui .forever-go { color: var(--danger); border-color: var(--danger); }
+.ui .recovery-empty { margin-top: 12px; }

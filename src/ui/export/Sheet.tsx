@@ -58,6 +58,8 @@ export default function Sheet({ scope, to, onClose }: { scope: Scope; /** The pl
     if (d.showModal) d.showModal(); else d.setAttribute("open", "");
   }, []);
 
+  // Closing the dialog itself gives the focus back to what opened it.
+  const close = () => { if (box.current?.close) box.current.close(); else onClose(); };
   const ereader = !!now.docId;
   const places = TARGETS.filter((t) => t.id !== "ereader" || ereader);
   const target = targetOf(choice.target === "ereader" && !ereader ? "read" : choice.target);
@@ -118,11 +120,11 @@ export default function Sheet({ scope, to, onClose }: { scope: Scope; /** The pl
   const ready = !!bundle && (target.id === "ereader" ? !!source : files.length > 0);
 
   return (
-    <dialog ref={box} className="take" aria-labelledby={`${name}-h`} onClose={onClose} onClick={(e) => { if (e.target === box.current) onClose(); }}>
+    <dialog ref={box} className="take" aria-labelledby={`${name}-h`} onClose={onClose} onClick={(e) => { if (e.target === box.current) close(); }}>
       <div className="take-in">
         <header className="take-head">
           <h2 id={`${name}-h`}>Take it with you</h2>
-          <button type="button" className="btn ghost take-x" aria-label="Close" onClick={onClose}><Icon name="x" /></button>
+          <button type="button" className="btn ghost take-x" aria-label="Close" onClick={close}><Icon name="x" /></button>
         </header>
         <div className="take-body">
           <fieldset>

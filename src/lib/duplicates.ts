@@ -1,6 +1,7 @@
 // Doubles: the same thing in the library twice. A file or address that is already there is found by its key. Others
 // only look alike: the same title and author, or nearly the same words. This file only finds and tells; what happens to
 // them is up to the person. Whole books are never read for it, the beginnings and the sizes are enough.
+import { isGone } from "./gone";
 import { db } from "./db";
 import { sourceKeyForUrl } from "./extract/url";
 import { startWork, type Progress, type Work } from "./import/steps";
@@ -137,7 +138,7 @@ async function shapes(work: Work): Promise<Shape[]> {
   const changed = [...now].filter(([id, at]) => known.get(id)?.at !== at).map(([id]) => id);
   for (let i = 0; i < changed.length; i += 20) {
     work.say(`${i + 1} of ${changed.length}`, i, changed.length);
-    for (const row of await d.docs.bulkGet(changed.slice(i, i + 20))) { if (row) known.set(row.id, shapeOf(row)); await work.step(); }
+    for (const row of await d.docs.bulkGet(changed.slice(i, i + 20))) { if (isGone(row)) known.delete(row!.id); else if (row) known.set(row.id, shapeOf(row)); await work.step(); }
   }
   return [...known.values()].filter((s) => !s.gone);
 }
