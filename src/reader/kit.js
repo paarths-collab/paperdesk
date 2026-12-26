@@ -134,7 +134,7 @@ const BASE_CSS = `
 @media (max-width:560px){.kit-toolbar > .kit-more:not([hidden]){display:grid;grid-template-columns:1fr 1fr}.kit-more > .kit-more{display:contents}}
 .kit-pop .kit-tag{font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:4px}
 .kit-pop .kit-row.wrap{display:grid;grid-template-columns:1fr 1fr;gap:0 4px}
-.kit-pop{position:absolute;z-index:62;width:min(320px,calc(100vw - 24px));padding:14px;border-radius:12px;background:var(--surface);color:var(--ink);border:1px solid var(--rule);box-shadow:0 18px 50px rgba(0,0,0,.2);font:14px/1.45 var(--ui-font);box-sizing:border-box}
+.kit-pop{position:absolute;z-index:62;width:min(320px,calc(100vw - 24px));max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain;padding:14px;border-radius:12px;background:var(--surface);color:var(--ink);border:1px solid var(--rule);box-shadow:0 18px 50px rgba(0,0,0,.2);font:14px/1.45 var(--ui-font);box-sizing:border-box}
 .kit-pop textarea{display:block;width:100%;min-height:84px;resize:vertical;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);padding:10px;font:inherit;font-size:16px;box-sizing:border-box;outline-offset:1px}
 .kit-pop .kit-quote{margin:0 0 10px;color:var(--muted);font-family:var(--read-font);font-style:italic;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .kit-pop .kit-row{display:flex;align-items:center;gap:4px;margin-top:10px}
@@ -734,11 +734,10 @@ export function create(opts) {
     let top = rect.top + sy - h - 10;
     // Under the selection on touch screens, clear of its handles (popovers always go under).
     if (below || touchy || rect.top - h - 10 < 64) top = rect.bottom + sy + (below || !touchy ? 12 : 28);
-    if (!below) {
-      // Keep the toolbar on screen: above instead when there's no room below, else at the nearest edge.
-      if (top + h > sy + ih - 8 && rect.top - h - 10 >= 64) top = rect.top + sy - h - 10;
-      top = clamp(top, sy + 8, sy + ih - h - 8);
-    }
+    // All of it stays in the window: above the words instead when there is no room below, else at the nearest edge.
+    // (A pop-up lies over the bars at the top and at the foot, so it may use that room too.)
+    if (top + h > sy + ih - 8 && rect.top - h - 10 >= (below ? 8 : 64)) top = rect.top + sy - h - 10;
+    top = clamp(top, sy + 8, Math.max(sy + 8, sy + ih - h - 8));
     const left = clamp(rect.left + win.scrollX + rect.width / 2 - w / 2, win.scrollX + 8, win.scrollX + html.clientWidth - w - 8);
     node.style.left = left + "px"; node.style.top = top + "px";
     node.style.visibility = "";

@@ -760,3 +760,21 @@ describe("the place in the text when something lies over the page", () => {
     expect(onPosition.mock.lastCall![0]).toMatchObject(open);
   });
 });
+
+describe("a pop-up near the foot of the window", () => {
+  afterEach(() => vi.unstubAllGlobals());
+  // A window 768 px high; the pop-up is 300.
+  const openAt = (top: number, height = 300) => {
+    vi.stubGlobal("innerHeight", 768);
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(height);
+    vi.spyOn(Range.prototype, "getBoundingClientRect").mockReturnValue({ top, bottom: top + 20, left: 100, right: 200, width: 100, height: 20, x: 100, y: top, toJSON() {} });
+    const a = mount({ highlights: [hl("small sound")] });
+    a.openHighlight(a.highlights[0].id);
+    return parseFloat((document.querySelector(".kit-pop") as HTMLElement).style.top);
+  };
+  it("stands under the words when there is room", () => expect(openAt(100)).toBe(132));
+  it("goes above them when there is none below", () => expect(openAt(700)).toBe(390));
+  it("stays in the window when it fits neither way", () => {
+    expect(openAt(250, 700)).toBe(768 - 708);
+  });
+});
