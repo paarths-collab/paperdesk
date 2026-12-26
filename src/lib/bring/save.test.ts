@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import "fake-indexeddb/auto";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, setCurrentUser } from "../db";
 import { sanitizeArticle } from "../extract/sanitize";
 import { allHighlights, getDoc, listDocs, listHighlights, putHighlight, removeDoc, removeHighlight, saveDoc, setPosition, updateDoc } from "../repo";
@@ -9,9 +9,12 @@ import { listTrash, restoreFromTrash } from "../trash";
 import { cardsFromHighlights } from "./cards";
 import { booksFor, inBook, putIntoBook, takeOutOfBook } from "./inbook";
 import { keyOf, mergeMarks } from "./match";
-import { broughtOf, planBooks, saveBooks, saveWords, changes } from "./save";
+import { broughtOf, planBooks, saveBooks, saveWords, changes, type Brought } from "./save";
 import { lastImportSaid, undoImport } from "./undo";
 import { detectAll } from "./testing";
+import { synchronize } from "../syncEngine";
+import { COLLECTIONS, type SyncRequest } from "../syncProtocol";
+import { packRow } from "../wire";
 
 beforeEach(() => setCurrentUser(`bring-${crypto.randomUUID()}`));
 
@@ -313,6 +316,32 @@ describe("putting highlights into the book itself", () => {
     expect(await inBook(id)).toMatchObject({ n: 1, away: 0, rest: 1, book: { id: second.id } });
     await anchored(id);
     await anchored(second.id);
+  });
+});
+
+describe("two devices that brought in different versions of the file", () => {
+  it("makes the page again after sync has joined them, so that every highlight has its words", async () => {
+    const { docIds: [id] } = await bring(entry(10, FIRST) + entry(30, SECOND));
+    const mine = (await db().kept.toArray()).find((k) => k.kind === "bring")!;
+    const data = mine.data as Brought;
+    // What the other device remembers and made, from the longer file: it arrives by sync.
+    const more = { ...data.marks[1], text: THIRD, place: "Location 50", range: [50, 51] as [number, number], order: 50, hl: "bh-third" };
+    const theirs = { ...mine, data: { ...data, marks: [...data.marks, more] }, updatedAt: mine.updatedAt + 1 };
+    await putHighlight({ ...(await listHighlights(id))[0], id: "bh-third", start: 900, end: 900 + THIRD.length, text: THIRD, prefix: "", suffix: "" });
+    // jsdom's Blob can't be read as a stream, which packing a row for sync needs.
+    vi.stubGlobal("Blob", (await import("node:buffer")).Blob);
+    let sent = false;
+    await synchronize(db(), async (request: SyncRequest) => {
+      if (request.action === "push") return { library: "one", revisions: request.writes.map((_, i) => i + 2) };
+      const changes = sent ? [] : [{ ...(await packRow(theirs)), table: "kept", id: theirs.id, v: "other", rev: 1 }];
+      sent = true;
+      return { library: "one", changes, more: false, collections: [...COLLECTIONS] };
+    });
+    vi.unstubAllGlobals();
+    expect(await body(id)).toContain(THIRD);
+    expect((await getDoc(id))!.summary).toBe("3 highlights from Kindle.");
+    expect(await listHighlights(id)).toHaveLength(3);
+    await anchored(id);
   });
 });
 

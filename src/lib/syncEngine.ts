@@ -33,6 +33,10 @@ const cursor = async (d: ReaderDB): Promise<Cursor> => {
 export const readAll = async (d: ReaderDB): Promise<boolean> => (await cursor(d)).all === true;
 const hasTables = (c: Cursor): Collection[] => c.has ?? [...BASE_COLLECTIONS];
 const version = async (d: ReaderDB, key: string): Promise<Version> => (await d.meta.get(versionKey(key)))?.value as Version ?? { rev: 0 };
+/** Items brought in from another reader whose memory of the import was just joined from two devices. */
+const JOINED = "syncJoinedImports";
+const joinedImports = async (d: ReaderDB): Promise<string[]> => ((await d.meta.get(JOINED))?.value as string[] | undefined) ?? [];
+
 const tables = (d: ReaderDB) => [d.meta, d.outbox, d.revisions, d.contents, ...COLLECTIONS.map(name => d[name])];
 const invalid = () => new Error("Invalid sync response. Local changes are safe. Check your Paperdesk deployment.");
 
@@ -128,6 +132,7 @@ async function pull(d: ReaderDB, send: Transport) {
         const mine = normalizeRow(table, previous);
         const result = joinRows(table, mine, row, { base: base.base ?? usualBase(table, row), raw });
         joined = result.row;
+        if (table === "kept" && (joined as { kind?: string }).kind === "bring") await d.meta.put({ key: JOINED, value: [...await joinedImports(d), (joined as { docId: string }).docId] });
         if (result.lost === "theirs") await keepRevision(d, table, row, "sync-conflict", result.dropped);
         if (result.lost === "mine") {
           // The same long text on both sides needn't be stored again with the earlier version.
@@ -255,6 +260,12 @@ export async function synchronize(d: ReaderDB, send: Transport) {
     const page = await pull(d, send);
     conflicts += page.conflicts;
     if (page.more) continue;
+    // Once everything has arrived: a page may still lack words that the other device brought in.
+    const joined = await joinedImports(d);
+    if (joined.length) {
+      await (await import("./bring/mend")).mendPages(d, [...new Set(joined)]);
+      await d.meta.delete(JOINED);
+    }
     // Rows of a table the server doesn't keep yet wait in the outbox until it does.
     const keeps = hasTables(await cursor(d));
     const long = await tooLong(d);

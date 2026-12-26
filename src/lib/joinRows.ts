@@ -76,7 +76,8 @@ export function keepUnsaid<T extends object>(table: SyncTable, row: T, mine: obj
 // Fields that only make sense together.
 const together = (table: Collection, a: Row, b: Row): string[][] => {
   if (table === "docs") return [["html", "text", "words"]];
-  if (table === "highlights") return [["start", "end", "text", "prefix", "suffix", "section"]];
+  // Which item it is on belongs to the place: offsets of one page mean nothing on another.
+  if (table === "highlights") return [["docId", "start", "end", "text", "prefix", "suffix", "section"]];
   // Removing a note and writing in it clash: the words must not go into Trash unseen.
   if (table === "notes") return [["doc", "text", "title", "quotes", "deleted"]];
   if (table === "cards") {
@@ -144,6 +145,11 @@ export function joinRows<T extends { updatedAt: number }>(table: Collection, min
       if (!changed(b, keys)) { take(keys, a); continue; }
     }
     const [field] = keys;
+    // Moved to another item on one side only: that side's place counts, whatever happened to the old one.
+    if (table === "highlights" && field === "docId") {
+      const moved = changed(a, ["docId"]);
+      if (moved !== changed(b, ["docId"])) { if (moved) take(keys, a); continue; }
+    }
     // Kept away from AI stays on unless it was switched off on the one side that changed it.
     if (field === "noAi") { out.noAi = !!a.noAi || !!b.noAi; continue; }
     // Both answered the card: the later answer says when it comes back.
