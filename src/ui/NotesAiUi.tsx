@@ -1,7 +1,8 @@
 // The AI parts of a note: the preview card (Insert / Replace / Discard / Deeper) and the "Ask this note" chat.
 // AI text is shown through markdownToDoc and React elements, never as HTML.
 import { Fragment, useEffect, useRef, useState, type ReactNode } from "react";
-import type { Share } from "../lib/aiContext";
+import { CHECKING, type Share } from "../lib/aiContext";
+import { stillChecking } from "../lib/aiHold";
 import { docToMarkdown, markdownToDoc, type PMNode } from "../lib/notesMarkdown";
 import { aiProblem, articleFor, AWAY_NOTE, isAbort, withoutQuotesFrom, type AiContextPart, type AiProblem } from "./notesAi";
 import * as nd from "./notesDeps";
@@ -23,13 +24,16 @@ const useAiSettingsHook: SettingsHook = pick<SettingsHook>("useAiSettings") ?? (
 /** True unless AI is switched off in Settings. */
 export const useAiOn = () => useAiSettingsHook()?.enabled !== false;
 
-/** The items that are kept away from the AI. */
-export const keptAway = async (): Promise<ReadonlySet<string>> => new Set((await nd.docTitles()).filter((d) => d.noAi).map((d) => d.id));
+/** The items whose words stay here, each with what to say about its notepad (see aiHold.ts for the waiting ones). */
+export async function keptAway(): Promise<ReadonlyMap<string, string>> {
+  const checking = await stillChecking(); // first: once everything is read, the list after it is up to date
+  return new Map((await nd.docTitles()).filter((d) => d.noAi || (checking && d.noAi === undefined)).map((d) => [d.id, d.noAi ? AWAY_NOTE : CHECKING]));
+}
 
 /** What goes along with a question about a note: the note, and as much of its article as the person allows. */
 export async function aboutNote(docId: string, title: string, doc: unknown): Promise<AiContextPart[]> {
   const away = await keptAway();
-  if (docId && away.has(docId)) throw Object.assign(new Error(AWAY_NOTE), { code: "away" });
+  if (docId && away.has(docId)) throw Object.assign(new Error(away.get(docId)), { code: "away" });
   const [d, { ai }] = await Promise.all([docId ? nd.getDoc(docId).catch(() => undefined) : undefined, nd.getSettings()]), article = articleFor(ai.share, d);
   return [
     { label: "Note", title, text: docToMarkdown(withoutQuotesFrom(doc, away)).slice(0, 40_000) || "(The note is empty.)" },

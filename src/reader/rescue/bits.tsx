@@ -1,6 +1,7 @@
 // Small pieces the help sheets share.
 import { useLayoutEffect, useRef, useState } from "react";
 import { OFFLINE_MESSAGE } from "../../lib/ai";
+import { CHECKING } from "../../lib/aiContext";
 import { hrefFor } from "../../ui/router";
 import type { AiHelp } from "../aiHelp";
 
@@ -21,5 +22,5 @@ export function Quote({ text, lang }: { text: string; lang?: string }) {
 export function WithoutAi({ ai, adds }: { ai: AiHelp; adds: string }) {
   // Their own choice: nothing to praise AI for here.
   if (ai.away) return <p className="rx-note">{ai.why} <a href={ai.away}>Change this</a></p>;
-  return <p className="rx-note">With AI, {adds}. {ai.why}{ai.why !== OFFLINE_MESSAGE && <> <a href={hrefFor.settings("ai")}>Open Settings</a></>}</p>;
+  return <p className="rx-note">With AI, {adds}. {ai.why}{ai.why !== OFFLINE_MESSAGE && ai.why !== CHECKING && <> <a href={hrefFor.settings("ai")}>Open Settings</a></>}</p>;
 }

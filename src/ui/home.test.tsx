@@ -156,6 +156,23 @@ it("can't ask about an item that is kept away from the AI, nor about its notepad
   expect(deps.askAi).not.toHaveBeenCalled();
 });
 
+it("waits, with sync on, to hear from the other devices about an item that says nothing of the lock", async () => {
+  localStorage.setItem("reader:sync-enabled", "1");
+  vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ title: "Diary", text: "Private" }), makeDoc({ id: "d2", title: "Stars", noAi: false })]);
+  vi.mocked(deps.listNotes).mockResolvedValue([makeNote({ docId: "d1", title: "Its notepad" })]);
+  const el = await render(<Home />);
+  await click(el.querySelector(".hc-launch"));
+  const option = (v: string) => el.querySelector<HTMLOptionElement>(`.hc-context option[value="${v}"]`)!;
+  await vi.waitFor(() => expect(option("doc:d1").textContent).toBe("Diary (checking with your other devices)"));
+  expect([option("doc:d1").disabled, option("doc:d2").disabled, option("note:n1").disabled]).toEqual([true, false, true]);
+  const select = el.querySelector<HTMLSelectElement>(".hc-context select")!;
+  await act(async () => { option("doc:d1").disabled = false; select.value = "doc:d1"; select.dispatchEvent(new Event("change", { bubbles: true })); });
+  await type(el.querySelector(".hc-card textarea"), "What is it about?");
+  await submit(el.querySelector(".hc-compose"));
+  expect(el.querySelector(".hc-compose [role=alert]")!.textContent).toContain("Checking with your other devices…");
+  expect(deps.askAi).not.toHaveBeenCalled();
+});
+
 it("stops a streaming reply and makes a failed question editable", async () => {
   vi.mocked(deps.askAi).mockImplementationOnce(async ({ signal }, onText) => {
     onText?.("Partial answer");

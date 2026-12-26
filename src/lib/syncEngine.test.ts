@@ -6,7 +6,7 @@ import { recordSpend, overview } from "../../worker/aiAccount";
 import { handleRequest } from "../../worker";
 import { openUserDB, setCurrentUser, type ReaderDB } from "./db";
 import { normalizeDoc, normalizeFolder, normalizeHighlight, normalizeNote, normalizePosition, queue } from "./repo";
-import { synchronize, waitingTooLong, type Transport } from "./syncEngine";
+import { readAll, synchronize, waitingTooLong, type Transport } from "./syncEngine";
 import type { Page, SyncRequest } from "./syncProtocol";
 
 let mac: ReaderDB, phone: ReaderDB, connection: string;
@@ -450,6 +450,52 @@ it("keeps the lock and the tags through the first edits on a device that was jus
     expect(await d.docs.get("d")).toMatchObject({ done: true, noAi: true });
     expect(await d.highlights.get("h")).toMatchObject({ note: "Longer now", tags: ["exam"] });
   }
+});
+
+/** A device as the former version left it: the fields it didn't keep are gone, nothing is known of the server's rows but their revisions, and the place read has no mark. */
+async function asFormer(d: ReaderDB) {
+  const { noAi: _, ...doc } = (await d.docs.get("d"))!;
+  const { tags: __, ...mark } = (await d.highlights.get("h"))!;
+  await d.docs.put(doc as never);
+  await d.highlights.put(mark as never);
+  for (const k of ["sync:v1:row:docs:d", "sync:v1:row:highlights:h"]) await d.meta.put({ key: k, value: { rev: ((await d.meta.get(k))!.value as { rev: number }).rev } });
+  const { all: ___, ...cursor } = (await d.meta.get("sync:v1:cursor"))!.value as Record<string, unknown>;
+  await d.meta.put({ key: "sync:v1:cursor", value: cursor });
+}
+
+it("reads everything once more after the update, and hears of a lock and tags it had dropped", async () => {
+  await together();
+  await change(mac, "docs", { noAi: true });
+  await change(mac, "highlights", { tags: ["exam"] });
+  await edit(mac, "note");
+  await synchronize(mac, send);
+  await synchronize(phone, send);
+  await asFormer(phone);
+  expect(await readAll(phone)).toBe(false);
+  const asked: number[] = [], pushed: unknown[] = [];
+  const watched: Transport = async input => { if (input.action === "pull") asked.push(input.after); else pushed.push(input); return send(input); };
+  // Cut off after the first page, it goes on from there the next time.
+  await synchronize(phone, watched);
+  expect([asked[0], pushed, await readAll(phone)]).toEqual([0, [], true]);
+  expect(await phone.docs.get("d")).toMatchObject({ noAi: true });
+  expect((await phone.highlights.get("h"))!.tags).toEqual(["exam"]);
+  expect([await phone.outbox.count(), await phone.revisions.count()]).toEqual([0, 0]);
+  asked.length = 0;
+  await synchronize(phone, watched);
+  expect(asked[0]).toBeGreaterThan(0); // only once
+});
+
+it("adds a first tag, given before anything was read again, to the tags the server has", async () => {
+  const { putHighlight } = await import("./repo");
+  await together();
+  await change(mac, "docs", { noAi: true });
+  await change(mac, "highlights", { tags: ["exam"] });
+  await synchronize(mac, send);
+  await synchronize(phone, send);
+  await asFormer(phone);
+  await on(phone, async () => putHighlight({ ...(await phone.highlights.get("h"))!, tags: ["mine"] }));
+  await settle(phone, mac);
+  for (const d of [mac, phone]) expect((await d.highlights.get("h"))!.tags).toEqual(["exam", "mine"]);
 });
 
 it("says nothing of a lock it was never told of, so an older row passed on can't take it off", async () => {

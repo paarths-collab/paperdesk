@@ -16,7 +16,7 @@ import { forgetUnsaved, keepUnsaved, unsavedFor } from "../lib/unsavedNotes";
 import { getDoc, getNote, getSettings, listHighlights, saveNote, setNoteTags } from "./notesDeps";
 import { Collapsible, CollapsibleContent, CollapsibleSummary, QuoteCard, canMove, insertCollapsible, moveBlock, slashMatch, type SlashMatch } from "./notesNodes";
 import {
-  AWAY_NOTE, DRAFT_ACTION, LANGUAGES, NOTE_COMMANDS, ONLY_SELECTION, SELECTION_ACTIONS, aiProblem, articleFor, buildRequest, cardsAsHighlights, fromHighlights, isAbort, parseTitleTags, withoutQuotesFrom,
+  DRAFT_ACTION, LANGUAGES, NOTE_COMMANDS, ONLY_SELECTION, SELECTION_ACTIONS, aiProblem, articleFor, buildRequest, cardsAsHighlights, fromHighlights, isAbort, parseTitleTags, withoutQuotesFrom,
   type AiContextPart, type NoteAiAction, type NoteAiId,
 } from "./notesAi";
 import { AiCard, ask, keptAway, useAiOn, type AiRunView } from "./NotesAiUi";
@@ -290,7 +290,7 @@ export function NotesEditor(props: {
     const fail = (message: string) => setRun({ action, prompt: "", context: [], label, status: "error", text: "", canReplace: false, replaceFirst: false, problem: { message, retry: false, useOpenAi: false } });
     try {
       const away = await keptAway();
-      if (note.docId && away.has(note.docId)) return fail(AWAY_NOTE);
+      if (note.docId && away.has(note.docId)) return fail(away.get(note.docId)!);
       const docJson = withoutQuotesFrom(written, away), md = docToMarkdown(docJson), share = (await getSettings()).ai.share;
       const d = note.docId && action.on === "note" ? await getDoc(note.docId) : undefined, article = articleFor(share, d);
       let highlights: { text: string; note?: string; title?: string }[] | undefined;

@@ -1,7 +1,8 @@
 // The AI as the parts of the reader use it: can it be asked now, and what may go along. Everything about an item is put
 // together by articleContext, so the choice in Settings → Privacy always holds.
 import { OFFLINE_MESSAGE, useAiSettings, type AiContext } from "../lib/ai";
-import { articleContext, canSpoil, KEPT_AWAY, type Reading, type Share } from "../lib/aiContext";
+import { articleContext, canSpoil, CHECKING, KEPT_AWAY, type Reading, type Share } from "../lib/aiContext";
+import { useAiHold } from "../lib/aiHold";
 import { useOnline } from "../lib/online";
 import { wordsOf } from "../lib/words";
 import { hrefFor } from "../ui/router";
@@ -33,7 +34,7 @@ export function useAiHelp(): AiHelp {
   // The reader's own settings were read before anything was drawn, while the hook starts with a guess: what either of
   // the two forbids is forbidden.
   const enabled = settings.ai.enabled && ai.enabled, share = stricter(settings.ai.share, ai.share);
-  const ready = enabled && (ai.available || !!ai.unknown) && online && !doc.noAi, away = enabled && !!doc.noAi;
+  const hold = useAiHold(doc), ready = enabled && (ai.available || !!ai.unknown) && online && !hold, away = enabled && hold === "away";
   const readTo = (end?: number) => {
     if (!api || !canSpoil(doc)) return undefined;
     // They are looking at the words they ask about, so the paragraph those end in has been read.
@@ -47,15 +48,15 @@ export function useAiHelp(): AiHelp {
   };
   return {
     ready, share, readTo, words, mayReadAlong: share !== "passage", away: away ? hrefFor.item(doc.id, { tab: "edit" }) : "",
-    why: ready ? "" : !enabled ? "AI is switched off in Settings." : away ? KEPT_AWAY : online ? "AI isn’t set up on this Paperdesk’s server." : OFFLINE_MESSAGE,
+    why: ready ? "" : !enabled ? "AI is switched off in Settings." : away ? KEPT_AWAY : hold ? CHECKING : online ? "AI isn’t set up on this Paperdesk’s server." : OFFLINE_MESSAGE,
     context: ({ text, at, upTo, passage, ...more } = {}) => {
       let about = { text: text ?? doc.text, at, upTo, passage: passage && words(passage) };
-      if (text === undefined && api && share !== "passage" && !doc.noAi) {
+      if (text === undefined && api && share !== "passage" && !hold) {
         const place = (x: number | undefined) => (x === undefined ? undefined : wordsOf(api.root, 0, x).length);
         const end = passage?.start === undefined ? undefined : passage.start + passage.text.length;
         about = { text: wordsOf(api.root), at: place(at), upTo: place(upTo ?? readTo(end)), passage: about.passage && { ...about.passage, start: place(passage!.start) } };
       }
-      return articleContext(share, { ...more, ...about, title: doc.title, noAi: doc.noAi });
+      return articleContext(share, { ...more, ...about, title: doc.title, noAi: !!hold });
     },
   };
 }

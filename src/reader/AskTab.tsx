@@ -4,7 +4,7 @@
 // what the AI really sent (nothing canned, nothing made up).
 import { useEffect, useRef, useState } from "react";
 import type { Doc } from "../lib/types";
-import { canSpoil, sharedNote } from "../lib/aiContext";
+import { CHECKING, canSpoil, sharedNote } from "../lib/aiContext";
 import { updateDoc } from "../lib/repo";
 import { askAi, AiError, copyForChatGpt, engineName, OFFLINE_MESSAGE, useAiSettings, useAiUsage, type AiErrorCode, type AiModel, type AiResult, type AiTask } from "../lib/ai";
 import { useOnline } from "../lib/online";
@@ -13,6 +13,7 @@ import { Answer } from "../ui/Answer";
 import { explainProblem } from "../ui/AiTask";
 import { ChatInput, useChatOptions, type ChatOptions } from "../ui/ChatInput";
 import { useAiHelp } from "./aiHelp";
+import { useAiHold } from "../lib/aiHold";
 import { short } from "./kit";
 import { Icon } from "./shared";
 
@@ -55,6 +56,7 @@ interface Props {
 export function AskTab({ doc, articleText, place, passage, onClearPassage, request, clip, toast, clipText }: Props) {
   const ai = useAiSettings();
   const help = useAiHelp();
+  const hold = useAiHold(doc), away = hold === "away";
   const usage = useAiUsage();
   const online = useOnline();
   const [turns, setTurns] = useState<Turn[]>([]);
@@ -77,7 +79,7 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
 
   async function ask(question: string, opts: { task?: AiTask; passage?: Passage | null; options?: ChatOptions; web?: boolean; engine?: "openai"; byButton?: boolean } = {}) {
     const q = question.trim();
-    if (!q || doc.noAi) return;
+    if (!q || hold) return;
     if (busy) { toast("Wait for the current answer"); return; }
     const task = opts.task ?? "ask";
     const quote = opts.passage === undefined ? passage : opts.passage;
@@ -141,25 +143,26 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
 
   return (
     <div className="rp-ask">
-      {doc.noAi && (
+      {hold === "checking" && <div className="rp-state" role="status">{CHECKING}</div>}
+      {away && (
         <div className="rp-state" role="status">
           <b>This item is kept away from AI</b>
           Nothing of it is sent, not even your highlights or its notepad.
           <div className="rp-actions"><button type="button" className="kit-btn" onClick={() => keepAway(false)}>Let AI help with it again</button></div>
         </div>
       )}
-      {!ai.enabled && !doc.noAi && (
+      {!ai.enabled && !away && (
         <div className="rp-state" role="status">
           <b>AI is switched off</b>
           Paperdesk won’t send anything to an AI while it’s off. <a href={SETTINGS_HREF}>Turn it on in Settings</a>, or use Copy for ChatGPT below.
         </div>
       )}
-      {ai.enabled && !doc.noAi && !online && !turns.length && <p className="rp-hint">{OFFLINE_MESSAGE}</p>}
-      {ai.enabled && !doc.noAi && online && !ai.available && ai.engine === "openai" && !turns.length && (
+      {ai.enabled && !hold && !online && !turns.length && <p className="rp-hint">{OFFLINE_MESSAGE}</p>}
+      {ai.enabled && !hold && online && !ai.available && ai.engine === "openai" && !turns.length && (
         <p className="rp-hint">If AI isn’t set up on Paperdesk’s server yet, asking will say so. Copy for ChatGPT always works.</p>
       )}
 
-      {turns.length === 0 && !doc.noAi && (
+      {turns.length === 0 && !hold && (
         <>
           <p className="rp-label">Ask about this article</p>
           <p className="rp-empty">{sharedNote(help.share, !!passage, canSpoil(doc))}{web ? " Web search is on." : ""} {help.share !== "all" && <a href="#/settings?section=privacy">Change this</a>}
@@ -206,7 +209,7 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
       </ol>
       <div ref={endRef} />
 
-      {!doc.noAi && <form className="rp-composer" onSubmit={(e) => { e.preventDefault(); void ask(draft); }}>
+      {!hold && <form className="rp-composer" onSubmit={(e) => { e.preventDefault(); void ask(draft); }}>
         {passage && (
           <div className="rp-passage">
             <span>About: “{short(help.words(passage).text, 140)}”</span>

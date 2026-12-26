@@ -93,7 +93,7 @@ export function articleFor(share: Share, d: Parameters<typeof savedReading>[0] |
   return d?.text.trim() ? articleContext(share, savedReading(d))[0] ?? null : null;
 }
 /** A note without its quotes from items that are kept away. */
-export function withoutQuotesFrom<T>(doc: T, away: ReadonlySet<string>): T {
+export function withoutQuotesFrom<T>(doc: T, away: Pick<ReadonlySet<string>, "has" | "size">): T {
   type Node = { type?: string; attrs?: { docId?: string }; content?: Node[] };
   const clean = (n: Node): Node => (Array.isArray(n?.content) ? { ...n, content: n.content.filter((c) => !(c.type === "quoteCard" && away.has(c.attrs?.docId ?? ""))).map(clean) } : n);
   return away.size ? (clean(doc as Node) as T) : doc;
