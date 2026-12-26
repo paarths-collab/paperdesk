@@ -80,6 +80,15 @@ describe("the overview's numbers", () => {
     // Due, but today's share is used up.
     expect(daysToWait([{ ...missed, due: local(14, 4) }], "d", 1, NOW)).toBe(1);
   });
+  it("names the day of the fading idea, not of another card of the item", () => {
+    const missed = card({ step: -1, lapses: 1, due: local(18, 4), last: local(12, 9), history: [{ at: local(12, 9), grade: "again" }] });
+    const firm = card({ step: 3, due: local(16, 4) });
+    expect(daysToWait([missed, firm], "d", 20, NOW)).toBe(3);
+    // A firm card that is due now is not a fading idea to practise.
+    expect(daysToWait([missed, { ...firm, due: local(14, 4) }], "d", 20, NOW)).toBe(3);
+    // Of several, the first to come.
+    expect(daysToWait([missed, { ...missed, id: "sooner", due: local(17, 4) }], "d", 20, NOW)).toBe(2);
+  });
   it("keeps what was answered in the past, also for cards that can't be asked now", () => {
     const answered = card({ history: [{ at: local(10), grade: "good" }] });
     expect(stays([], NOW, [answered])).toMatchObject({ total: 0, answers: 1, remembered: 1 });

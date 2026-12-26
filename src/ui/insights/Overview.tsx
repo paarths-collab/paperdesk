@@ -90,7 +90,7 @@ function Slipping({ list, titles, wait }: { list: Fading[]; titles: Map<string, 
           return (
             <li key={x.docId}>
               <span>{many(x.count, "idea")} from {titles.get(x.docId) ?? (x.docId ? "an item you removed" : "your own cards")} {x.count === 1 ? "is" : "are"} fading.</span>
-              {days ? <span className="muted">{x.count === 1 ? "It comes" : "They come"} back {inDays(days)}.</span>
+              {days ? <span className="muted">{x.count === 1 ? "It" : "The first"} comes back {inDays(days)}.</span>
                 : <a className="btn" href={hrefFor.practice(x.docId ? { doc: x.docId } : undefined)}>Practise these<span className="sr"> from {titles.get(x.docId) ?? "your cards"}</span></a>}
             </li>
           );

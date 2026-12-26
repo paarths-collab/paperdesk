@@ -90,21 +90,24 @@ export function stays(cards: readonly Card[], now: number, past: readonly Card[]
   return out;
 }
 
-/** How long until one of an item's cards is asked again: 0 when Practice has one for it now. */
+/** Known once, missed again in the last month, and not settled since. */
+const isFading = (c: Card, now: number) => !c.deleted && !c.suspended && c.lapses > 0 && c.step <= 1 && c.history.some((h) => h.grade === "again" && h.at >= now - MONTH);
+
+/** How long until one of an item's fading ideas is asked again: 0 when Practice has one for it now. */
 export function daysToWait(cards: readonly Card[], docId: string, perDay: number, now: number): number {
-  if (todays(cards, perDay, now, docId ? { docId } : {}).cards.length) return 0;
-  const soonest = Math.min(...cards.filter((c) => !c.deleted && !c.suspended && (!docId || c.docId === docId)).map((c) => c.due));
+  const slipping = cards.filter((c) => c.docId === docId && isFading(c, now));
+  if (todays(cards, perDay, now, docId ? { docId } : {}).cards.some((c) => slipping.includes(c))) return 0;
+  const soonest = Math.min(...slipping.map((c) => c.due));
   // Due today but not asked: today's share is done, so it is tomorrow.
   return Math.max(1, Math.round((dayStart(soonest) - dayStart(now)) / 86_400_000));
 }
 
 export interface Fading { docId: string; count: number }
-/** Ideas that were known and were missed again in the last month, and haven't settled since. The most first. */
+/** How many ideas are fading, item by item. The most first. */
 export function fading(cards: readonly Card[], now: number): Fading[] {
   const by = new Map<string, number>();
   for (const c of cards) {
-    if (c.deleted || c.suspended || !c.lapses || c.step > 1) continue;
-    if (c.history.some((h) => h.grade === "again" && h.at >= now - MONTH)) by.set(c.docId, (by.get(c.docId) ?? 0) + 1);
+    if (isFading(c, now)) by.set(c.docId, (by.get(c.docId) ?? 0) + 1);
   }
   return [...by].map(([docId, count]) => ({ docId, count })).sort((a, b) => b.count - a.count || a.docId.localeCompare(b.docId));
 }
