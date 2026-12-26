@@ -387,7 +387,8 @@ function useElsewhere(docId: string, api: KitApi | null, saved: React.RefObject<
     const done = () => { answered.current.add(offer.updatedAt); setOffer(null); };
     const percent = offer.progress !== undefined ? `${Math.round(offer.progress * 100)}%` : "";
     return {
-      id: "elsewhere", priority: 9, no: "Stay here",
+      // Below what answers a press or ends a session (5), or it would hold them back until it is answered.
+      id: "elsewhere", priority: 4, no: "Stay here",
       text: offer.by === deviceName() ? (percent ? `You’d read to ${percent} here before.` : "You’d read further here before.")
         : percent ? `You’re at ${percent} on your other device.` : "You read on with your other device.",
       actions: [{ label: "Go there", run: () => { if (api && !api.isDestroyed()) { api.leave(); api.goTo(api.findSpot(offer), { remember: false }); } done(); } }],

@@ -57,6 +57,7 @@ const ai = vi.hoisted(() => {
   return {
     AiError,
     askAi: vi.fn(),
+    askIfUnknown: vi.fn(),
     copyForChatGpt: vi.fn(),
     engineName: (e: string) => ({ openai: "OpenAI key", codex: "Codex (your plan)", claude: "Claude (your plan)" } as Record<string, string>)[e] || e,
     useAiSettings: vi.fn(),
@@ -895,6 +896,19 @@ describe("the reading place", () => {
     await render(<ReaderScreen docId="d1" />);
     await later();
     expect(container.textContent + toastText()).not.toContain("other device");
+  });
+
+  it("lets what answers a press go before the further place, which comes back afterwards", async () => {
+    repo.getDoc.mockResolvedValue(LONG);
+    repo.getPosition.mockResolvedValue({ ...there, by: "this-device", other: { offset: 3000, snippet: "Paragraph 40", progress: 0.7, updatedAt: 800, by: "phone" } });
+    await render(<ReaderScreen docId="d1" />);
+    await later();
+    await click(q(".help-btn"));
+    await click(byText(".rescue button", "I lost focus"));
+    await later();
+    expect(byText(".rx-offer", "One sentence at a time")).not.toBeNull();
+    await click(q('.rx-offer [aria-label="Not now"]'));
+    expect(byText(".rx-offer", "You’re at 70% on your other device.")).not.toBeNull();
   });
 
   it("offers the further place this device's own reading replaced, and forgets it when asked to stay", async () => {
