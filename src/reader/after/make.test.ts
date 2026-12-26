@@ -123,5 +123,6 @@ describe("an action from a passage", () => {
     expect(line.length).toBeLessThanOrEqual(121);
     expect(line.endsWith("…")).toBe(true);
     expect(actionFor({ text: "", lang: "en" })).toBe("");
+    expect(actionFor({ text: "रोज़ दस मिनट पढ़ें।", lang: "hi" })).toBe("रोज़ दस मिनट पढ़ें");
   });
 });

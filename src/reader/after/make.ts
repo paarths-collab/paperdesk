@@ -252,6 +252,6 @@ export function actionFor(p: Pick<Passage, "text" | "lang">): string {
   const parts = rows.flatMap((x) => sentences(x, p.lang).map(([a, b]) => x.slice(a, b)));
   // The sentence that gives the advice, else the first one that is more than a word or two ("Wait. The waiting…").
   const said = parts.find((x) => DO.test(x)) ?? parts.find((x) => wordCount(x, p.lang) > 2) ?? parts[0] ?? rows[0] ?? "";
-  const bare = said.replace(/^["“‘']([^"“”]+)["”’']$/u, "$1").replace(LEAD_IN, "").replace(ADVICE, "").replace(/[.,;:]+(["”’']?)$/u, "$1").trim() || said;
+  const bare = said.replace(/^["“‘']([^"“”]+)["”’']$/u, "$1").replace(LEAD_IN, "").replace(ADVICE, "").replace(/[.,;:।॥]+(["”’']?)$/u, "$1").trim() || said;
   return bare && clip(bare[0].toUpperCase() + bare.slice(1), ACTION_MAX);
 }

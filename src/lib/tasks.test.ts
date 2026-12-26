@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { daysLater } from "./recall";
 import { normalizeTask } from "./studyRows";
-import { byDate, canTickYesterday, dayOf, doneLately, doneSince, firstDay, isForToday, isReminded, isTicked, isVague, lastDots, monthStart, shelvesOf, tick, tickDay, timeToday, weekStart, withCue } from "./tasks";
+import { byDate, canTickLate, canTickYesterday, changeRepeat, dayMark, dayOf, doneLately, doneSince, firstDay, isForToday, isReminded, isTicked, isVague, lastDots, monthStart, shelvesOf, tick, tickDay, ticks, timeToday, weekStart, withCue } from "./tasks";
 import type { Task } from "./types";
 
 // Wednesday 17 June 2026, nine in the evening.
@@ -196,6 +196,78 @@ describe("clock changes and time zones", () => {
     expect(isForToday(task({ repeat: "weekly", due: Date.UTC(2026, 5, 18, 0, 0) }), evening)).toBe(true);
     vi.stubEnv("TZ", "America/Los_Angeles"); // Wednesday afternoon
     expect(new Date(timeToday("18:00", evening)).getDate()).toBe(17);
+  });
+});
+
+describe("what was chosen stays", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("keeps a chosen day the same day in every time zone, and reads old rows as before", () => {
+    vi.stubEnv("TZ", "Europe/Berlin");
+    const monday = dayMark(new Date(2026, 11, 28, 4).getTime()), old = new Date(2026, 11, 28, 4).getTime();
+    for (const zone of ["Europe/Berlin", "America/Los_Angeles", "Pacific/Honolulu", "Asia/Kolkata", "Pacific/Auckland", "Pacific/Kiritimati"]) {
+      vi.stubEnv("TZ", zone);
+      expect(new Date(dayOf(monday)).getDate(), zone).toBe(28);
+      expect(new Date(dayOf(monday)).getDay(), zone).toBe(1);
+      expect(isForToday(task({ repeat: "weekly", due: monday }), new Date(2026, 11, 28, 12).getTime()), zone).toBe(true);
+    }
+    vi.stubEnv("TZ", "Europe/Berlin");
+    expect(dayOf(old)).toBe(old);
+    expect(dayMark(0)).toBe(0);
+    // An old row written at 4 in the morning eight hours west of Greenwich says noon UTC too: it is the same date.
+    vi.stubEnv("TZ", "America/Los_Angeles");
+    const row = new Date(2026, 11, 28, 4).getTime();
+    expect(row).toBe(Date.UTC(2026, 11, 28, 12));
+    expect(dayOf(row)).toBe(row);
+  });
+
+  it("rings at 2:30 in the night the clocks went forward", () => {
+    vi.stubEnv("TZ", "Europe/Berlin");
+    const rings = new Date(timeToday("02:30", new Date(2026, 2, 29, 12).getTime()));
+    expect([rings.getDate(), rings.getHours(), rings.getMinutes()]).toEqual([30, 2, 30]);
+  });
+
+  it("lets a weekly habit be ticked on any day of its week, once", () => {
+    // Made on Monday 1 June.
+    const t = task({ repeat: "weekly", created: at(1, 12) });
+    expect(canTickLate(t, at(17, 9))).toBe(true); // Wednesday
+    expect(canTickLate(t, at(15, 9))).toBe(false); // its own day has the ordinary box
+    const done = { ...t, ...tick(t, true, at(17, 9)) };
+    expect(canTickLate(done, at(19, 9))).toBe(false);
+    expect(canTickLate(done, at(23, 9))).toBe(true); // the next week
+    expect(canTickYesterday(done, at(16, 9))).toBe(false); // that week has its tick
+    expect(canTickLate(task({ repeat: "weekly", due: at(19) }), at(18, 9))).toBe(false); // not begun
+    // The dots are its weeks: last week's late tick doesn't fill this one.
+    expect(lastDots(done, at(23, 9)).map((d) => d.ticked)).toEqual([false, false, true, false]);
+  });
+
+  it("counts two ticks of one day, or of one week of a weekly habit, once", () => {
+    const daily = task({ repeat: "daily", log: [at(16, 9), at(16, 10), at(17, 9)] });
+    expect(ticks(daily)).toHaveLength(2);
+    expect(doneSince([daily, task({ repeat: "weekly", log: [at(15, 9), at(17, 9)] })], at(15, 4))).toBe(3);
+  });
+
+  it("counts a weekday habit out of its own days", () => {
+    const t = task({ repeat: "weekdays", log: [at(15, 9), at(16, 9), at(17, 9), at(18, 9), at(19, 9), at(20, 9)] });
+    expect(doneLately(t, at(19, 21))).toBe("5 of the last 5 weekdays");
+  });
+
+  it("keeps what was done when how often changes", () => {
+    const once = task({ done: true, doneAt: at(16, 9) });
+    expect(changeRepeat(once, "daily", NOW)).toEqual({ done: false, doneAt: 0, log: [at(16, 9)] });
+    const ended = task({ repeat: "daily", done: true, doneAt: 0, log: [at(10, 9), at(12, 9)] });
+    expect(changeRepeat(ended, "", NOW)).toEqual({ doneAt: at(12, 9) });
+    expect(changeRepeat({ ...ended, log: [] }, "", NOW)).toEqual({ doneAt: NOW });
+    expect(changeRepeat(ended, "weekly", NOW)).toEqual({});
+  });
+
+  it("leaves a name its capital after “when”", () => {
+    expect(withCue("Mum should be called", "tonight")).toBe("Tonight, Mum should be called");
+    expect(withCue("Paris trip: book it", "On Friday")).toBe("On Friday, Paris trip: book it");
+    expect(withCue("Anna anrufen", "heute")).toBe("Heute, Anna anrufen");
+    expect(withCue("Mark should hear of it", "today")).toBe("Today, Mark should hear of it");
+    expect(withCue("Walk round the block", "After lunch")).toBe("After lunch, walk round the block");
+    expect(withCue("Ring Sam", "after lunch")).toBe("After lunch, ring Sam");
   });
 });
 
