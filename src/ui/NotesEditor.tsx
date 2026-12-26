@@ -102,10 +102,27 @@ function picked(doc: DocNode, { from, to }: Range): Range {
 /** Words within one line, to be replaced without touching what kind of line it is. */
 const oneLine = ($from: ResolvedPos, $to: ResolvedPos) => $from.sameParent($to) && $from.parent.isTextblock;
 
+/**
+ * A selection that starts in a list inside a list item cuts off that item's own line, so a plain cut would hold the
+ * item empty and put the words back one level too deep. `depth`: the item's (0: there is none). `within`: the
+ * selection ends in that inner list too, so the list alone is the piece.
+ */
+function hollow($from: ResolvedPos, to: number): { depth: number; within: boolean } {
+  for (let d = $from.depth - 1; d > 0; d--) {
+    if (/^(listItem|taskItem)$/.test($from.node(d).type.name) && $from.index(d) > 0 && $from.node(d + 1).type.name !== "paragraph") return { depth: d, within: to <= $from.end(d + 1) };
+  }
+  return { depth: 0, within: false };
+}
+
 /** The selected piece as a document of its own, lists and headings around it included. */
 function pieceOf(doc: DocNode, { from, to }: Range): PMNode {
   const $from = doc.resolve(from), $to = doc.resolve(to);
-  if (!oneLine($from, $to)) return doc.cut(from, to).toJSON() as PMNode;
+  if (!oneLine($from, $to)) {
+    const h = hollow($from, to);
+    if (!h.within) return doc.cut(from, to).toJSON() as PMNode;
+    const start = $from.start(h.depth + 1);
+    return { type: "doc", content: [$from.node(h.depth + 1).cut(from - start, to - start).toJSON() as PMNode] };
+  }
   const words = $from.parent.content.cut($from.parentOffset, $to.parentOffset).toJSON() as PMNode[] | null;
   return { type: "doc", content: [{ type: "paragraph", content: words ?? [] }] };
 }
@@ -117,15 +134,18 @@ function cutsApart(doc: DocNode, { from, to }: Range): boolean {
   return !oneLine($from, $to) && (held($from) || held($to));
 }
 
+/** Can an answer be joined to what stays before the selection? Not from an inner list to further out. */
+const joins = (doc: DocNode, { from, to }: Range) => { const h = hollow(doc.resolve(from), to); return !h.depth || h.within; };
+
 /** How far into these blocks a piece may be left open, to join what stays on that side of the selection. */
-function openness(blocks: DocNode, $at: ResolvedPos, end: boolean): number {
+function openness(blocks: DocNode, $at: ResolvedPos, end: boolean, base: number): number {
   let node = blocks;
-  for (let d = 1; d <= $at.depth; d++) {
+  for (let d = base + 1; d <= $at.depth; d++) {
     const child = end ? node.lastChild : node.firstChild;
     if (child?.type !== $at.node(d).type) return 0;
     node = child;
   }
-  return $at.depth;
+  return $at.depth - base;
 }
 
 /** Puts the answer where the selection was, as one step in the undo history. */
@@ -138,11 +158,12 @@ function replacePicked(editor: Editor, nodes: PMNode[], range: Range): boolean {
     return editor.chain().command(({ tr }) => { closeHistory(tr); return true; }).insertContentAt(range, (nodes[0].content || []) as never, { updateSelection: true }).scrollIntoView().run();
   }
   const blocks = schema.nodeFromJSON({ type: "doc", content: nodes });
-  const openStart = openness(blocks, $from, false), openEnd = openness(blocks, $to, true);
+  const h = hollow($from, range.to), base = h.within ? h.depth : 0;
+  const openStart = openness(blocks, $from, false, base), openEnd = openness(blocks, $to, true, base);
   let { from, to } = range;
   // A side that is not joined takes whole blocks with it, so no empty one stays behind.
-  if (!openStart) for (let d = $from.depth; d > 0 && range.from === $from.start(d) + ($from.depth - d); d--) from = $from.before(d);
-  if (!openEnd) for (let d = $to.depth; d > 0 && range.to === $to.end(d) - ($to.depth - d); d--) to = $to.after(d);
+  if (!openStart) for (let d = $from.depth; d > base && range.from === $from.start(d) + ($from.depth - d); d--) from = $from.before(d);
+  if (!openEnd) for (let d = $to.depth; d > base && range.to === $to.end(d) - ($to.depth - d); d--) to = $to.after(d);
   return editor.chain().command(({ tr }) => { closeHistory(tr); tr.replace(from, to, new Slice(blocks.content, openStart, openEnd)); return true; }).scrollIntoView().run();
 }
 
@@ -403,7 +424,7 @@ export function NotesEditor(props: {
       const keeps = !piece || code ? ""
         : clean.left ? "It can only be inserted, so that what was left out stays in your note."
         : !rewrites(action) && markQuotes(piece).cards.length ? "It can only be inserted, so that your quotes stay."
-        : faithful(piece) && !cutsApart(doc, at!) && sel.ranges.length === 1 ? "" : "It can only be inserted: replacing would lose some of your layout.";
+        : faithful(piece) && !cutsApart(doc, at!) && sel.ranges.length === 1 && joins(doc, at!) ? "" : "It can only be inserted: replacing would lose some of your layout.";
       await execute({ action, label, ...built, sent: docJson, left: clean.left, selected: !!piece, keeps, cards: marked?.cards ?? [], was });
     } catch (e) {
       fail(e instanceof Error && e.message ? e.message : "That didn’t work. Try again.");

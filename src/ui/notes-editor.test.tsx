@@ -418,6 +418,42 @@ describe("an AI answer never takes away what it wasn't given and gave back", () 
     expect(md(handle)).toBe(before);
   });
 
+  // Shopping > Fruit (Apples, Pears), Bread > The end
+  const nested = (() => {
+    const p = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+    const li = (text: string, ...more: object[]) => ({ type: "listItem", content: [p(text), ...more] });
+    const ul = (...content: object[]) => ({ type: "bulletList", content });
+    return { type: "doc", content: [p("Shopping"), ul(li("Fruit", ul(li("Apples are red"), li("Pears"))), li("Bread")), p("The end")] };
+  })();
+  async function pick(editor: Editor, first: string, last: string) {
+    let from = 0, to = 0;
+    editor.state.doc.descendants((n, pos) => {
+      if (n.text?.includes(first) && !from) from = pos + n.text.indexOf(first);
+      if (n.text?.includes(last)) to = pos + n.text.indexOf(last) + last.length;
+    });
+    await act$(() => editor.commands.setTextSelection({ from, to }));
+  }
+
+  it.each([["Apples", "Pears"], ["ples", "Pea"]])("leaves a nested list as it was when an unchanged answer replaces %s to %s", async (first, last) => {
+    corrects();
+    const { el, handle, editor } = await openRich(nested);
+    const before = md(handle);
+    await pick(editor, first, last);
+    await click(byText(await run(el, "Fix grammar"), "button", "Replace"));
+    expect(sent()[0].text.startsWith(`- ${first}`)).toBe(true);
+    expect(md(handle)).toBe(before);
+  });
+
+  it.each([["Pears", "Bread"], ["Pears", "The end"]])("offers only Insert from an inner list to further out (%s to %s)", async (first, last) => {
+    corrects();
+    const { el, editor } = await openRich(nested);
+    await pick(editor, first, last);
+    const made = await run(el, "Fix grammar");
+    expect(byText(made, "button", "Replace")).toBeNull();
+    expect(byText(made, "button", "Insert")).not.toBeNull();
+    expect(made.textContent).toContain("would lose some of your layout");
+  });
+
   it("replaces part of a list without joining or splitting its lines", async () => {
     vi.mocked(deps.askAi).mockResolvedValue({ text: "- is hard\n- Words are long", sources: [], engine: "openai", modelName: "M" });
     const { el, handle, editor } = await openRich();
