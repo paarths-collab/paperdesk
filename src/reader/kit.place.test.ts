@@ -52,6 +52,27 @@ describe("what moves the saved place", () => {
     expect(onPosition).toHaveBeenCalledTimes(1);
   });
 
+  // A guide, a switch or a screen reader can move the page on with no key, wheel or touch.
+  it("Tab does not stop the saving: what moves the page a moment later is saved, with its share", async () => {
+    const a = mount(), page = layOut(a);
+    page.scroll(600); await rest();
+    const was = saved();
+    key("Tab"); await rest();
+    page.scroll(900); await rest();
+    expect(saved().offset).toBeGreaterThan(was.offset);
+    expect(saved().progress).toBeGreaterThan(was.progress);
+  });
+
+  it("a sentence the person chose is saved even just after Tab", async () => {
+    const a = mount(), page = layOut(a);
+    page.scroll(600); await rest();
+    const at = a.text().indexOf("Paragraph 4.");
+    a.markedPlace = () => at;
+    key("Tab");
+    window.dispatchEvent(new Event("pagehide"));
+    expect(saved().offset).toBe(at);
+  });
+
   it("looking something up saves nothing until you settle there", async () => {
     const a = mount(), page = layOut(a);
     page.scroll(600); await rest();

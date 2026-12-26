@@ -1107,13 +1107,18 @@ export function create(opts) {
     offs.push(() => watched.disconnect());
   }
   // Tab only brings a button or a link into view. That isn't reading there: nothing is saved of it, and when it went
-  // far there is a way back. (tabbed: the place being read when Tab was pressed, until they do something else.)
-  let tabbed = null;
+  // far there is a way back. (tabbed: the place being read when Tab was pressed, kept only while the page may still be
+  // moving because of it. What moves the page later, a guide or a screen reader reading on, sends no key or touch.)
+  let tabbed = null, tabT = 0;
+  const tabDone = () => { cancel(tabT); tabbed = null; };
+  // (The frame after the wait: a slow page hears of its scroll before that.)
+  const tabWait = () => { cancel(tabT); tabT = later(() => frame(tabDone), 400); };
   on(win, "keydown", (e) => {
-    if (e.key === "Tab") tabbed ||= spotNow();
-    else if (!["Shift", "Control", "Alt", "Meta"].includes(e.key)) tabbed = null;
+    if (e.key === "Tab") { tabbed ||= spotNow(); tabWait(); }
+    else if (!["Shift", "Control", "Alt", "Meta"].includes(e.key)) tabDone();
   }, true);
-  ["wheel", "touchstart", "pointerdown"].forEach((t) => on(win, t, () => { tabbed = null; }, { passive: true, capture: true }));
+  on(doc, "focusin", () => { if (tabbed) tabWait(); });
+  ["wheel", "touchstart", "pointerdown"].forEach((t) => on(win, t, tabDone, { passive: true, capture: true }));
   const strayed = () => { const y = spotY(tabbed); if (y != null && Math.abs(y - LINE - win.scrollY) > win.innerHeight * 0.75) api.leave(tabbed); };
   on(root, "load", pin, true); // pictures: this event only passes by on its way down
   if (doc.fonts && doc.fonts.addEventListener) on(doc.fonts, "loadingdone", () => { fitParts(root); if (held) settle(); });
@@ -1130,7 +1135,7 @@ export function create(opts) {
   /** The place the page was opened at (or a window left it at), for as long as nobody has scrolled. */
   api.openedAt = () => (placedAt >= 0 && win.scrollY === placedY ? placedAt : null);
   /** A window has put the page at the sentence it reached: that is the place now, though it isn't the top line. */
-  api.placed = (offset) => { placedAt = offset; placedY = win.scrollY; savePlace(); };
+  api.placed = (offset) => { placedAt = offset; placedY = win.scrollY; tabDone(); savePlace(); };
   function resume(p) {
     // Marked as not started: from the beginning. (Where they were stays in the row.)
     if (p && p.progress === 0) return false;
@@ -1163,9 +1168,12 @@ export function create(opts) {
   function savePlace() {
     cancel(saveT); saveT = 0; savedAt = Date.now();
     // (Heard: they asked for the voice there, so that is their place wherever they came from.)
-    if (!speaking && (tabbed || elsewhere())) return;
+    if (!speaking && elsewhere()) return;
+    const heardNow = heardAt(), theirs = heardNow >= 0 ? heardNow : inView();
+    // Tab has only just moved the page: from there, only a sentence they hear or chose is saved.
+    if (tabbed && theirs == null) return;
     parked = null;
-    const heardNow = heardAt(), o = heardNow >= 0 ? heardNow : inView() ?? api.openedAt(), p = o == null ? spotNow() : spotAt(o);
+    const o = theirs ?? api.openedAt(), p = o == null ? spotNow() : spotAt(o);
     lastSaved = p.offset;
     opts.onPosition && opts.onPosition({ ...p, progress: Math.round((api.progress || 0) * 1000) / 1000 });
   }
@@ -1201,7 +1209,7 @@ export function create(opts) {
       // Only when it changes: writing it again would make the browser draw all highlighted text anew, in every frame.
       if (html.dataset.scroll !== way) html.dataset.scroll = way;
       lastY = y;
-      tellProgress(tabbed ? api.progress ?? 0 : heardShare() ?? pct);
+      tellProgress(heardShare() ?? (tabbed ? api.progress ?? 0 : pct));
       if (moved) { moved = false; cancel(saveT); saveT = later(savePlace, 300); }
     });
   }

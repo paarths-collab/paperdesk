@@ -242,6 +242,12 @@ async function check() {
       for (let i = 0; i < 6; i++) await page.keyboard.press('Tab');
       await page.waitForTimeout(600);
       assert.equal(await saved(), was);
+      // One Tab, then the page moves with no key or touch (a guide, a screen reader): that is saved again.
+      await bringTo(page, 'Drawing helps as well', 120);
+      await page.keyboard.press('Tab');
+      await page.waitForTimeout(600);
+      await page.evaluate(() => scrollBy(0, 300));
+      await until(async () => assert.ok(await saved() > was, 'the place moves with the page'));
     });
     await step('highlights stay on their words in every typeface, size and look', async () => {
       const between = (id, color, from, to) => page.evaluate(({ id, color, from, to, item }) => {
