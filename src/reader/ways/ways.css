@@ -54,8 +54,9 @@
 .wy-now > span:last-child{color:var(--muted)}
 .rx-bar.wy-visit button{flex:none;font-weight:600;font-size:14px}
 /* Small, but as easy to hit as any button: the see-through edge belongs to it. */
-.wy-pill{all:unset;box-sizing:border-box;cursor:pointer;display:block;max-width:min(190px,100%);padding:6px 0}
+.wy-pill{all:unset;box-sizing:border-box;cursor:pointer;display:block;max-width:min(230px,100%);padding:6px 0}
 .wy-pill > span{display:flex;align-items:center;gap:6px;height:32px;padding:0 13px;border:1px solid var(--rule);border-radius:99px;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:var(--muted);font-size:13px;white-space:nowrap}
+.wy-pill i{font-style:normal}
 .wy-pill:hover > span{color:var(--ink);border-color:var(--muted)}
 .wy-pill:focus-visible{outline:2px solid var(--accent);outline-offset:-4px;border-radius:99px}
 @media (max-width:639px){
@@ -67,3 +68,8 @@
 }
 /* The two buttons say as much, and there is no room for a line cut in half. */
 @media (max-width:359px){.wy-now > span:last-child{display:none}.wy-now > span[aria-hidden]{grid-row:auto}}
+/* On phones this sheet is high enough for the first switches to be seen below the moods. */
+@media (max-width:639px){
+  .at-side > .rx-sheet.wy-sheet{max-height:max(62dvh,min(88dvh,540px))}
+  .wy-sheet .rx-tile{padding-block:9px}
+}
