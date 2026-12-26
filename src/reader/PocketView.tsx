@@ -22,6 +22,7 @@ import { usualComfort } from "./ways/aids";
 import { FontChoice, Spacing, type Draw } from "./ways/Comfort";
 import { useGoTo } from "./ways/goTo";
 import { MODE_HINTS, VIEW_FONTS, VIEW_TONES, SIZE_MAX, SIZE_MIN, clampSize, fontFor, resolveMode, themeFor, bothFonts, bothTones } from "./appearance";
+import { TurnChoice } from "./pages/TurnChoice";
 import { PhonePlayer } from "./listen/Player";
 import "./pocket.css";
 
@@ -167,6 +168,8 @@ export function PocketView(props: ViewProps) {
               groups={[
                 [
                   { label: "Contents", icon: "list", run: () => reader.run("contents") },
+                  reader.can("pages") && { label: "Original pages", icon: "external", run: () => reader.run("pages") },
+                  reader.can("scan") && { label: "Read the pages", icon: "type", run: () => reader.run("scan") },
                   !bar.includes("search") && { label: "Search", icon: "search", run: () => panel.search() },
                   !bar.includes("listen") && { label: "Listen", icon: "headphones", run: () => reader.run("listen") },
                   !bar.includes("ways") && { label: "Ways to read", icon: "ways", run: () => reader.run("ways") },
@@ -344,6 +347,7 @@ export function PocketView(props: ViewProps) {
                 })}
               </div>
             </div>
+            <TurnChoice />
             <div className="srow"><span>Highlight colours</span></div>
             <HighlightPicker colors={settings.colors} onColors={(colors) => onSettings({ colors })} toast={toast} />
             <div className="srow"><span>Layout</span><button className="pill" onClick={() => { closeSheets(); setLayoutOpen(true); }}><Icon name="layout" />Layout…</button></div>

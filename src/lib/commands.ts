@@ -16,7 +16,7 @@ export type CommandId =
   // Help and memory
   | "rescue" | "check" | "teach" | "session" | "recap" | "digest" | "overview" | "actions" | "visual" | "who"
   // The page
-  | "focus" | "text" | "panel" | "shortcuts" | "done" | "talk";
+  | "pages" | "scan" | "focus" | "text" | "panel" | "shortcuts" | "done" | "talk";
 
 /** What can come with a command: a colour for `mark` and `highlight`, a place, words, or a number of minutes. */
 export interface CommandArg {
@@ -99,6 +99,8 @@ export const COMMANDS: readonly Command[] = [
   { id: "focus", label: "Focus mode", group: "Page", key: "f", touch: true },
   { id: "text", label: "Text size and colours", group: "Page", key: "t", touch: true },
   { id: "panel", label: "Side panel", group: "Page", key: "\\" },
+  { id: "pages", label: "Original pages", group: "Page", key: "" },
+  { id: "scan", label: "Read pages that are pictures", group: "Page", key: "" },
   { id: "done", label: "Mark as finished", group: "Page", key: "" },
   { id: "shortcuts", label: "Keyboard shortcuts", group: "Page", key: "?" },
 ];

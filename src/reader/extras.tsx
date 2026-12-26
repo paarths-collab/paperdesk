@@ -25,6 +25,12 @@ import { People } from "./people/People";
 import { Podcast } from "./podcast/Podcast";
 import { Talk } from "./talk/Talk";
 import { SavedActions } from "./ask/SavedActions";
+import { Original } from "./pages/Original";
+import { Turning } from "./pages/Turn";
+import { Rolling } from "./pages/Rolling";
+import { Footnotes } from "./notes/Footnotes";
+import { Pictures } from "./images/Pictures";
+import { ScanPages } from "../ui/ocr/ScanPages";
 
 export function Extras() {
   return (
@@ -46,6 +52,12 @@ export function Extras() {
       <Podcast />
       <Talk />
       <SavedActions />
+      <Original />
+      <Turning />
+      <Rolling />
+      <Footnotes />
+      <Pictures />
+      <ScanPages />
       <OnOpen />
       {/* Focus mode hides the bars, but help stays in reach. */}
       <HelpButton className="focus-help" />

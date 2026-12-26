@@ -5,7 +5,7 @@ import type { VoiceSettings } from "../../lib/types";
 import { SlowHard } from "../language/SlowHard";
 import { sectionHere } from "../passage";
 import { useReader } from "../reader";
-import { Row, Seg, Sheet, Slide } from "../sheet";
+import { Row, Seg, Sheet, Slide, Toggle } from "../sheet";
 import { Icon } from "../shared";
 import { PaidToggle } from "../podcast/PaidToggle";
 import { canStayOn, onApplePhone } from "./device";
@@ -60,6 +60,7 @@ function Choices({ stopAfter, onStopAfter }: { stopAfter: StopAfter; onStopAfter
           {picked && !picked.local && <p className="rx-note">This voice sends the text to the company that makes it.</p>}
         </div>
       )}
+      {!!document.querySelector(".article-body a[data-note]") && <Toggle name="Read notes aloud" on={!!voice.notes} onChange={(notes) => save({ notes })} />}
       <PaidToggle />
       <Row name="Stop after">
         <select className="rx-field ln-short" aria-label="Stop after" value={stopAfter} onChange={(e) => onStopAfter(e.target.value as StopAfter)}>

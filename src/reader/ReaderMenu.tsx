@@ -50,7 +50,7 @@ export function ReaderMenu({ doc, groups, articleText, toast, onClose }: { doc: 
       ))}
       {(original || file || !hold) && <hr role="separator" />}
       {original && <a role="menuitem" href={doc.url} target="_blank" rel="noopener noreferrer" onClick={onClose}><Icon name="external" />Open original</a>}
-      {file && <button role="menuitem" type="button" onClick={pick(() => openOriginal(file, doc.extractor === "pdf"))}><Icon name="external" />Open the original file</button>}
+      {file && <button role="menuitem" type="button" onClick={pick(() => openOriginal(file, doc.extractor.startsWith("pdf")))}><Icon name="external" />Open the original file</button>}
       {!hold && <button role="menuitem" type="button" onClick={pick(() => copyArticleForChatGpt(doc, articleText(), toast))}><Icon name="copy" />Copy for ChatGPT</button>}
     </div>
   );

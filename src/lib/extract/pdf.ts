@@ -5,6 +5,7 @@ import { headingIn } from "../import/text-headings";
 import { saidName, saidTitle } from "../import/title";
 import { cleanLetters, hindiOrder, isUsable, joiner, lettersWrong, runsLeft, wordsOf } from "./pdf-letters";
 import { codeText, shapeLines, type Mark } from "./pdf-shape";
+import { classifyPage } from "../ocr/scan";
 import { sanitizeArticle } from "./sanitize";
 import { countWords, esc, textOfHtml } from "./text";
 
@@ -478,7 +479,7 @@ export function titleOnPage(parts: Part[], body: number, later: Part[][] = []): 
 
 type PdfJs = typeof import("pdfjs-dist");
 let pdfjsPromise: Promise<PdfJs> | null = null;
-function loadPdfJs(): Promise<PdfJs> {
+export function loadPdfJs(): Promise<PdfJs> {
   // The worker is pdf.js's own with one line more, made by scripts/pdf-worker.mjs.
   pdfjsPromise ||= Promise.all([import("pdfjs-dist"), import("virtual:pdf-worker")]).then(([pdfjs, worker]) => {
     pdfjs.GlobalWorkerOptions.workerSrc = worker.default;
@@ -487,6 +488,9 @@ function loadPdfJs(): Promise<PdfJs> {
   return pdfjsPromise;
 }
 
+/** How every PDF is opened. Without pdf.js's decoders (scripts/engines.mjs) many scans come out blank, with no error. */
+export const PDF_OPTIONS = { isEvalSupported: false, enableXfa: false, wasmUrl: "/pdfjs/wasm/" };
+
 /** Longer PDFs are cut here (with a note), so one huge file can't exhaust the tab's memory or the library's storage. */
 export const MAX_PDF_PAGES = 2000;
 
@@ -494,7 +498,7 @@ export const MAX_PDF_PAGES = 2000;
 export async function pdfToResult(file: File, onProgress?: (done: number, total: number) => void): Promise<ExtractResult & { sourceKey: string; pages: number }> {
   const pdfjs = await loadPdfJs();
   // isEvalSupported is gone from pdf.js 6 (it no longer uses eval); it is still passed for older builds.
-  const params = { data: new Uint8Array(await file.arrayBuffer()), isEvalSupported: false, enableXfa: false };
+  const params = { ...PDF_OPTIONS, data: new Uint8Array(await file.arrayBuffer()) };
   const task = pdfjs.getDocument(params);
   let pdf: Awaited<typeof task.promise>;
   try {
@@ -519,7 +523,16 @@ export async function pdfToResult(file: File, onProgress?: (done: number, total:
     }
     // Putting a long book together takes a moment, and so does what follows: the page answers in between.
     await new Promise((r) => setTimeout(r));
-    const blocks = pdfBlocks(pages), lost = pages.reduce((n, pg) => n + pg.parts!.reduce((a, p) => a + (p.lost ?? 0), 0), 0);
+    // Pages with hardly any letters may be pictures of pages, which can be read on the device (lib/ocr).
+    let pictures = false;
+    for (let p = 1; p <= read && !pictures; p++) {
+      if (pages[p - 1].parts!.reduce((n, part) => n + part.s.trim().length, 0) >= 25) continue;
+      pictures = (await classifyPage(await pdf.getPage(p), pdfjs.OPS as unknown as Record<string, number>).catch(() => null))?.kind === "scan";
+    }
+    // A PDF that is pictures throughout has no text yet: it comes in empty and is read from the reader.
+    let blocks: PdfBlock[] = [];
+    try { blocks = pdfBlocks(pages); } catch (e) { if (!pictures) throw e; }
+    const lost = pages.reduce((n, pg) => n + pg.parts!.reduce((a, p) => a + (p.lost ?? 0), 0), 0);
     const info = ((meta && meta.info) || {}) as { Title?: string; Author?: string; CreationDate?: string };
     const metaTitle = saidTitle(said(info.Title));
     const body = median(pages.slice(0, 5).flatMap((pg) => pg.parts!).map((p) => p.h));
@@ -528,7 +541,7 @@ export async function pdfToResult(file: File, onProgress?: (done: number, total:
     await new Promise((r) => setTimeout(r));
     const html = sanitizeArticle(blocksToHtml(blocks, title));
     const text = textOfHtml(html);
-    if (!blocks.length || !text.trim()) throw new ReaderError("no-article", "No readable text came out of this PDF. It may be scanned pages or images, which need text recognition (OCR).");
+    if (!pictures && (!blocks.length || !text.trim())) throw new ReaderError("no-article", "No readable text came out of this PDF. It may be scanned pages or images, which need text recognition (OCR).");
     return {
       title,
       author: saidName(said(info.Author)),
@@ -540,8 +553,9 @@ export async function pdfToResult(file: File, onProgress?: (done: number, total:
       words: countWords(text),
       leadImage: "",
       previewOnly: false,
-      extractor: "pdf",
+      extractor: pictures || lettersWrong(text, lost) ? "pdf-scan" : "pdf",
       notes: [
+        ...(pictures ? ["Some or all of these pages are pictures. Paperdesk can read them on this device: open the item and choose “Read the pages”."] : []),
         ...(lettersWrong(text, lost) ? ["Some letters in this PDF came out wrong."] : []),
         ...(total > read ? [`This PDF has ${total} pages; only the first ${read} were imported.`] : []),
       ],

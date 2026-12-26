@@ -7,7 +7,7 @@ import { firstWhere } from "../lib/values";
 import type { Place } from "../lib/search";
 import type { NarrationState, Narrator, PaidVoice } from "./kit";
 import { guessLang, langHere } from "./listen/language";
-import { folded, piecesOf, placeOf, stopsIn, wordAt, type Piece, type Stop } from "./listen/spoken";
+import { aloud, folded, piecesOf, placeOf, stopsIn, wordAt, type Piece, type Stop } from "./listen/spoken";
 import { voicesFor } from "./listen/voices";
 export { voicesFor };
 
@@ -126,7 +126,7 @@ export function makeNarrator(host: NarratorHost): Narrator {
   const here = (): Piece | null => (active && stops()[i] ? at(i).pieces[k] ?? null : null);
   /** The next stop with something to hear, from n on. Footnotes are passed over, unless it is among them. */
   function find(n: number, by: 1 | -1, notes = false): number {
-    for (; stops()[n]; n += by) if ((notes || !stops()[n].note) && !folded(stops()[n].el) && at(n).pieces.length) return n;
+    for (; stops()[n]; n += by) if ((notes || aloud.notes || !stops()[n].note) && !folded(stops()[n].el) && at(n).pieces.length) return n;
     return -1;
   }
   /** Moves to the sentence that holds a place in the text, or the first one after it. */

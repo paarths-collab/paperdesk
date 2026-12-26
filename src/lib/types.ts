@@ -402,6 +402,8 @@ export interface VoiceSettings {
   rate: number;
   /** What is marked on the page while it reads (left out: the word, and its sentence more softly). */
   mark?: "word" | "sentence" | "none";
+  /** Footnotes are read along with the text (left out: they are skipped). */
+  notes?: boolean;
 }
 export interface ReadingGoal {
   /** Minutes of reading a day (0 = no goal). */

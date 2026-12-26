@@ -17,6 +17,8 @@ const SHELL = ["/", "/index.html", "/boot.js", "/manifest.webmanifest", "/icons/
 /** Typefaces of this build that are kept when they are first used. */
 const LATER = [];
 const MAX_ASSETS = 160;
+/** What reads pictures of pages: fetched when first needed, then kept through updates (their names say their version). */
+const ENGINES = "paperdesk-engines-tesseract7-pdfjs6";
 /** The app's copies of pictures. Not "reader-…": a worker from before this one removes every such cache it doesn't know. */
 const PICTURES = "paperdesk-pictures";
 /** How to answer a request: "shell" (the installed page), "asset" (cache first), "static" (stale while
@@ -31,6 +33,7 @@ function strategyFor(request, scopeOrigin) {
   if (path === "/api" || path.startsWith("/api/")) return null;
   if (path === "/" || path === "/index.html") return "shell";
   if (path.startsWith("/assets/")) return "asset";
+  if (path.startsWith("/ocr/") || path.startsWith("/pdfjs/")) return "engine";
   if (path.startsWith("/icons/") || path.startsWith("/covers/") || path === "/manifest.webmanifest" || path === "/boot.js") return "static";
   // An address without a file's ending is a place in the app. A file opened in a tab of its own (the licences) is not.
   return request.mode === "navigate" && !/\.\w+$/.test(path) ? "shell" : null;
@@ -108,6 +111,15 @@ async function cacheFirst(request) {
   return res;
 }
 
+async function engine(request) {
+  const cache = await caches.open(ENGINES).catch(() => null);
+  const hit = await cache?.match(request);
+  if (hit) return hit;
+  const res = await fetch(request);
+  if (res.ok && res.type === "basic" && !isHtml(res)) await cache?.put(request, res.clone()).catch(() => {});
+  return res;
+}
+
 async function staleWhileRevalidate(request, event) {
   const cache = await caches.open(SHELL_CACHE).catch(() => null);
   const hit = await cache?.match(request);
@@ -173,6 +185,7 @@ if (typeof self !== "undefined" && typeof self.addEventListener === "function" &
     if (how === "shell") event.respondWith(installedPage(/[?&]share-/.test(event.request.url) ? new Request("/") : event.request));
     else if (how === "asset") event.respondWith(cacheFirst(event.request));
     else if (how === "static") event.respondWith(staleWhileRevalidate(event.request, event));
+    else if (how === "engine") event.respondWith(engine(event.request));
     else if (how === "picture") picture(event);
   });
 
