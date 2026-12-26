@@ -80,7 +80,7 @@ describe("create / destroy", () => {
     await settle();
     expect(added.length).toBeGreaterThan(8);
     expect(document.querySelector(".kit-toolbar")).not.toBeNull();
-    expect(document.head.querySelectorAll("style").length).toBe(before + 1);
+    expect(document.head.querySelectorAll("style").length).toBe(before + 2); // its own, and the colours of the marks
     a.toast("Hello");
     expect(document.querySelector(".kit-toast")).not.toBeNull();
 

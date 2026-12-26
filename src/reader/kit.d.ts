@@ -277,7 +277,6 @@ export function esc(s: unknown): string;
 export function short(s: string, n: number): string;
 export function countWords(s: string): number;
 export function colorName(id: string): string;
-export const PALETTE_CSS: string;
 export function tableData(table: HTMLTableElement): TableData;
 export function barChart(d: TableData, size?: { width?: number; height?: number }): string;
 export function readingBlocks(root: Element): Element[];

@@ -46,17 +46,5 @@
 .rx-foot .rx-btn.is-quiet{flex:0 1 auto}
 .rx-body :is(.af-gap,.af-picks,.af-link) :is(button):focus-visible,.rx-body .af-link:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
-/* "Hide on the page": the text is clean to read, the list still has them all. */
-:root[data-marks="off"] ::highlight(kit-yellow){background-color:transparent}
-:root[data-marks="off"] ::highlight(kit-orange){background-color:transparent}
-:root[data-marks="off"] ::highlight(kit-coral){background-color:transparent}
-:root[data-marks="off"] ::highlight(kit-pink){background-color:transparent}
-:root[data-marks="off"] ::highlight(kit-purple){background-color:transparent}
-:root[data-marks="off"] ::highlight(kit-blue){background-color:transparent}
-:root[data-marks="off"] ::highlight(kit-cyan){background-color:transparent}
-:root[data-marks="off"] ::highlight(kit-mint){background-color:transparent}
-:root[data-marks="off"] ::highlight(kit-lime){background-color:transparent}
-:root[data-marks="off"] ::highlight(kit-slate){background-color:transparent}
-:root[data-marks="off"] ::highlight(kit-note){text-decoration-line:none}
-:root[data-marks="off"] ::highlight(kit-innotes){text-decoration-line:none}
+/* "Hide on the page": the text is clean to read, the list still has them all. (The marks in the text: ../markRules.ts.) */
 :root[data-marks="off"] .rd-studio .minimap .dot{display:none}

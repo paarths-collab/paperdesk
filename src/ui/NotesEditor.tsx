@@ -14,7 +14,8 @@ import { cleanHref, countWords, docToMarkdown, docToText, isEmptyDoc, markdownTo
 import { createAutosave, type SaveStatus } from "../lib/notesAutosave";
 import { forgetUnsaved, keepUnsaved, unsavedFor } from "../lib/unsavedNotes";
 import { getDoc, getNote, getSettings, listHighlights, saveNote, setNoteTags } from "./notesDeps";
-import { Collapsible, CollapsibleContent, CollapsibleSummary, QuoteCard, canMove, insertCollapsible, moveBlock, quoteAttrs, slashMatch, type SlashMatch } from "./notesNodes";
+import { Collapsible, CollapsibleContent, CollapsibleSummary, QuoteCard, canMove, insertCollapsible, moveBlock, slashMatch, type SlashMatch } from "./notesNodes";
+import { quoteAttrs } from "./quoteCard";
 import {
   AWAY_NOTE, DRAFT_ACTION, LANGUAGES, NOTE_COMMANDS, ONLY_SELECTION, SELECTION_ACTIONS, aiProblem, articleFor, buildRequest, cardsAsHighlights, fromHighlights, isAbort, parseTitleTags, withoutQuotesFrom,
   type AiContextPart, type NoteAiAction, type NoteAiId,

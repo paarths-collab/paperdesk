@@ -29,6 +29,9 @@ export function errorCode(err: unknown): ReaderErrorCode | null {
   return codeOf(err);
 }
 
+/** A part of the app that is loaded when it is needed didn't come: no connection, or a newer version has replaced it. */
+const PART_MISSING = /dynamically imported module|importing a module script|unable to preload css/i;
+
 const isSentence = (m: string) => m.length >= 20 && m.length <= 400 && /\s/.test(m) && /[.!?…)]$/.test(m) && !/^(?:[A-Z][a-z]+)?Error\b|\b(?:undefined|null|NaN)\b|at \S+:\d+/.test(m);
 
 /** A plain-English sentence for any error. */
@@ -42,5 +45,6 @@ export function messageFor(err: unknown): string {
   }
   if ((err as { name?: string } | null)?.name === "QuotaExceededError") return ERROR_MESSAGES.quota;
   const m = err instanceof Error ? err.message : typeof err === "string" ? err : "";
+  if (PART_MISSING.test(m)) return "A part of Paperdesk couldn’t be loaded. Check your connection, reload the page, then try again.";
   return m || "Something went wrong. Please try again.";
 }

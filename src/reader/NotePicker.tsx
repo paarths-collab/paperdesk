@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import type { Doc, Highlight, Note } from "../lib/types";
 import { getNote, listNotes, newNote, saveNote } from "../lib/repo";
 import { docToText, quotesInDoc, titleFromText } from "../lib/notesMarkdown";
-import { quoteAttrs } from "../ui/notesNodes";
+import { quoteAttrs } from "../ui/quoteCard";
 import { trapTab } from "../ui/focusTrap";
 import { short } from "./kit";
 import { Icon } from "./shared";

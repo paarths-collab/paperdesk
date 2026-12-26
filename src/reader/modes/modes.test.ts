@@ -1,26 +1,18 @@
-// The colours of the reading aids are written out in modes.css for every page colour, so they are checked for every
-// one: what is marked can be read and seen, and what is dimmed can still be found. Ratios are WCAG 2.
+// The colours of the reading aids are written out for every page colour (markRules.ts, modes.css), so they are checked
+// for every one: what is marked can be read and seen, and what is dimmed can still be found. Ratios are WCAG 2.
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { HL_COLORS, HL_PAGES, hlTone } from "../../lib/palette";
 import { VIEW_TONES } from "../appearance";
+import { markRules } from "../markRules";
 
 const css = readFileSync(new URL("./modes.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 const rules = [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map(([, selector, body]) => ({ selector: selector.trim(), body }));
 type RGB = [number, number, number];
 
-/** What ::highlight(name) gets on this page colour, as the browser works it out: the more exact rule wins, then the later one. */
-function drawn(name: string, theme: string, contrast = "normal"): string {
-  let best = -1, value = "";
-  for (const { selector, body } of rules) {
-    if (!selector.endsWith(`::highlight(${name})`) || !/data-(theme|contrast)/.test(selector)) continue;
-    const themes = [...selector.matchAll(/data-theme="(\w+)"/g)].map((m) => m[1]), strength = /data-contrast="(\w+)"/.exec(selector)?.[1];
-    if ((themes.length && !themes.includes(theme)) || (strength && strength !== contrast)) continue;
-    const weight = +!!themes.length + +!!strength;
-    if (weight >= best) { best = weight; value = body; }
-  }
-  return value;
-}
+/** What ::highlight(name) gets on this page colour. */
+const drawn = (name: string, theme: string, contrast = "normal"): string =>
+  markRules(theme, { strong: contrast === "strong" }).split(`::highlight(${name}){`)[1].split("}")[0];
 const hex = (s: string): RGB => (s.length === 4 ? [1, 2, 3].map((i) => parseInt(s[i] + s[i], 16)) : [1, 3, 5].map((i) => parseInt(s.slice(i, i + 2), 16))) as RGB;
 const mix = (a: RGB, b: RGB, share: number) => a.map((v, i) => v * share + b[i] * (1 - share)) as RGB;
 const tint = (body: string) => { const [r, g, b, a] = /rgba\(([\d.,]+)\)/.exec(body)![1].split(",").map(Number); return { ink: [r, g, b] as RGB, share: a }; };

@@ -112,7 +112,7 @@ export function SidePanel(p: Props) {
       </div>
       {[...mounted].map((t) => (
         <div key={t} className={`rp-body rp-body-${t}`} role="tabpanel" id={`rp-panel-${t}`} aria-labelledby={`rp-tab-${t}`} hidden={tab !== t} tabIndex={t === "notepad" ? undefined : 0}>
-          {t === "notepad" && <NotepadTab ref={p.notepadRef} doc={p.doc} highlights={highlights} toast={p.toast} />}
+          {t === "notepad" && <NotepadTab ref={p.notepadRef} doc={p.doc} highlights={highlights} shown={p.active && tab === "notepad"} toast={p.toast} />}
           {t === "highlights" && <HighlightsTab quoted={p.quoted} meta={p.meta} onJump={p.onJump} toNotepad={p.toNotepad} onSearch={search} />}
           {t === "ask" && (
             <AskTab

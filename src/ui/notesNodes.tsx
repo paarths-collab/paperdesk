@@ -6,26 +6,15 @@ import { TextSelection, type EditorState } from "@tiptap/pm/state";
 import type { Node as PMNodeType } from "@tiptap/pm/model";
 import type { Highlight } from "../lib/types";
 import { quoteHref } from "../lib/notesMarkdown";
-import { HL_COLORS, canonColor } from "../lib/palette";
 import { listHighlights, useLive } from "./notesDeps";
+import { cardColor } from "./quoteCard";
 
 // ── Quote card ──
-/** The card's attributes, also what insertQuote builds from a highlight. */
-export function quoteAttrs(h: Highlight, source?: { title: string; docId: string }) {
-  return { highlightId: h.id, docId: source?.docId || h.docId, color: canonColor(h.color || "yellow"), text: h.text || "", note: (h.note || "").trim(), title: source?.title || "" };
-}
-
 const dataAttr = (name: string, fallback = "") => ({
   default: fallback,
   parseHTML: (el: HTMLElement) => el.getAttribute(`data-${name}`) ?? fallback,
   renderHTML: (attrs: Record<string, unknown>) => ({ [`data-${name}`]: String(attrs[name === "highlight-id" ? "highlightId" : name === "doc-id" ? "docId" : name] ?? "") }),
 });
-
-/** The swatch of a highlight, as a CSS variable so it follows the page colour when that changes. */
-export function cardColor(color: string): string {
-  const id = canonColor(color);
-  return `var(--sw-${HL_COLORS.some((c) => c.id === id) ? id : "yellow"})`;
-}
 
 function QuoteCardView({ node, selected }: NodeViewProps) {
   const a = node.attrs as { highlightId: string; docId: string; color: string; text: string; note: string; title: string };

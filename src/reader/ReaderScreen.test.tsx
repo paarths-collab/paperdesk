@@ -47,7 +47,6 @@ vi.mock("../ui/NotesEditor", async () => {
     },
   };
 });
-vi.mock("../ui/notesNodes", () => ({ quoteAttrs: (h: Highlight, s?: { title: string; docId: string }) => ({ highlightId: h.id, docId: s?.docId || h.docId, color: h.color, text: h.text, note: h.note, title: s?.title || "" }) }));
 // AI (builder F): askAi and friends, coded to the contract.
 const ai = vi.hoisted(() => {
   class AiError extends Error {
@@ -292,7 +291,7 @@ describe("ReaderScreen", () => {
   it("mounts and unmounts cleanly under StrictMode", async () => {
     await render(<StrictMode><ReaderScreen docId="d1" /></StrictMode>);
     expect(document.querySelectorAll(".kit-toolbar").length).toBe(1);
-    expect(document.head.querySelectorAll("style[data-kit]").length).toBe(1);
+    expect([...document.head.querySelectorAll<HTMLElement>("style[data-kit]")].map((s) => s.dataset.kit).sort()).toEqual(["marks", "reader"]); // one of each
     await unmount();
     expect(document.querySelectorAll(".kit-toolbar, .kit-pop, .kit-toast").length).toBe(0);
     expect(document.head.querySelectorAll("style[data-kit]").length).toBe(0);

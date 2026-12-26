@@ -21,4 +21,10 @@ describe("messageFor", () => {
     expect(messageFor(new ReaderError("no-article", ""))).toBe(ERROR_MESSAGES["no-article"]);
     expect(messageFor(new ReaderError("network", "Cannot read properties of undefined."))).toBe(ERROR_MESSAGES.network);
   });
+
+  it("says plainly that a part of the app didn't come", () => {
+    for (const m of ["Failed to fetch dynamically imported module: https://x.test/assets/article-1.js", "error loading dynamically imported module: https://x.test/a.js", "Importing a module script failed."])
+      expect(messageFor(new TypeError(m)), m).toMatch(/^A part of Paperdesk couldn’t be loaded\. /);
+    expect(messageFor(new TypeError("Failed to fetch"))).toBe("Failed to fetch"); // another kind of trouble
+  });
 });

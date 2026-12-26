@@ -1,48 +1,15 @@
 /* The reading aids on the page: dynamic highlighting, spotlight, bold beginnings, ruler, finger tracking.
-   ::highlight() can't use variables in every browser, so its colours are written out for each page colour:
-   the ink at 10–16% for what is being read and a little more under the finger (grey, so it is never taken for one of
-   the person's own highlights), and dimmed text at about 3.2:1. modes.test.ts checks them.
+   What is drawn on the text has its colours for each page colour in ../markRules.ts, not here: a rule that asks for the
+   page colour in front of ::highlight() makes every change of the page slow. modes.test.ts checks the colours.
    They are for the screen only: on paper everything is printed as it was written. */
 @media screen{
-/* ── What is being read, and what the finger is on ── */
-:is([data-theme="white"],[data-theme="paper"]) ::highlight(kit-guide){background-color:rgba(26,27,25,.1)}
-:is([data-theme="white"],[data-theme="paper"]) ::highlight(kit-finger){background-color:rgba(26,27,25,.17)}
-:is([data-theme="cream"],[data-theme="amber"]) ::highlight(kit-guide){background-color:rgba(51,40,15,.12)}
-:is([data-theme="cream"],[data-theme="amber"]) ::highlight(kit-finger){background-color:rgba(51,40,15,.19)}
-:is([data-theme="gray"],[data-theme="black"],[data-theme="night"],[data-theme="dusk"]) ::highlight(kit-guide){background-color:rgba(236,238,240,.16)}
-:is([data-theme="gray"],[data-theme="black"],[data-theme="night"],[data-theme="dusk"]) ::highlight(kit-finger){background-color:rgba(236,238,240,.24)}
-[data-theme="ember"] ::highlight(kit-guide){background-color:rgba(233,201,151,.16)}
-[data-theme="ember"] ::highlight(kit-finger){background-color:rgba(233,201,151,.24)}
+/* ── What is being read ── */
 /* Without soft tints (high contrast, few colours) a line under the words does it. */
 @media (prefers-contrast:more),(forced-colors:active){::highlight(kit-guide){text-decoration:underline;text-decoration-thickness:2px;text-underline-offset:.3em}}
 /* The sentence is marked while listening, so its paragraph needn't be. */
 :is([data-modes~="guide"],[data-modes~="spotlight"]) .rd-pocket .kit-reading{background:none;box-shadow:none}
 
 /* ── Spotlight ── */
-[data-theme="white"] ::highlight(kit-dim){color:#8f908f}
-[data-theme="paper"] ::highlight(kit-dim){color:#8a8a88}
-[data-theme="cream"] ::highlight(kit-dim){color:#8e887a}
-[data-theme="amber"] ::highlight(kit-dim){color:#8c8068}
-[data-theme="gray"] ::highlight(kit-dim){color:#8a8d93}
-[data-theme="black"] ::highlight(kit-dim){color:#636461}
-[data-theme="night"] ::highlight(kit-dim){color:#656764}
-[data-theme="dusk"] ::highlight(kit-dim){color:#6a6c78}
-[data-theme="ember"] ::highlight(kit-dim){color:#756348}
-/* Stronger contrast asked for: then the dimmed text is stronger too. */
-[data-contrast="strong"] ::highlight(kit-dim){color:#6b675e}
-[data-contrast="strong"]:is([data-theme="black"],[data-theme="night"],[data-theme="dusk"]) ::highlight(kit-dim){color:#868789}
-[data-contrast="strong"][data-theme="gray"] ::highlight(kit-dim){color:#abacb0}
-[data-contrast="strong"][data-theme="ember"] ::highlight(kit-dim){color:#907d64}
-/* The person's own highlights step back with their words: the page colour at 60% over them. */
-[data-theme="white"] ::highlight(kit-veil){background-color:rgba(255,255,255,.6)}
-[data-theme="paper"] ::highlight(kit-veil){background-color:rgba(247,247,245,.6)}
-[data-theme="cream"] ::highlight(kit-veil){background-color:rgba(250,244,228,.6)}
-[data-theme="amber"] ::highlight(kit-veil){background-color:rgba(244,232,208,.6)}
-[data-theme="gray"] ::highlight(kit-veil){background-color:rgba(59,62,71,.6)}
-[data-theme="black"] ::highlight(kit-veil){background-color:rgba(14,15,14,.6)}
-[data-theme="night"] ::highlight(kit-veil){background-color:rgba(19,21,20,.6)}
-[data-theme="dusk"] ::highlight(kit-veil){background-color:rgba(27,29,43,.6)}
-[data-theme="ember"] ::highlight(kit-veil){background-color:rgba(26,18,10,.6)}
 /* The signs in front of a heading or a list item belong to their words. */
 [data-dimmed] .rd .article-body li:not(.kit-lit)::marker,[data-dimmed] .rd .article-body h2:not(.kit-lit)::before{color:color-mix(in srgb,var(--accent) 35%,var(--bg))}
 /* Pictures, tables and the title fade as a whole, and come back when they are pointed at or tapped. What is grey to

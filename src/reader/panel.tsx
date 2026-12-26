@@ -183,8 +183,9 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
     const vv = window.visualViewport;
     const sync = () => {
       if (!vv) return;
-      html.style.setProperty("--vv-h", `${Math.round(vv.height)}px`);
-      html.style.setProperty("--vv-top", `${Math.round(vv.offsetTop)}px`);
+      const { height, offsetTop } = vv; // both first: asking after writing makes the browser go through the whole page once more
+      html.style.setProperty("--vv-h", `${Math.round(height)}px`);
+      html.style.setProperty("--vv-top", `${Math.round(offsetTop)}px`);
     };
     sync();
     vv?.addEventListener("resize", sync);

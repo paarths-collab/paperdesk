@@ -9,11 +9,12 @@
    engine adds to the page (listeners, observers, timers, elements, its <style>) is removed by
    api.destroy(), so React can mount and unmount it freely. Types: kit.d.ts. */
 
-import { HL_COLORS, HL_PAGES, canonColor, hlTone, validColors } from "../lib/palette";
+import { HL_COLORS, canonColor, validColors } from "../lib/palette";
 import { commandFor, keyFor, keyLabel, pressed } from "../lib/commands";
 import { DEFAULT_MEANINGS, colorName, labelOf, shortLabelOf } from "../lib/meanings";
 import { firstWhere } from "../lib/values";
 import { makeNarrator, pieces, readingBlocks } from "./narrator";
+import { keepMarkRules } from "./markRules";
 import { fitParts } from "./parts";
 export { pieces, readingBlocks };
 
@@ -191,12 +192,9 @@ const BASE_CSS = `
 .kit-chart .axis{fill:var(--muted)}
 .kit-chart-empty{margin:0;color:var(--muted);font:14px/1.45 var(--ui-font)}
 `;
-// Highlighters: the hues and their strength on every page colour live in lib/palette.ts.
+// Highlighters: the hues and their strength on every page colour live in lib/palette.ts, their rules in markRules.ts.
 const isColor = (id) => HL_COLORS.some((x) => x.id === canonColor(id));
 export { colorName };
-// Plain values, not variables: ::highlight() does not read custom properties in every browser.
-export const PALETTE_CSS = Object.keys(HL_PAGES)
-  .flatMap((t) => HL_COLORS.map(({ id }) => `[data-theme="${t}"] ::highlight(kit-${id}){background-color:${hlTone(t, id).fill}}`)).join("\n");
 
 // ── Charts ────────────────────────────────────────────────────────────
 export function tableData(table) {
@@ -274,8 +272,9 @@ export function create(opts) {
   const frame = (fn) => { const id = raf(() => { frames.delete(id); if (!dead) fn(); }); frames.add(id); return id; };
   const style = doc.createElement("style");
   style.dataset.kit = "reader";
-  style.textContent = BASE_CSS + PALETTE_CSS;
+  style.textContent = BASE_CSS;
   doc.head.prepend(style);
+  offs.push(keepMarkRules(doc));
 
   // ── Toast ──
   let toastEl = null, toastTimer = 0, warnUntil = 0;

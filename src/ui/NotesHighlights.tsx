@@ -5,7 +5,7 @@ import type { Doc, Highlight } from "../lib/types";
 import { docToText, quoteHref, quotesInDoc, titleFromText } from "../lib/notesMarkdown";
 import { allHighlights, listDocs, newNote, saveNote, useLive } from "./notesDeps";
 import { HL_COLORS, canonColor } from "../lib/palette";
-import { cardColor, quoteAttrs } from "./notesNodes";
+import { cardColor, quoteAttrs } from "./quoteCard";
 import { useAiOn } from "./NotesAiUi";
 import { hrefFor, navigate } from "./router";
 import { toast } from "./toast";
