@@ -430,6 +430,13 @@ describe("written in from elsewhere, or by a newer Paperdesk", () => {
     expect(el.contains(document.activeElement)).toBe(true);
   });
 
+  it("leaves a kept copy whose words are not stored when the note is opened", async () => {
+    localStorage.setItem("reader:unsaved-note:n5", JSON.stringify({ doc: { type: "doc", content: [para("Garden"), para("beans")] }, text: "Garden\nbeans", quotes: [], at: 5 }));
+    await render(shown(at(6, "Garden", "peas"), createRef<NotesEditorHandle>()));
+    expect(localStorage.getItem("reader:unsaved-note:n5")).toContain("beans");
+    localStorage.clear();
+  });
+
   it("goes on in the recovered note once nothing typed is waiting, under a name that says so", async () => {
     const moved = vi.fn();
     vi.mocked(deps.saveNote).mockImplementation(async (d) => makeNote({ ...(d as object), id: "other", title: "Recovered: Garden", updatedAt: 3 }));

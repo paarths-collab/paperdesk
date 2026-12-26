@@ -42,10 +42,10 @@ export function keptIds(): string[] {
  * The kept copy for this note, if it is newer than what the database holds. An older one is removed when the
  * stored text has its words; else it stays, and rescueUnsaved (noteAdd.ts) makes a note of it.
  */
-export function unsavedFor(id: string, savedAt: number, storedText?: string): UnsavedNote | null {
+export function unsavedFor(id: string, savedAt: number, storedText: string): UnsavedNote | null {
   const v = readUnsaved(id);
   if (!v || v.at > savedAt) return v;
-  if (storedText === undefined || storedText.includes(v.text.trim())) forgetUnsaved(id);
+  if (storedText.includes(v.text.trim())) forgetUnsaved(id);
   return null;
 }
 

@@ -125,7 +125,7 @@ export function NotesEditor(props: {
 }) {
   const { note } = props;
   // Text from an earlier visit that never reached the database comes back first.
-  const restored = useMemo(() => unsavedFor(note.id, note.updatedAt), [note.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  const restored = useMemo(() => unsavedFor(note.id, note.updatedAt, note.text), [note.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const latest = useRef<Content>({ ...(restored ?? { doc: note.doc, text: note.text, quotes: note.quotes || [] }), at: restored?.at ?? 0 });
   // Copies kept from then on are this editor's own, so a later save of its words makes them needless.
   const since = useRef(restored?.at ?? Date.now());
