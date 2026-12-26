@@ -2,7 +2,7 @@
 // progress and "finished" through the repo. Changes from other tabs and devices arrive through useLive.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Doc, Highlight, Layouts, Position, Settings } from "../lib/types";
-import { deviceName, getDoc, getPosition, getSettings, listHighlights, markOpened, putHighlight, quotedHighlightIds, removeHighlight, setPosition, setSettings, updateDoc } from "../lib/repo";
+import { deviceName, getDoc, getPosition, getSettings, listHighlights, markOpened, quotedHighlightIds, setPosition, setSettings, updateDoc } from "../lib/repo";
 import { useLive } from "../lib/useLive";
 import { sanitizeArticle } from "../lib/extract/index";
 import { applyAppearance, mirrorAppearance, pickLook } from "./appearance";
@@ -17,6 +17,9 @@ import { isCommand } from "../lib/commands";
 import type { Visit } from "../lib/presets";
 import { layoutsOf, sizeFor } from "./layouts";
 import { usePictures } from "./assets";
+import { dropHighlight, saveHighlight } from "./highlightSaves";
+import { errorCode } from "../ui/errors";
+import { BringBack, useInTrash } from "../ui/BringBack";
 import "./reader.css";
 
 /** iPadOS briefly reports wrong sizes while switching apps: the layout follows a new size only after it has held this long. */
@@ -210,7 +213,7 @@ export function ReaderScreen({ docId }: { docId: string }) {
     apiRef.current?.toast(msg.startsWith("Couldn") ? msg : `Couldn't save: ${msg}`, true);
   };
 
-  if (doc === "missing") return <Missing />;
+  if (doc === "missing") return <Missing docId={docId} />;
   if (!loaded || !highlights || !settings || position === undefined || !look) {
     return <div className="rd rd-loading" aria-busy="true"><p>Opening…</p></div>;
   }
@@ -254,7 +257,11 @@ export function ReaderScreen({ docId }: { docId: string }) {
     start,
     onHighlightsChange: (_list: Highlight[], op: HighlightOp) => {
       const h = { ...op.highlight, docId };
-      (op.type === "remove" ? removeHighlight(h.id) : putHighlight(h)).catch(warn);
+      if (op.type === "remove") dropHighlight(h.id).catch(warn);
+      else saveHighlight(h).catch((e) => {
+        if (errorCode(e) !== "quota") warn(e);
+        else apiRef.current?.toast("This highlight isn’t saved yet: the storage is full. Paperdesk keeps trying while it is open.", true);
+      });
     },
     onPosition: (p: SavedSpot & { progress: number }) => {
       const pos: Position = { docId, offset: p.offset, snippet: p.snippet, progress: p.progress, updatedAt: Date.now() };
@@ -330,13 +337,17 @@ function useElsewhere(docId: string, api: KitApi | null, saved: React.RefObject<
   );
 }
 
-function Missing() {
+function Missing({ docId }: { docId: string }) {
+  const removed = useInTrash(docId);
   return (
     <div className="rd rd-missing">
       <main>
         <h1>This isn’t in your library</h1>
-        <p>It may have been removed, or the link is wrong. Its highlights are kept, and come back if you add it again. If you’ve just saved it on another device, it opens here as soon as it has arrived.</p>
-        <a className="rd-btn" href={LIBRARY}>Back to the library</a>
+        {removed ? <>
+          <p>It is in Trash, with its highlights, flashcards and actions.</p>
+          <p><BringBack docId={docId} className="rd-btn" /></p>
+        </> : <p>It may have been removed, or the link is wrong. Its highlights are kept, and come back if you add it again. If you’ve just saved it on another device, it opens here as soon as it has arrived.</p>}
+        <a className={removed ? "rd-btn is-quiet" : "rd-btn"} href={LIBRARY}>Back to the library</a>
       </main>
     </div>
   );

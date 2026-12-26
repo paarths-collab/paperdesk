@@ -119,15 +119,9 @@ export function articleLink(s: string): boolean {
   }
 }
 
-/** Removing keeps highlights and notes: adding the same link or file again brings them back. */
-export function removeQuestion(d: Doc, highlights: number): string {
-  const q = `Remove “${d.title}” from your library?`;
-  if (!highlights) return q;
-  if (d.sourceKey.startsWith("url:")) return `${q} Your highlights and notes are kept: add the same link again and they come back.`;
-  if (d.sourceKey.startsWith("pdf:")) return `${q} Your highlights and notes are kept: upload the same PDF again and they come back.`;
-  if (d.sourceKey.startsWith("file:")) return `${q} Your highlights and notes are kept: upload the same file again and they come back.`;
-  return `${q} Its highlights and notes won’t come back if you add it again later.`;
-}
+/** Removing moves the item to Trash with everything made from it, and the question says so. */
+export const removeQuestion = (d: Doc): string =>
+  `Remove “${d.title}” from your library? It goes to Trash with its highlights, flashcards and actions. You can bring it back in Recovery.`;
 
 export function countLine(docs: Doc[]): string {
   const n = docs.length;

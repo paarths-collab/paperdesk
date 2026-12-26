@@ -9,7 +9,8 @@ import { parseHash } from "./router";
 import { KEYS } from "./prefs";
 import { toggleColor } from "../lib/palette";
 import { defaultPreferences } from "../lib/aiCatalog";
-import { byText, cleanup, click, makeDoc, render, SETTINGS, type as enter } from "./test-utils";
+import { byText, cleanup, click, flush, makeDoc, render, SETTINGS, type as enter } from "./test-utils";
+import { Toaster } from "./toast";
 
 beforeEach(() => {
   localStorage.clear();
@@ -24,7 +25,7 @@ describe("Settings", () => {
     vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { clicks.push(this); });
     const el = await render(<Settings route={parseHash("#/settings")} />);
     await click(byText(el, "button", "Export everything (JSON)"));
-    expect(deps.exportAll).toHaveBeenCalledTimes(1);
+    expect(deps.exportFiles).toHaveBeenCalledTimes(1);
     expect(URL.createObjectURL).toHaveBeenCalled();
     expect(clicks).toHaveLength(1);
     expect(clicks[0].download).toMatch(/^paperdesk-backup-\d{4}-\d\d-\d\d\.json$/);
@@ -44,6 +45,29 @@ describe("Settings", () => {
     Object.defineProperty(inputs[0], "files", { value: [file], configurable: true });
     await act(async () => { inputs[0].dispatchEvent(new Event("change", { bubbles: true })); });
     expect(deps.importAll).toHaveBeenCalledWith(file); // which looks into the file for what it is (exporter.test.ts)
+  });
+
+  it("says which files aren’t in the backup, only when there are some", async () => {
+    const el = await render(<Settings route={parseHash("#/settings?section=backup")} />);
+    expect(el.textContent).not.toContain("Keep your own copies");
+    cleanup();
+    vi.mocked(deps.filesSize).mockResolvedValue({ files: 3, bytes: 12 * 1024 * 1024 });
+    const full = await render(<Settings route={parseHash("#/settings?section=backup")} />);
+    expect(full.textContent).toContain("3 original files (12 MB) aren’t in it. Keep your own copies: larger pictures come from them.");
+  });
+
+  it("offers the look from the backup when it differs from one chosen here", async () => {
+    const look = { ...SETTINGS, size: 23 };
+    vi.mocked(deps.importAll).mockResolvedValue({ docs: 1, highlights: 0, notes: 0, inTrash: 2, look });
+    const el = await render(<><Settings route={parseHash("#/settings?section=backup")} /><Toaster /></>);
+    const input = el.querySelector<HTMLInputElement>('input[type="file"]')!;
+    Object.defineProperty(input, "files", { value: [new File(["{}"], "b.json")], configurable: true });
+    await act(async () => { input.dispatchEvent(new Event("change", { bubbles: true })); });
+    await flush();
+    expect(el.textContent).toContain("2 items in the file are in Trash here: bring them back in Recovery.");
+    await click(byText(el, "button", "Use the look from the backup"));
+    expect(deps.takeLook).toHaveBeenCalledWith(look);
+    expect(byText(el, "button", "Use the look from the backup")).toBeNull();
   });
 
   it("shows one group of sections at a time, and a section's link opens its group", async () => {

@@ -3,7 +3,7 @@ import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
 import { APART_FROM, EXCERPT } from "./content";
 import { db, setCurrentUser } from "./db";
-import { exportAll, importAll, snapshotFile } from "./exporter";
+import { exportAll, importAll, snapshotFiles } from "./exporter";
 import { getDoc, getPosition, listDocs, markOpened, moveDocs, removeDoc, saveDoc, searchAll, setPosition, updateDoc, type NewDoc } from "./repo";
 import { restoreSnapshot, restoreRevision, listRevisions, keepRevision, snapshotLibrary } from "./recovery";
 import { listTrash, restoreFromTrash } from "./trash";
@@ -86,7 +86,7 @@ describe("long texts", () => {
     expect(snap.size).toBeLessThan(long.length);
     await updateDoc(saved.id, { title: "Changed" });
     await saveDoc(item({ title: "Added since" }));
-    const downloaded = await file(await snapshotFile(snap.json));
+    const downloaded = await file((await snapshotFiles(snap.json))[0]);
     expect(await restoreSnapshot(snap.id)).toEqual({ restored: 1, trashed: 1 });
     expect(await getDoc(saved.id)).toMatchObject({ title: "A long book", text: long, html: `<p>${long}</p>` });
     // Nothing left to do the second time.

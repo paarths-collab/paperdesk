@@ -7,6 +7,7 @@ import type { Card, Highlight, Task } from "../../lib/types";
 import { useCommand } from "../reader";
 import { selectWords, showPart, type ShowOptions, type Shown } from "../test-reader";
 import { AfterHighlight } from "./AfterHighlight";
+import { saveHighlight } from "../highlightSaves";
 import { hideMarks } from "./hide";
 import { patient } from "./test-patient";
 
@@ -311,4 +312,16 @@ describe("what is said", () => {
     expect(s!.r.list).toHaveLength(1);
     put.mockRestore();
   });
+  it("makes nothing and doesn’t claim the highlight is there when the highlight itself can’t be stored; then both follow", async () => {
+    await show();
+    // As the reading screen does.
+    s!.api.on("op", ({ highlight }) => { void saveHighlight({ ...highlight, docId: "d1" }).catch(() => {}); });
+    const disk = vi.spyOn(db().highlights, "put").mockImplementation(() => { throw Object.assign(new Error("full"), { name: "QuotaExceededError" }); });
+    await mark("Attention works like a spotlight.", NEW);
+    expect(await cards()).toEqual([]);
+    expect(s!.toasts).toEqual([]);
+    disk.mockRestore();
+    await vi.waitFor(async () => expect(await cards()).toHaveLength(1), { timeout: 8000 });
+    expect(await db().highlights.count()).toBe(1);
+  }, 15_000);
 });

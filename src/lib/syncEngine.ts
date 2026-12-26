@@ -116,11 +116,11 @@ async function pull(d: ReaderDB, send: Transport) {
         const mine = normalizeRow(table, previous);
         const result = joinRows(table, mine, row, { base: base.base ?? usualBase(table, row), raw });
         joined = result.row;
-        if (result.lost === "theirs") await keepRevision(d, table, row, "sync-conflict");
+        if (result.lost === "theirs") await keepRevision(d, table, row, "sync-conflict", result.dropped);
         if (result.lost === "mine") {
           // The same long text on both sides needn't be stored again with the earlier version.
           const same = table === "docs" && mine.html === row.html && mine.text === row.text && row.html.length + row.text.length >= APART_FROM;
-          await keepRevision(d, table, same ? lightDoc(previous as Doc) : previous, "sync-conflict");
+          await keepRevision(d, table, same ? lightDoc(previous as Doc) : previous, "sync-conflict", result.dropped);
           // A conflicting note is also a visible, independent copy on both devices.
           if (table === "notes" && !mine.deleted && result.dropped.includes("doc")) {
             const copy = { ...mine, id: crypto.randomUUID(), docId: "", title: "Recovered: " + mine.title, updatedAt: Date.now() };

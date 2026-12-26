@@ -492,6 +492,17 @@ it.each(removals)("never lets a removal take rewritten words away unseen, when %
   }
 });
 
+it("tells Recovery only what was really lost, not what the other device simply changed", async () => {
+  await together();
+  await change(mac, "docs", { title: "From the laptop", done: true });
+  await new Promise(r => setTimeout(r, 5));
+  await change(phone, "docs", { title: "From the phone", summary: "New here" });
+  expect(await settle(mac, phone)).toBe(1);
+  const kept = [...await mac.revisions.toArray(), ...await phone.revisions.toArray()].filter(r => r.reason === "sync-conflict");
+  expect(kept.map(r => r.won)).toEqual([["title"]]);
+  for (const d of [mac, phone]) expect(await d.docs.get("d")).toMatchObject({ done: true, summary: "New here" });
+});
+
 it("keeps an item removed that was marked as finished elsewhere", async () => {
   await together();
   await change(mac, "docs", { deleted: true });

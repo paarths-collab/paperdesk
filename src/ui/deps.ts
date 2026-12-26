@@ -12,6 +12,7 @@ export {
   allHighlights,
   getSettings,
   setSettings,
+  takeLook,
   DEFAULT_SETTINGS,
   // Not in CONTRACTS.md: part C added these to offer copying a local-mode library into an account.
   // Folders ("projects").
@@ -43,7 +44,7 @@ export {
 } from "../lib/study";
 export { listHearts, setHeart } from "../lib/hearts";
 export { useLive } from "../lib/useLive";
-export { exportAll, exportNotesMarkdown, importAll } from "../lib/exporter";
+export { exportFiles, exportNotesMarkdown, importAll } from "../lib/exporter";
 export {
   fetchPage,
   extractArticle,

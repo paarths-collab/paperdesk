@@ -12,7 +12,7 @@ import { fold, searchWords } from "./search";
 import type { Doc, Folder, Highlight, Note, Position, Settings } from "./types";
 import { buildTree, checkFolderName, compareNames, subtree } from "./folders";
 import { defaultLayouts, presetLayout, BAR_CHOICES, PANEL_CHOICES, SIZES, TAB_IDS, PHONE_BAR_MAX } from "../reader/layouts";
-import { assertCurrentVersion, db, mapStorageError, notifyLocalWrite, outboxVersion, STUDY_TABLES, type ReaderDB, type StudyTable, type SyncTable, type Revision } from "./db";
+import { assertCurrentVersion, db, mapStorageError, notifyLocalWrite, outboxVersion, withRoom, STUDY_TABLES, type ReaderDB, type StudyTable, type SyncTable, type Revision } from "./db";
 import { keepRevision } from "./recovery";
 
 export type NewDoc = Omit<Doc, "id" | "folderId" | "addedAt" | "openedAt" | "progress" | "done" | "updatedAt" | "deleted"> & Partial<Pick<Doc, "id" | "folderId">>;
@@ -232,13 +232,13 @@ function mergeAi(base: Settings["ai"], patch: unknown): Settings["ai"] {
   };
 }
 
-/** Runs a write: maps a full disk to ReaderError("quota") and tells sync there's something to push. */
-export async function write<T>(fn: (d: ReaderDB) => Promise<T>): Promise<T> {
+/** Runs a write (one transaction): a full disk gets one more try with the reserve, then is a ReaderError("quota"). Tells sync there's something to push. */
+export async function write<T>(fn: (d: ReaderDB) => Promise<T>, spare = false): Promise<T> {
   let out: T;
   try {
     const d = db();
     assertCurrentVersion(d);
-    out = await fn(d);
+    out = spare ? await fn(d) : await withRoom(d, () => fn(d));
   } catch (e) {
     throw mapStorageError(e);
   }
@@ -515,7 +515,8 @@ export async function listHighlights(docId: string): Promise<Highlight[]> {
   return rows.filter((h) => !h.deleted).sort((a, b) => a.start - b.start || a.created - b.created);
 }
 
-export function putHighlight(h: Highlight): Promise<void> {
+/** `spare`: a try in the background, which gives up nothing kept back when the disk is full. */
+export function putHighlight(h: Highlight, opts: { spare?: boolean } = {}): Promise<void> {
   return write((d) =>
     d.transaction("rw", d.highlights, d.outbox, async () => {
       const old = await d.highlights.get(h.id);
@@ -526,6 +527,7 @@ export function putHighlight(h: Highlight): Promise<void> {
       await d.highlights.put(row);
       await queue(d, "highlights", row.id);
     }),
+    opts.spare,
   );
 }
 
@@ -620,6 +622,41 @@ const sharedOf = (s: Settings) => ({ meanings: s.meanings, goal: s.goal, recall:
 const sharedId = (key: string) => `library:settings:${key}`;
 /** What a shared setting is before anybody changes it. */
 export const usualShared = (key: string): unknown => (sharedOf(DEFAULT_SETTINGS) as Record<string, unknown>)[key];
+/** The part of the settings that is this device's own. What goes with the library, and the time of the row, are left out. */
+const ownOf = ({ meanings: _m, goal: _g, recall: _r, needs: _n, setupAt: _s, updatedAt: _u, ai: { share: _a, sort: _o, ...ai }, ...own }: Settings) => ({ ...own, ai });
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+const plain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
+
+/**
+ * A backup's settings brought into this device's, one value at a time: what still is as usual here is taken from
+ * the file, what the person changed here stays. `differs` when both were changed, to different things.
+ */
+function bringBack(here: unknown, file: unknown, usual: unknown): { value: unknown; differs: boolean } {
+  if (plain(here) && plain(file)) {
+    let differs = false;
+    const value = Object.fromEntries([...new Set([...Object.keys(here), ...Object.keys(file)])].map((k) => {
+      const one = bringBack(here[k], file[k], plain(usual) ? usual[k] : undefined);
+      differs ||= one.differs;
+      return [k, one.value];
+    }));
+    return { value, differs };
+  }
+  if (same(here, file) || same(file, usual)) return { value: here, differs: false };
+  return same(here, usual) ? { value: file, differs: false } : { value: here, differs: true };
+}
+
+/** This device takes the look a backup came with. What goes with the library, and what the AI may do, stays. */
+export function takeLook(look: Settings): Promise<void> {
+  return write((d) =>
+    d.transaction("rw", d.settings, d.outbox, async () => {
+      const row = await d.settings.get("me");
+      const cur = mergeSettings(DEFAULT_SETTINGS, row);
+      const { ai: _, ...own } = ownOf(mergeSettings(DEFAULT_SETTINGS, look));
+      await d.settings.put({ ...cur, ...own, updatedAt: stamp(row?.updatedAt), key: "me" });
+      await queue(d, "settings", "me");
+    }),
+  );
+}
 const readSettings = async (d: ReaderDB): Promise<Settings> => {
   const [row, kept] = await Promise.all([d.settings.get("me"), d.kept.bulkGet(SHARED.map(sharedId))]), own = mergeSettings(DEFAULT_SETTINGS, row);
   const { privacy, ...shared } = Object.fromEntries(kept.flatMap((k) => (k && !k.deleted ? [[k.key, k.data]] : [])));
@@ -643,8 +680,12 @@ export function setSettings(patch: Partial<Settings>): Promise<Settings> {
         layouts: p.layouts && cur.layouts ? Object.fromEntries(SIZES.map((k) => [k, { ...cur.layouts![k], ...obj(obj(p.layouts)[k]) }])) : cur.layouts,
         updatedAt: stamp(row?.updatedAt),
       });
-      await d.settings.put({ ...merged, key: "me" });
-      await queue(d, "settings", "me");
+      // Only a change of this device's own settings writes its row: a choice that goes with the library has its own.
+      const changed = !same(ownOf(cur), ownOf(merged));
+      if (changed) {
+        await d.settings.put({ ...merged, key: "me" });
+        await queue(d, "settings", "me");
+      } else merged.updatedAt = cur.updatedAt;
       const was = sharedOf(cur), now = sharedOf(merged);
       for (const k of SHARED) {
         if (JSON.stringify(was[k]) === JSON.stringify(now[k])) continue;
@@ -824,10 +865,17 @@ export const restoreNote = (id: string) => patchNote(id, { deleted: false }, { d
  * Merges rows into the current database: a row is written when it is new or its updatedAt is newer.
  * Written rows keep their updatedAt and are queued for sync. Used by the importers. Counts only live rows.
  */
-export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positions: Position[]; settings: Settings | null; folders?: Folder[]; notes?: Note[]; revisions?: Revision[] } & { [T in StudyTable]?: StudyRows[T][] }): Promise<{ docs: number; highlights: number; notes: number }> {
+export interface Merged {
+  docs: number; highlights: number; notes: number;
+  /** Items the file has that are in Trash here, and so stayed there. */
+  inTrash?: number;
+  /** The file's settings, when its look differs from one the person chose here. */
+  look?: Settings;
+}
+export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positions: Position[]; settings: Settings | null; folders?: Folder[]; notes?: Note[]; revisions?: Revision[] } & { [T in StudyTable]?: StudyRows[T][] }): Promise<Merged> {
   return write((d) =>
     d.transaction("rw", [d.docs, d.contents, d.folders, d.highlights, d.positions, d.settings, d.notes, d.outbox, d.meta, d.revisions, ...STUDY_TABLES.map((t) => d[t])], async () => {
-      let docs = 0, highlights = 0, notes = 0, docChanged = false;
+      let docs = 0, highlights = 0, notes = 0, inTrash = 0, docChanged = false, look: Settings | undefined;
       for (const raw of input.folders || []) {
         const x = normalizeFolder(raw);
         if (!x.id) continue;
@@ -841,7 +889,10 @@ export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positio
         delete x.apart; // a file holds whole items; only this device's own rows point to a text kept apart
         if (!x.id) continue;
         const old = await d.docs.get(x.id);
-        if (old && old.updatedAt >= x.updatedAt) continue;
+        if (old && old.updatedAt >= x.updatedAt) {
+          if (old.deleted && !x.deleted) inTrash++;
+          continue;
+        }
         await putDoc(d, withReading(old ? keepUnsaid("docs", x, old, raw) : x, await d.positions.get(x.id)));
         await queue(d, "docs", x.id);
         docChanged = true;
@@ -869,10 +920,17 @@ export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positio
       if (input.settings) {
         const x = mergeSettings(DEFAULT_SETTINGS, input.settings);
         const old = await d.settings.get("me");
-        if (!old || old.updatedAt < x.updatedAt) {
-          await d.settings.put({ ...x, key: "me" });
+        const here = mergeSettings(DEFAULT_SETTINGS, old);
+        // The time of a row says nothing here: a browser that was only just set up would always be the newer one.
+        const { updatedAt: _, ...file } = x, { updatedAt: __, ...mine } = here, { updatedAt: ___, ...usual } = DEFAULT_SETTINGS;
+        const back = bringBack(mine, file, usual);
+        if (!old || !same(back.value, mine)) {
+          const updatedAt = same(back.value, file) ? Math.max(x.updatedAt, here.updatedAt) : stamp(old?.updatedAt);
+          await d.settings.put({ ...(back.value as Omit<Settings, "updatedAt">), updatedAt, key: "me" });
           await queue(d, "settings", "me");
         }
+        const { ai: _a, ...fileLook } = ownOf(x), { ai: _b, ...hereLook } = ownOf(here), { ai: _c, ...usualLook } = ownOf(DEFAULT_SETTINGS);
+        if (bringBack(hereLook, fileLook, usualLook).differs) look = x;
       }
       for (const raw of input.notes || []) {
         const x = normalizeNote(raw);
@@ -895,7 +953,7 @@ export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positio
         }
       }
       for (const revision of input.revisions || []) if (!await d.revisions.get(revision.id)) await d.revisions.put(revision);
-      return { docs, highlights, notes };
+      return { docs, highlights, notes, ...(inTrash ? { inTrash } : {}), ...(look ? { look } : {}) };
     }),
   );
 }

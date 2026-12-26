@@ -1,6 +1,6 @@
 // The full backup download, and the reminder in the library when the last one is getting old.
 import { useEffect, useState } from "react";
-import { exportAll } from "./deps";
+import { exportFiles } from "./deps";
 import { downloadBlob, stamp } from "./download";
 import { messageFor } from "./errors";
 import { Icon } from "./icons";
@@ -24,12 +24,22 @@ export const ago = (t: number) => {
   return `${d} day${d === 1 ? "" : "s"} ago`;
 };
 
-/** Downloads everything as one file and remembers when. */
+/** Hands a backup to the browser: `name`.json, or one file for each part of a library too large for one. */
+export async function downloadFiles(files: Blob[], name: string): Promise<void> {
+  for (const [i, file] of files.entries()) {
+    downloadBlob(file, files.length > 1 ? `${name}-part-${i + 1}-of-${files.length}.json` : `${name}.json`);
+    // Browsers drop downloads that come all at once.
+    if (i + 1 < files.length) await new Promise((r) => setTimeout(r, 500));
+  }
+}
+
+/** Downloads everything and remembers when. */
 export async function downloadBackup(): Promise<void> {
-  downloadBlob(await exportAll(), `paperdesk-backup-${stamp()}.json`);
+  const files = await exportFiles();
+  await downloadFiles(files, `paperdesk-backup-${stamp()}`);
   markExported();
   window.dispatchEvent(new Event(EXPORTED));
-  toast("Backup downloaded");
+  toast(files.length > 1 ? `Your library is too large for one file, so it came in ${files.length} parts. Keep them all: each is imported like any backup.` : "Backup downloaded", files.length > 1);
 }
 
 /** When this browser last downloaded a full backup (0: never). */

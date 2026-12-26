@@ -8,8 +8,8 @@ import { toast } from "../toast";
 import { Row, Section, Switch } from "./parts";
 
 const MB = 1024 * 1024;
-const size = (bytes: number) => (bytes < MB ? "less than 1 MB" : `${Math.round(bytes / MB).toLocaleString()} MB`);
-const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
+export const size = (bytes: number) => (bytes < MB ? "less than 1 MB" : `${Math.round(bytes / MB).toLocaleString()} MB`);
+export const count = (n: number, one: string) => `${n.toLocaleString()} ${one}${n === 1 ? "" : "s"}`;
 const NOTHING: Kept = { items: 0, pictures: 0, bytes: 0, todo: 0, asked: 0 };
 
 /** Why no pictures come in at the moment. */

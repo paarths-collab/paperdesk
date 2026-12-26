@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperti
 import type { Doc } from "../lib/types";
 import { genreColor } from "../lib/palette";
 import { folderOfDoc, NO_FOLDER, pathLabel, subtree } from "../lib/folders";
-import { allHighlights, classify, GENRES, getDoc, listDocs, listNotes, longMatches, removeDoc, updateDoc, useLive } from "./deps";
+import { allHighlights, classify, GENRES, getDoc, listDocs, listNotes, longMatches, updateDoc, useLive } from "./deps";
 import { imageFor } from "./editions";
 import { Icon } from "./icons";
 import { toast } from "./toast";
@@ -18,6 +18,7 @@ import {
   countHighlights, kindLabel, lengthLabel, matchDoc, removeQuestion, sortDocs, statusOf,
   type Filters, type HlCount, type Piece,
 } from "./library-logic";
+import { removeItem } from "./removing";
 
 const SORTS: Filters["sort"][] = ["recent", "opened", "title", "progress", "length"];
 
@@ -201,10 +202,9 @@ export function Library({ route }: { route: Route }) {
   }
 
   async function remove(d: Doc) {
-    const n = counts.get(d.id)?.highlights || 0;
-    if (!confirm(removeQuestion(d, n))) return;
+    if (!confirm(removeQuestion(d))) return;
     setMenuFor(null);
-    try { await removeDoc(d.id); toast("Removed"); } catch (err) { toast(`Couldn’t remove it. ${messageFor(err)}`, true); }
+    await removeItem(d.id);
   }
 
   // AI manager: sort everything again, keeping the genre and tags the person chose (doc.userSet).

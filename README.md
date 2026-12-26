@@ -68,7 +68,7 @@ Notes need no article, account, network, API key or cloud database. Earlier note
 
 ## Protect your library
 
-Use **Settings → Backup and storage → Export everything (JSON)** regularly, or **Back up now** in the sidebar. Export includes articles, highlights, notes, Trash and versions; raw audio must be downloaded separately from Recovery. Import merges data and creates a safety snapshot first. The app retains up to five automatic local snapshots, subject to storage limits.
+Use **Settings → Backup and storage → Export everything (JSON)** regularly, or **Back up now** in the sidebar. Export includes articles, highlights, notes, Trash and versions; raw audio must be downloaded separately from Recovery. The original files you added (EPUB, PDF, Word) are not in it: keep your own copies, because larger pictures come from them. A library too large for one file comes out in several parts, each imported like any backup. Import merges data and creates a safety snapshot first. The app retains up to five automatic local snapshots, subject to storage limits; they hold no item texts, which stay with the items.
 
 **Automatic sync is optional.** Sync shares edits and deletions, including Trash. It cannot replace an independent backup. Browser data removal, private browsing cleanup, device loss, or a different browser profile can remove or hide your library. Persistent storage helps against browser eviction but is not a separate backup. Keep exported files outside the browser.
 
