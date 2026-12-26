@@ -3,19 +3,18 @@
 // id is added to the note's quotes (for the "In notes" marker).
 import { useEffect, useRef, useState } from "react";
 import type { Doc, Highlight, Note } from "../lib/types";
-import { getNote, listNotes, newNote, saveNote } from "../lib/repo";
-import { addBlocks, docToText, quotesInDoc, titleFromText } from "../lib/notesMarkdown";
+import { getNote, listNotes, newNote } from "../lib/repo";
+import { quotesInDoc, titleFromText } from "../lib/notesMarkdown";
+import { addToNote } from "../lib/noteAdd";
 import { quoteCards } from "../ui/quoteCard";
 import { trapTab } from "../ui/focusTrap";
 import { short } from "./kit";
 import { Icon } from "./shared";
 
 export async function sendToNote(noteId: string | null, h: Highlight, doc: { id: string; title: string }): Promise<Note | undefined> {
-  const base = noteId ? await getNote(noteId) : newNote();
-  if (!base) return undefined;
-  const next = addBlocks(base.doc, quoteCards([h], { title: doc.title || "Untitled", docId: doc.id }));
-  const text = docToText(next);
-  return saveNote({ id: base.id, title: base.title || titleFromText(text), doc: next, text, docId: base.docId, quotes: [...new Set([...base.quotes, ...quotesInDoc(next)])] });
+  const nodes = quoteCards([h], { title: doc.title || "Untitled", docId: doc.id });
+  return addToNote(noteId ?? "new", async () => (noteId ? getNote(noteId) : newNote()), nodes,
+    (n, next, text) => ({ title: n.title || titleFromText(text), quotes: [...new Set([...n.quotes, ...quotesInDoc(next)])] }));
 }
 
 export function NotePicker({ highlight, doc, onClose, toast }: { highlight: Highlight | null; doc: Doc; onClose(): void; toast(m: string): void }) {

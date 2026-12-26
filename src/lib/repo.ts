@@ -775,6 +775,12 @@ export async function getNote(id: string): Promise<Note | undefined> {
   return n && !n.deleted ? normalizeNote(n) : undefined;
 }
 
+/** The row of a note, also one in Trash, or undefined when there never was one. */
+export async function noteRow(id: string): Promise<Note | undefined> {
+  const n = await db().notes.get(id);
+  return n ? normalizeNote(n) : undefined;
+}
+
 /** The notepad of an article (the newest live one if two devices each made one offline), or undefined. */
 export async function getArticleNote(docId: string): Promise<Note | undefined> {
   if (!docId) return undefined;
