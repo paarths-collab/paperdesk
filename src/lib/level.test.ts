@@ -32,6 +32,14 @@ describe("how hard a passage is to read", () => {
     expect(level("HAMLET. Good night. I will go to bed now and rest.\nOPHELIA. Good night, my lord. Sleep well and do not fear.\nHAMLET. I will. The day was long and the night is short.\nOPHELIA. Then go. We will talk when the sun is up again.", "en")).toBeNull();
     expect(level("Die Bundesregierung will die Krankenversicherung reformieren. Der Gesundheitsminister stellte am Mittwoch einen Gesetzentwurf vor, der die Beiträge stabil halten soll. Die Opposition kritisierte die Vorschläge als unzureichend. Auch die Krankenkassen äußerten sich zurückhaltend und forderten zusätzliche Verhandlungen.", "de")).toBeNull();
   });
+  it("says nothing of a play with names in ordinary letters, or of an older Bible", () => {
+    const wilde = "Algernon. Did you hear what I was playing, Lane?\nLane. I didn’t think it polite to listen, sir.\nAlgernon. I’m sorry for that, for your sake. I don’t play accurately—any one can play accurately—but I play with wonderful expression. As far as the piano is concerned, sentiment is my forte.\nLane. Yes, sir.\nAlgernon. And, speaking of the science of Life, have you got the cucumber sandwiches cut for Lady Bracknell?\nLane. Yes, sir.";
+    const genesis = "In the beginning God created the heaven and the earth.\nAnd the earth was without form, and void; and darkness was upon the face of the deep. And the Spirit of God moved upon the face of the waters.\nAnd God said, Let there be light: and there was light.\nAnd God saw the light, that it was good: and God divided the light from the darkness.\nAnd God called the light Day, and the darkness he called Night. And the evening and the morning were the first day.";
+    expect(level(wilde, "en")).toBeNull();
+    expect(level(genesis, "en")).toBeNull();
+    // A novel's lines that open with "Mr." and a child's "And then" are neither.
+    expect(level("Mr. Brown had a dog. The dog was big and brown.\nMr. Brown took it to the park. They ran and ran.\nMr. Brown threw a ball. The dog ran after it.\nAnd then they went home. And then they had their tea. And then they went to bed and slept well all night.", "en")).toBe("easy");
+  });
   it("takes a very long text at once", () => {
     const from = performance.now();
     level(`${ORDINARY}\n`.repeat(20_000));

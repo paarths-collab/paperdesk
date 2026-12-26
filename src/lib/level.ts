@@ -17,7 +17,15 @@ const FEWEST_WORDS = 30, FEWEST_SENTENCES = 2;
 const EASY_BELOW = -0.5, LONG_SENTENCE = 25, LONG_SENTENCES_MOST = 0.1;
 /** Their everyday words are long, so counting letters says nothing. */
 const COMPOUNDS = /^(?:de|nl|af|fi|et|hu|sv|da|no|nb|nn|is|tr)\b/i;
-const OLD_ENGLISH = /(?<![\p{L}])(?:thou|thee|thy|thine|hath|doth|hast|dost|wherefore|perchance|['’]tis|['’]twas|o['’]er|e['’]en)(?![\p{L}])/giu;
+const OLD_ENGLISH = /(?<![\p{L}])(?:thou|thee|thy|thine|hath|doth|hast|dost|saith|begat|unto|shalt|verily|wherefore|perchance|['’]tis|['’]twas|o['’]er|e['’]en)(?![\p{L}])/giu;
+/** Older Bibles begin sentence after sentence with "And"; a few words of theirs beside that tell them apart. */
+const AND_FIRST = /(?:^|[.!?]["'”’)\]]*\s+)(?:\d+(?::\d+)?\s+)?And\b/gmu;
+const AND_SHARE = 0.3, AND_FEWEST = 3;
+const SCRIPTURE = /(?<![\p{L}])(?:ye|yea|behold|upon the face of|came to pass|thereof|wherein|whither|brethren|firmament)(?![\p{L}])/iu;
+/** A name at the start of a line, in ordinary letters, as many plays are printed: "Algernon. Did you hear?" */
+const NAMED = /^\s*((?:(?:Mr|Mrs|Ms|Dr|St|Rev)\.\s)?\p{Lu}[\p{L}’'-]+(?:\s\p{Lu}[\p{L}’'-]*){0,2})[.:](?:\s|$)/u;
+/** "Mr. Bennet replied" opens a line of a novel, not a speech. */
+const TITLES = /^(?:Mr|Mrs|Ms|Dr|St|Rev|Prof|Fig)$/;
 /** A speaker's name in capitals before what they say. */
 const SPEAKER = /^\s*\p{Lu}{2,}(?:[ '’-]\p{Lu}+)*[.:](?:\s|$)/u;
 
@@ -28,6 +36,11 @@ function cannotTell(part: string): boolean {
   const open = lines.filter((l) => l.length < 80 && !/[.!?…।]["'”’»)\]]*\s*$/.test(l)).length;
   if (open >= 4 && open > lines.length / 2) return true;
   if (lines.filter((l) => SPEAKER.test(l)).length >= 3) return true;
+  const names = lines.flatMap((l) => { const name = NAMED.exec(l)?.[1]; return name && !TITLES.test(name) ? [name] : []; });
+  // One of them comes back, as speakers do.
+  if (names.length >= 3 && new Set(names).size < names.length) return true;
+  const ands = part.match(AND_FIRST)?.length ?? 0;
+  if (ands >= AND_FEWEST && SCRIPTURE.test(part) && ands >= (part.match(/[.!?](?=\s|$)/g)?.length ?? 0) * AND_SHARE) return true;
   return (part.match(OLD_ENGLISH)?.length ?? 0) >= Math.max(2, part.length / 3000);
 }
 
