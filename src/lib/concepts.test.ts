@@ -59,8 +59,14 @@ describe("the map", () => {
     expect(hidden.hidden).toEqual([{ key: "focus", name: "focus" }]);
     expect(hidden.byItem.get("a") ?? []).toEqual([]);
   });
-  it("comes to an end when joins go round in a circle", () => {
-    expect(resolve("a", new Map([["a", { into: "b" }], ["b", { into: "a" }]]))).toBe("b");
+  it("joins them all into one when joins go round in a circle", () => {
+    const two = new Map([["a", { into: "b" }], ["b", { into: "a" }]]);
+    expect(["a", "b"].map((k) => resolve(k, two))).toEqual(["a", "a"]);
+    const three = new Map([["c", { into: "a" }], ["a", { into: "b" }], ["b", { into: "c" }], ["d", { into: "b" }]]);
+    expect(["a", "b", "c", "d"].map((k) => resolve(k, three))).toEqual(["a", "a", "a", "a"]);
+    // As after two devices each joined the other way: one idea with both items, not two that swapped names.
+    const g = buildGraph({ ...library({ items: [item("x", ["focus"]), item("y", ["attention"])] }), edits: new Map([["focus", { into: "attention" }], ["attention", { into: "focus" }]]) });
+    expect([...g.ideas.values()].map((c) => [c.key, c.name, c.items])).toEqual([["attention", "attention", ["x", "y"]]]);
   });
   it("forgets items that are gone", () => {
     const g = buildGraph(library({ items: [item("a", ["x-ray"])], highlights: [marked("h", "gone", "x ray")] }));

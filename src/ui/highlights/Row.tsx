@@ -37,7 +37,7 @@ export const Row = memo(function Row({ row, kind, picked, grouped, onPick, onAct
       <div className="hl-body">
         <blockquote dir="auto" lang={otherLang(row.lang)}>{long && !all ? `${passageWords(h).slice(0, LONG).replace(/\s+\S*$/, "")}…` : passageWords(h)}</blockquote>
         {long && <button type="button" className="hl-all" aria-expanded={all} onClick={() => setAll(!all)}>{all ? "Show less" : "Show all of it"}</button>}
-        {h.note.trim() ? <p className="hl-note" dir="auto"><Icon name="note" /><span className="sr">Note: </span><NoteText text={h.note} /></p> : null}
+        {h.note.trim() ? <p className="hl-note" dir="auto"><Icon name="note" /><span className="sr">Note: </span><NoteText text={h.note} id={h.id} /></p> : null}
         <div className="hl-foot-row">
           <p className="hl-src">
             <span className="hl-what"><i aria-hidden="true" />{kind.label}</span>

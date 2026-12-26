@@ -41,3 +41,5 @@
 .ui a.map-node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .ui .map-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .ui .map-tools .btn { min-width: 44px; min-height: 44px; }
+/* The question under the name stands on a line of its own, with its two answers below. */
+.ui .map-twin p { flex-basis: 100%; margin: 0; }

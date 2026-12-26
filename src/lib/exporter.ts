@@ -1,6 +1,7 @@
 // Backups and moving data in: a JSON backup of everything, a Markdown file of every highlight and note,
 // importing a backup (merge, newer wins), and importing the prototype's export (library.html's
 // "Export for the new app" button).
+import { resolve, type IdeaEdit } from "./concepts";
 import { passageWords } from "./highlightWords";
 import type { Doc, Folder, Highlight, Note, Position, Settings } from "./types";
 import { db, STUDY_TABLES, type ReaderDB, type Revision, type StudyTable } from "./db";
@@ -221,7 +222,10 @@ export async function snapshotFiles(json: string, limit = PART_BYTES): Promise<B
 /** Every highlight and its note, grouped by article (the most recently highlighted first), then the notes written in the Notes tab. */
 export async function exportNotesMarkdown(): Promise<Blob> {
   const d = db();
-  const [docs, highlights, folders, allNotes] = await Promise.all([d.docs.toArray(), d.highlights.toArray(), d.folders.toArray(), d.notes.toArray()]);
+  const [docs, highlights, folders, allNotes, kept] = await Promise.all([d.docs.toArray(), d.highlights.toArray(), d.folders.toArray(), d.notes.toArray(), d.kept.toArray()]);
+  // The ideas the person renamed or joined, by the key a link holds.
+  const edits = new Map(kept.filter((k) => !k.deleted && !k.docId && k.kind === "concepts" && k.key.startsWith("edit:")).map((k) => [k.key.slice(5), k.data as IdeaEdit]));
+  const ideas = [...edits.keys()].flatMap((key) => { const name = edits.get(resolve(key, edits))?.name; return name ? [[`idea:${key}`, name] as const] : []; });
   const tree = buildTree(folders);
   const byId = new Map(docs.map((x) => [x.id, x]));
   const groups = new Map<string, Highlight[]>();
@@ -244,7 +248,7 @@ export async function exportNotesMarkdown(): Promise<Blob> {
   if (!order.length) out.push("No highlights yet.", "");
   const notes = allNotes.filter((x) => !x.deleted).sort((a, b) => Number(b.pinned) - Number(a.pinned) || b.updatedAt - a.updatedAt);
   if (notes.length) {
-    const names = new Map([...docs.map((x) => [`item:${x.id}`, x.title] as const), ...allNotes.map((x) => [`note:${x.id}`, x.title] as const)]);
+    const names = new Map([...docs.map((x) => [`item:${x.id}`, x.title] as const), ...allNotes.map((x) => [`note:${x.id}`, x.title] as const), ...ideas]);
     out.push("---", "", "# Notes", "");
     for (const x of notes) {
       const edited = new Date(x.updatedAt).toLocaleDateString(undefined, { year: "numeric", month: "long", day: "numeric" });

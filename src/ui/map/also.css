@@ -18,6 +18,8 @@
 .link-menu button[aria-selected="true"] { background: var(--chip); }
 .link-menu span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .link-menu small { color: var(--muted); }
+/* The choice in that list, said to a screen reader. */
+.link-say { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 /* The ideas of one item, on its page. */
 .ui .item-ideas { margin: 24px 0 0; }
 .ui .item-ideas h2 { margin: 0 0 8px; }

@@ -2,7 +2,7 @@
 // items at a time, and kept (in pieces, so that a change to one item rewrites a small row). What the AI said is kept
 // with its item, and what the person changed in a row of its own for each idea, so that both reach their other devices.
 import Dexie from "dexie";
-import { articleContext, savedReading } from "./aiContext";
+import { articleContext, canSpoil, savedReading } from "./aiContext";
 import { buildGraph, resolve, said, wordsOfMark, wordsOfNote, type AiIdeas, type Graph, type IdeaEdit, type Input } from "./concepts";
 import { db, type ReaderDB } from "./db";
 import { keyTerms } from "./gist";
@@ -18,8 +18,14 @@ const BUCKETS = 32;
 /** Terms kept for an item, and the most of its text they are picked from (a long book: its start, middle and end). */
 const TERMS = 12, SAMPLE = 30_000;
 
-export type MapItem = Pick<Doc, "id" | "title" | "kind" | "lang" | "tags" | "noAi" | "updatedAt" | "addedAt" | "openedAt" | "genre" | "done" | "progress">;
-interface Entry { v: number; t: string[] }
+export type MapItem = Pick<Doc, "id" | "title" | "kind" | "lang" | "tags" | "noAi" | "updatedAt" | "addedAt" | "openedAt" | "genre" | "done" | "progress"> & {
+  /** It has no words at all. */
+  blank: boolean;
+};
+/** `r`: of a story, how far it had been read when its words were picked: nothing later was looked at. */
+interface Entry { v: number; t: string[]; r?: number }
+/** So much more of a story is read before it is looked at again. */
+const MORE = 0.1;
 
 let seen: { db: ReaderDB; rev: unknown; all: Promise<MapItem[]> } | null = null;
 /** Every item, without its text: read again only when an item has changed, in this tab or another. */
@@ -28,7 +34,7 @@ async function mapItems(): Promise<MapItem[]> {
   if (!seen || seen.db !== d || seen.rev !== rev) {
     const out: MapItem[] = [];
     const look = { db: d, rev, all: Promise.resolve(d.docs.each((x) => {
-      if (!x.deleted) out.push({ id: x.id, title: x.title, kind: x.kind, lang: x.lang, tags: x.tags, noAi: x.noAi, updatedAt: x.updatedAt, addedAt: x.addedAt, openedAt: x.openedAt, genre: x.genre, done: x.done, progress: x.progress });
+      if (!x.deleted) out.push({ id: x.id, title: x.title, kind: x.kind, lang: x.lang, tags: x.tags, noAi: x.noAi, updatedAt: x.updatedAt, addedAt: x.addedAt, openedAt: x.openedAt, genre: x.genre, done: x.done, progress: x.progress, blank: !x.text?.trim() });
     })).then(() => out) };
     seen = look;
     look.all.catch(() => { if (seen === look) seen = null; });
@@ -52,6 +58,16 @@ export function termsOf(text: string, lang?: string): string[] {
   return keyTerms(sample, TERMS, lang);
 }
 
+/** Are its words still to be picked out: it is new or changed, or a story has been read a good deal further. */
+const isStale = (i: MapItem, e: Entry | undefined) =>
+  !e || e.v !== i.updatedAt || (canSpoil(i) ? e.r === undefined || i.progress - e.r >= MORE : e.r !== undefined);
+/** The words of an item. Those of a story only come from what has been read, so that none of them gives it away. */
+function entryOf(doc: Doc): Entry {
+  if (!canSpoil(doc)) return { v: doc.updatedAt, t: termsOf(doc.text, doc.lang) };
+  const reading = savedReading(doc);
+  return { v: doc.updatedAt, t: termsOf(reading.text.slice(0, reading.upTo), doc.lang), r: doc.progress };
+}
+
 export interface Progress { done: number; of: number }
 let running: Promise<void> | null = null;
 const listeners = new Set<(p: Progress) => void>();
@@ -66,7 +82,7 @@ export function updateIndex(onProgress?: (p: Progress) => void): Promise<void> {
 async function index() {
   const [items, rows] = [await mapItems(), await libraryRows()];
   const have = indexOf(rows), here = new Set(items.map((i) => i.id));
-  const stale = items.filter((i) => have.get(i.id)?.v !== i.updatedAt);
+  const stale = items.filter((i) => isStale(i, have.get(i.id)));
   const gone: string[] = [];
   // Only what this device knows to be removed is dropped: an item it hasn't received yet keeps its entry.
   for (const id of have.keys()) if (!here.has(id) && (await db().docs.get(id))?.deleted) gone.push(id);
@@ -87,7 +103,7 @@ async function index() {
   let done = 0, since = Date.now();
   for (const item of stale) {
     const doc = await getDoc(item.id);
-    if (doc) change(doc.id, { v: item.updatedAt, t: termsOf(doc.text, doc.lang) });
+    if (doc) change(doc.id, { ...entryOf(doc), v: item.updatedAt });
     done++;
     if (Date.now() - since > 40) {
       listeners.forEach((f) => f({ done, of: stale.length }));
@@ -100,16 +116,18 @@ async function index() {
   listeners.forEach((f) => f({ done: stale.length, of: stale.length }));
 }
 
-/** The kept rows of the map in one look: those of the whole library, and what the AI said, by item. */
-async function keptRows(): Promise<{ rows: Kept[]; ai: Map<string, AiIdeas> }> {
-  const rows: Kept[] = [], ai = new Map<string, AiIdeas>();
+/** The kept rows of the map in one look: those of the whole library, and by item what the AI said and how much of the
+ *  item it was given. */
+async function keptRows(): Promise<{ rows: Kept[]; ai: Map<string, AiIdeas>; readAt: Map<string, number> }> {
+  const rows: Kept[] = [], ai = new Map<string, AiIdeas>(), readAt = new Map<string, number>();
   await db().kept.each((k) => {
     if (k.kind !== KIND || k.deleted) return;
     if (!k.docId) return void rows.push(k);
+    if (k.key === "read") return void readAt.set(k.docId, Number((k.data as { upTo?: unknown })?.upTo));
     const data = k.data as AiIdeas;
     if (!k.key && Array.isArray(data?.concepts) && Array.isArray(data?.links)) ai.set(k.docId, { concepts: data.concepts, links: data.links, by: k.by });
   });
-  return { rows, ai };
+  return { rows, ai, readAt };
 }
 const editsOf = (rows: Kept[]) => new Map(rows.filter((r) => r.key.startsWith("edit:")).map((r) => [r.key.slice(5), r.data as IdeaEdit]));
 
@@ -120,27 +138,31 @@ export interface MapData {
   notes: Awaited<ReturnType<typeof listNotes>>;
   /** Items the AI has been asked about. */
   asked: Set<string>;
+  /** How much of each had been read when it was asked (0 to 1). */
+  readAt: Map<string, number>;
+  /** What the person changed, by idea. */
+  edits: Map<string, IdeaEdit>;
   /** Items whose words aren't picked out yet. */
   waiting: number;
 }
 /** The map as it can be drawn from what is kept now. */
 export async function readMap(): Promise<MapData> {
-  const items = await mapItems(), { rows, ai } = await keptRows(), highlights = await allHighlights(), notes = await listNotes();
+  const items = await mapItems(), { rows, ai, readAt } = await keptRows(), highlights = await allHighlights(), notes = await listNotes();
   // Picking the words out of thousands of passages is done in small steps, so the screen stays awake.
   let since = Date.now();
   for (const text of [...highlights.map(wordsOfMark), ...notes.map(wordsOfNote)]) {
     said(text);
     if (Date.now() - since > 40) { await Dexie.waitFor(pause()); since = Date.now(); }
   }
-  const have = indexOf(rows);
+  const have = indexOf(rows), edits = editsOf(rows);
   const input: Input = {
-    items, ai, highlights, edits: editsOf(rows),
+    items, ai, highlights, edits,
     terms: new Map([...have].map(([id, e]) => [id, e.t])),
     notes: notes.map((n) => ({ id: n.id, title: n.title, text: n.text, tags: n.tags, links: linksInDoc(n.doc) })),
   };
   return {
-    graph: buildGraph(input), items: new Map(items.map((i) => [i.id, i])), highlights, notes, asked: new Set(ai.keys()),
-    waiting: items.filter((i) => have.get(i.id)?.v !== i.updatedAt).length,
+    graph: buildGraph(input), items: new Map(items.map((i) => [i.id, i])), highlights, notes, asked: new Set(ai.keys()), readAt, edits,
+    waiting: items.filter((i) => isStale(i, have.get(i.id))).length,
   };
 }
 
@@ -154,9 +176,16 @@ export async function editIdea(key: string, patch: IdeaEdit): Promise<IdeaEdit> 
 // ── Asking the AI ──
 export const SELECTION_ONLY = "Your settings send only words you select, so ideas can’t be found. You can change that in Settings → AI and privacy.";
 
-/** Items the AI could still be asked about: newest first, never one kept away from AI. */
+/** Items the AI could still be asked about: newest first, never one kept away from AI, and none of which nothing
+ *  could be sent (no words, or a story not begun). */
 export const askable = (items: Iterable<MapItem>, asked: ReadonlySet<string>): MapItem[] =>
-  [...items].filter((i) => !i.noAi && !asked.has(i.id)).sort((a, b) => Math.max(b.openedAt, b.addedAt) - Math.max(a.openedAt, a.addedAt));
+  [...items].filter((i) => !i.noAi && !asked.has(i.id) && !i.blank && !(canSpoil(i) && !i.progress)).sort((a, b) => Math.max(b.openedAt, b.addedAt) - Math.max(a.openedAt, a.addedAt));
+
+/** Has a story been read a good deal further, or finished, since the AI was given what there was of it? */
+export const moreToRead = (item: MapItem, askedAt: number | undefined): boolean => {
+  const now = canSpoil(item) ? item.progress : 1;
+  return askedAt !== undefined && (now - askedAt >= MORE || (now >= 1 && askedAt < 1));
+};
 
 /** Asks for the ideas in one item, and keeps the answer with it. "skipped": there is nothing of it that may be sent. */
 export async function findIdeas(docId: string, signal?: AbortSignal, fresh?: boolean): Promise<"found" | "skipped"> {
@@ -165,16 +194,29 @@ export async function findIdeas(docId: string, signal?: AbortSignal, fresh?: boo
   const reading = savedReading(doc), share = (await getSettings()).ai.share;
   if (share === "passage") throw Object.assign(new Error(SELECTION_ONLY), { code: "off" });
   if (reading.upTo === 0 || !doc.text.trim()) return "skipped"; // a story not begun: nothing of it has been read
-  await askOnce("concepts", { docId, key: "" }, { prompt: "List the ideas in this text.", context: articleContext(share, reading), signal }, fresh);
+  const { kept } = await askOnce("concepts", { docId, key: "" }, { prompt: "List the ideas in this text.", context: articleContext(share, reading), signal }, fresh);
+  if (!kept) await keep(docId, KIND, "read", { upTo: reading.upTo === undefined ? 1 : reading.upTo / reading.text.length }).catch(() => {});
   return "found";
 }
 
 // ── Links written in highlight notes ──
 // A highlight's note is plain words, so `[[Name]]` in it says nothing of which thing is meant. The thing picked is
-// kept beside it, with the name it had then: after a rename the old words still lead to it.
+// kept for that highlight and that name (two things may have the same name): after a rename the old words still lead
+// to it.
 export interface Target { kind: "item" | "note" | "idea"; id: string; name: string }
-export async function rememberLink(t: Target): Promise<void> {
-  await keep("", KIND, `link:${textKey(`${t.kind}:${t.id}:${t.name}`)}`, { kind: t.kind, id: t.id, name: t.name });
+export const WIKI = /\[\[([^[\]\n]{1,120})\]\]/g;
+/** A name as it can be written between `[[` and `]]`: no brackets or line breaks, and short enough to be read as one. */
+export function linkName(name: string): string {
+  const clean = name.replace(/[[\]]/g, " ").replace(/\s+/g, " ").trim();
+  if (clean.length <= 120) return clean;
+  const space = clean.lastIndexOf(" ", 120);
+  return space > 0 ? clean.slice(0, space) : clean.slice(0, 120).replace(/[\uD800-\uDBFF]$/, "");
+}
+const same = (s: string) => linkName(s).toLowerCase();
+
+export async function rememberLink(t: Target, highlightId: string): Promise<void> {
+  const name = linkName(t.name);
+  await keep("", KIND, `link:${highlightId}:${textKey(same(name))}`, { kind: t.kind, id: t.id, name, in: highlightId });
 }
 
 /** Everything that can be linked to, by the name it has now. */
@@ -188,31 +230,38 @@ export async function targets(): Promise<Target[]> {
 }
 
 export interface Links {
-  /** What a `[[name]]` leads to, with the name it has now; undefined when nothing does. */
-  find(name: string): Target | undefined;
+  /** What a `[[name]]` in the note of a highlight leads to, with the name it has now; undefined when nothing does. */
+  find(name: string, highlightId?: string): Target | undefined;
 }
-const same = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 /** How the names written in highlight notes are read. */
 export async function readLinks(): Promise<Links> {
   const rows = (await libraryRows()).filter((r) => r.key.startsWith("link:")).sort((a, b) => a.updatedAt - b.updatedAt);
-  const picked = new Map(rows.map((r) => [same((r.data as Target).name), r.data as Target]));
+  const own = new Map<string, Target>(), anywhere = new Map<string, Target | null>();
+  for (const r of rows) {
+    const { in: from, ...t } = r.data as Target & { in: string }, name = same(t.name), other = anywhere.get(name);
+    own.set(`${from}\n${name}`, t);
+    // Copied to another note, or typed again: the pick counts there too, unless the name was picked for different things.
+    anywhere.set(name, other === undefined || (other && other.kind === t.kind && other.id === t.id) ? t : null);
+  }
   const places = (await docPlaces()).filter((d) => !d.deleted), notes = await listNotes(), edits = editsOf(await libraryRows());
   const titles = new Map<string, string>([...places.map((d) => [`item:${d.id}`, d.title] as const), ...notes.map((n) => [`note:${n.id}`, n.title] as const)]);
   const byName = new Map<string, Target>([
     ...places.map((d) => [same(d.title), { kind: "item" as const, id: d.id, name: d.title }] as const),
     ...notes.map((n) => [same(n.title), { kind: "note" as const, id: n.id, name: n.title }] as const),
   ]);
+  const asNow = (t: Target | undefined): Target | undefined => {
+    if (!t) return undefined;
+    if (t.kind === "idea") return { ...t, name: edits.get(resolve(t.id, edits))?.name || t.name };
+    const now = titles.get(`${t.kind}:${t.id}`);
+    return now === undefined ? undefined : { ...t, name: now || t.name };
+  };
   return {
-    find(name) {
-      const t = picked.get(same(name)) ?? byName.get(same(name));
-      if (!t) return undefined;
-      if (t.kind === "idea") return { ...t, name: edits.get(t.id)?.name || t.name };
-      const now = titles.get(`${t.kind}:${t.id}`);
-      return now === undefined ? undefined : { ...t, name: now || t.name };
+    find(name, highlightId) {
+      const key = same(name), mine = own.get(`${highlightId}\n${key}`);
+      return mine ? asNow(mine) : asNow(byName.get(key)) ?? asNow(anywhere.get(key) ?? undefined);
     },
   };
 }
-export const WIKI = /\[\[([^[\]\n]{1,120})\]\]/g;
 
 export interface Backlinks { notes: { id: string; title: string }[]; highlights: { id: string; docId: string; text: string }[] }
 /** The notes and highlight notes that point to a thing. */
@@ -222,6 +271,6 @@ export async function linkedFrom(kind: Target["kind"], id: string): Promise<Back
   const is = (l: { kind: string; id: string }) => l.kind === kind && (kind === "idea" ? resolve(l.id, edits) === id : l.id === id);
   return {
     notes: notes.filter((n) => !(kind === "note" && n.id === id) && linksInDoc(n.doc).some(is)).map((n) => ({ id: n.id, title: n.title || "Untitled note" })),
-    highlights: highlights.filter((h) => [...h.note.matchAll(WIKI)].some((m) => { const t = links.find(m[1]); return !!t && is(t); })).map((h) => ({ id: h.id, docId: h.docId, text: h.text })),
+    highlights: highlights.filter((h) => [...h.note.matchAll(WIKI)].some((m) => { const t = links.find(m[1], h.id); return !!t && is(t); })).map((h) => ({ id: h.id, docId: h.docId, text: h.text })),
   };
 }

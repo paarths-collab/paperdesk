@@ -3,7 +3,7 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import * as ai from "./ai";
-import { askable, editIdea, findIdeas, linkedFrom, readLinks, readMap, rememberLink, targets, updateIndex } from "./conceptStore";
+import { askable, editIdea, findIdeas, linkName, linkedFrom, moreToRead, readLinks, readMap, rememberLink, targets, updateIndex, WIKI } from "./conceptStore";
 import { db, setCurrentUser } from "./db";
 import { exportAll, exportNotesMarkdown, importAll } from "./exporter";
 import { putHighlight, removeDoc, saveDoc, saveNote, setSettings, updateDoc } from "./repo";
@@ -48,6 +48,57 @@ describe("what the person changes", () => {
   });
 });
 
+describe("a story that hasn’t been read to the end", () => {
+  const BEGIN = "The gravedigger arrived. Lanterns burned and the lanterns swung.";
+  const END = "The murderer was the sexton. The sexton confessed.";
+  const story = (over: Record<string, unknown>) => save("s", `${BEGIN}\n${END}`, { kind: "book", html: `<p>${BEGIN}</p><p>${END}</p>`, ...over });
+  const picked = async () => JSON.stringify((await listKept("", "concepts")).filter((r) => r.key.startsWith("index:")).map((r) => r.data));
+  it("gives no words of what hasn’t been read, and more once it has", async () => {
+    await story({});
+    await updateIndex();
+    expect(await picked()).not.toMatch(/sexton|lantern|gravedigger/i);
+    expect((await readMap()).waiting).toBe(0);
+    await updateDoc("s", { progress: 0.3 });
+    await updateIndex();
+    expect(await picked()).toMatch(/lantern/i);
+    expect(await picked()).not.toMatch(/sexton/i);
+    await updateDoc("s", { done: true, progress: 1 });
+    await updateIndex();
+    expect(await picked()).toMatch(/sexton/i);
+  });
+  it("is looked at again when a good deal more has been read since its words were picked", async () => {
+    await story({});
+    await updateIndex();
+    // Reading moves the place without the item counting as changed.
+    const row = (await db().docs.get("s"))!;
+    await db().docs.put({ ...row, progress: 0.5 });
+    await db().meta.put({ key: "docsRev", value: 999 });
+    expect((await readMap()).waiting).toBe(1);
+    await updateIndex();
+    expect(await picked()).toMatch(/lantern/i);
+  });
+  it("can be asked about again once more has been read or it is finished", async () => {
+    const asked = vi.spyOn(ai, "askData").mockResolvedValue({ data: { concepts: [], links: [] }, by: "Model" });
+    await story({});
+    await updateDoc("s", { progress: 0.05 });
+    expect(await findIdeas("s")).toBe("found");
+    const look = async () => { const m = await readMap(); return moreToRead(m.items.get("s")!, m.readAt.get("s")); };
+    expect(await look()).toBe(false);
+    await updateDoc("s", { done: true });
+    expect(await look()).toBe(true);
+    await findIdeas("s", undefined, true);
+    expect(asked).toHaveBeenCalledTimes(2);
+    expect(JSON.stringify(asked.mock.calls[1][1].context)).toContain("sexton");
+    expect(await look()).toBe(false);
+    asked.mockRestore();
+  });
+  it("isn’t counted for asking before it is begun, nor is an item without words", async () => {
+    await story({}); await save("blank", " "); await save("a", SLEEP);
+    const map = await readMap();
+    expect(askable(map.items.values(), map.asked).map((i) => i.id)).toEqual(["a"]);
+  });
+});
+
 describe("asking the AI", () => {
   const answer = { data: { concepts: [{ name: "spacing", what: "Waiting between reviews.", quote: "q" }], links: [] }, by: "Model" };
   it("keeps the answer with the item and asks once", async () => {
@@ -73,9 +124,43 @@ describe("asking the AI", () => {
 });
 
 describe("links between notes", () => {
+  it("lead each highlight’s note to what was picked in it, also when two things have one name", async () => {
+    await save("a", SLEEP, { title: "Introduction" }); await save("b", SLEEP, { title: "Introduction" });
+    await mark("h1", "a", "[[Introduction]]"); await mark("h2", "a", "[[Introduction]]");
+    await rememberLink({ kind: "item", id: "a", name: "Introduction" }, "h1");
+    await rememberLink({ kind: "item", id: "b", name: "Introduction" }, "h2");
+    const links = await readLinks();
+    expect([links.find("Introduction", "h1")!.id, links.find("Introduction", "h2")!.id]).toEqual(["a", "b"]);
+    expect((await linkedFrom("item", "a")).highlights.map((h) => h.id)).toEqual(["h1"]);
+    expect((await linkedFrom("item", "b")).highlights.map((h) => h.id)).toEqual(["h2"]);
+    await removeDoc("a");
+    expect((await readLinks()).find("Introduction", "h1")).toBeUndefined();
+  });
+  it("can lead to a title with brackets, or a very long one", async () => {
+    const long = `${"A very long title about attention ".repeat(4)}end`;
+    expect(long.length).toBeGreaterThan(120);
+    await save("a", SLEEP, { title: "Attention [second edition]" }); await save("b", SLEEP, { title: long });
+    for (const [id, title] of [["a", "Attention [second edition]"], ["b", long]]) {
+      const written = linkName(title);
+      expect(`[[${written}]]`).toMatch(new RegExp(`^${WIKI.source}$`));
+      expect((await readLinks()).find(written)?.id).toBe(id);
+      await rememberLink({ kind: "item", id, name: title }, "h");
+      await updateDoc(id, { title: `New ${id}` });
+      expect((await readLinks()).find(written, "h")).toMatchObject({ id, name: `New ${id}` });
+    }
+  });
+  it("export an idea under the name it has now", async () => {
+    await save("a", SLEEP, { tags: ["focus"] });
+    await note("n1", "Mine", [{ type: "wikiLink", attrs: { kind: "idea", id: "focus", name: "focus" } }]);
+    await editIdea("focus", { name: "Paying attention" });
+    expect(await (await exportNotesMarkdown()).text()).toContain("[[Paying attention]]");
+    await editIdea("focus", { into: "attention" });
+    await editIdea("attention", { name: "Concentration" });
+    expect(await (await exportNotesMarkdown()).text()).toContain("[[Concentration]]");
+  });
   it("still lead to the thing after it is renamed", async () => {
     await save("a", SLEEP);
-    await rememberLink({ kind: "item", id: "a", name: "Title a" });
+    await rememberLink({ kind: "item", id: "a", name: "Title a" }, "h");
     await mark("h", "a2", "See [[Title a]] and [[Nothing]]");
     await updateDoc("a", { title: "A new name" });
     const links = await readLinks();

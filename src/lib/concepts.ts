@@ -120,11 +120,16 @@ export function mention(text: string, keys: readonly string[], lang?: string): [
   return null;
 }
 
-/** Where an idea ends up after the joins, however many in a row. A circle of joins stops where it began. */
+/** Where an idea ends up after the joins, however many in a row. Joins can go in a circle (two devices, each joining
+ *  the other way while apart): then every idea in it ends at the same one, the first by its key. */
 export function resolve(key: string, edits: ReadonlyMap<string, IdeaEdit>): string {
-  const seen = new Set([key]);
-  for (let next = edits.get(key)?.into; next && !seen.has(next); next = edits.get(next)?.into) { seen.add(next); key = next; }
-  return key;
+  const path = [key];
+  for (let next = edits.get(key)?.into; next; next = edits.get(next)?.into) {
+    const at = path.indexOf(next);
+    if (at >= 0) return path.slice(at).sort()[0];
+    path.push(next);
+  }
+  return path[path.length - 1];
 }
 
 // ── Putting it together ──

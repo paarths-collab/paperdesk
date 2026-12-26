@@ -1,6 +1,6 @@
 // What `[[` offers while writing: items, notes and ideas by name. Plain DOM, so that the note editor, the text fields
 // of highlight notes and the reader's own pop-ups can all use it.
-import { rememberLink, targets, type Target } from "../../lib/conceptStore";
+import { linkName, rememberLink, targets, type Target } from "../../lib/conceptStore";
 import { fold } from "../../lib/search";
 import { KIND_NAME } from "./Picture";
 import "./also.css";
@@ -16,16 +16,23 @@ export interface LinkMenu {
   close(): void;
 }
 
-export function openLinkMenu(onPick: (t: Target) => void, onDismiss: () => void): LinkMenu {
-  const box = document.createElement("div");
+let menus = 0;
+/** `field` is what is being written in: the focus stays there, so it is told which choice Enter will take. */
+export function openLinkMenu(field: HTMLElement, onPick: (t: Target) => void, onDismiss: () => void): LinkMenu {
+  const box = document.createElement("div"), say = document.createElement("div"), id = `link-menu-${++menus}`;
+  box.id = id;
   box.className = "link-menu";
+  say.className = "link-say";
+  say.setAttribute("role", "status");
+  field.setAttribute("aria-controls", id);
+  field.setAttribute("aria-autocomplete", "list");
   box.setAttribute("role", "listbox");
   box.setAttribute("aria-label", "Link to");
   // A press here takes neither the focus from the writing nor closes a pop-up the writing is in.
   box.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); });
   box.addEventListener("mousedown", (e) => e.preventDefault());
   let all: Target[] | null = null, shown: Target[] = [], cur = 0, query = "", closed = false;
-  const pick = (t: Target) => { close(); void rememberLink(t).catch(() => {}); onPick(t); };
+  const pick = (t: Target) => { close(); onPick(t); };
   const draw = () => {
     const q = fold(query);
     shown = (all ?? []).filter((t) => fold(t.name).includes(q)).sort((a, b) => Number(!fold(a.name).startsWith(q)) - Number(!fold(b.name).startsWith(q))).slice(0, MOST);
@@ -33,6 +40,7 @@ export function openLinkMenu(onPick: (t: Target) => void, onDismiss: () => void)
     box.replaceChildren(...shown.map((t, i) => {
       const b = document.createElement("button"), name = document.createElement("span"), kind = document.createElement("small");
       b.type = "button";
+      b.id = `${id}-${i}`;
       b.setAttribute("role", "option");
       b.setAttribute("aria-selected", String(i === cur));
       name.textContent = t.name;
@@ -43,10 +51,21 @@ export function openLinkMenu(onPick: (t: Target) => void, onDismiss: () => void)
       return b;
     }));
     if (!shown.length) box.textContent = all ? "Nothing by that name" : "Looking…";
+    const t = shown[cur];
+    if (t) field.setAttribute("aria-activedescendant", `${id}-${cur}`); else field.removeAttribute("aria-activedescendant");
+    const words = t ? `Link to ${t.name}, ${KIND_NAME[t.kind]}. ${cur + 1} of ${shown.length}. Enter puts it in.` : all ? "Nothing by that name" : "";
+    if (say.textContent !== words) say.textContent = words;
   };
-  const close = () => { closed = true; box.remove(); };
+  const close = () => {
+    closed = true;
+    box.remove();
+    say.remove();
+    for (const a of ["aria-controls", "aria-autocomplete", "aria-activedescendant"]) field.removeAttribute(a);
+  };
   draw();
   document.body.append(box);
+  // Inside the pop-up being written in, if any: what lies outside it isn't read out.
+  (field.closest("dialog, [role=dialog]") ?? document.body).append(say);
   void targets().then((list) => { all = list; if (!closed) draw(); }, () => { all = []; if (!closed) draw(); });
   return {
     update(next, at) {
@@ -81,8 +100,9 @@ export function watchLinkFields(): () => void {
     if (!m || from === dismissed) { if (!m) dismissed = -1; return end(); }
     if (field !== el) end();
     field = el;
-    menu ??= openLinkMenu((t) => {
-      const name = t.name.replace(/[[\]\n]/g, " ").trim(), rest = el.value.slice(el.selectionStart).replace(/^\]\]/, "");
+    menu ??= openLinkMenu(el, (t) => {
+      void rememberLink(t, el.dataset.wiki!).catch(() => {});
+      const name = linkName(t.name), rest = el.value.slice(el.selectionStart).replace(/^\]\]/, "");
       // Through the element's own setter, so that React sees the change as typing.
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(el, `${el.value.slice(0, from)}[[${name}]]${rest}`);
       el.setSelectionRange(from + name.length + 4, from + name.length + 4);

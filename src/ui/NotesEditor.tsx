@@ -432,7 +432,7 @@ export function NotesEditor(props: {
       const m = empty && $from.parent.isTextblock && $from.parent.type.name !== "codeBlock" ? OPENING.exec($from.parent.textBetween(Math.max(0, $from.parentOffset - 44), $from.parentOffset, undefined, "\ufffc")) : null;
       const from = m ? $from.pos - m[0].length : -1;
       if (!m || from === dismissed) { if (!m) dismissed = -1; return end(); }
-      menu ??= openLinkMenu((t) => {
+      menu ??= openLinkMenu(editor.view.dom, (t) => {
         const name = t.name.replace(/[[\]\n]/g, " ").trim(), to = editor.state.selection.from;
         end();
         editor.chain().focus().insertContentAt({ from: to - (to - from), to }, [{ type: "wikiLink", attrs: { kind: t.kind, id: t.id, name } }, { type: "text", text: " " }]).run();

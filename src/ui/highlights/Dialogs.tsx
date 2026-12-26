@@ -33,7 +33,7 @@ export function EditDialog({ h, all, onSave, onClose }: { h: Highlight; all: rea
       <button className="btn primary" type="submit">Save</button>
     </>}>
       <blockquote className="hl-said" dir="auto">{passageWords(h).length > 200 ? `${passageWords(h).slice(0, 200)}…` : passageWords(h)}</blockquote>
-      <label className="field">Note<textarea data-wiki rows={3} value={note} dir="auto" onChange={(e) => setNote(e.target.value)} /></label>
+      <label className="field">Note<textarea data-wiki={h.id} rows={3} value={note} dir="auto" onChange={(e) => setNote(e.target.value)} /></label>
       {tags.length > 0 && (
         <p className="hl-mytags">
           {tags.map((t) => <button key={t} type="button" className="chip" aria-label={`Remove the tag ${t}`} onClick={() => setTags(renamed(tags, t, ""))}>{t}<Icon name="x" /></button>)}

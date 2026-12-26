@@ -75,7 +75,7 @@ export const Item = memo(function Item({ h, label, bare, section, lost, inNotes,
   return (
     <div className={`rp-note hl-item${line ? " is-line" : ""}`} style={swatch(h.color)} ref={box}>
       {lost ? <div className="jump">{words}</div> : <button type="button" className="jump" title="Go to it in the text" onClick={() => on.go(h)}>{words}</button>}
-      {editing !== "note" && h.note && <span className="n"><NoteText text={h.note} /></span>}
+      {editing !== "note" && h.note && <span className="n"><NoteText text={h.note} id={h.id} /></span>}
       {!!h.tags?.length && (
         <ul className="hl-tags" aria-label="Tags">
           {h.tags.map((t) => <li key={t}>#{t}{editing === "tag" && <button type="button" aria-label={`Remove the tag ${t}`} onClick={() => on.change(h, { tags: h.tags!.filter((x) => x !== t) }, "Tag removed")}><Icon name="x" /></button>}</li>)}
@@ -83,7 +83,7 @@ export const Item = memo(function Item({ h, label, bare, section, lost, inNotes,
       )}
       {editing ? (
         <div className="hl-edit" onKeyDown={keys}>
-          {editing === "note" ? <textarea data-wiki aria-label="Note" value={draft} autoFocus placeholder="Add a note…" onChange={(e) => write(e.target.value)} /> : (
+          {editing === "note" ? <textarea data-wiki={h.id} aria-label="Note" value={draft} autoFocus placeholder="Add a note…" onChange={(e) => write(e.target.value)} /> : (
             <>
               <input aria-label="New tag" value={draft} autoFocus autoCapitalize="none" placeholder="A word to find it by" maxLength={80} onChange={(e) => setDraft(e.target.value)} />
               <div className="hl-chips">{tags.filter((t) => !hasTag(h, t)).slice(0, 8).map((t) => <button key={t} type="button" onClick={() => { if (saveTags(t)) setEditing(""); }}>#{t}</button>)}</div>

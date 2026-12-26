@@ -195,7 +195,7 @@ function Overview({ doc: d, docs, marks, note, related, keep }: { doc: Doc; docs
                 {marks.map((h) => (
                   <tr key={h.id} style={{ "--hc": `var(--sw-${canonColor(h.color)})` } as CSSProperties}>
                     <td><a href={`${hrefFor.read(d.id)}?h=${encodeURIComponent(h.id)}`} title="Open in the text"><b>{labelOf(h.color, item.meanings)} </b><span lang={otherLang(d.lang)}>{passageWords(h)}</span></a></td>
-                    <td className={h.note ? undefined : "none"}><span className="sr">Your note: </span>{h.note ? <NoteText text={h.note} /> : "None"}</td>
+                    <td className={h.note ? undefined : "none"}><span className="sr">Your note: </span>{h.note ? <NoteText text={h.note} id={h.id} /> : "None"}</td>
                     <td>{day(h.created)}</td>
                   </tr>
                 ))}

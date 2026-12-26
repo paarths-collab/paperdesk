@@ -1,7 +1,7 @@
 // "#/map": the ideas in what was read and how they hang together. First the biggest, as words; then one idea at a
 // time, with what belongs to it, as a picture or as a list of the same.
 import { useEffect, useMemo, useState } from "react";
-import { askAbout, mention, neighbours, resolve, themes, type Idea } from "../../lib/concepts";
+import { askAbout, conceptKey, mention, neighbours, resolve, themes, type Idea } from "../../lib/concepts";
 import { askable, editIdea, findIdeas, readMap, updateIndex, type MapData, type Progress } from "../../lib/conceptStore";
 import { useAiSettings } from "../../lib/ai";
 import { passageWords } from "../../lib/highlightWords";
@@ -35,7 +35,7 @@ export default function MapScreen({ route }: { route: Route }) {
   const looking = progress && progress.done < progress.of
     ? <p className="muted" role="status">Looking through your library… {progress.done.toLocaleString()} of {progress.of.toLocaleString()}</p> : null;
   if (!asked) return <Overview data={data} looking={looking} />;
-  const key = data.graph.ideas.has(asked) ? asked : resolve(asked, new Map());
+  const key = data.graph.ideas.has(asked) ? asked : resolve(asked, data.edits);
   const idea = data.graph.ideas.get(key);
   if (!idea) return (
     <main className="wrap page map"><h1>Your ideas</h1>{looking ?? <Empty title="That idea isn’t on your map">It may have been hidden, or the things it was in are gone. <a href={hrefFor.map()}>See all your ideas</a></Empty>}</main>
@@ -74,17 +74,22 @@ function Overview({ data, looking }: { data: MapData; looking: React.ReactNode }
 /** The ideas of several items, asked for one after another when the person presses the button. */
 function FindWithAi({ data }: { data: MapData }) {
   const ai = useAiSettings(), left = askable(data.items.values(), data.asked), batch = left.slice(0, MANY_ITEMS);
+  // Kept here, so that the section stays as the person has it when a run ends, with what went wrong in it.
+  const [open, setOpen] = useState(false);
   const [run, setRun] = useState<{ done: number; of: number; stop: AbortController } | null>(null), [problem, setProblem] = useState<Problem | null>(null);
   async function go() {
-    const stop = new AbortController(), list = batch;
+    const stop = new AbortController(), of = batch.length;
     setProblem(null);
+    setOpen(true);
     let skipped = 0, done = 0;
     try {
-      for (const item of list) {
-        setRun({ done, of: list.length, stop });
-        if ((await findIdeas(item.id, stop.signal)) === "skipped") skipped++;
+      for (const item of left) {
+        if (done === of) break;
+        setRun({ done, of, stop });
+        const got = await findIdeas(item.id, stop.signal);
         if (stop.signal.aborted) break;
-        done++;
+        // One that turns out to have nothing to send gives its turn to the next.
+        if (got === "skipped") skipped++; else done++;
       }
       if (!stop.signal.aborted) toast(skipped ? `Done. ${many(skipped, "item")} had nothing that could be sent.` : "Done");
     } catch (e) {
@@ -94,7 +99,7 @@ function FindWithAi({ data }: { data: MapData }) {
   }
   const off = !ai.enabled ? "AI is switched off in Settings." : ai.unknown ? "" : !ai.available ? "AI isn’t set up here, so ideas come from your tags and from words your items share." : "";
   return (
-    <details open={!!run || undefined}>
+    <details open={open} onToggle={(e) => setOpen(e.currentTarget.open)}>
       <summary>Find more ideas with AI</summary>
       {off ? <p className="muted">{off}</p> : !batch.length && !run ? <p className="muted">The AI has been asked about everything it may see.</p> : <>
         <p className="muted">It reads each item and names its ideas. Items you keep away from AI are left out.</p>
@@ -222,17 +227,28 @@ function Lists({ idea, items, near, marks, notes, cards, data }: { idea: Idea; i
 
 /** Rename, join, separate or hide. What is chosen here goes to the person's other devices. */
 function Change({ idea, data }: { idea: Idea; data: MapData }) {
-  const [name, setName] = useState(idea.name), [into, setInto] = useState("");
+  const [name, setName] = useState(idea.name), [into, setInto] = useState(""), [twin, setTwin] = useState<Idea | null>(null);
   const others = useMemo(() => [...data.graph.ideas.values()].filter((c) => c.key !== idea.key).sort((a, b) => a.name.localeCompare(b.name)), [data, idea.key]);
   const failed = () => toast("Couldn’t save that. Try again.", true);
-  const rename = () => { const next = name.trim(); if (next && next !== idea.name) void editIdea(idea.key, { name: next }).then(() => toast("Renamed"), failed); };
-  const join = () => {
-    const to = others.find((c) => c.key === into);
+  const save = (next: string) => { setTwin(null); void editIdea(idea.key, { name: next }).then(() => toast("Renamed"), failed); };
+  const rename = () => {
+    const next = name.trim(), key = conceptKey(next);
+    if (!next || next === idea.name) return;
+    // Another idea goes by that name: two that look alike would stand on the map.
+    const other = key ? others.find((c) => c.key === resolve(key, data.edits) || conceptKey(c.name) === key) : undefined;
+    if (other) setTwin(other); else save(next);
+  };
+  const join = (to: Idea | undefined) => {
     if (!to) return;
     void editIdea(idea.key, { into: to.key }).then(() => {
       toast(`Joined with ${to.name}`, false, { label: "Undo", run: () => void editIdea(idea.key, { into: "" }).catch(failed) });
       navigate(hrefFor.map({ c: to.key }));
     }, failed);
+  };
+  // Where joins went in a circle, this one is joined to another too: that is undone first, or nothing would come apart.
+  const separate = async (key: string) => {
+    if (data.edits.get(idea.key)?.into) await editIdea(idea.key, { into: "" });
+    await editIdea(key, { into: "" });
   };
   const hide = () => void editIdea(idea.key, { hidden: true }).then(() => {
     toast(`${idea.name} is hidden`, false, { label: "Undo", run: () => void editIdea(idea.key, { hidden: false }).catch(failed) });
@@ -242,16 +258,23 @@ function Change({ idea, data }: { idea: Idea; data: MapData }) {
     <details>
       <summary>Change this idea</summary>
       <form className="row" onSubmit={(e) => { e.preventDefault(); rename(); }}>
-        <label className="field">Name<input value={name} maxLength={80} dir="auto" onChange={(e) => setName(e.target.value)} /></label>
+        <label className="field">Name<input value={name} maxLength={80} dir="auto" onChange={(e) => { setName(e.target.value); setTwin(null); }} /></label>
         <button type="submit" className="btn" disabled={!name.trim() || name.trim() === idea.name}>Rename</button>
       </form>
+      {twin && (
+        <div className="row map-twin">
+          <p role="status">There is already an idea with that name: <span dir="auto">{twin.name}</span>.</p>
+          <button type="button" className="btn" onClick={() => join(twin)}>Join them</button>
+          <button type="button" className="btn" onClick={() => save(name.trim())}>Rename anyway</button>
+        </div>
+      )}
       {others.length > 0 && (
         <div className="row">
           <label className="field">The same as<select value={into} onChange={(e) => setInto(e.target.value)}><option value="">Choose an idea</option>{others.slice(0, 500).map((c) => <option key={c.key} value={c.key}>{c.name}</option>)}</select></label>
-          <button type="button" className="btn" disabled={!into} onClick={join}>Join them</button>
+          <button type="button" className="btn" disabled={!into} onClick={() => join(others.find((c) => c.key === into))}>Join them</button>
         </div>
       )}
-      {idea.also.map((a) => <div className="row" key={a.key}><span dir="auto">Also counts “{a.name}”.</span><button type="button" className="btn" onClick={() => void editIdea(a.key, { into: "" }).catch(failed)}>Separate it</button></div>)}
+      {idea.also.map((a) => <div className="row" key={a.key}><span dir="auto">Also counts “{a.name}”.</span><button type="button" className="btn" onClick={() => void separate(a.key).catch(failed)}>Separate it</button></div>)}
       <div className="row"><button type="button" className="btn" onClick={hide}>Hide this idea</button></div>
     </details>
   );
