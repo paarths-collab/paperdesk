@@ -33,7 +33,7 @@ export function FilePanel({ folder, visible, onFiles }: { folder: string; visibl
     onFiles();
     const where = takeIn(files, folder);
     // The file that waits to be saved, chosen again: its preview is what there is to see.
-    if (!where && draft) panel.current?.closest("main")?.querySelector(".result:not([hidden])")?.scrollIntoView?.({ block: "start" });
+    if (draft && files.every((f) => f.name === one!.file.name && f.size === one!.file.size)) panel.current?.closest("main")?.querySelector(".result:not([hidden])")?.scrollIntoView?.({ block: "start" });
     if (where !== "one") return;
     hadKeys.current = document.activeElement === picker.current;
     // Dropped while an earlier file was looked at further down: go where it is told how this one is getting on.

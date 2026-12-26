@@ -199,7 +199,7 @@ export function StudioView(props: ViewProps) {
 
       <div className="wrap">
         <header className="strip">
-          <span className="crumbs mono"><a href={libraryHref}>Library</a> / Reading now / <b>{doc.title}</b></span>
+          <span className="crumbs mono"><a href={libraryHref}>Library</a> / Reading now / <b lang={lang}>{doc.title}</b></span>
           <span className="sp" />
           {(bar("listen") || narr?.active) && <StripPlayer />}
           {bar("progress") && <span className="pct mono">{Math.round(p * 100)}%</span>}
