@@ -417,15 +417,31 @@ export function create(opts) {
   let marked = new Set();
   function paint() {
     if (!hasHL || dead) return;
-    const groups = { note: [], innotes: [] };
+    const groups = { note: [], innotes: [] }, drawn = [];
     HL_COLORS.forEach(({ id }) => { groups[id] = []; });
     for (const h of api.highlights) {
       const r = api.rangeOf(h);
       if (!r) continue;
-      groups[isColor(h.color) ? canonColor(h.color) : "yellow"].push(r);
+      drawn.push({ h, r });
       if (h.note) groups.note.push(r.cloneRange());
       if (marked.has(h.id)) groups.innotes.push(r.cloneRange());
     }
+    // A highlight with shorter ones inside it is drawn around them: the colours lie over each other in a fixed order,
+    // so the inner one could not be seen with half of the pairs.
+    drawn.sort((a, b) => a.h._pos[0] - b.h._pos[0] || b.h._pos[1] - a.h._pos[1]);
+    drawn.forEach(({ h, r }, i) => {
+      const [start, end] = h._pos, group = groups[isColor(h.color) ? canonColor(h.color) : "yellow"];
+      let from = start, cut = false;
+      for (let k = i + 1; k < drawn.length && drawn[k].h._pos[0] < end; k++) {
+        const [a, b] = drawn[k].h._pos;
+        if (b > end || b - a >= end - start) continue;
+        if (a > from) group.push(api.rangeAt(from, a));
+        from = Math.max(from, b);
+        cut = true;
+      }
+      if (!cut) group.push(r);
+      else if (end > from) group.push(api.rangeAt(from, end));
+    });
     for (const [c, rs] of Object.entries(groups)) CSS.highlights.set("kit-" + c, new Highlight(...rs));
   }
   api.paint = paint;
@@ -941,7 +957,8 @@ export function create(opts) {
     if (html.dataset.marks === "off") return; // highlights are out of sight (after/hide.ts), so nothing here says it can be pressed
     const o = caretOffset(x, y);
     if (o < 0) return;
-    const h = api.highlights.find((h) => h._pos && h._pos[0] <= o && o < h._pos[1]);
+    // Of highlights inside one another, the shortest at this place.
+    const [h] = api.highlights.filter((h) => h._pos && h._pos[0] <= o && o < h._pos[1]).sort((a, b) => a._pos[1] - a._pos[0] - (b._pos[1] - b._pos[0]));
     if (h) api.openHighlight(h.id);
   }
   api.openHighlight = (id) => {

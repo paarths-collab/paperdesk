@@ -808,3 +808,22 @@ describe("a highlight over more than one paragraph, line or cell", () => {
     expect(passageWords({ text: "new words", words: "old\nwords" })).toBe("new words");
   });
 });
+
+describe("a highlight inside another one", () => {
+  it("is drawn in its own colour only, and is the one a press opens", async () => {
+    const reg = installHighlightAPI();
+    const a = mount({ highlights: [hl("There is a small sound a pencil makes", { id: "out", color: "blue" }), hl("small sound", { id: "in" })] });
+    const on = (c: string) => reg.get("kit-" + c)!.ranges.map(String);
+    expect(on("blue")).toEqual(["There is a ", " a pencil makes"]);
+    expect(on("yellow")).toEqual(["small sound"]);
+    const node = para(0).firstChild!;
+    (document as unknown as { caretPositionFromPoint: unknown }).caretPositionFromPoint = () => ({ offsetNode: node, offset: 13 });
+    para(0).dispatchEvent(new MouseEvent("pointerup", { bubbles: true }));
+    await settle();
+    delete (document as unknown as { caretPositionFromPoint?: unknown }).caretPositionFromPoint;
+    expect(document.querySelector<HTMLTextAreaElement>(".kit-pop")).not.toBeNull();
+    (document.querySelector('.kit-pop [data-x="delete"]') as HTMLButtonElement).click();
+    expect(a.highlights.map((h) => h.id)).toEqual(["out"]);
+    expect(on("blue")).toEqual(["There is a small sound a pencil makes"]);
+  });
+});
