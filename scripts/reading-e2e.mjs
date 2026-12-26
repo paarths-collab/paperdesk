@@ -302,7 +302,7 @@ async function check() {
       // (Without a voice, as here, the words are marked one by one at a steady pace.)
       await press('Listen');
       await expectMark(page, 'kit-word', /\S/);
-      await press('Pause listening');
+      await press(/^Pause$/);
     });
     await step('a search finds words in a text, and a note is written', async () => {
       await go('#/explore?q=beetle');
@@ -505,6 +505,22 @@ async function check() {
       await go('#/bring');
       await press('Undo your last import');
       await until(async () => assert.equal((await table(page, 'highlights')).filter((h) => !h.deleted && h.text.startsWith('I went to the woods')).length, 0));
+    });
+    await step('on a small phone, a mood’s bars leave three quarters to the text, and the first switch and the letters are in sight', async () => {
+      await page.setViewportSize({ width: 390, height: 664 });
+      await go('#/');
+      await go(`#/read/${item}?preset=busy`);
+      await page.getByRole('button', { name: /^Short session/ }).waitFor();
+      const top = await page.evaluate(() => Math.min(...[...document.querySelectorAll('.rx-bar, .wy-pill > span, .rx-offer, .tabbar')].map((e) => e.getBoundingClientRect()).filter((b) => b.height).map((b) => b.top)));
+      assert.ok(664 - top <= 166, `the bars cover ${Math.round(664 - top)} px of 664`);
+      const inSight = async (what) => { await page.waitForTimeout(500); const box = await what.boundingBox(); assert.ok(box && box.y >= 0 && box.y + box.height <= 664, `at ${Math.round(box?.y)} px of 664`); };
+      await press('Ways to read');
+      await inSight(page.getByRole('dialog', { name: 'Ways to read' }).getByText('Dynamic highlighting', { exact: true }));
+      await page.keyboard.press('Escape');
+      await press('Reading settings');
+      await inSight(page.getByRole('group', { name: 'Font size' }));
+      await page.keyboard.press('Escape');
+      await page.setViewportSize(PHONE);
     });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
