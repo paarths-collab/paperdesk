@@ -1,6 +1,6 @@
 import { type ReaderDB, type OutboxEntry, outboxVersion } from "./db";
 import { keepRevision } from "./recovery";
-import { bumpDocsRev, queue, showReading, usualShared, withReading } from "./repo";
+import { bumpDocsRev, queue, shareOwnDaily, showReading, usualShared, withReading } from "./repo";
 import { APART_FROM, lightDoc, putDoc, wholeDoc } from "./content";
 import { normalizeRow } from "./normalizeRow";
 import { shows } from "./clashes";
@@ -268,6 +268,7 @@ export async function synchronize(d: ReaderDB, send: Transport) {
       await (await import("./bring/mend")).mendPages(d, [...new Set(joined)]);
       await d.meta.delete(JOINED);
     }
+    await shareOwnDaily(d);
     // Rows of a table the server doesn't keep yet wait in the outbox until it does.
     const keeps = hasTables(await cursor(d));
     const long = await tooLong(d);

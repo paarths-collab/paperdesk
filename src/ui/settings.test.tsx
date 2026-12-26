@@ -157,7 +157,7 @@ describe("Settings", () => {
 
   it("says truly what sync takes along: every shared setting is named", async () => {
     // A new shared setting fails here until the sentence names it.
-    const named: Record<(typeof SHARED)[number], string> = { meanings: "colour names", goal: "Your goal", recall: "practice plan", needs: "what you find hard", setupAt: "", privacy: "how much the AI may see" };
+    const named: Record<(typeof SHARED)[number], string> = { meanings: "colour names", goal: "Your goal", recall: "practice plan", needs: "what you find hard", setupAt: "", privacy: "how much the AI may see", daily: "passages to see again" };
     for (const key of SHARED) expect([key, SYNCED.includes(named[key] ?? "\0")]).toEqual([key, true]);
     const el = await render(<Settings route={parseHash("#/settings")} />);
     expect(el.textContent).toContain(SYNCED);

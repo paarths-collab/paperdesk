@@ -635,15 +635,15 @@ export function markOpened(docId: string, at = Date.now()): Promise<void> {
 
 // ── Settings ──────────────────────────────────────────────────────────
 // Most settings belong to one device. What you decided about your reading (what the colours mean, your goal, how you
-// revise, what you find hard) and about what the AI may see goes with the library instead. Each of them has its own row
+// revise, how many passages come back each day, what you find hard) and about what the AI may see goes with the library instead. Each of them has its own row
 // in the `kept` table, so a choice made on one device never takes back another one made elsewhere.
-export const SHARED = ["meanings", "goal", "recall", "needs", "setupAt", "privacy"] as const;
-const sharedOf = (s: Settings) => ({ meanings: s.meanings, goal: s.goal, recall: s.recall, needs: s.needs, setupAt: s.setupAt, privacy: { share: s.ai.share, sort: s.ai.sort } });
+export const SHARED = ["meanings", "goal", "recall", "needs", "setupAt", "privacy", "daily"] as const;
+const sharedOf = (s: Settings) => ({ meanings: s.meanings, goal: s.goal, recall: s.recall, needs: s.needs, setupAt: s.setupAt, privacy: { share: s.ai.share, sort: s.ai.sort }, daily: s.daily });
 const sharedId = (key: string) => `library:settings:${key}`;
 /** What a shared setting is before anybody changes it. */
 export const usualShared = (key: string): unknown => (sharedOf(DEFAULT_SETTINGS) as Record<string, unknown>)[key];
 /** The part of the settings that is this device's own. What goes with the library, and the time of the row, are left out. */
-const ownOf = ({ meanings: _m, goal: _g, recall: _r, needs: _n, setupAt: _s, updatedAt: _u, ai: { share: _a, sort: _o, ...ai }, ...own }: Settings) => ({ ...own, ai });
+const ownOf = ({ meanings: _m, goal: _g, recall: _r, needs: _n, setupAt: _s, daily: _d, updatedAt: _u, ai: { share: _a, sort: _o, ...ai }, ...own }: Settings) => ({ ...own, ai });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const plain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 
@@ -676,6 +676,19 @@ export function takeLook(look: Settings): Promise<void> {
       await queue(d, "settings", "me");
     }),
   );
+}
+/**
+ * A number of daily passages chosen before the choice went with the library. Called once everything from the server
+ * is here: when no other device has said a number, this device's becomes the one for all. Its time is the oldest there
+ * is, so it never beats a choice made on purpose. A device that never chose says nothing.
+ */
+export async function shareOwnDaily(d: ReaderDB): Promise<void> {
+  await d.transaction("rw", d.settings, d.kept, d.outbox, async () => {
+    const own = (await d.settings.get("me"))?.daily, id = sharedId("daily");
+    if (own === undefined || (await d.kept.get(id))) return;
+    await d.kept.put({ id, docId: "", kind: "settings", key: "daily", data: own, by: "", created: Date.now(), updatedAt: 1, deleted: false });
+    await queue(d, "kept", id);
+  });
 }
 const readSettings = async (d: ReaderDB): Promise<Settings> => {
   const [row, kept] = await Promise.all([d.settings.get("me"), d.kept.bulkGet(SHARED.map(sharedId))]), own = mergeSettings(DEFAULT_SETTINGS, row);

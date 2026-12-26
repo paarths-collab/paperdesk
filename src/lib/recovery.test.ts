@@ -237,7 +237,7 @@ describe("a clash between devices", () => {
     const kept = (kind: string, key: string, data: unknown) => ({ kind, key, data });
     expect(shows("kept", kept("learn", "state", { on: true }), kept("learn", "state", { on: false }))).toBe(false);
     expect(shows("kept", kept("recall-draft", "0-9", { text: "" }), kept("recall-draft", "0-9", { text: "Mine" }))).toBe(false);
-    expect(shows("kept", kept("settings", "needs", ["a"]), kept("settings", "needs", ["b"]))).toBe(true);
+    expect(shows("kept", kept("settings", "daily", 3), kept("settings", "daily", 10))).toBe(true);
   });
 
   const clashed = (table: "highlights" | "notes" | "cards", lost: any, won: any) => db().transaction("rw", db().revisions, () => keepRevision(db(), table, lost, "sync-conflict", Object.keys({ ...lost, ...won }).filter((k) => JSON.stringify(lost[k]) !== JSON.stringify(won[k]))));

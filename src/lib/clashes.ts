@@ -52,6 +52,7 @@ const CHOICES: Record<string, { name: string; say: (data: any) => string }> = {
   goal: { name: "Daily goal", say: (g) => (g?.minutes ? `${g.minutes} min` : "No goal") },
   recall: { name: "Practice", say: (r) => `${r?.plan === "adaptive" ? "Waits that fit each card" : "Fixed days"}, up to ${r?.perDay} cards, ${r?.questions ? "with" : "without"} questions` },
   needs: { name: "What you find hard", say: list },
+  daily: { name: "Passages to see again each day", say: (n) => (n ? `${n} a day` : "Off") },
   privacy: { name: "What the AI may see", say: (p) => `${{ passage: "The passage", part: "The part you’re on", all: "The whole item" }[p?.share as string] || "The whole item"}${p?.sort ? ", and it may sort new items" : ""}` },
 };
 
