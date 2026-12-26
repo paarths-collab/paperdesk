@@ -181,7 +181,7 @@ export function Home() {
       <div className="feed-primary">
         {docs.length ? !asked && <SetupLine /> : <HomeWelcome asked={asked} />}
         <Today docs={docs} data={today} above={docs.length && !asked ? 64 : 0} />
-        {docs.length > 0 && asked && <InstallHint />}
+        {asked && <InstallHint saved={docs.length > 0 || notes.length > 0} />}
         <button className="compose-trigger" onClick={() => setDraft("")}><span className="personal-avatar">P</span>What’s on your mind?</button>
         <label className="feed-mode" ref={feed}>
           <select aria-label="Filter feed" value={mode} onChange={e => show(e.target.value as typeof mode)}>

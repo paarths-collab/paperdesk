@@ -67,7 +67,7 @@ export function UpdateToast() {
   );
 }
 
-// ── "Add to Home Screen" hint for iPhone and iPad Safari: on Home, once there is something to come back to ──
+// ── "Add to Home Screen" hint for iPhone and iPad Safari: on Home, once the setup questions are answered or skipped ──
 export function isIosSafari(nav: Pick<Navigator, "userAgent" | "maxTouchPoints"> & { platform?: string } = navigator): boolean {
   const ua = nav.userAgent || "";
   const ios = /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && (nav.maxTouchPoints || 0) > 1);
@@ -83,13 +83,14 @@ export function isStandalone(): boolean {
   }
 }
 
-export function InstallHint() {
+/** `saved`: there is something here already. The app on the Home Screen has a storage of its own, so it starts without it. */
+export function InstallHint({ saved }: { saved?: boolean }) {
   const [show, setShow] = useState(() => isIosSafari() && !isStandalone() && !prefs.get(KEYS.installHint));
   if (!show) return null;
   return (
     <div className="card install" role="note">
       <Icon name="share" />
-      <p><b>Install Paperdesk.</b> Tap the Share button, then <b>Add to Home Screen</b>, to open Paperdesk like an app, full screen.</p>
+      <p><b>Install Paperdesk.</b> Tap the Share button, then <b>Add to Home Screen</b>, to open Paperdesk like an app, full screen.{saved && " The app on your Home Screen begins with a library of its own, so turn on Sync or take a backup along first."}</p>
       <button className="btn ghost sm" type="button" aria-label="Dismiss" onClick={() => { prefs.set(KEYS.installHint, "1"); setShow(false); }}><Icon name="x" /></button>
     </div>
   );

@@ -299,9 +299,11 @@ describe("the hint to install the app, on an iPhone", () => {
   const iphone = () => vi.spyOn(navigator, "userAgent", "get").mockReturnValue("Mozilla/5.0 (iPhone; CPU iPhone OS 19_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/19.1 Mobile/15E148 Safari/604.1");
   afterEach(() => { vi.restoreAllMocks(); localStorage.clear(); });
 
-  it("waits until there is something to come back to and the questions are answered", async () => {
+  it("waits until the questions are answered, and stands there also while the library is empty", async () => {
     iphone();
-    expect((await home({})).querySelector(".install")).toBeNull();
+    const empty = (await home({})).querySelector(".install")!;
+    expect(empty.textContent).toContain("Add to Home Screen");
+    expect(empty.textContent).not.toContain("library of its own"); // nothing to leave behind yet
     cleanup();
     expect((await home({ docs: [{ id: "a" }], settings: { setupAt: 0 } })).querySelector(".install")).toBeNull();
   });
@@ -310,6 +312,7 @@ describe("the hint to install the app, on an iPhone", () => {
     iphone();
     const el = await home({ docs: [{ id: "a" }] }), hint = el.querySelector(".install")!;
     expect(hint.textContent).toContain("Add to Home Screen");
+    expect(hint.textContent).toContain("begins with a library of its own, so turn on Sync or take a backup along first.");
     expect(block(el)!.compareDocumentPosition(hint) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     await click(hint.querySelector("button"));
     expect(el.querySelector(".install")).toBeNull();
