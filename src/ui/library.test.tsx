@@ -59,6 +59,9 @@ describe("search marks", () => {
     expect(statusOf({ done: false, progress: 0.4 })).toBe("reading");
     expect(statusOf({ done: false, progress: 0.98 })).toBe("finished");
     expect(statusOf({ done: true, progress: 0 })).toBe("finished");
+    // A hundredth and a half of a long book is 1,500 words: that is begun.
+    expect(statusOf({ done: false, progress: 0.015, words: 100_000 })).toBe("reading");
+    expect(statusOf({ done: false, progress: 0.015, words: 5000 })).toBe("unread");
     expect(removeQuestion(makeDoc(), 0)).not.toContain("highlights");
     expect(removeQuestion(makeDoc(), 2)).toContain("add the same link again");
     expect(removeQuestion(makeDoc({ sourceKey: "pdf:x:1" }), 2)).toContain("upload the same PDF");

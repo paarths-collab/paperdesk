@@ -2,12 +2,14 @@
 import { useEffect } from "react";
 import type { Doc } from "../lib/types";
 import { listDocs } from "./deps";
+import { underWay } from "./home/logic";
 import { statusOf } from "./library-logic";
 import { hrefFor, navigate } from "./router";
 
-/** The item opened last that isn't finished. */
+/** What was being read, as Home names it; with nothing under way, the item opened last that isn't finished. */
 export function toContinue(docs: Doc[]): Doc | undefined {
-  return docs.reduce<Doc | undefined>((last, d) => (d.openedAt && !d.deleted && statusOf(d) !== "finished" && (!last || d.openedAt > last.openedAt) ? d : last), undefined);
+  const here = docs.filter((d) => !d.deleted);
+  return underWay(here)[0] ?? here.reduce<Doc | undefined>((last, d) => (d.openedAt && statusOf(d) !== "finished" && (!last || d.openedAt > last.openedAt) ? d : last), undefined);
 }
 
 export function Continue() {

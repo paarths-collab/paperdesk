@@ -146,6 +146,14 @@ describe("shortcuts on the app’s icon", () => {
     expect(manifest.shortcuts.map((s) => [s.name, parseHash(s.url.slice(1)).name])).toEqual([["Continue reading", "continue"], ["Add something to read", "add"], ["Practice", "practice"]]);
   });
 
+  it("continues what is under way, not what was only looked into since", () => {
+    const read = makeDoc({ id: "read", openedAt: 5, progress: 0.2 }), looked = makeDoc({ id: "looked", openedAt: 9 });
+    expect(toContinue([read, looked])?.id).toBe("read");
+    // A long book a hundredth read is under way as well.
+    expect(toContinue([looked, makeDoc({ id: "novel", openedAt: 3, progress: 0.015, words: 100_000 })])?.id).toBe("novel");
+    expect(toContinue([looked])?.id).toBe("looked");
+  });
+
   it("continue with what was opened last and isn’t finished", async () => {
     const docs = [makeDoc({ id: "older", openedAt: 5, progress: 0.4 }), makeDoc({ id: "newer", openedAt: 9, progress: 0.1 }), makeDoc({ id: "done", openedAt: 20, done: true }), makeDoc({ id: "unopened" })];
     expect(toContinue(docs)?.id).toBe("newer");

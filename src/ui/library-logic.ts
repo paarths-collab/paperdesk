@@ -3,8 +3,11 @@ import { around, fold, findPlaces, itemWords, searchWords } from "../lib/search"
 import type { Doc, Highlight } from "../lib/types";
 
 export type Status = "unread" | "reading" | "finished";
-export const statusOf = (d: Pick<Doc, "done" | "progress">): Status =>
-  d.done || d.progress > 0.97 ? "finished" : d.progress > 0.02 ? "reading" : "unread";
+/** This many words read is a start, even when it is hardly a hundredth of a long book. */
+const STARTED = 200;
+/** The one answer to "is this under way?", for Home, the Library, Explore, an item's page and the app's icon. */
+export const statusOf = (d: Pick<Doc, "done" | "progress"> & Partial<Pick<Doc, "words">>): Status =>
+  d.done || d.progress > 0.97 ? "finished" : d.progress > 0.02 || d.progress * (d.words ?? 0) >= STARTED ? "reading" : "unread";
 
 export const kindLabel = (k: Doc["kind"]) =>
   k === "book" ? "Book" : k === "pdf" ? "PDF" : k === "web-summary" ? "Web summary (AI)" : "Article";
