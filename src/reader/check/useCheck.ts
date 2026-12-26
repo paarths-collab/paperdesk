@@ -174,7 +174,12 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
   // ── Questions ──
   /** These, and more from the text itself (without AI) when they are too few. */
   const fill = (some: Ask[]) => [...some, ...(some.length < QUESTIONS && part ? gapAsks(api, doc.id, part, before.current, QUESTIONS - some.length) : [])];
-  const gaps = (some: Ask[] = []) => begin("questions", fill(some));
+  /** The words are done with only when there is something to ask. Until then they are still the draft of their part. */
+  const quiz = (asks: Ask[]) => {
+    if (part && asks.length) finish(part.kind);
+    begin("questions", asks);
+  };
+  const gaps = (some: Ask[] = []) => quiz(fill(some));
   const askAi = async (what: "quiz" | "digest") => {
     if (!part) return undefined;
     setWanted(what); setStep("writing");
@@ -184,16 +189,15 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
   const questions = async (others = false) => {
     if (!part) return;
     keepMine();
-    finish(part.kind);
     setNote("");
     const old = await keptAsks("quiz", part, doc.id, lang).catch(() => []), fresh = old.filter((q) => !before.current.questions.has(q.card.front));
     const ready = (fresh.length ? fresh : others ? [] : old).slice(0, QUESTIONS);
-    if (ready.length > 2 && !(others && mayAsk(ai, part))) return begin("questions", ready);
+    if (ready.length > 2 && !(others && mayAsk(ai, part))) return quiz(ready);
     if (!mayAsk(ai, part)) return gaps(ready);
     const got = await askAi("quiz");
     if (!got) return;
     if (!got.data.length) setNote("The AI’s questions didn’t fit the text, so these come from the text itself.");
-    if (got.data.length) begin("questions", got.data.slice(0, QUESTIONS)); else gaps(ready);
+    if (got.data.length) quiz(got.data.slice(0, QUESTIONS)); else gaps(ready);
   };
 
   // ── The main points ──

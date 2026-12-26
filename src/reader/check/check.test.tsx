@@ -372,6 +372,35 @@ describe("with AI", () => {
     expect(document.querySelector(".pc-gap")).toBeTruthy();
   });
 
+  it("keeps the words in the field until there are questions, also when asking is stopped or fails", async () => {
+    withAi();
+    const open = async () => { await show(<Check />, { doc: { id: "asked-and-left" } }); await s.run("check"); await s.act(() => {}); };
+    const field = () => document.querySelector<HTMLTextAreaElement>(".ck-own")!.value;
+    const reopened = async () => {
+      await press("Close quick check");
+      await s.run("check");
+      expect(field()).toBe("Half written");
+      await s.close();
+      await open();
+      await seen(() => expect(field()).toBe("Half written"));
+    };
+    ai.data.mockImplementation((_: string, { signal }: AiRequest) => new Promise((_ok, no) => { signal!.addEventListener("abort", () => no(new DOMException("", "AbortError"))); }));
+    await open();
+    await type(".ck-own", "Half written");
+    await press("Ask me questions instead");
+    await press("Stop");
+    await reopened();
+    ai.data.mockRejectedValue(new AiError("network", "No connection."));
+    await press("Ask me questions instead");
+    await reopened();
+    // Once there is something to answer, they are done with.
+    await press("Ask me questions instead");
+    await press("Go on without AI");
+    await press("Close quick check");
+    await s.run("check");
+    expect(field()).toBe("");
+  });
+
   it("sums the part up when it is asked to, with a card in the text’s own words", async () => {
     withAi();
     await show(<Check />);
