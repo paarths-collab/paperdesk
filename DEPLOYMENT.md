@@ -174,7 +174,7 @@ RAILWAY_API_ORIGIN=https://paperdesk-backend.example.com npm run build:vercel   
 
 CI runs the same steps plus `npm audit --omit=dev --audit-level=high`.
 
-`test:integration` checks the local server. `test:hosted` checks the built Railway entry, legacy import, concurrent edits and restarts without a real OpenAI key. Script tests check Vercel routing and that local secrets and backend files are excluded. `npm run test:offline` checks reading without a connection in a real browser; it needs Playwright and is skipped without it. For an optional Docker check, set `NEON_DATABASE_URL` in the shell to a disposable Neon database before running these commands.
+`test:integration` checks the local server. `test:hosted` checks the built Railway entry, legacy import, concurrent edits and restarts without a real OpenAI key. Script tests check Vercel routing and that local secrets and backend files are excluded. `npm run test:browser` reads through the built app in a real browser, and `npm run test:offline` does it without a connection; both need Playwright and are skipped without it. For an optional Docker check, set `NEON_DATABASE_URL` in the shell to a disposable Neon database before running these commands.
 
 ```sh
 docker build -t paperdesk-backend .

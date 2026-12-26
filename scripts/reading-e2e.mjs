@@ -1,0 +1,316 @@
+// Goes through the core of Paperdesk in a real browser the way a reader would: from the first visit to the flashcard on the next day.
+// Then it checks what only a browser can tell: that highlights stay on their words in every typeface and size, that a long book
+// doesn't hold up a slow phone, and that every screen can be used with a screen reader and with a thumb.
+//   npm run build && npm run test:browser
+// Playwright isn't a dependency of this project. Without it (npm install --global playwright) the check is skipped.
+import assert from 'node:assert/strict';
+import { readFile } from 'node:fs/promises';
+import { createRequire } from 'node:module';
+import { findPlaywright, freePort, startServer, watch } from './browser.mjs';
+
+const PHONE = { width: 390, height: 844 }, DESK = { width: 1280, height: 860 };
+const HABIT = `# The habit of noticing
+
+Most days pass without being seen. We walk the same street for years and could not say what colour the doors are. Nothing is wrong with our eyes. They look, and the mind waves everything through.
+
+This essay is about getting some of it back. It takes no talent and very little time. It does take a question, asked again and again, until asking it becomes a habit of its own.
+
+## Why it fades
+
+The mind saves **effort** wherever it can. What it has met a hundred times it no longer shows us, because it already knows what is there. That is a kindness on the way to work, and a loss everywhere else.
+
+A small child has no such filter. Every beetle stops the walk. Grown people hurry the child along, and in time the child learns to hurry too. Noticing isn’t forgotten in one day. It is worn away.
+
+- a street you take every morning
+- a face you have known for years
+- the first page of a book you love
+
+## What helps
+
+A question helps most. Ask what is different today, and the street comes back. The answer matters less than the asking, for the asking opens the eyes before there is anything to see.
+
+Drawing helps as well, even drawing badly. A hand that has to follow the line of a roof finds out how little the eye had taken in. Five minutes with a pencil are worth an hour of looking.
+
+> Attention is the rarest and purest form of generosity, somebody once wrote, and it costs nothing but the hurry.
+
+Slowness helps, but only when it is chosen. Waiting for a late train doesn’t count. Walking to the station by the long way does.
+
+## What it changes
+
+People who practise this tell the same story. Nothing new happens to them, and yet their days grow longer. A week holds more, because more of it was there.
+
+| Practice | Time |
+| --- | --- |
+| One question on the way to work | a minute |
+| One drawing a week | five minutes |
+
+Memory changes too. What was noticed is remembered, and what was only passed by is gone by evening. A day that left no trace feels, looking back, as if it had never been.
+
+So the habit is small and the gain is large. Begin with one street, one question and one minute. Tomorrow, ask again.
+`;
+/** About 250,000 words in fifty chapters, the length of a very long novel. */
+const longBook = () => {
+  const words = 'the reader turned another page and found that every small idea led to a larger one because attention grows slowly when it is given room to rest among quiet sentences and patient words that carry meaning'.split(' ');
+  let seed = 7;
+  const pick = (n) => ((seed = (Math.imul(seed, 1103515245) + 12345) & 0x7fffffff) >>> 8) % n;
+  const sentence = () => { const line = Array.from({ length: 8 + pick(16) }, () => words[pick(words.length)]).join(' '); return line[0].toUpperCase() + line.slice(1) + '.'; };
+  return Array.from({ length: 50 }, (_, c) => `Chapter ${c + 1}\n\n` + Array.from({ length: 63 }, () => Array.from({ length: 5 }, sentence).join(' ')).join('\n\n')).join('\n\n');
+};
+
+/** The rows of a table as the app stored them; `rows` are put into it first. (Only for looking behind the screen, and for settings that
+ *  would take a hundred presses. Everything else goes through the app.) */
+const table = (page, name, rows) => page.evaluate(async ({ name, rows }) => {
+  const db = await new Promise((done, failed) => { const r = indexedDB.open('reader-local'); r.onsuccess = () => done(r.result); r.onerror = () => failed(r.error); });
+  const store = db.transaction(name, rows ? 'readwrite' : 'readonly').objectStore(name);
+  for (const row of rows ?? []) store.put(row);
+  const all = await new Promise((done, failed) => { const r = store.getAll(); r.onsuccess = () => done(r.result); r.onerror = () => failed(r.error); });
+  db.close();
+  return all.filter((row) => !row.deleted);
+}, { name, rows });
+
+/** Selects words of the article, as a long press and the two handles do on a phone. */
+const select = (page, words) => page.evaluate((words) => {
+  const walk = document.createTreeWalker(document.querySelector('article'), NodeFilter.SHOW_TEXT);
+  for (let node = walk.nextNode(); node; node = walk.nextNode()) {
+    const at = node.data.indexOf(words);
+    if (at < 0) continue;
+    node.parentElement.scrollIntoView({ block: 'center' });
+    getSelection().setBaseAndExtent(node, at, node, at + words.length);
+    return;
+  }
+  throw new Error(`Not in the text: ${words}`);
+}, words);
+
+/** How far from the top of the window the paragraph with these first words is. */
+const topOf = (page, start) => page.evaluate((start) => Math.round([...document.querySelectorAll('article p')].find((p) => p.textContent.startsWith(start)).getBoundingClientRect().top), start);
+const bringTo = async (page, start, top) => {
+  await page.evaluate(({ start, top }) => { const p = [...document.querySelectorAll('article p')].find((x) => x.textContent.startsWith(start)); scrollTo(0, p.getBoundingClientRect().top + scrollY - top); }, { start, top });
+  await page.waitForTimeout(1200); // the place is saved when the page has come to rest
+};
+/** What is marked on the page, by the name of the mark. */
+const marks = (page) => page.evaluate(() => Object.fromEntries([...CSS.highlights].map(([name, ranges]) => [name, [...ranges].map(String)]).filter(([, list]) => list.length)));
+
+/** Tries again for a few seconds, for what the app does a moment later. */
+async function until(run) {
+  for (let i = 0; ; i++) try { return await run(); } catch (e) { if (i > 40) throw e; await new Promise((done) => setTimeout(done, 100)); }
+}
+const expectMark = (page, name, words) => until(async () => assert.match((await marks(page))[name]?.[0] ?? '(nothing)', words, name));
+
+/** What is in the way of people who use a screen reader or a thumb, on the page as it is now: the rules of WCAG 2.2 AA (axe-core),
+ *  buttons that are too small to hit, and a page wider than its window. */
+const faults = (page) => page.evaluate(async () => {
+  const found = [], { violations } = await window.axe.run(document, { runOnly: ['wcag2a', 'wcag2aa', 'wcag21a', 'wcag21aa', 'wcag22aa'], resultTypes: ['violations'] });
+  for (const rule of violations) for (const node of rule.nodes) found.push(`${rule.id} at ${node.target.join(' ')}: ${(node.any[0] ?? node.all[0] ?? node.none[0])?.message ?? rule.help}`);
+  if (matchMedia('(pointer: coarse)').matches) for (const e of document.querySelectorAll('button, a[href], input:not([type=hidden]), select, textarea, summary, [role=button], [role=switch], [role=tab]')) {
+    const box = e.getBoundingClientRect(), x = box.left + box.width / 2, y = box.top + box.height / 2, inWindow = (px, py) => px > 0 && py > 0 && px < innerWidth && py < innerHeight;
+    if (!box.width || !box.height || !inWindow(x, y) || e.closest('article, [inert]') || (e.tagName === 'A' && getComputedStyle(e).display === 'inline')) continue;
+    // A label or something around the button can make the target larger than the button: what matters is what a finger beside its middle hits.
+    const hits = (px, py) => { const at = document.elementFromPoint(px, py); return !!at && (e.contains(at) || at.closest('label')?.control === e || (at.contains(e) && !!at.closest('label, button, a'))); };
+    const reach = (dx, dy) => [-1, 1].reduce((all, way) => { let n = 0; while (n < 44 && (!inWindow(x + dx * way * (n + 1), y + dy * way * (n + 1)) || hits(x + dx * way * (n + 1), y + dy * way * (n + 1)))) n++; return all + n; }, 0);
+    if (hits(x, y) && (reach(1, 0) < 42 || reach(0, 1) < 42)) found.push(`too small for a thumb (${Math.round(box.width)} × ${Math.round(box.height)} px): ${e.getAttribute('aria-label') ?? e.textContent.trim().slice(0, 40)}`);
+  }
+  const wider = document.documentElement.scrollWidth - innerWidth;
+  if (wider > 0) found.push(`${wider} px wider than the window`);
+  return found;
+});
+
+async function check() {
+  const chromium = await findPlaywright();
+  if (!chromium) return console.log('Skipped: Playwright was not found, so there is no browser to read in. (npm install --global playwright)');
+  const axe = await readFile(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
+  const port = await freePort(), base = `http://127.0.0.1:${port}`, stop = await startServer(port), problems = [];
+  const step = async (name, run) => { try { const said = await run(); console.log(`  - ${name}${said ? ` (${said})` : ''}`); } catch (e) { e.message = `${name}: ${e.message}`; throw e; } };
+  let browser;
+  try {
+    browser = await chromium.launch();
+    console.log(`Reading in Chromium ${browser.version()}:`);
+    const visit = async (options) => {
+      const context = await browser.newContext({ acceptDownloads: true, ...options }), page = watch(await context.newPage(), problems);
+      const go = async (hash) => { await page.goto(`${base}/${hash}`); await page.locator('main, article p').first().waitFor(); };
+      const press = (name, from = page) => from.getByRole('button', { name }).first().click();
+      return { context, page, go, press };
+    };
+    const phone = await visit({ viewport: PHONE, hasTouch: true, isMobile: true }), { page, go, press } = phone;
+    let item = '';
+
+    await step('first visit: four questions set the app up', async () => {
+      await go('');
+      await page.getByRole('link', { name: 'Get started' }).click();
+      await press('I lose focus'); await press('Next');
+      await press(/^Easier letters/);
+      await press('Next');
+      await press('10 minutes a day');
+      await page.getByRole('heading', { name: 'You’re all set' }).waitFor();
+      await press('Add something to read');
+    });
+    await step('a file is brought in and opens the way the answers asked for', async () => {
+      await page.getByRole('tab', { name: 'Upload a file' }).click();
+      await page.locator('main input[type=file]').first().setInputFiles({ name: 'habit.md', mimeType: 'text/markdown', buffer: Buffer.from(HABIT) });
+      await press('Save & read');
+      await page.waitForURL(/#\/read\//);
+      item = /#\/read\/([^?]+)/.exec(page.url())[1];
+      await page.getByRole('heading', { name: 'What it changes' }).waitFor();
+      assert.match(await page.locator('article p').first().evaluate((p) => getComputedStyle(p).fontFamily), /Atkinson/, 'the easier letters');
+      assert.equal(await page.locator('article li').count(), 3);
+      assert.equal(await page.locator('article td').count(), 4);
+    });
+    await step('the sentence one is on is marked and moves along', async () => {
+      await expectMark(page, 'kit-guide', /^Most days pass/);
+      await press('Next');
+      await expectMark(page, 'kit-guide', /^We walk the same street/);
+    });
+    await step('one sentence at a time, and back to the same place', async () => {
+      await press('Ways to read');
+      await press(/^One sentence at a time/);
+      const window = page.getByRole('dialog', { name: 'One sentence at a time' });
+      await window.getByText('We walk the same street').waitFor();
+      await press('Next', window); await press('Next', window);
+      await window.getByText('They look, and the mind').waitFor();
+      await press('Close one sentence at a time', window);
+      await expectMark(page, 'kit-guide', /^They look, and the mind/);
+    });
+    await step('a highlight makes a flashcard; undo takes both away, redo brings them back', async () => {
+      const kept = async () => [(await table(page, 'highlights')).length, (await table(page, 'cards')).length];
+      await select(page, 'What it has met a hundred times it no longer shows us');
+      await press(/^Highlight New knowledge/);
+      await until(async () => assert.deepEqual(await kept(), [1, 1]));
+      await expectMark(page, 'kit-blue', /^What it has met a hundred times/);
+      await page.keyboard.press('Control+z');
+      await until(async () => assert.deepEqual(await kept(), [0, 0]));
+      assert.equal((await marks(page))['kit-blue'], undefined);
+      await page.keyboard.press('Control+Shift+z');
+      await until(async () => assert.deepEqual(await kept(), [1, 1]));
+    });
+    await step('the place is kept, on a phone and on a wide window', async () => {
+      for (const size of [PHONE, DESK, PHONE]) {
+        await page.setViewportSize(size);
+        await bringTo(page, 'Drawing helps as well', 120);
+        await page.reload();
+        await page.locator('article p').first().waitFor();
+        await until(async () => assert.ok(Math.abs(await topOf(page, 'Drawing helps as well') - 120) < 60, `the paragraph is at ${await topOf(page, 'Drawing helps as well')} px instead of 120 (${size.width} px wide)`));
+      }
+    });
+    await step('highlights stay on their words in every typeface, size and look', async () => {
+      const between = (id, color, from, to) => page.evaluate(({ id, color, from, to, item }) => {
+        const text = document.querySelector('article').textContent, start = text.indexOf(from), end = text.indexOf(to, start) + to.length;
+        return { id, docId: item, color, note: '', start, end, text: text.slice(start, end), prefix: text.slice(start - 32, start), suffix: text.slice(end, end + 32), section: '', created: 1, updatedAt: 1, deleted: false };
+      }, { id, color, from, to, item });
+      // Across bold words, across items of a list, and from one paragraph into the next.
+      const rows = [await between('a', 'yellow', 'The mind saves', 'wherever it can'), await between('b', 'mint', 'a face you', 'first page'), await between('c', 'coral', 'had taken in', 'rarest')];
+      await table(page, 'highlights', rows);
+      const mine = (await table(page, 'highlights')).map((h) => h.text), [settings] = await table(page, 'settings');
+      const look = (change) => ({ ...settings, ...change, comfort: { ...settings.comfort, ...change.comfort }, updatedAt: Date.now() });
+      const looks = [
+        ...['pocket', 'studio'].flatMap((look) => ['spectral', 'sourceserif', 'literata', 'fraunces', 'sans', 'atkinson', 'lexend', 'dyslexic'].map((name) => [`${name}, ${look}`, { look, font: { pocket: name, studio: name } }])),
+        ['smallest', { size: 15, width: 'wide', leading: 'tight' }], ['largest', { size: 36, width: 'narrow', leading: 'loose' }],
+        ['much room between letters and words', { comfort: { letter: 0.12, word: 0.4, para: 'loose' } }], ['even edges, dark', { justify: true, mode: 'dark' }],
+        ['largest on a phone', { size: 36, font: { pocket: 'dyslexic', studio: 'dyslexic' } }, PHONE], ['a tablet', {}, { width: 820, height: 1180 }],
+      ];
+      for (const [name, change, size = DESK] of looks) {
+        await table(page, 'settings', [look(change)]);
+        await page.setViewportSize(size);
+        await page.reload();
+        await page.locator('article p').first().waitFor();
+        await until(async () => {
+          const seen = await page.evaluate(() => {
+            const box = document.querySelector('article').getBoundingClientRect(), within = (r) => [...r.getClientRects()].every((k) => k.width < 2 || (k.left >= box.left - 40 && k.right <= box.right + 40));
+            return { marks: [...CSS.highlights.values()].flatMap((list) => [...list]).filter(within).map(String), wider: document.documentElement.scrollWidth - innerWidth };
+          });
+          const bare = (words) => words.replace(/\s+/g, '');
+          for (const words of mine) assert.ok(seen.marks.some((m) => bare(m) === bare(words)), `“${words.slice(0, 40)}…” isn’t marked (${name})`);
+          assert.ok(seen.wider <= 0, `the page is ${seen.wider} px wider than the window (${name})`);
+        });
+      }
+      await table(page, 'settings', [{ ...settings, updatedAt: Date.now() }]);
+      await page.setViewportSize(PHONE);
+      return `${looks.length} looks`;
+    });
+    await step('everything goes into one file, and an empty browser has it all back', async () => {
+      await go('#/settings?section=backup');
+      const [file] = await Promise.all([page.waitForEvent('download'), press('Export everything (JSON)')]), backup = await readFile(await file.path(), 'utf8');
+      const other = await visit({ viewport: DESK });
+      await other.context.clock.install({ time: Date.now() + 26 * 3_600_000 }); // the next day
+      await other.go('#/settings?section=backup');
+      await other.page.locator('input[type=file]').first().setInputFiles({ name: 'paperdesk.json', mimeType: 'application/json', buffer: Buffer.from(backup) });
+      for (const name of ['docs', 'highlights', 'cards', 'positions']) {
+        const kept = await table(page, name);
+        await until(async () => assert.deepEqual((await table(other.page, name)).map((r) => r.id ?? r.docId).sort(), kept.map((r) => r.id ?? r.docId).sort(), name));
+      }
+      await other.go(`#/read/${item}`);
+      await expectMark(other.page, 'kit-blue', /^What it has met a hundred times/);
+      phone.other = other;
+    });
+    await step('the flashcard is asked the next day', async () => {
+      const { page, go, press } = phone.other;
+      await go('#/practice');
+      await page.getByRole('heading', { name: '1 card today' }).waitFor();
+      await press('Start');
+      await press('Show the answer');
+      await page.waitForTimeout(600); // a double tap on “Show the answer” is not an answer yet
+      await press(/^Good/);
+      await page.getByRole('heading', { name: /^Done\./ }).waitFor();
+      assert.equal((await table(page, 'cards'))[0].reviews, 1);
+    });
+    await step('a book of 250,000 words doesn’t hold up a slow phone', async () => {
+      const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true });
+      await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });
+      await go('#/add?tab=pdf');
+      const timed = async (run) => { const from = Date.now(); await run(); return Date.now() - from; };
+      /** The longest time the page didn't answer while something was done. */
+      const blocked = async (run) => {
+        await page.evaluate(() => { window.blocks = [0]; window.watcher = new PerformanceObserver((list) => list.getEntries().forEach((e) => window.blocks.push(e.duration))); window.watcher.observe({ entryTypes: ['longtask'] }); });
+        await run();
+        await page.waitForTimeout(300);
+        return page.evaluate(() => { window.watcher.disconnect(); return Math.round(Math.max(...window.blocks)); });
+      };
+      const book = longBook(), count = (text) => text.trim().split(/\s+/).length;
+      await page.locator('main input[type=file]').first().setInputFiles({ name: 'long.txt', mimeType: 'text/plain', buffer: Buffer.from(book) });
+      const brought = await timed(async () => {
+        await page.getByRole('button', { name: 'Save & read' }).click({ timeout: 60_000 });
+        await page.waitForURL(/#\/read\//);
+        await page.locator('article p').first().waitFor({ timeout: 60_000 });
+      });
+      await page.waitForTimeout(2000);
+      const scrolling = await blocked(() => page.evaluate(async () => { for (let i = 0; i < 60; i++) { scrollBy(0, 400); await new Promise(requestAnimationFrame); } }));
+      let jumped = 0;
+      const jumping = await blocked(async () => {
+        await press('More');
+        await page.getByRole('menuitem', { name: 'Contents' }).click();
+        jumped = await timed(async () => { await page.getByRole('button', { name: /^Chapter 40\b/ }).click(); await until(async () => assert.ok(await page.evaluate(() => { const h = [...document.querySelectorAll('article h2')].find((x) => x.textContent === 'Chapter 40'); return h && Math.abs(h.getBoundingClientRect().top) < 400; }), 'chapter 40 is there')); });
+      });
+      const words = await page.evaluate(() => [...document.querySelectorAll('article h2, article p')].reduce((n, el) => n + el.textContent.trim().split(/\s+/).length, 0));
+      assert.equal(words, count(book), 'every word of the file is there');
+      // Generous limits: this has to pass on a busy computer as well.
+      assert.ok(brought < 40_000, `${brought} ms until it could be read`);
+      assert.ok(scrolling < 700, `${scrolling} ms without an answer while scrolling`);
+      assert.ok(jumping < 1500 && jumped < 5000, `${jumped} ms to chapter 40, ${jumping} ms of them without an answer`);
+      await context.close();
+      return `ready after ${(brought / 1000).toFixed(1)} s, never without an answer for more than ${Math.max(scrolling, jumping)} ms`;
+    });
+    await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
+      const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
+      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', ...settings, `#/item/${item}`, '#/recovery', '#/setup', read];
+      const over = { w: 'Ways to read', r: 'Reading help', c: 'Contents', t: 'Reading settings', o: 'One sentence at a time', q: 'Quick check', '?': 'Keyboard shortcuts', '\\': 'Side panel', l: 'Listening' };
+      const wrong = new Map();
+      let looked = 0;
+      const look = async (page, name) => { looked++; for (const fault of await faults(page)) wrong.set(fault, [...(wrong.get(fault) ?? []), name]); };
+      await Promise.all([[phone, 'phone', 'light'], [phone.other, 'wide window', 'dark']].map(async ([{ page, go }, size, mode]) => {
+        await page.addInitScript(axe);
+        await go('#/');
+        const [mine] = await table(page, 'settings');
+        await table(page, 'settings', [{ ...mine, mode, modes: { ...mine.modes, spotlight: false }, updatedAt: Date.now() }]); // the spotlight makes the rest pale on purpose
+        await page.reload();
+        for (const hash of screens) { await go(hash); await page.waitForTimeout(500); await look(page, `${hash.replace(item, '…')} (${size})`); }
+        for (const [key, name] of Object.entries(over)) { await page.keyboard.press(key); await page.waitForTimeout(500); await look(page, `${name} (${size})`); await page.keyboard.press('Escape'); await page.waitForTimeout(350); }
+      }));
+      assert.deepEqual([...wrong].map(([fault, names]) => `${fault} · ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`), []);
+      return `${looked} looked at`;
+    });
+    assert.deepEqual(problems, [], 'no errors in the browser');
+    console.log('All of it passed.');
+  } finally {
+    await browser?.close();
+    await stop();
+  }
+}
+await check();

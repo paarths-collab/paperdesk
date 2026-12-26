@@ -114,6 +114,6 @@ npm run test:hosted        # built Railway entry
 
 CI (`.github/workflows/ci.yml`) runs these, plus `npm run build:vercel` with a placeholder backend origin and `npm audit --omit=dev --audit-level=high`.
 
-`npm run test:offline` saves an article in a real browser, takes the connection and the server away, and checks that the library, pictures, highlights and notes still work. It needs Playwright (`npm install --global playwright`) and is skipped without it.
+Two checks go through the built app in a real browser. `npm run test:browser` reads the way a person does, from the setup questions to the flashcard on the next day. It also checks that highlights stay on their words in every typeface and size, that a book of 250,000 words doesn’t hold up a slow phone, and that every screen can be used with a screen reader and a thumb. `npm run test:offline` saves an article, takes the connection and the server away, and checks that the library, pictures, highlights and notes still work. Both need Playwright (`npm install --global playwright`) and are skipped without it.
 
 The integration check exercises the actual built local server without a cloud database or a real OpenAI key. Transcription tests mock OpenAI; a real microphone/provider check requires your own key.

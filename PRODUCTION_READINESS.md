@@ -2,7 +2,7 @@
 
 What was built is listed in [FEATURES.md](./FEATURES.md). This is how it was checked, and what still needs a person.
 
-**Checked for every change:** types, about 2,900 unit tests, sync against a real PostgreSQL, the built local server, the built Railway entry, the Vercel output, the offline test in a real browser (`npm run test:offline`, not part of CI) and `npm audit`.
+**Checked for every change:** types, about 2,900 unit tests, sync against a real PostgreSQL, the built local server, the built Railway entry, the Vercel output, two tests in a real browser (`npm run test:browser` and `npm run test:offline`) and `npm audit`.
 
 **Checked by hand and by script in Chromium,** on phone-sized and desktop-sized screens, in light and dark:
 

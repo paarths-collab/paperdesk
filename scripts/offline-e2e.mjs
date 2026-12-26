@@ -3,14 +3,13 @@
 //   npm run build && npm run test:offline
 // Playwright isn't a dependency of this project. Without it (npm install --global playwright) the check is skipped.
 import assert from 'node:assert/strict';
-import { execSync, spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
-import { createRequire } from 'node:module';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
+import { findPlaywright, freePort, startServer, watch } from './browser.mjs';
 import { root } from './local-env.mjs';
 
 const NEWS = 'https://news.example.com', PHOTOS = 'https://photos.example.com';
@@ -26,12 +25,6 @@ async function serve() {
     if (!hostname.endsWith('.example.com')) throw new TypeError('This check reaches no other sites.');
     return real(`${process.env.PRETEND_SITES}/${hostname}${pathname}${search}`, init);
   };
-}
-
-async function findPlaywright() {
-  const places = [() => import('playwright'), () => createRequire(execSync('npm root --global', { encoding: 'utf8' }).trim() + '/')('playwright')];
-  for (const place of places) try { const found = await place(); return found.chromium ?? found.default.chromium; } catch { /* look in the next place */ }
-  return null;
 }
 
 /** A picture in one colour. */
@@ -75,32 +68,13 @@ async function pretendSites() {
   return { asked, files, address: `http://127.0.0.1:${server.address().port}`, close: () => { server.close(); server.closeAllConnections(); } };
 }
 
-async function freePort() {
-  const probe = createServer().listen(0, '127.0.0.1');
-  await once(probe, 'listening');
-  const { port } = probe.address();
-  probe.close(); await once(probe, 'close');
-  return port;
-}
-
-async function startServer(port, sites) {
-  const child = spawn(process.execPath, [ownFile, '--server'], { cwd: root, stdio: ['ignore', 'ignore', 'inherit'], env: { ...process.env, READER_PORT: String(port), OPENAI_API_KEY: '', PRETEND_SITES: sites } });
-  const gone = once(child, 'exit');
-  for (let i = 0; ; i++) {
-    if (child.exitCode !== null) throw new Error('The server stopped. Run npm run build first.');
-    if (await fetch(`http://127.0.0.1:${port}/api/health`).then((r) => r.ok, () => false)) break;
-    if (i > 80) throw new Error('The server did not start.');
-    await new Promise((done) => setTimeout(done, 100));
-  }
-  return async () => { child.kill('SIGTERM'); await gone; };
-}
-
 async function check() {
   const chromium = await findPlaywright();
   if (!chromium) return console.log('Skipped: Playwright was not found, so there is no browser to check offline reading in. (npm install --global playwright)');
   const port = await freePort(), base = `http://127.0.0.1:${port}`;
   const sites = await pretendSites();
-  let stop = await startServer(port, sites.address), online = true, browser;
+  const start = () => startServer(port, { script: ownFile, args: ['--server'], env: { PRETEND_SITES: sites.address } });
+  let stop = await start(), online = true, browser;
   const passed = [], step = async (name, run) => { try { await run(); } catch (e) { e.message = `${name}: ${e.message}`; throw e; } passed.push(name); };
   try {
     browser = await chromium.launch();
@@ -113,14 +87,7 @@ async function check() {
       const [contentType, body] = sites.files.get(`/${hostname}${pathname}`) ?? [];
       return online && body ? route.fulfill({ status: 200, contentType, body }) : route.abort('internetdisconnected');
     });
-    const watch = (page) => {
-      page.on('pageerror', (e) => problems.push(String(e)));
-      // Not a problem: the browser notes every request that fails, and that a saved page may not set its own base address.
-      page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR_|base-uri/.test(m.text())) problems.push(m.text()); });
-      page.setDefaultTimeout(15_000);
-      return page;
-    };
-    let page = watch(await context.newPage()), item = '';
+    let page = watch(await context.newPage(), problems), item = '';
     const walk = ['harbour', 'lighthouse', 'boats'].map(photo);
     const go = async (hash) => { await page.goto(`${base}/${hash}`); await page.locator('main, article p').first().waitFor(); };
     const saveLink = async (address, title) => {
@@ -219,7 +186,7 @@ async function check() {
     await step('offline: all of it is still there after a cold start from the home screen', async () => {
       const { start_url } = JSON.parse(await readFile(resolve(root, 'dist/manifest.webmanifest'), 'utf8'));
       await page.close();
-      page = watch(await context.newPage());
+      page = watch(await context.newPage(), problems);
       await page.setViewportSize({ width: 390, height: 844 });
       await page.goto(new URL(start_url, base).href);
       await page.getByText('A walk by the sea').first().waitFor();
@@ -231,7 +198,7 @@ async function check() {
       await shown(...walk);
     });
 
-    stop = await startServer(port, sites.address);
+    stop = await start();
     online = true;
     await context.setOffline(false);
     await step('back online: everything goes on, and new pictures are kept', async () => {
