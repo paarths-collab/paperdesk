@@ -19,6 +19,8 @@ export interface Run {
   stop: Stop | null;
   /** The voice was paused (at a good place, or with the session), so it goes on when the session does. */
   hushed: boolean;
+  /** A mood began it, so it goes with the mood. Not once more time was asked for. */
+  mood?: boolean;
   /** When and where it began, and how many words had been read in this visit by then. */
   began: number;
   from: number;
@@ -31,6 +33,7 @@ export const startRun = (minutes: number, o: { until?: number | null; from: numb
 /** More time. It is added to what is left, or starts from now when the time was up. After reading to the end of a section it goes by the clock. */
 export function extend(run: Run, minutes: number): void {
   run.asked = minutes * 60_000;
+  run.mood = false;
   run.total = Math.max(run.until === null ? run.total : 0, run.spent) + run.asked;
   run.until = null; run.stop = null;
   if (run.phase !== "paused") run.phase = "on";

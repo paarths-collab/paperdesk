@@ -73,6 +73,8 @@ export interface ReaderEvents {
   answered: { right: boolean; section?: string };
   /** How well someone says they followed (0 not at all – 5 completely). */
   understood: { level: number; own?: boolean };
+  /** The mood on this visit is over, or another takes its place: what it began ends. */
+  moodOver: Record<string, never>;
   /** Help was asked for: which kind ("focus", "confused"…). */
   helped: { kind: string };
   /** Open what a highlight was made into (after/). */

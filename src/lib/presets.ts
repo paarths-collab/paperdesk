@@ -14,6 +14,8 @@ export interface Mood {
   /** What happens, in a few words. */
   note: string;
   preset: Preset;
+  /** The aids it switches on. It adds them to the person’s own and takes none away. */
+  sets: Partial<ReadingModes>;
 }
 
 const builtIn = (id: string, name: string, note: string, p: Partial<Omit<Preset, "modes">> & { modes?: Partial<Preset["modes"]> }): Preset => ({
@@ -24,11 +26,11 @@ const builtIn = (id: string, name: string, note: string, p: Partial<Omit<Preset,
 export const MOODS: readonly Mood[] = [
   { id: "tired", emoji: "🥱", name: "Tired", note: "Listen, with the words marked as they’re read", preset: { start: "listen", modes: { guide: "sentence" } } },
   { id: "distracted", emoji: "😵", name: "Distracted", note: "One sentence at a time", preset: { start: "sentence", modes: { guide: "sentence", spotlight: true } } },
-  { id: "focused", emoji: "🧠", name: "Focused", note: "A quiet page with your notes beside it", preset: { panel: "notepad" } },
+  { id: "focused", emoji: "🧠", name: "Focused", note: "A quiet page, with your notes close by", preset: { panel: "notepad" } },
   { id: "busy", emoji: "⏳", name: "Busy", note: "Five minutes, then a good place to stop", preset: { minutes: 5, modes: { guide: "sentence" } } },
-  { id: "studying", emoji: "📚", name: "Studying", note: "Explanations, questions and flashcards as you go", preset: { questions: true, panel: "ask" } },
+  { id: "studying", emoji: "📚", name: "Studying", note: "Questions as you read, with help one tap away", preset: { questions: true, panel: "ask" } },
   { id: "revising", emoji: "🔄", name: "Revising", note: "Your highlights, and questions about them", preset: { start: "recall", questions: true, panel: "highlights" } },
-].map((m) => ({ ...m, id: m.id as MoodId, preset: builtIn(m.id, m.name, m.note, m.preset as Partial<Preset>) }));
+].map((m) => ({ ...m, id: m.id as MoodId, sets: (m.preset as Partial<Preset>).modes ?? {}, preset: builtIn(m.id, m.name, m.note, m.preset as Partial<Preset>) }));
 export const moodOf = (id: string): Mood | undefined => MOODS.find((m) => m.id === id);
 
 /** Every preset that can be picked: the person's own, then the built-in ones. */
@@ -40,12 +42,23 @@ export interface Visit {
   /** The preset in use. */
   preset: Preset;
   patch: Partial<Pick<Settings, "modes" | "comfort" | "preset">>;
+  /** How the person read before it, so that the next mood starts from that and not from this one. */
+  own?: ReadingModes;
+  /** What it began besides the settings, and ends again when they go back. */
+  started?: Started;
 }
-/** `own`: how the person reads now. A mood only says which aids are on; the speed and the words in a phrase stay theirs. */
+export interface Started {
+  /** The tab of the side panel it opened. */
+  panel?: Preset["panel"];
+  voice?: boolean;
+  focus?: boolean;
+}
+/** `own`: how the person reads. A mood adds its aids to those; a preset they saved themselves replaces them all. */
 export const visitFor = (preset: Preset, own?: ReadingModes): Visit => ({
   preset,
+  own,
   patch: {
-    modes: { ...preset.modes, ...(own && moodOf(preset.id) ? { phrase: own.phrase, wpm: own.wpm, chunk: own.chunk } : {}) },
+    modes: own && moodOf(preset.id) ? { ...own, ...moodOf(preset.id)!.sets } : { ...preset.modes },
     preset: preset.id, ...(preset.comfort ? { comfort: { ...preset.comfort } } : {}),
   },
 });

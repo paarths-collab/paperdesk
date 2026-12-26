@@ -48,12 +48,12 @@ describe("a mood in the reading screen", () => {
     const before = plain(await getSettings());
     await key("w"); await press("Busy"); await key("w"); await press("Spotlight"); await key("Escape", document.activeElement!);
     expect(plain(await getSettings())).toEqual(before);
-    await press("Keep");
-    expect(plain(await getSettings())).toEqual({ ...before, preset: "busy", modes: { ...DEFAULT_MODES, wpm: 180, guide: "sentence", spotlight: true } });
+    await press("Busy, just for now"); await press("Keep");
+    expect(plain(await getSettings())).toEqual({ ...before, preset: "busy", modes: { ...DEFAULT_MODES, wpm: 180, ruler: true, guide: "sentence", spotlight: true } });
     expect($(".wy-visit")).toBeNull();
-    // With another switch on it isn't plain Busy any more, so nothing is marked in the sheet.
+    // What Busy switches on is still on, so it is the one marked, whatever else is on beside it.
     await key("w");
-    expect($('.rx-tile[aria-pressed="true"]')).toBeNull();
+    expect(words($('.rx-tile[aria-pressed="true"] b'))).toBe("Busy");
     await key("Escape", document.activeElement!);
     // The way back.
     await press("Undo");
@@ -96,6 +96,87 @@ describe("a mood in the reading screen", () => {
   });
 });
 
+describe("what a mood began", () => {
+  const focus = () => html().dataset.focus === "on";
+  const running = () => $(".sn-pill") !== null;
+  const player = () => $(".ln-phone") !== null;
+  const back = async (mood: string) => { await key("w"); await press("Back to my usual"); await key("Escape", document.activeElement!); expect($(`[aria-label="${mood}, just for now"]`)).toBeNull(); };
+
+  it("leaves the aids from the setup on, also from one mood to the next, and Keep after Focused switches none off", async () => {
+    const mine = { ...DEFAULT_MODES, guide: "sentence" as const, spotlight: true, ruler: true };
+    await open(1280, { modes: mine });
+    await key("w"); await press("Busy"); await key("w"); await press("Focused"); await key("w"); await press("Keep");
+    expect((await getSettings()).modes).toEqual(mine);
+  });
+
+  it("Focused clears the page on a phone, and Back to my usual brings the bars again", async () => {
+    await open(375);
+    await key("w"); await press("Focused");
+    expect(focus()).toBe(true);
+    await back("Focused");
+    expect(focus()).toBe(false);
+  });
+
+  it("leaves focus mode on when the person had it on before", async () => {
+    await open(375);
+    await key("f"); await key("w"); await press("Focused");
+    await back("Focused");
+    expect(focus()).toBe(true);
+  });
+
+  it("Studying says on a phone what it does", async () => {
+    await open(375);
+    await key("w"); await press("Studying");
+    expect($(".kit-toast")?.textContent).toBe("A question comes after each longer section.");
+  });
+
+  it("ends Busy's minutes with the mood, and with the next mood", async () => {
+    await open(375);
+    await key("w"); await press("Busy");
+    expect(running()).toBe(true);
+    await back("Busy");
+    expect(running()).toBe(false);
+    await key("w"); await press("Busy"); await key("w"); await press("Studying");
+    expect(running()).toBe(false);
+  });
+
+  it("leaves a session the person started themselves", async () => {
+    await open(375);
+    await key("w"); await press("Busy");
+    // Asking for more makes it theirs.
+    await press("Short session:"); await press("5 more minutes");
+    await back("Busy");
+    expect(running()).toBe(true);
+  });
+
+  it("stops the voice that Tired started, not one that was reading before", async () => {
+    await open(375);
+    await key("w"); await press("Tired");
+    expect(player()).toBe(true);
+    await back("Tired");
+    expect(player()).toBe(false);
+    await key("l");
+    await key("w"); await press("Tired"); await back("Tired");
+    expect(player()).toBe(true);
+  });
+
+  it("leaves one button for the voice while the player is there", async () => {
+    await open(375);
+    expect($(".tabbar [data-listen]")).not.toBeNull();
+    await key("w"); await press("Tired");
+    expect($(".tabbar [data-listen]")).toBeNull();
+  });
+
+  it("closes the panel that a mood opened, not one that was open", async () => {
+    await open(1280);
+    const panel = () => html().dataset.panel !== "closed";
+    await key("w"); await press("Revising"); await key("Escape", document.activeElement!);
+    expect(panel()).toBe(true);
+    await back("Revising");
+    expect(panel()).toBe(false);
+  });
+});
+
 describe("the reading settings", () => {
   it("offer every typeface, spacing and contrast in Studio", async () => {
     await open(1280);
@@ -128,7 +209,8 @@ describe("the reading settings", () => {
     await key("t"); await press("Typeface: Spectral");
     expect(words(document.activeElement)).toBe("Typeface");
     await press("OpenDyslexic");
-    expect((await getSettings()).font).toEqual({ pocket: "dyslexic", studio: "spectral" });
+    // For both looks, so that the letters are still there when the phone is turned.
+    expect((await getSettings()).font).toEqual({ pocket: "dyslexic", studio: "dyslexic" });
     await key("Escape", document.activeElement!);
     expect(words(document.activeElement)).toBe("OpenDyslexic");
     await press("Spacing and contrast: usual"); await press("Loose");
@@ -158,7 +240,7 @@ describe("the reading settings", () => {
     expect(said()).toBe(FOR_NOW);
     await press("Tight"); await away();
     expect([html().dataset.para, await saved()]).toEqual(["tight", { ...DEFAULT_COMFORT, para: "loose" }]);
-    await press("Back to my usual");
+    await press("Big gaps, just for now"); await press("Back to my usual");
     expect([html().dataset.para, html().style.getPropertyValue("--word")]).toEqual(["loose", ""]);
   });
 

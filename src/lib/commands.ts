@@ -26,6 +26,8 @@ export interface CommandArg {
   end?: number;
   text?: string;
   minutes?: number;
+  /** With `session`: a mood asks for it. */
+  mood?: boolean;
 }
 
 export type CommandGroup = "Moving" | "Marking" | "Ways to read" | "Listening" | "Help and memory" | "Page";
