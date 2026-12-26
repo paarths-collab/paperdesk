@@ -75,7 +75,13 @@ export function ChatInput({ options, onOptions, draft, onDraft, placeholder, inp
       // Preserve the textarea and mobile keyboard while clicking toolbar actions.
       if ((e.target as Element).closest("button")) e.preventDefault();
     }}
-    onBlur={e => { if (!e.currentTarget.contains(e.relatedTarget)) { setMenu(false); setFocused(false); } }}
+    onBlur={e => {
+      const box = e.currentTarget;
+      if (box.contains(e.relatedTarget)) return;
+      setMenu(false);
+      // Smaller only once the press that took the focus is over: it would move what is being pressed from under the finger.
+      setTimeout(() => setFocused(box.contains(document.activeElement)), 200);
+    }}
     onKeyDown={e => {
       if (e.key !== "Escape") return;
       if (alwaysExpanded && !menu) return;
