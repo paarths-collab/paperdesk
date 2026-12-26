@@ -23,6 +23,9 @@ export async function withdraw(connection: string, id: string): Promise<boolean>
   return true;
 }
 
+/** The owner's READER_SECRETS_KEY, when it is long enough to be worth sealing with. */
+export const secretsKeyOf = (value: string | undefined): string | undefined => { const key = value?.trim() ?? ""; return key.length >= 32 ? key : undefined; };
+
 const aes = (secret: string) => createHash("sha256").update("paperdesk-secrets:" + secret).digest();
 export function seal(text: string, secret: string): string {
   const iv = randomBytes(12), cipher = createCipheriv("aes-256-gcm", aes(secret), iv);

@@ -68,7 +68,8 @@ addresses on the usual https port only. The log keeps the last 20 results: time 
 - Zapier, paid: **Webhooks by Zapier → Catch Hook**.
 - Notion: after either, add a Notion step that creates a page from `data.text` and `data.title`.
 
-Messages are about what happens on the device where you added the address.
+Messages are about what happens on the device where you added the address. The server needs `READER_SECRETS_KEY`
+(32 or more random characters), which locks the address and the secret.
 
 ## Telegram
 

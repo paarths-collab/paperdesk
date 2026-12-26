@@ -5,7 +5,8 @@ import { fillSearch, openSearchTemplate, parseCatalogue, type Catalogue } from "
 
 export interface Secret { user: string; password: string }
 
-const originOf = (url: string) => { try { return new URL(url).origin; } catch { return ""; } };
+export const originOf = (url: string): string => { try { return new URL(url).origin; } catch { return ""; } };
+export const sameOrigin = (a: string, b: string): boolean => !!originOf(a) && originOf(a) === originOf(b);
 const slot = (url: string) => `paperdesk:catalogue:${originOf(url)}`;
 
 export function secretFor(url: string): Secret | null {
@@ -38,24 +39,33 @@ export class SignIn extends Error {
 
 interface Answer { status: number; url: string; type: string; text: string }
 
-async function fetchText(url: string, signal?: AbortSignal): Promise<Answer> {
-  const auth = authFor(url);
+/** The password for this address, but only when the catalogue that names it (`from`) is at the same origin: what one
+ *  catalogue says must not send a password to another server. */
+export const authFrom = (url: string, from: string): string | undefined => (sameOrigin(url, from) ? authFor(url) : undefined);
+
+async function fetchText(url: string, from: string, signal?: AbortSignal): Promise<Answer> {
+  const auth = authFrom(url, from);
   const answer = await askJson<Answer>(`/api/catalogue?${new URLSearchParams({ url })}`, { signal, headers: auth ? { "x-catalogue-auth": auth } : {} });
   if (answer.status === 401 || answer.status === 403) throw new SignIn(url, !!auth);
   if (answer.status !== 200) throw new AskError("network", `Their server answered with error ${answer.status}. Try again later.`);
   return answer;
 }
 
-export async function loadCatalogue(url: string, signal?: AbortSignal): Promise<Catalogue> {
-  const answer = await fetchText(url, signal);
-  return parseCatalogue(answer.text, answer.url);
+/** `from` is the catalogue that named this address; left out for one the person chose. */
+export async function loadCatalogue(url: string, signal?: AbortSignal, from = url): Promise<Catalogue> {
+  const answer = await fetchText(url, from, signal);
+  const found = parseCatalogue(answer.text, answer.url);
+  for (const entry of found.entries) entry.at = answer.url;
+  // The next page is asked for by itself while scrolling: only at the catalogue's own address.
+  if (!sameOrigin(found.next, answer.url)) found.next = "";
+  return found;
 }
 
 /** The address that searches a catalogue for these words, asking for its search description when it has one. */
-export async function searchAddress(search: NonNullable<Catalogue["search"]>, words: string, extra?: Record<string, string>, signal?: AbortSignal): Promise<string> {
+export async function searchAddress(search: NonNullable<Catalogue["search"]>, words: string, from: string, extra?: Record<string, string>, signal?: AbortSignal): Promise<string> {
   let template = search.href;
   if (search.kind === "file") {
-    const answer = await fetchText(search.href, signal);
+    const answer = await fetchText(search.href, from, signal);
     template = openSearchTemplate(answer.text, answer.url);
     if (!template) throw new AskError("network", "This catalogue’s search doesn’t work.");
   }

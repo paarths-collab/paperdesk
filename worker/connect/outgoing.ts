@@ -23,11 +23,10 @@ export const eventNames = (input: unknown): string[] => (Array.isArray(input) ? 
 /** The doors that send messages out. */
 export const hooks = async (connection: string): Promise<Door[]> => (await doors(connection, "hook")).filter((d) => d.data.type !== "discord-in");
 
-export async function makeHook(connection: string, type: "webhook" | "discord", url: string, events: string[], secretsKey?: string): Promise<{ door: Door; secret: string } | null> {
+export async function makeHook(connection: string, type: "webhook" | "discord", url: string, events: string[], secretsKey: string): Promise<{ door: Door; secret: string } | null> {
   if ((await hooks(connection)).length >= MAX_HOOKS) return null;
   const secret = type === "webhook" ? "whsec_" + randomBytes(32).toString("base64") : "";
-  const keep = (v: string) => (secretsKey ? seal(v, secretsKey) : v);
-  const door = await openDoor(connection, { kind: "hook", lookup: random(), label: type === "discord" ? "Discord" : new URL(url).hostname, data: { type, events, url: keep(url), secret: keep(secret), sealed: !!secretsKey, log: [], done: [] } });
+  const door = await openDoor(connection, { kind: "hook", lookup: random(), label: type === "discord" ? "Discord" : new URL(url).hostname, data: { type, events, url: seal(url, secretsKey), secret: seal(secret, secretsKey), sealed: true, log: [], done: [] } });
   return { door, secret };
 }
 

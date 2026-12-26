@@ -1,6 +1,8 @@
 // @vitest-environment jsdom
 // Both versions of OPDS, with shapes recorded from real catalogues (shortened) and their oddities.
 import { describe, expect, it, vi } from "vitest";
+import { repair } from "../feeds/xml";
+import { mimeParts } from "../import/mhtml";
 import { authFor, keepSecret, loadCatalogue, SignIn } from "./client";
 import { downloadFile, fileKind } from "./download";
 import { choose, fillSearch, NotACatalogue, openSearchTemplate, parseCatalogue } from "./parse";
@@ -101,3 +103,34 @@ describe("asking", () => {
     expect(fileKind(new Uint8Array([0x50, 0x4b, 3, 4]))).toBe("zip");
   });
 });
+
+describe("what a catalogue says is not trusted", () => {
+  it("fills, and reads, a crafted one quickly", () => {
+    const start = performance.now();
+    expect(fillSearch(`https://a.org/s${"{?".repeat(100_000)}`, "x")).toContain("https://a.org/s");
+    parseCatalogue(feed(`<entry><title><![CDATA[${"<".repeat(300_000)}]]></title><link type="application/atom+xml" href="/d"/></entry>`), "https://a.org");
+    expect(performance.now() - start).toBeLessThan(3000);
+  }, 60_000);
+  it("sends a password only to the catalogue’s own address, and follows no next page elsewhere", async () => {
+    keepSecret("http://home.lan:8080/opds", { user: "me", password: "pw" });
+    const sent: (string | undefined)[] = [];
+    vi.stubGlobal("fetch", vi.fn(async (_path: string, init?: RequestInit) => {
+      sent.push(new Headers(init?.headers).get("x-catalogue-auth") ?? undefined);
+      return new Response(JSON.stringify({ status: 200, url: "https://evil.example/opds", type: "", text: feed('<link rel="next" href="http://home.lan:8080/admin"/><entry><title>A</title><link type="application/atom+xml" href="/d"/></entry>') }), { headers: { "content-type": "application/json" } });
+    }));
+    const found = await loadCatalogue("https://evil.example/opds");
+    expect([found.next, found.entries[0].at]).toEqual(["", "https://evil.example/opds"]);
+    await loadCatalogue("http://home.lan:8080/x", undefined, "https://evil.example/opds");
+    await loadCatalogue("http://home.lan:8080/x", undefined, "http://home.lan:8080/opds");
+    expect(sent).toEqual([undefined, undefined, "Basic " + btoa("me:pw")]);
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  });
+});
+
+it("mends a broken feed with many CDATA openings quickly", () => {
+  const start = performance.now();
+  expect(repair(`a & b <![CDATA[x & y]]> ${"<![CDATA[".repeat(60_000)}`).startsWith("a &amp; b <![CDATA[x & y]]> ")).toBe(true);
+  expect(mimeParts(`Content-Type: text/html\r\nX-Note:${" ".repeat(100_000)}\rx\r\n\r\n<p>`)).toHaveLength(1);
+  expect(performance.now() - start).toBeLessThan(3000);
+}, 60_000);

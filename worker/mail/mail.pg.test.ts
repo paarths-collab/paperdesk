@@ -128,3 +128,18 @@ it("unsubscribes with one request, only over https to a public host, and only wh
   expect(await (await post("/api/mail/unsubscribe", { url: "https://a.example/u" })).json()).toEqual({ sent: true });
   expect(fetch).toHaveBeenCalledWith("https://a.example/u", expect.objectContaining({ method: "POST", body: "List-Unsubscribe=One-Click", redirect: "manual" }));
 });
+
+it("isn’t fooled by words the sender chose, and takes only the first DMARC result", () => {
+  const checked = (value: string) => cloudflareChecked(new TextEncoder().encode(`Authentication-Results: ${value}\r\n\r\nbody`));
+  expect(checked('mx.cloudflare.net; dmarc=fail header.from=bank.example; spf=pass smtp.mailfrom="x; dmarc=pass "@evil.example')).toBe(false);
+  expect(checked('mx.cloudflare.net; spf=pass smtp.mailfrom="x; dmarc=pass"@evil.example; dmarc=fail')).toBe(false);
+  expect(checked("mx.cloudflare.net; dmarc=fail; dmarc=pass")).toBe(false);
+  expect(checked('mx.cloudflare.net; spf=pass smtp.mailfrom="a(b"@c.example; dmarc=pass (p=reject) header.from=c.example')).toBe(true);
+});
+
+it("asks for Postmark’s password before it reads the letter", async () => {
+  let pulled = 0;
+  const body = new ReadableStream({ pull(c) { pulled++; c.enqueue(new Uint8Array(1_000_000)); if (pulled > 5) c.close(); } }, { highWaterMark: 0 });
+  const got = await handleMailIn(new Request("https://test.example/api/mail/in", { method: "POST", body, headers: { authorization: "Basic bm8=" }, duplex: "half" } as RequestInit), { ...env(), MAIL_PROVIDER: "postmark" });
+  expect([got.status, pulled]).toEqual([401, 0]);
+});

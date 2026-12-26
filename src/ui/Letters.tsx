@@ -2,7 +2,7 @@
 import { useEffect, useState } from "react";
 import { emptyInbox, useInbox } from "../lib/inbox";
 import { unsubscribeAt } from "../lib/mail/addresses";
-import { allSenders, block, forget, letIn, sortFrom, waitingLettersHere, type Sender, type Waiting } from "../lib/mail/senders";
+import { addLetter, allSenders, block, dropWaiting, forget, letIn, sortFrom, waitingLettersHere, type Sender, type Waiting } from "../lib/mail/senders";
 import type { Doc, Folder } from "../lib/types";
 import { listDocs, listFolders, sanitizeArticle, useLive } from "./deps";
 import { Empty, otherLang } from "./common";
@@ -35,7 +35,15 @@ async function blockHere(key: string, name: string) {
   } catch (e) { failed(e); }
 }
 
-function WaitingLetter({ w, folders, open }: { w: Waiting; folders: Folder[]; open: boolean }) {
+async function dropOne(row: string) {
+  try {
+    const undo = await dropWaiting(row);
+    toast("Letter deleted", false, { label: "Undo", run: () => void undo().catch(failed) });
+  } catch (e) { failed(e); }
+}
+
+/** `one`: the sender is let in already, and only this letter is being decided. */
+function WaitingLetter({ w, folders, open, one }: { w: Waiting & { row: string }; folders: Folder[]; open: boolean; one: boolean }) {
   const [folder, setFolder] = useState(""), [shown, setShown] = useState(open);
   return (
     <li className="card letter-new">
@@ -49,9 +57,14 @@ function WaitingLetter({ w, folders, open }: { w: Waiting; folders: Folder[]; op
         {shown && <div className="letter-body" tabIndex={0} role="region" aria-label="The letter" lang={w.doc.lang} dir="auto" dangerouslySetInnerHTML={{ __html: sanitizeArticle(w.doc.html) }} />}
       </details>
       <div className="letter-acts">
-        {folders.length > 0 && <label>Folder <select value={folder} onChange={(e) => setFolder(e.target.value)}><option value="">None</option>{folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>}
-        <button type="button" className="btn primary" onClick={() => void letIn(w.sender, { folder }).catch(failed)}>Let in</button>
-        <button type="button" className="btn" onClick={() => void blockHere(w.sender, w.name)}>Block</button>
+        {one ? <>
+          <button type="button" className="btn" onClick={() => void addLetter(w.row).catch(failed)}>Add this letter</button>
+          <button type="button" className="btn" onClick={() => void dropOne(w.row)}>Delete</button>
+        </> : <>
+          {folders.length > 0 && <label>Folder <select value={folder} onChange={(e) => setFolder(e.target.value)}><option value="">None</option>{folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}</select></label>}
+          <button type="button" className="btn primary" onClick={() => void letIn(w.sender, { folder }).catch(failed)}>Let in</button>
+          <button type="button" className="btn" onClick={() => void blockHere(w.sender, w.name)}>Block</button>
+        </>}
       </div>
     </li>
   );
@@ -90,8 +103,10 @@ export default function Letters() {
   useEffect(() => { void emptyInbox(); }, []);
   if (!waiting || !docs) return <main className="wrap page letters" aria-busy="true"><h1>Letters</h1></main>;
 
-  // One card for each new sender, its oldest letter; the others come in with it.
-  const first = waiting.filter((w, i) => waiting.findIndex((x) => x.sender === w.sender) === i);
+  // One card for each new sender, its oldest letter that could be checked, if any: the others come in with it. A
+  // letter that is waiting although its sender is let in (it couldn't be checked) has a card of its own.
+  const allowed = new Set(senders.filter((s) => s.state === "in").map((s) => s.key));
+  const first = waiting.filter((w) => allowed.has(w.sender) || w === (waiting.find((x) => x.sender === w.sender && x.checked) ?? waiting.find((x) => x.sender === w.sender)));
   const sorted = [...docs].sort((a, b) => b.addedAt - a.addedAt), limit = Date.now() - OLD;
   const fresh = sorted.filter((d) => !d.openedAt && d.addedAt >= limit), older = sorted.filter((d) => !d.openedAt && d.addedAt < limit), read = sorted.filter((d) => d.openedAt);
   const more = (title: string, list: Doc[]) => list.length > 0 && <details className="letter-more"><summary>{title} ({list.length})</summary><ul className="letter-list">{list.slice(0, 100).map((d) => <Row key={d.id} d={d} />)}</ul></details>;
@@ -102,8 +117,8 @@ export default function Letters() {
       {inbox.error && <p className="status err" role="alert">{inbox.error}</p>}
       {first.length > 0 && (
         <section aria-labelledby="new-senders">
-          <h2 id="new-senders">New senders</h2>
-          <ul className="letter-waiting">{first.map((w, i) => <WaitingLetter key={w.row} w={w} folders={folders} open={i === 0} />)}</ul>
+          <h2 id="new-senders">{first.some((w) => allowed.has(w.sender)) ? "Waiting for you" : "New senders"}</h2>
+          <ul className="letter-waiting">{first.map((w, i) => <WaitingLetter key={w.row} w={w} folders={folders} open={i === 0} one={allowed.has(w.sender)} />)}</ul>
         </section>
       )}
       {fresh.length > 0 && <ul className="letter-list" aria-label="New letters">{fresh.map((d) => <Row key={d.id} d={d} />)}</ul>}

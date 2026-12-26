@@ -2,7 +2,7 @@
 // the libraries ask for that). Also signing in, when a catalogue asks.
 import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { said } from "../../lib/feeds/server";
-import { keepSecret, loadCatalogue, SignIn } from "../../lib/opds/client";
+import { keepSecret, loadCatalogue, originOf, SignIn } from "../../lib/opds/client";
 import type { Source } from "../../lib/opds/catalogues";
 import type { Catalogue, Entry } from "../../lib/opds/parse";
 import { ShowMore } from "../common";
@@ -33,6 +33,7 @@ export function SignInForm({ error, member, onDone }: { error: SignIn; member?: 
   return (
     <form className="card panel bk-signin" onSubmit={submit}>
       <p role="alert">{error.message}</p>
+      <p>You are signing in to <b>{new URL(originOf(error.url)).host}</b>.</p>
       <label className="field">{member ? "Your membership e-mail" : "Name"}<input value={user} onChange={(e) => setUser(e.target.value)} autoComplete="off" type={member ? "email" : "text"} required /></label>
       {!member && <label className="field">Password (can be empty)<input type="password" value={password} onChange={(e) => setPassword(e.target.value)} autoComplete="off" /></label>}
       <p className="note">Kept on this device only.</p>
@@ -68,14 +69,14 @@ export function Shelf({ url, source, onBook, onFolder, onSearch }: { url: string
     const c = (loading.current = new AbortController());
     setBusy(true); setProblem("");
     try {
-      const found = await loadCatalogue(next, c.signal);
+      const found = await loadCatalogue(next, c.signal, url);
       if (c.signal.aborted) return;
       setEntries((all) => [...all, ...found.entries]);
       // A catalogue that points back at itself would go round for ever.
       setNext(found.next === next ? "" : found.next);
     } catch (e) { if (!c.signal.aborted) fail(e); }
     finally { if (!c.signal.aborted) { setBusy(false); loading.current = null; } }
-  }, [next]);
+  }, [next, url]);
   const latest = useRef(more);
   latest.current = more;
   useEffect(() => {

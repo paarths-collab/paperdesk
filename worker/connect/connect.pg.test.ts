@@ -207,3 +207,20 @@ it("deletes what the server holds for other apps, and nothing of the newsletters
   expect(await waitingLetters(pg)).toEqual([]);
   expect(await (await handleRequest(new Request("http://localhost/api/connect"), { LOCAL_ONLY: "true" })).json()).toEqual({ available: false });
 });
+
+it("checks a key sent in the header before it reads what comes with it", async () => {
+  let pulled = 0;
+  const body = new ReadableStream({ pull(c) { pulled++; c.enqueue(new Uint8Array(100_000)); if (pulled > 5) c.close(); } }, { highWaterMark: 0 });
+  const got = await handleRequest(new Request("https://test.example/api/in", { method: "POST", body, headers: { authorization: "Bearer pd_" + "z".repeat(43) }, duplex: "half" } as RequestInit), env());
+  expect([got.status, pulled]).toEqual([401, 0]);
+});
+
+it("keeps no webhook without a secrets key of 32 characters", async () => {
+  for (const READER_SECRETS_KEY of [undefined, "", "a", "s".repeat(31)]) {
+    const got = await handleRequest(new Request("https://test.example/api/connect/hook", { method: "POST", headers: { authorization: "Bearer " + password, "content-type": "application/json" }, body: JSON.stringify({ type: "webhook", url: "https://hooks.example.com/SECRETPATH", events: ["item.saved"] }) }), { ...env(), READER_SECRETS_KEY });
+    expect(got.status).toBe(409);
+  }
+  expect(await hooks(pg)).toEqual([]);
+  expect((await ask("/api/connect/hook", { type: "webhook", url: "https://hooks.example.com/SECRETPATH", events: ["item.saved"] })).status).toBe(200);
+  expect(JSON.stringify(await database(pg)`SELECT * FROM reader_doors`)).not.toContain("SECRETPATH");
+});

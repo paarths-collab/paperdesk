@@ -1,7 +1,7 @@
 // From a press on "Add to library" (or a file the person downloaded) to an item: the bytes are checked, then
 // read like any other file, with where it came from and its rights kept on the item.
 import { AskError } from "../../lib/feeds/server";
-import { authFor } from "../../lib/opds/client";
+import { authFrom } from "../../lib/opds/client";
 import { downloadFile, fileKind, WRONG, type Progress } from "../../lib/opds/download";
 import type { Entry, Get } from "../../lib/opds/parse";
 import { findBySource, importFile, keep, saveDoc } from "../deps";
@@ -26,7 +26,7 @@ export async function addBook(file: File, from: From, signal?: AbortSignal, onSt
 }
 
 export async function fetchBook(entry: Entry, get: Get, from: From, { signal, onProgress, onStep }: { signal: AbortSignal; onProgress: (p: Progress) => void; onStep: (text: string) => void }): Promise<Saved> {
-  const { bytes } = await downloadFile(get.href, { signal, onProgress, auth: authFor(get.href) });
+  const { bytes } = await downloadFile(get.href, { signal, onProgress, auth: authFrom(get.href, entry.at ?? entry.href) });
   const kind = fileKind(bytes);
   if (kind === "page" || kind === "other") throw new AskError(kind, WRONG[kind]);
   const ending = kind === "pdf" ? "pdf" : "epub";

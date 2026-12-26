@@ -102,12 +102,16 @@ async function empty(): Promise<Letter[]> {
     // A kind this version doesn't know waits for a newer one; one that failed three times waits for a newer reader.
     if (!load || (tries[letter.id] ?? 0) >= MAX_TRIES) { stuck++; continue; }
     const bytes = await bytesOf(letter); // no connection: stop here, nothing is lost
+    // The try is written down before the letter is read: one whose reading never ends (the page is then closed) is
+    // not read again for ever.
+    tries[letter.id] = (tries[letter.id] ?? 0) + 1;
+    await db().meta.put({ key: TRIES, value: tries });
     try {
       await (await load())(letter, bytes);
       came.push(letter);
       have.add(letter.id);
       delete tries[letter.id];
-    } catch (e) { failed = e; tries[letter.id] = (tries[letter.id] ?? 0) + 1; if (tries[letter.id] >= MAX_TRIES) stuck++; }
+    } catch (e) { failed = e; if (tries[letter.id] >= MAX_TRIES) stuck++; }
     // Kept after every letter: closing the page in the middle must not make a second copy.
     await db().meta.bulkPut([{ key: HAVE, value: [...have] }, { key: TRIES, value: Object.fromEntries(Object.entries(tries).filter(([id]) => letters.some((l) => l.id === id))) }]);
   }

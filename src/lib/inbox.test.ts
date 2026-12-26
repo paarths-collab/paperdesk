@@ -95,3 +95,12 @@ it("asks rarely where nothing is expected, and copes with an older server", asyn
   expect(await inbox.emptyInbox()).toEqual([]);
   expect(inbox.isTime(Date.now() + 3600_000)).toBe(false);
 });
+
+it("writes down the try before reading, so that a letter that never finishes is left alone after three", async () => {
+  letter("a", "Hi");
+  const { db } = await import("./db");
+  const counts: unknown[] = [];
+  inbox.understands("mail", async () => async () => { counts.push((await db().meta.get("inbox:tries"))?.value); throw new Error("the page was closed"); });
+  for (let i = 0; i < 5; i++) await inbox.emptyInbox();
+  expect(counts).toEqual([{ a: 1 }, { a: 2 }, { a: 3 }]);
+});

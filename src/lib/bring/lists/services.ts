@@ -24,7 +24,7 @@ const READERS = {
   },
   raindrop: (out: ListRead, r: Row) => {
     const folder = r.folder?.trim() ?? "";
-    addLink(out, r.url, { title: r.title, note: r.note?.trim() ?? "", tags: tagList(r.tags), added: when(r.created), favourite: r.favorite === "true", folder: /^unsorted$/i.test(folder) ? [] : folder.split(/\s*\/\s*/).filter(Boolean) });
+    addLink(out, r.url, { title: r.title, note: r.note?.trim() ?? "", tags: tagList(r.tags), added: when(r.created), favourite: r.favorite === "true", folder: /^unsorted$/i.test(folder) ? [] : folder.split("/").map((f) => f.trim()).filter(Boolean) });
   },
   reader: (out: ListRead, r: Row) => addLink(out, r.url, { title: r.title, added: when(r["saved date"]), tags: tagList(r["document tags"]), read: Number(r["reading progress"]) >= 0.95 }),
 };

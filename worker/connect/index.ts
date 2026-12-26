@@ -18,7 +18,7 @@ import { doors, removeDoor } from "../inbox/store";
 import { checkUrl } from "../urlCheck";
 import { connectDiscord, connectTelegram, disconnectDiscord, disconnectTelegram } from "./adapters";
 import { choiceOf, fillFeed, makeFeed, removeFeed, theFeed, type Choice } from "./feed";
-import { makeKey, withdraw } from "./keys";
+import { makeKey, secretsKeyOf, withdraw } from "./keys";
 import { deliver, eventNames, EVENTS, hooks, makeHook, removeHook, send, type OutEvent, type Sent } from "./outgoing";
 
 const str = (v: unknown, most = 500) => (typeof v === "string" ? v.trim().slice(0, most) : "");
@@ -55,7 +55,7 @@ export async function handleConnect(request: Request, env: Env): Promise<Respons
   await requireUser(request, env);
   const url = new URL(request.url), what = url.pathname.slice("/api/connect".length).replace(/^\//, ""), method = request.method;
   if (env.LOCAL_ONLY === "true" && env.READER_SYNC_ORIGIN && env.READER_ACCESS_KEY) return forward(request, env);
-  const connection = env.NEON_DATABASE_URL, secretsKey = env.READER_SECRETS_KEY?.trim() || undefined;
+  const connection = env.NEON_DATABASE_URL, secretsKey = secretsKeyOf(env.READER_SECRETS_KEY);
   if (env.LOCAL_ONLY === "true" || !connection) return method === "GET" && !what ? json({ available: false }) : fail("Connecting other apps needs a Paperdesk server.", 404);
   if (method === "GET" && !what) return json(await overview(connection, !!secretsKey));
   const id = url.searchParams.get("id") ?? "";
@@ -84,7 +84,7 @@ export async function handleConnect(request: Request, env: Env): Promise<Respons
       const type = body.type === "discord" ? "discord" : "webhook", to = publicHttps(body.url);
       if (!to) return fail("Give an https address on the public internet.", 400);
       if (type === "discord" && !/^https:\/\/(canary\.|ptb\.)?discord(app)?\.com\/api\/webhooks\//.test(to)) return fail("Paste the webhook address Discord gives for a channel.", 400);
-      if (type === "discord" && !secretsKey) return fail("This server can’t keep tokens safely yet (READER_SECRETS_KEY isn’t set).", 409);
+      if (!secretsKey) return fail("This server can’t keep tokens safely yet (READER_SECRETS_KEY isn’t set).", 409);
       const events = eventNames(body.events);
       if (!events.length) return fail("Choose what to send.", 400);
       const made = await makeHook(connection, type, to, events, secretsKey);

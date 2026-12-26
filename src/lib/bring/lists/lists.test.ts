@@ -1,5 +1,7 @@
 // @vitest-environment jsdom
 // Made-up files in the shape of what each service writes.
+import { doiOf, readBibtex, readRis } from "./papers";
+import { tagList } from "./fields";
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { db, setCurrentUser } from "../../db";
@@ -209,3 +211,13 @@ describe("getting the text later", () => {
     vi.unstubAllGlobals();
   }, 30_000);
 });
+
+it("goes through crafted words in a list file once", () => {
+  const gap = " ".repeat(100_000), start = performance.now();
+  omnivoreMarks(`> quoted\n\n${"#a    ".repeat(30)}#`, 0);
+  tagList(`[${"\\'".repeat(100_000)}`);
+  doiOf(`10.1234/${".".repeat(100_000)}x`);
+  readBibtex(`@article{k,${gap}! }\n@article{l, author = {A${gap}B}, title = {T}}`);
+  readRis(`TY  - JOUR\nTI  - T\nAU  - a,${gap},\nER  - \n`);
+  expect(performance.now() - start).toBeLessThan(3000);
+}, 60_000);

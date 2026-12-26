@@ -113,7 +113,7 @@ function rssFeed(root: Element, url: string, now: number): ParsedFeed {
     const names = [t("author", NS.itunes), ...creators];
     const address = t("author");
     return item({
-      guid, link, title: t("title"), authors: names.some(Boolean) ? names : [/\(([^)]+)\)/.exec(address)?.[1] ?? (address.includes("@") ? "" : address), author],
+      guid, link, title: t("title"), authors: names.some(Boolean) ? names : [/\(([^()]+)\)/.exec(address)?.[1] ?? (address.includes("@") ? "" : address), author],
       published: t("date", NS.dc) || t("pubDate"), updated: t("updated", NS.atom),
       body: encoded || description, teaser: encoded ? description : "", whole: !!encoded, base: link || base,
       picture: mediaPicture(el, base), tags: kids(el, "category", ...own).map(textOf), lang,

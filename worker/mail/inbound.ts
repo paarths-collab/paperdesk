@@ -30,6 +30,7 @@ export async function handleMailIn(request: Request, env: Env, now = Date.now())
   if (!ready(env)) return fail("Not found.", 404);
   const adapter = ADAPTERS[env.MAIL_PROVIDER || "cloudflare"], connection = env.NEON_DATABASE_URL!;
   try {
+    if (adapter.may && !adapter.may(request.headers, env)) return fail("Not allowed.", 401);
     const body = await readLimited(request, adapter.limit);
     if (!body) return fail("Too large.", 413);
     const read = await adapter.read(request.headers, body, env, now);

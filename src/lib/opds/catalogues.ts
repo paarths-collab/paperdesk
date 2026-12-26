@@ -13,12 +13,14 @@ export interface Source {
   extra?: Record<string, string>;
   /** Signs in with a member's e-mail address and an empty password. */
   member?: boolean;
+  /** Other addresses its covers come from. */
+  covers?: string;
 }
 
 export const SOURCES: Source[] = [
   { id: "gutenberg", name: "Project Gutenberg", about: "Over 75,000 books whose copyright has ended in the United States.", url: "https://www.gutenberg.org/ebooks.opds/", search: "https://www.gutenberg.org/ebooks/search.opds/?query={searchTerms}", searchable: true },
   { id: "standard", name: "Standard Ebooks", about: "Carefully made editions. Everyone sees the newest; the whole catalogue is for their members.", url: "https://standardebooks.org/feeds/atom/new-releases", search: "", searchable: false },
-  { id: "openlibrary", name: "Open Library", about: "From the Internet Archive. Paperdesk asks only for books that are free to read.", url: "https://openlibrary.org/opds/?mode=open_access", search: "https://openlibrary.org/opds/search{?query,mode,limit}", searchable: true, extra: { mode: "open_access", limit: "20" } },
+  { id: "openlibrary", name: "Open Library", about: "From the Internet Archive. Paperdesk asks only for books that are free to read.", url: "https://openlibrary.org/opds/?mode=open_access", search: "https://openlibrary.org/opds/search{?query,mode,limit}", searchable: true, extra: { mode: "open_access", limit: "20" }, covers: "https://covers.openlibrary.org" },
   { id: "archive", name: "Internet Archive", about: "Scans of old books, often only as PDF. Check each book’s rights.", url: "https://archive.org/services/opds", search: "https://archive.org/services/opds/catalog{?query}&type=search", searchable: true },
 ];
 

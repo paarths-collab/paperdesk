@@ -214,7 +214,7 @@ Set these on the Railway service:
 | `MAIL_PROVIDER` | `cloudflare`, `resend` or `postmark` |
 | `MAIL_INBOUND_SECRET` | The secret shared with the mail service |
 | `MAIL_API_KEY` | Resend only: its API key, to fetch each letter |
-| `READER_SECRETS_KEY` | 32 or more random characters; locks Telegram and Discord tokens. Without it those are not offered |
+| `READER_SECRETS_KEY` | 32 or more random characters; locks Telegram and Discord tokens and the addresses and secrets of messages sent out. Without it, or with a shorter one, those are not offered |
 
 The mail service posts to the Railway host itself (`https://…up.railway.app/api/mail/in`), not through Vercel, which
 takes at most 4.5 MB. Letters over 10 MB are refused.
@@ -238,6 +238,8 @@ Neither is needed. Without them, the device’s own file window shows Dropbox an
 Both are built against stand-ins and have not yet been tried with real accounts.
 
 ### Dropbox
+
+**Before you set this up:** the button opens a page of your Paperdesk that runs Dropbox’s own script. That page is at the same address (origin) as the app, so the browser does not keep the script away from what the app holds there: while the page is open, Dropbox’s code could read the library on that device and call your server as you. A separate address for it is not possible here. Set `DROPBOX_APP_KEY` only if you trust Dropbox with that; without it there is no button and the script is never loaded.
 
 1. In the [Dropbox App Console](https://www.dropbox.com/developers/apps), choose **Create app**, then **Scoped access** and **App folder** (the narrowest choice; Paperdesk only uses the Chooser).
 2. On the app’s **Settings** page, under **Chooser / Saver / Embedder domains**, add your Paperdesk’s domain (for example `paperdesk.example.com`, without `https://`).

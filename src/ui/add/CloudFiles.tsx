@@ -65,6 +65,7 @@ export function CloudFiles({ visible }: { visible: boolean }) {
           {keys.dropbox && <button className="btn" type="button" onClick={() => window.open("/pick/dropbox.html", "paperdesk-pick", "width=480,height=640")}><Icon name="external" />Choose from Dropbox</button>}
         </div>
       )}
+      {keys.dropbox && <p className="note">“Choose from Dropbox” runs Dropbox’s own code on a page at Paperdesk’s address. While it is there, that code could read your library on this device. Use it only if you trust Dropbox with that; choosing the file in your device’s file window avoids it.</p>}
       <details className="adv">
         <summary>My file isn’t showing</summary>
         <Steps of={here} />

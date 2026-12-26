@@ -31,14 +31,24 @@ export function decodeEntities(s: string): string {
 
 const BAD = /[^\t\n\r\x20-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu;
 
+const fix = (part: string): string => part.replace(/&(#\d+;|#x[0-9a-f]+;|[a-z][a-z0-9]*;)?/gi, (all, name: string | undefined) => {
+  if (!name) return "&amp;";
+  if (name.startsWith("#") || XML_OWN.has(name.slice(0, -1))) return all;
+  const letter = decodeEntities(all);
+  return letter === all ? "&amp;" + name : letter === "<" ? "&lt;" : letter === "&" ? "&amp;" : letter;
+});
+
 export function repair(text: string): string {
-  // Inside CDATA everything is allowed as it is, so those stretches are left alone.
-  return text.replace(BAD, "").split(/(<!\[CDATA\[[\s\S]*?\]\]>)/).map((part, i) => (i % 2 ? part : part.replace(/&(#\d+;|#x[0-9a-f]+;|[a-z][a-z0-9]*;)?/gi, (all, name: string | undefined) => {
-    if (!name) return "&amp;";
-    if (name.startsWith("#") || XML_OWN.has(name.slice(0, -1))) return all;
-    const letter = decodeEntities(all);
-    return letter === all ? "&amp;" + name : letter === "<" ? "&lt;" : letter === "&" ? "&amp;" : letter;
-  }))).join("");
+  // Inside CDATA everything is allowed as it is, so those stretches are left alone. Found one after the other: a
+  // pattern for both ends would go through the rest again for every opening that is never closed.
+  const clean = text.replace(BAD, "");
+  let out = "", from = 0;
+  for (;;) {
+    const open = clean.indexOf("<![CDATA[", from), close = open < 0 ? -1 : clean.indexOf("]]>", open + 9);
+    if (close < 0) return out + fix(clean.slice(from));
+    out += fix(clean.slice(from, open)) + clean.slice(open, close + 3);
+    from = close + 3;
+  }
 }
 
 function parsed(text: string): Document | null {
@@ -79,7 +89,10 @@ export const langAt = (el: Element): string => {
   return "";
 };
 
+const PLAIN_MAX = 100_000;
+
 /** Words that are meant to be plain text but arrive with entities (some twice over) and tags. */
 export function plain(value: string): string {
-  return decodeEntities(value.replace(/<[^>]*>/g, " ")).replace(/\s+/g, " ").trim();
+  // No title or description needs more, and "[^<>]" keeps a run of "<" from being gone through for each of them.
+  return decodeEntities(value.slice(0, PLAIN_MAX).replace(/<[^<>]*>/g, " ")).replace(/\s+/g, " ").trim();
 }

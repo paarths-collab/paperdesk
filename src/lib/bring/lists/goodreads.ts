@@ -5,7 +5,9 @@ import { emptyList, skip, type ListRead } from "./types";
 export const isGoodreads = (head: string[]) => ["book id", "title", "exclusive shelf"].every((n) => head.includes(n));
 
 /** A review is written with some HTML; spoilers stay marked as such. */
-function plainReview(s: string): string {
+function plainReview(review: string): string {
+  // A review is shown up to 4000 characters; what is looked through is cut too.
+  const s = review.slice(0, 20_000);
   if (!s.trim()) return "";
   const page = new DOMParser().parseFromString(s.replace(/<br\s*\/?>/gi, "\n").replace(/<spoiler>[\s\S]*?<\/spoiler>/gi, "(spoiler left out)"), "text/html");
   return page.body.textContent!.trim().slice(0, 4000);

@@ -17,7 +17,7 @@ export function omnivoreMarks(md: string, created: number): Mark[] {
     if (block.startsWith(">")) {
       marks.push({ text: block.split("\n").map((l) => l.replace(/^> ?/, "")).join("\n").trim(), note: "", created });
       quoting = true;
-    } else if (quoting && block.trim() && !/^(#[^\n#]+\s*)+$/.test(block.trim())) {
+    } else if (quoting && block.trim() && !/^(#[^\n#]+(\n\s*)?)+$/.test(block.trim())) {
       const last = marks[marks.length - 1];
       last.note = [last.note, block.trim()].filter(Boolean).join("\n\n");
     }

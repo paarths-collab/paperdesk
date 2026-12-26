@@ -16,11 +16,13 @@ describe("choosing from a cloud", () => {
     expect(el.textContent).toContain("your device’s own file window");
     expect(el.textContent).toContain("My file isn’t showing");
     expect(el.textContent).not.toContain("Choose from");
+    expect(el.textContent).not.toContain("could read your library");
   });
   it("offers each one that is set up, Google by a plain link with a proof kept in this tab", async () => {
     config({ dropbox: "key", google: "client" });
     const el = await render(<CloudFiles visible />);
     await vi.waitFor(() => expect(el.textContent).toContain("Choose from Dropbox"));
+    expect(el.textContent).toContain("that code could read your library on this device");
     const at = new URL([...el.querySelectorAll("a")].find((a) => a.textContent === "Choose from Google Drive")!.href);
     expect(at.origin).toBe("https://accounts.google.com");
     const kept = JSON.parse(sessionStorage.getItem("paperdesk-drive")!) as { state: string; verifier: string };

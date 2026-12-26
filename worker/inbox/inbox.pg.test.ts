@@ -2,7 +2,7 @@ import { afterAll, afterEach, beforeAll, beforeEach, expect, it } from "vitest";
 import { startTestPostgres } from "../../scripts/test-postgres.mjs";
 import { handleRequest } from "../index";
 import { closeDatabases, database, initializeDatabase } from "../postgres";
-import { changeDoor, doors, dropLetter, findDoor, KEEP_DAYS, lettersTaken, letterPart, MAX_A_DAY, MAX_LETTER, openDoor, PART, REMEMBER_DAYS, removeDoor, sha256, waitingLetters } from "./store";
+import { changeDoor, doors, dropLetter, findDoor, KEEP_DAYS, KEY_ROOM, MAX_A_DOOR, MAX_WAITING, lettersTaken, letterPart, MAX_A_DAY, MAX_LETTER, openDoor, PART, REMEMBER_DAYS, removeDoor, sha256, waitingLetters } from "./store";
 
 let cluster: Awaited<ReturnType<typeof startTestPostgres>>, pg: string;
 beforeAll(async () => { cluster = await startTestPostgres(); }, 30000);
@@ -109,3 +109,16 @@ it("starts on a database from before there was a letter box", async () => {
   await initializeDatabase(pg);
   expect(await waitingLetters(pg)).toEqual([]);
 });
+
+it("lets no one address fill the box, and newsletters leave room for the keys", async () => {
+  const body = new Uint8Array(MAX_LETTER);
+  const door = async (kind: "mail" | "key", n: number) => (await openDoor(pg, { kind, lookup: kind + n, label: kind })).id;
+  const drop = async (kind: "mail" | "in", to: string, n: number) => (await dropLetter(pg, { kind, door: to, key: `${to}:${n}`, body })).state;
+  const one = await door("mail", 0);
+  for (let i = 0; i < MAX_A_DOOR / MAX_LETTER; i++) expect(await drop("mail", one, i)).toBe("kept");
+  expect(await drop("mail", one, 99)).toBe("too-many");
+  let kept = MAX_A_DOOR;
+  for (let d = 1; kept + MAX_LETTER <= MAX_WAITING - KEY_ROOM; d++, kept += MAX_LETTER) expect(await drop("mail", await door("mail", d), 0)).toBe("kept");
+  expect(await drop("mail", await door("mail", 90), 0)).toBe("full");
+  expect(await drop("in", await door("key", 0), 0)).toBe("kept");
+}, 60_000);

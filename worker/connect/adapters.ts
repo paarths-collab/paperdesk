@@ -6,7 +6,7 @@ import { doors, findDoor, openDoor, removeDoor, sha256, MAX_LETTER, type Door } 
 import type { Env } from "../index";
 import { publicFetch } from "../publicFetch";
 import { accept, tidy } from "./incoming";
-import { random, sameText, seal, unseal } from "./keys";
+import { random, sameText, seal, secretsKeyOf, unseal } from "./keys";
 import { update, type OutEvent } from "./outgoing";
 
 // ── Going out ──
@@ -178,10 +178,11 @@ export async function handleBotIn(request: Request, env: Env, fetcher: Fetch = p
       return i.type === 1 ? json({ type: 1 }) : i.type === 2 ? await fromDiscord(connection, door, i, fetcher) : reply("That isn’t something Paperdesk does.");
     }
     const given = request.headers.get("x-telegram-bot-api-secret-token") ?? "";
-    if (!sameText(sha256(given), String(door.data.secret)) || !env.READER_SECRETS_KEY) return fail("Not allowed.", 401);
+    const secretsKey = secretsKeyOf(env.READER_SECRETS_KEY);
+    if (!sameText(sha256(given), String(door.data.secret)) || !secretsKey) return fail("Not allowed.", 401);
     const update_ = JSON.parse(new TextDecoder().decode(bytes)) as TelegramUpdate;
     if (update_.message?.chat?.type !== "private" || typeof update_.message.chat.id !== "number") return json({ ok: true });
-    const token = unseal(String(door.data.token), env.READER_SECRETS_KEY);
+    const token = unseal(String(door.data.token), secretsKey);
     const answer = await fromTelegram(connection, door, update_, token, fetcher);
     // The answer goes back as this request's reply, which Telegram carries out as a call.
     return answer ? json({ method: "sendMessage", chat_id: update_.message.chat.id, text: answer }) : json({ ok: true });

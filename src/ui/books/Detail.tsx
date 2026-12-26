@@ -1,7 +1,7 @@
 // One book: what it is, its rights, and the one button that brings it in.
 import { useEffect, useRef, useState, type ChangeEvent } from "react";
 import { AskError, said } from "../../lib/feeds/server";
-import { loadCatalogue } from "../../lib/opds/client";
+import { loadCatalogue, sameOrigin } from "../../lib/opds/client";
 import { US_ONLY, type Source } from "../../lib/opds/catalogues";
 import { choose, type Entry, type Get } from "../../lib/opds/parse";
 import { wasStopped } from "../deps";
@@ -33,7 +33,7 @@ export function Detail({ picked, onBack }: { picked: Picked; onBack: () => void 
   useEffect(() => {
     if (!loading) return;
     const c = new AbortController();
-    loadCatalogue(picked.entry.href, c.signal).then((found) => {
+    loadCatalogue(picked.entry.href, c.signal, picked.entry.at).then((found) => {
       const full = found.entries.find((e) => e.type === "book");
       if (full) setEntry({ ...picked.entry, ...full, title: full.title || picked.entry.title, authors: full.authors.length ? full.authors : picked.entry.authors, page: full.page || picked.entry.page });
     }, (e) => { if (!c.signal.aborted) fail(e); }).finally(() => { if (!c.signal.aborted) setLoading(false); });
@@ -41,6 +41,9 @@ export function Detail({ picked, onBack }: { picked: Picked; onBack: () => void 
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const { file: best, plain, elsewhere } = choose(entry);
+  // A cover is fetched without being asked for, so only from the address its catalogue is at.
+  const at = entry.at ?? entry.href;
+  const cover = entry.cover.startsWith("data:") || sameOrigin(entry.cover, at) || (!!source.covers && sameOrigin(entry.cover, source.covers)) ? entry.cover : "";
   const page = entry.page || (elsewhere?.type === "text/html" ? elsewhere.href : "");
   const from = { name: source.name, page: entry.page, rights: entry.rights };
 
@@ -67,7 +70,7 @@ export function Detail({ picked, onBack }: { picked: Picked; onBack: () => void 
     <article className="bk-detail" aria-busy={loading || !!work}>
       <button type="button" className="btn ghost" onClick={onBack}><Icon name="back" />Back</button>
       <div className="bk-top">
-        <BookCover src={entry.cover} />
+        <BookCover src={cover} from={at} />
         <div>
           <h2 ref={head} tabIndex={-1} dir="auto" lang={entry.language || undefined}>{entry.title}</h2>
           {entry.authors.length > 0 && <p className="muted" dir="auto">{entry.authors.join(", ")}</p>}

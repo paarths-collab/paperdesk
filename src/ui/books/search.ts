@@ -30,6 +30,6 @@ export async function searchAt(source: Source, words: string, signal: AbortSigna
   let search = source.search ? { kind: "template" as const, href: source.search } : null;
   const found = search ?? (await loadCatalogue(source.url, signal)).search;
   if (!found) throw new Error("It can’t be searched.");
-  const url = await searchAddress(found, words, source.extra, signal);
-  return { url, entries: (await loadCatalogue(url, signal)).entries };
+  const url = await searchAddress(found, words, source.url, source.extra, signal);
+  return { url, entries: (await loadCatalogue(url, signal, source.url)).entries };
 }

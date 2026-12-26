@@ -48,7 +48,7 @@ export function frontendConfig(origin) {
     { src: '/api', dest: `${url.origin}/api`, headers: { 'Cache-Control': 'no-store' } },
     { src: '/api/(.*)', dest: `${url.origin}/api/$1`, headers: { 'Cache-Control': 'no-store', 'x-vercel-enable-rewrite-caching': '0' } },
     { src: '/sw.js', headers: { 'Cache-Control': 'no-cache' }, continue: true },
-    { src: WASM_WORKERS.source.slice(1, -1), headers: { 'Content-Security-Policy': WORKER_SECURITY_POLICY }, continue: true },
+    { src: WASM_WORKERS.source, headers: { 'Content-Security-Policy': WORKER_SECURITY_POLICY }, continue: true },
     { handle: 'filesystem' },
     // Single-page-app fallback for page routes only: a missing /assets/ file is a real 404, never index.html.
     { src: '^/(?!assets/).*$', dest: '/index.html' },

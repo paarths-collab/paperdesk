@@ -2,7 +2,7 @@
 // books and the catalogues. Nothing is asked of any library until something is pressed.
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { said } from "../../lib/feeds/server";
-import { keepSecret, secretFor } from "../../lib/opds/client";
+import { keepSecret, originOf, secretFor } from "../../lib/opds/client";
 import { FIRST_BOOKS, gutenberg, MEMBER, SOURCES, type Source } from "../../lib/opds/catalogues";
 import type { Entry } from "../../lib/opds/parse";
 import { addFeed, listFeeds, removeFeed } from "../../lib/study";
@@ -18,6 +18,8 @@ import "./books.css";
 const books = (params: Record<string, string>) => `${hrefFor.books()}?${new URLSearchParams(params)}`;
 const ownSource = (f: { id: string; url: string; title: string }): Source => ({ id: f.id, name: f.title, about: f.url, url: f.url, search: "", searchable: true });
 const isMember = () => !!secretFor(MEMBER.url);
+/** Is this list at an address the source itself is at? Only then does it go by the source's name, and open unasked. */
+const belongs = (s: Source, list: string) => [s.url, s.search].some((u) => !!originOf(u) && originOf(u) === originOf(list));
 
 export function Books() {
   const [hash, setHash] = useState(location.hash);
@@ -28,14 +30,19 @@ export function Books() {
   }, []);
   const params = parseHash(hash).params;
   const q = params.get("q") ?? "", list = params.get("list") ?? "", from = params.get("from") ?? "";
-  const servers = useLive(async () => (await listFeeds()).filter((f) => f.kind === "opds").map(ownSource), [], [] as Source[]);
+  const saved = useLive(async () => (await listFeeds()).filter((f) => f.kind === "opds").map(ownSource), [], null);
+  const servers = saved ?? [];
+  // Addresses the person said to open, while this screen is there.
+  const [allowed, setAllowed] = useState<string[]>([]);
   const [picked, setPicked] = useState<Picked | null>(null);
   const [typed, setTyped] = useState(q);
   useEffect(() => { setPicked(null); setTyped(q); }, [hash]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const member = isMember();
   const all = [...SOURCES.map((s) => (s.id === "standard" && member ? MEMBER : s)), ...servers];
-  const source = all.find((s) => s.id === from) ?? { id: "other", name: "This catalogue", about: "", url: list, search: "", searchable: false };
+  // An address in a link is anybody's: it opens by itself only where it belongs to the source it names.
+  const known = all.find((s) => s.id === from && belongs(s, list));
+  const source = known ?? { id: "other", name: "This catalogue", about: "", url: list, search: "", searchable: false };
   const open = (s: Source, url = s.url) => navigate(books({ list: url, from: s.id }));
   const search = (e: FormEvent) => {
     e.preventDefault();
@@ -55,11 +62,23 @@ export function Books() {
             <button className="btn primary" type="submit">Search</button>
           </form>
         )}
-        {list ? <Shelf key={list} url={list} source={source} onBook={(entry) => setPicked({ entry, source })} onFolder={(e) => open(source, e.href)} />
+        {list && !known && !allowed.includes(list) && !allowed.includes(originOf(list)) ? (saved && <Ask list={list} onOpen={() => setAllowed([...allowed, originOf(list) || list])} />)
+          : list ? <Shelf key={list} url={list} source={source} onBook={(entry) => setPicked({ entry, source })} onFolder={(e) => open(known ?? source, e.href)} />
           : q ? <Results key={q} words={q} sources={all.filter((s) => s.searchable)} onBook={setPicked} onMore={open} />
             : <Start servers={servers} onOpen={open} onBook={setPicked} />}
       </div>
     </main>
+  );
+}
+
+function Ask({ list, onOpen }: { list: string; onOpen: () => void }) {
+  const host = originOf(list) ? new URL(originOf(list)).host : list;
+  return (
+    <div className="card panel bk-signin">
+      <p>This would open a catalogue at <b>{host}</b>, which isn’t one of your libraries. Open it only if you know it.</p>
+      {secretFor(list) && <p className="note">The password you saved for this address goes with the request.</p>}
+      <button type="button" className="btn primary" onClick={onOpen}>Open it</button>
+    </div>
   );
 }
 

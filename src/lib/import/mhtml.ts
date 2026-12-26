@@ -21,7 +21,8 @@ function binary(b: Bytes): string {
 
 function headers(block: string): Map<string, string> {
   return new Map(block.replace(/\r?\n[ \t]+/g, " ").split(/\r?\n/).flatMap((line) => {
-    const m = /^([\w-]+):\s*(.*)$/.exec(line);
+    // "s": a stray line end inside a line must not send the pattern back over its spaces.
+    const m = /^([\w-]+):(.*)$/s.exec(line);
     return m ? [[m[1].toLowerCase(), m[2].trim()] as const] : [];
   }));
 }

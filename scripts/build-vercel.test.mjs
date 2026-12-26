@@ -56,6 +56,10 @@ test('sets the CSP, security headers and caching where Vercel applies them (the 
   for (const r of pick) assert.match(r.headers['Content-Security-Policy'], /default-src 'none'; style-src 'self';/);
   assert.ok(csp['worker-src'].includes('blob:') && csp['img-src'].includes('data:'));
   assert.ok(csp['media-src']?.includes('blob:'), 'saved voice recordings must be playable');
+  // The looser rule for the two workers holds for exactly those files, not for any address with such a name inside.
+  const worker = routes.find(r => r.headers?.['Content-Security-Policy']?.includes('wasm-unsafe-eval'));
+  assert.ok(new RegExp(worker.src).test('/ocr/worker.min.js') && new RegExp(worker.src).test('/assets/pdf.worker.min-a1.mjs'));
+  assert.ok(!new RegExp(worker.src).test('/x/ocr/worker.min.js') && !new RegExp(worker.src).test('/ocr/worker.min.js.map'));
   const sw = routes.find(r => r.src === '/sw.js');
   assert.equal(sw.headers['Cache-Control'], 'no-cache');
   assert.equal(sw.continue, true);

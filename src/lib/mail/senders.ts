@@ -58,12 +58,12 @@ async function file(doc: NewDoc, sender: Sender | undefined, arrived: Arrived): 
 /** One letter from the server's letter box. Its ids come from the letter's, so two devices make the same rows. */
 export const takeLetter: TakeIn = async (envelope, bytes) => {
   const { readLetter } = await import("./letter");
-  const letter = await readLetter(bytes), checked = envelope.meta.checked === true;
+  const letter = await readLetter(bytes), checked = envelope.meta.checked === true && letter.sure;
   const known = await getSender(letter.sender);
   if (known?.state === "blocked" || (await findBySource(letter.key))) return;
   const doc = docOf(letter, `mail-${envelope.id}`);
   // A sender whose letters could be checked, and this one can't, waits again: anyone can write its name on a letter.
-  if (known?.state === "in" && !(known.checked && envelope.meta.checked === false)) await file(doc, known, { sender: letter.sender, unsubscribe: letter.unsubscribe, checked });
+  if (known?.state === "in" && (!known.checked || checked)) await file(doc, known, { sender: letter.sender, unsubscribe: letter.unsubscribe, checked });
   else await keep("", WAITING, envelope.id, { doc, sender: letter.sender, name: letter.name, address: letter.address, unsubscribe: letter.unsubscribe, gmail: letter.gmail, checked } satisfies Waiting);
 };
 
@@ -74,17 +74,38 @@ async function decide(key: string, patch: Partial<Sender> & Pick<Sender, "state"
   return next;
 }
 
-/** Lets a sender in: what waits from it joins the library. */
+async function fileWaiting(w: Waiting & { row: string }, sender: Sender | undefined): Promise<Doc> {
+  const doc = await file(w.doc, sender, { sender: w.sender, unsubscribe: w.unsubscribe, checked: w.checked });
+  await removeKept(w.row);
+  return doc;
+}
+
+/** Lets a sender in: what waits from it joins the library. Once any of its letters could be checked, the sender
+ *  counts as one that can be, and the letters that couldn't stay waiting, to be decided one by one. */
 export async function letIn(key: string, choice: { folder?: string; tags?: string[] } = {}): Promise<Doc[]> {
   const waiting = (await waitingLettersHere()).filter((w) => w.sender === key);
-  const sender = await decide(key, { state: "in", ...(waiting[0] && { name: waiting[0].name, address: waiting[0].address, unsubscribe: waiting.at(-1)!.unsubscribe, checked: waiting.every((w) => w.checked) }), ...choice });
+  const checked = !!(await getSender(key))?.checked || waiting.some((w) => w.checked);
+  const good = waiting.filter((w) => !checked || w.checked);
+  const sender = await decide(key, { state: "in", checked, ...(good[0] && { name: good[0].name, address: good[0].address, unsubscribe: good.at(-1)!.unsubscribe }), ...choice });
   const out: Doc[] = [];
-  for (const w of waiting) {
-    out.push(await file(w.doc, sender, { sender: key, unsubscribe: w.unsubscribe, checked: w.checked }));
-    await removeKept(w.row);
-  }
+  for (const w of good) out.push(await fileWaiting(w, sender));
   return out;
 }
+
+/** One waiting letter into the library. What was decided about its sender stays as it is. */
+export async function addLetter(row: string): Promise<void> {
+  const w = (await waitingLettersHere()).find((x) => x.row === row);
+  if (w) await fileWaiting(w, await getSender(w.sender));
+}
+/** Drops one waiting letter. Returns what brings it back. */
+export async function dropWaiting(row: string): Promise<() => Promise<void>> {
+  const found = (await waitingLettersHere()).find((x) => x.row === row);
+  if (!found) return async () => {};
+  const { row: _, ...w } = found;
+  await removeKept(row);
+  return () => keepWaiting(w);
+}
+const keepWaiting = async (w: Waiting): Promise<void> => { await keep("", WAITING, w.doc.id.replace(/^mail-/, ""), w); };
 
 /** Stops a sender here. Its waiting letters go; what is in the library stays. Returns what undoes it. */
 export async function block(key: string): Promise<() => Promise<void>> {
@@ -92,7 +113,7 @@ export async function block(key: string): Promise<() => Promise<void>> {
   await decide(key, { state: "blocked", ...(waiting[0] && { name: waiting[0].name, address: waiting[0].address }) });
   for (const w of waiting) await removeKept(w.row);
   return async () => {
-    for (const { row: _, ...w } of waiting) await keep("", WAITING, w.doc.id.replace(/^mail-/, ""), w);
+    for (const { row: _, ...w } of waiting) await keepWaiting(w);
     if (before) await decide(key, before);
     else await forget(key);
   };

@@ -21,6 +21,8 @@ export interface Entry {
   /** The book's page on their site, for people. */
   page: string;
   gets: Get[];
+  /** The address of the catalogue this came from, set once it has been asked. */
+  at?: string;
 }
 
 export interface Facet { group: string; title: string; href: string; active: boolean; count: number }
@@ -139,7 +141,8 @@ export function fillSearch(template: string, words: string, extra: Record<string
   const q = encodeURIComponent(words);
   const values: Record<string, string> = { searchTerms: words, query: words, ...extra };
   return template
-    .replace(/\{([?&])([^}]+)\}/g, (_all, lead: string, names: string) => {
+    // "[^{}]": a run of "{" that is never closed is not gone through once for each of them.
+    .replace(/\{([?&])([^{}]+)\}/g, (_all, lead: string, names: string) => {
       const pairs = names.split(",").filter((n) => values[n] !== undefined).map((n) => `${n}=${encodeURIComponent(values[n])}`);
       return pairs.length ? lead + pairs.join("&") : "";
     })
@@ -148,7 +151,7 @@ export function fillSearch(template: string, words: string, extra: Record<string
     .replace(/\{count\??\}/g, "25")
     .replace(/\{(?:inputEncoding|outputEncoding)\??\}/g, "UTF-8")
     .replace(/\{language\??\}/g, "*")
-    .replace(/\{[^}]*\?\}/g, "");
+    .replace(/\{[^{}]*\?\}/g, "");
 }
 
 // ── OPDS 2.0 ──

@@ -1,5 +1,7 @@
-/* "Choose from Dropbox". Dropbox's own script runs on this page only, never in the app. The files chosen there are
-   fetched from Dropbox by this page and handed to the app. */
+/* "Choose from Dropbox". The files chosen there are fetched from Dropbox by this page and handed to the app.
+   Dropbox's own script runs on this page, and the page is at the app's address: the browser therefore doesn't keep
+   that script away from the library saved there. The app's own pages never load it, and the button is only there
+   once the server's owner has set a Dropbox key (DEPLOYMENT.md says this too). */
 import { keep, mb, toApp } from "/pick/incoming.js";
 
 const say = (text) => { document.getElementById("say").textContent = text; };

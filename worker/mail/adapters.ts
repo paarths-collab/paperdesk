@@ -16,6 +16,8 @@ export type Read = Incoming | "refused" | "ignored";
 export interface Adapter {
   /** The most a request of this service may be: its own wrapping around a letter of 10 MB. */
   limit: number;
+  /** For a service that proves itself by its headers alone: asked before the body is read. */
+  may?(headers: Headers, env: MailEnv): boolean;
   read(headers: Headers, body: Uint8Array, env: MailEnv, now: number): Promise<Read>;
 }
 
@@ -32,11 +34,29 @@ export function headerLines(raw: Uint8Array): [string, string][] {
   });
 }
 
-/** Cloudflare puts its verdict first; a sender can only add others below it. */
+/** The parts of an Authentication-Results line, cut at each ";" that stands outside quotes and comments. Comments are
+ *  left out, and so is what stands in quotes: the sender chooses some of those words. */
+function resultsOf(line: string): string[] {
+  const parts = [""];
+  let quoted = false, depth = 0;
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === "\\" && (quoted || depth)) i++;
+    else if (quoted) quoted = c !== '"';
+    else if (c === "(") depth++;
+    else if (depth) { if (c === ")") depth--; }
+    else if (c === '"') quoted = true;
+    else if (c === ";") parts.push("");
+    else parts[parts.length - 1] += c;
+  }
+  return parts.map((s) => s.trim());
+}
+
+/** Cloudflare puts its verdict first; a sender can only add others below it. Of that, only the first DMARC result counts. */
 export function cloudflareChecked(raw: Uint8Array): boolean {
   const first = headerLines(raw).find(([k]) => k === "authentication-results")?.[1] ?? "";
-  const [id, ...parts] = first.replace(/\([^)]*\)/g, " ").split(";").map((s) => s.trim());
-  return id.split(/\s+/)[0].toLowerCase() === "mx.cloudflare.net" && parts.some((p) => /^dmarc\s*=\s*pass\b/i.test(p));
+  const [id, ...parts] = resultsOf(first);
+  return id.split(/\s+/)[0].toLowerCase() === "mx.cloudflare.net" && /^dmarc\s*=\s*pass(\s|$)/i.test(parts.find((p) => /^dmarc\s*=/i.test(p)) ?? "");
 }
 
 /** The signature of our own small Cloudflare Worker (services/mail-worker). */
@@ -90,11 +110,15 @@ const resend: Adapter = {
 };
 
 /** Postmark signs nothing: the webhook's address carries a name and the shared secret as its password. */
+const postmarkMay = (headers: Headers, env: MailEnv): boolean => {
+  const digest = (s: string) => createHash("sha256").update(s).digest();
+  return same(digest(headers.get("authorization") ?? ""), digest("Basic " + Buffer.from("paperdesk:" + env.MAIL_INBOUND_SECRET).toString("base64")));
+};
 const postmark: Adapter = {
   limit: 30_000_000,
+  may: postmarkMay,
   async read(headers, body, env) {
-    const digest = (s: string) => createHash("sha256").update(s).digest();
-    if (!same(digest(headers.get("authorization") ?? ""), digest("Basic " + Buffer.from("paperdesk:" + env.MAIL_INBOUND_SECRET).toString("base64")))) return "refused";
+    if (!postmarkMay(headers, env)) return "refused";
     const data = asJson(body);
     if (typeof data.OriginalRecipient !== "string" || typeof data.RawEmail !== "string") return "ignored";
     return { to: data.OriginalRecipient, raw: Buffer.from(data.RawEmail, "utf8") };

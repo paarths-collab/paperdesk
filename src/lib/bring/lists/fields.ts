@@ -26,7 +26,8 @@ export function when(s: string | number | undefined): number {
 export function tagList(s: string | undefined, between = ","): string[] {
   const t = (s ?? "").trim();
   let parts: string[];
-  if (t.startsWith("[")) parts = [...t.matchAll(/'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)"/g)].map((m) => (m[1] ?? m[2]).replace(/\\(.)/g, "$1"));
+  // A quote never closed runs to the end, so that no later one is tried against the same words again.
+  if (t.startsWith("[")) parts = [...t.matchAll(/'((?:\\[\s\S]?|[^'\\])*)(?:'|$)|"((?:\\[\s\S]?|[^"\\])*)(?:"|$)/g)].map((m) => (m[1] ?? m[2]).replace(/\\(.)/g, "$1"));
   else parts = t.split(between);
   return [...new Set(parts.map((p) => p.trim()).filter(Boolean))].slice(0, 30);
 }

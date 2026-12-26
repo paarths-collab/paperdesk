@@ -25,7 +25,7 @@ it("reads a list's letter: unsubscribe and web page before cleaning, hidden part
   expect(r.html).toContain('data-asset="letter:https%3A%2F%2Fcdn.news.example%2Fa.png"');
   expect(r.html).not.toMatch(/src="https|o\/eJ|p\.gif/);
   expect(l.pictures).toBe(1);
-  expect(l.sender).toBe("list:weekly.news.example");
+  expect(l.sender).toBe("list:weekly.news.example@news.example");
   expect(l.unsubscribe).toEqual({ url: "https://news.example/u?token=abc", mail: "mailto:off@news.example", oneClick: true });
   // Cleaning again, as the reader does, keeps the pictures' places.
   expect(sanitizeArticle(r.html)).toContain("data-asset");
@@ -43,7 +43,8 @@ it("reads plain text, forwarded letters, the wrong charset and Hindi", async () 
   expect(plain.result.html).toContain("<p>First part<br>of it.</p>");
   expect(plain.result.html).toContain('href="https://a.example/x"');
   const fwd = await readLetter(eml('From: Me <me@home.example>\r\nSubject: Fwd: Tides', "---------- Forwarded message ---------\nFrom: Sea Weekly <sea@tides.example>\nDate: today\n\nThe tide is high.", "text/plain"));
-  expect([fwd.result.title, fwd.result.siteName, fwd.sender]).toEqual(["Tides", "Sea Weekly", "from:sea@tides.example"]);
+  // The block in the letter says who to show, never who sent it.
+  expect([fwd.result.title, fwd.result.siteName, fwd.sender, fwd.address]).toEqual(["Tides", "Sea Weekly", "from:me@home.example", "me@home.example"]);
   const latin = new Uint8Array([...bytes(`${HEAD}\r\nContent-Type: text/plain; charset=utf-8\r\n\r\ncaf`), 0xe9]);
   expect((await readLetter(latin)).result.text).toContain("café");
   const hindi = await readLetter(eml("From: a@b.example\r\nSubject: =?utf-8?B?4KSo4KSu4KS44KWN4KSk4KWH?=", "<p dir='auto'>आज की खबर बहुत अच्छी है और लंबी भी है।</p>"));
@@ -62,4 +63,21 @@ it("leaves links that do something exactly as they are", () => {
   const wrapped = "https://substack.com/redirect/2/" + btoa(JSON.stringify({ e: "https://b.example/p?token=9&id=1" }));
   expect(cleanLink(wrapped)).toBe("https://b.example/p?id=1");
   expect(cleanLink("javascript:alert(1)")).toBe("");
+});
+
+it("reads a crafted letter as quickly as any other", async () => {
+  const slow = [
+    eml("From: a@b.example\r\nSubject: Fwd: x", `Forwarded message From:${" ".repeat(20_000)}x`, "text/plain"),
+    eml(HEAD, `<p>Words</p><img src="https://a.example${"/ss/o/x".repeat(80_000)}">`),
+    eml(`${HEAD}\r\nList-Unsubscribe: <${" ".repeat(20_000)}x`, "Words", "text/plain"),
+    eml(`${HEAD}\r\nList-Id: ${"<".repeat(200_000)}`, "Words", "text/plain"),
+  ];
+  const start = performance.now();
+  for (const letter of slow) await readLetter(letter);
+  expect(performance.now() - start).toBeLessThan(5000);
+}, 60_000);
+
+it("drops a picture whose name can’t be read, not the letter", async () => {
+  const l = await readLetter(eml(HEAD, '<p>Words</p><img src="cid:%">'));
+  expect([l.result.text.trim(), l.result.html.includes("<img")]).toEqual(["Words", false]);
 });

@@ -105,6 +105,7 @@ function Messages({ all, reload }: { all: Overview; reload(): void }) {
       watch(); setSecret(made.secret); setUrl(""); reload();
     } catch (err) { failed(err); }
   };
+  if (!all.secrets) return <p className="muted">Whoever runs your server needs to set <code>READER_SECRETS_KEY</code> first.</p>;
   const test = (id: string) => void connectApi<{ status: number }>("/test", "POST", { id }).then((r) => { toast(r.status >= 200 && r.status < 300 ? "The test arrived" : r.status ? `The other side answered ${r.status}` : "No answer from there", !(r.status >= 200 && r.status < 300)); reload(); }, failed);
   return (
     <>
@@ -121,7 +122,7 @@ function Messages({ all, reload }: { all: Overview; reload(): void }) {
       {secret && <div role="status"><p><b>Signing secret.</b> Copy it now if you want to check signatures: it isn’t shown again.</p><CopyLine text={secret} what="Secret" /></div>}
       <form onSubmit={add}>
         <div className="con-form">
-          <label>To <select value={type} onChange={(e) => setType(e.target.value)}><option value="webhook">A web address (n8n, Zapier, your own)</option>{all.secrets && <option value="discord">A Discord channel</option>}</select></label>
+          <label>To <select value={type} onChange={(e) => setType(e.target.value)}><option value="webhook">A web address (n8n, Zapier, your own)</option><option value="discord">A Discord channel</option></select></label>
           <input type="url" required value={url} onChange={(e) => setUrl(e.target.value)} placeholder="https://…" aria-label="Address to send to" />
         </div>
         <Events chosen={events} onChange={setEvents} />

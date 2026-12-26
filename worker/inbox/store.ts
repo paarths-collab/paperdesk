@@ -22,6 +22,9 @@ export const KEEP_DAYS = 30, REMEMBER_DAYS = 60;
 export const MAX_LETTER = 10_000_000;
 /** What may lie in the box altogether, and arrive through one door in a day. */
 export const MAX_WAITING = 200_000_000, MAX_A_DAY = 200;
+/** Of that, what may wait from one address or key, and what newsletters always leave free for the keys: an address
+ *  that gets around mustn't fill the box for everything else. */
+export const MAX_A_DOOR = 50_000_000, KEY_ROOM = 40_000_000;
 /** Bytes handed out in one answer: the page's host passes on at most 4.5 MB. */
 export const PART = 4_000_000;
 
@@ -97,8 +100,12 @@ export async function dropLetter(connection: string, letter: NewLetter, now = Da
     if (same) return { state: "repeat" };
     const [today] = await sql`SELECT count(*)::int AS n FROM reader_inbox WHERE door = ${letter.door} AND received > ${now - DAY}`;
     if (today.n >= MAX_A_DAY) return { state: "too-many" };
-    const [waiting] = await sql`SELECT coalesce(sum(size), 0)::float8 AS bytes FROM reader_inbox WHERE taken = 0`;
-    if (waiting.bytes + letter.body.byteLength > MAX_WAITING) return { state: "full" };
+    const [waiting] = await sql`SELECT coalesce(sum(size), 0)::float8 AS bytes,
+      coalesce(sum(size) FILTER (WHERE door = ${letter.door}), 0)::float8 AS door, coalesce(sum(size) FILTER (WHERE kind = 'mail'), 0)::float8 AS mail
+      FROM reader_inbox WHERE taken = 0`;
+    const size = letter.body.byteLength;
+    if (waiting.door + size > MAX_A_DOOR) return { state: letter.kind === "mail" ? "too-many" : "full" };
+    if (waiting.bytes + size > MAX_WAITING || (letter.kind === "mail" && waiting.mail + size > MAX_WAITING - KEY_ROOM)) return { state: "full" };
     const id = newId();
     await sql`INSERT INTO reader_inbox (id, kind, door, sender, seen, received, size, meta, body) VALUES
       (${id}, ${letter.kind}, ${letter.door}, ${(letter.sender ?? "").slice(0, 500)}, ${seen}, ${now}, ${letter.body.byteLength}, ${sql.json((letter.meta ?? {}) as postgres.JSONValue)}, ${Buffer.from(letter.body)})`;

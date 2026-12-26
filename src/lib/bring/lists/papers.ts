@@ -8,8 +8,8 @@ const blank = (): Ref => ({ title: "", authors: [], year: "", journal: "", doi: 
 
 const plain = (html: string) => (/[<&]/.test(html) ? new DOMParser().parseFromString(html.replace(/<\/(p|div|h\d|li)>|<br\s*\/?>/gi, "$&\n"), "text/html").body.textContent! : html).replace(/\n{3,}/g, "\n\n").trim();
 /** "Doe, Jane" → "Jane Doe". */
-const name = (s: string) => s.trim().replace(/^([^,]+),\s*([^,]+)$/, "$2 $1").trim();
-export const doiOf = (s: string) => /10\.\d{4,9}\/[^\s"<>{}]+/.exec(s)?.[0].replace(/[.,;)\]]+$/, "").toLowerCase() ?? "";
+const name = (s: string) => s.trim().replace(/^([^,]+),([^,]+)$/, (_, family: string, given: string) => `${given.trim()} ${family.trim()}`);
+export const doiOf = (s: string) => /10\.\d{4,9}\/[^\s"<>{}]+/.exec(s)?.[0].slice(0, 300).replace(/[.,;)\]]+$/, "").toLowerCase() ?? "";
 const arxivOf = (s: string) => /(?:arxiv\.org\/(?:abs|pdf|html)\/|arxiv:\s*|10\.48550\/arxiv\.)(\d{4}\.\d{4,5}(?:v\d+)?|[a-z-]+\/\d{7})/i.exec(s)?.[1] ?? "";
 
 function add(out: ListRead, r: Ref): void {
@@ -64,7 +64,7 @@ export function readBibtex(text: string): ListRead {
     let i = text.indexOf(",", starts.lastIndex);
     if (i < 0) break;
     const fields: Record<string, string> = {};
-    const field = /\s*,?\s*([\w-]+)\s*=\s*/y;
+    const field = /\s*(?:,\s*)?([\w-]+)\s*=\s*/y;
     for (field.lastIndex = i; ;) {
       const f = field.exec(text);
       if (!f) break;
@@ -93,7 +93,7 @@ export function readBibtex(text: string): ListRead {
     starts.lastIndex = Math.max(starts.lastIndex, i);
     const r = blank();
     r.title = unTex(fields.title ?? "");
-    r.authors = (fields.author ?? "").split(/\s+and\s+/).map(unTex).filter(Boolean);
+    r.authors = (fields.author ?? "").replace(/\s+/g, " ").split(" and ").map(unTex).filter(Boolean);
     r.year = fields.year ?? fields.date ?? "";
     r.journal = unTex(fields.journal ?? fields.journaltitle ?? fields.booktitle ?? "");
     r.doi = fields.doi ?? "";

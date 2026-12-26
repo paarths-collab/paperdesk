@@ -57,14 +57,18 @@ export async function handleIn(request: Request, env: Env, now = Date.now()): Pr
   if (request.method !== "POST") return fail("Send it with POST.", 405);
   const connection = env.NEON_DATABASE_URL;
   if (!connection) return fail("Not found.", 404);
+  const unknown = () => fail("That key isn't known. Make one in Paperdesk: Settings, Connect other apps.", 401);
   try {
+    // A key in the header is checked before anything of the body is read; only a form or JSON may carry it inside.
+    const bearer = /^Bearer\s+(\S+)\s*$/i.exec(request.headers.get("authorization") ?? "")?.[1];
+    const named = bearer === undefined ? null : await keyDoor(connection, bearer);
+    if (bearer !== undefined && !named) return unknown();
     const bytes = await readLimited(request, MAX_BODY);
     if (!bytes) return fail("That is more than 1 MB.", 413);
     const type = (request.headers.get("content-type") ?? "text/plain").toLowerCase();
     const input = await fields(type.startsWith("multipart") ? request.headers.get("content-type")! : type, bytes);
-    const bearer = /^Bearer\s+(\S+)\s*$/i.exec(request.headers.get("authorization") ?? "")?.[1];
-    const door = await keyDoor(connection, bearer ?? (typeof input?.key === "string" ? input.key : ""));
-    if (!door) return fail("That key isn't known. Make one in Paperdesk: Settings, Connect other apps.", 401);
+    const door = named ?? (await keyDoor(connection, typeof input?.key === "string" ? input.key : ""));
+    if (!door) return unknown();
     const sent = input && tidy(input);
     if (!sent) return fail("Send a url, text, html, markdown or a quote.", 400);
     const body = new TextEncoder().encode(JSON.stringify(sent));

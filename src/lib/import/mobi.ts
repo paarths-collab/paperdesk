@@ -147,6 +147,6 @@ export async function readMobi(file: File, work: Work): Promise<Converted | File
     lang: /^[a-z]{2,3}(-[a-z\d]+)*$/i.test(language) ? language : "",
     published: /^\d{4}-\d\d-\d\d/.exec(say(106))?.[0] ?? "",
     subjects: (meta.exth.get(105) ?? []).map(text),
-    summary: say(103).replace(/<[^>]*>/g, " ").replace(/\s+/g, " ").slice(0, 600),
+    summary: say(103).slice(0, 20_000).replace(/<[^<>]*>/g, " ").replace(/\s+/g, " ").slice(0, 600),
   }, file, work);
 }
