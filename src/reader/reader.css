@@ -9,6 +9,10 @@
 .rd-missing .rd-btn{display:inline-flex;align-items:center;min-height:44px;padding:0 18px;border-radius:12px;background:var(--accent);color:var(--on-accent);font:inherit;font-weight:600;text-decoration:none;border:0;cursor:pointer}
 .rd-missing .rd-btn.is-quiet{background:var(--chip);color:var(--ink)}
 .rd-missing .rd-btn:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+/* The keyboard's ring on the reader's buttons and links. Most of them are drawn with "all:unset", which takes the
+   outline away again when it comes later or counts for more, so this counts for more than any of those. */
+:is(.rd,#_) :is(button,a,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+:is(.rd,#_) :is(.rd-menu,.rp-menu) :is(button,a):focus-visible{outline-offset:-2px}
 /* Reading comfort: typefaces with letters that are easy to tell apart, room between letters, words and
    paragraphs, and softer or stronger ink. Set on <html> by appearance.ts (and boot.js before that). */
 :root[data-look][data-font="atkinson"]{--read-font:"Atkinson Hyperlegible Next Variable","Atkinson Hyperlegible",system-ui,sans-serif}

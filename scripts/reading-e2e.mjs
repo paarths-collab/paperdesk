@@ -417,6 +417,13 @@ async function check() {
       await go('#/notes?new=1');
       await page.getByRole('textbox', { name: 'Note' }).pressSequentially('Ask what is different.');
       await until(async () => assert.equal((await table(page, 'notes'))[0]?.text, 'Ask what is different.'));
+      // With a tag on the note, a finger on the words still reaches the words, not the button that takes the tag off.
+      await page.locator('.note-tag-new').click();
+      await page.locator('.note-tag-add input').fill('walks');
+      await page.keyboard.press('Enter');
+      await page.getByRole('button', { name: 'Remove the tag walks' }).waitFor();
+      await page.getByRole('textbox', { name: 'Note' }).getByText('Ask what is different.').tap({ timeout: 5000 });
+      assert.deepEqual((await table(page, 'notes'))[0].tags, ['walks']);
     });
     await step('a question to the library finds where one read about it, without AI', async () => {
       await go('#/explore?ask=What+have+I+read+about+the+beetle%3F');

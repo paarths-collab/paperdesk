@@ -20,6 +20,8 @@
    keyboard leaves free (Notes.tsx keeps --vv-h / --vv-top up to date). */
 @media (max-width: 639px) {
   .ui .notes.is-open .note-pane { position: fixed; z-index: 40; left: 0; right: 0; top: var(--vv-top, 0px); height: var(--vv-h, 100dvh); padding-top: env(safe-area-inset-top); box-sizing: border-box; }
+  /* The tabs it covers are out of the keyboard's way too. */
+  .ui .shell:has(.notes.is-open) > .nav { visibility: hidden; }
 }
 @media (min-width: 640px) and (max-width: 899px) {
   .ui .notes.is-open .note-pane { position: fixed; top: var(--inset); bottom: var(--inset); right: var(--inset); left: var(--side); border-radius: 16px; overflow: hidden; }
@@ -167,7 +169,8 @@
 .ui .note-tags { flex: none; display: flex; align-items: center; gap: 6px; padding: 6px 12px; overflow-x: auto; scrollbar-width: none; border-bottom: 1px solid var(--rule); }
 .ui .note-tags::-webkit-scrollbar { display: none; }
 .ui .note-tags .note-tag { flex: none; padding-right: 2px; font-size: 13px; }
-.ui .note-tags .note-tag button { all: unset; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; color: var(--muted); }
+/* Positioned, or the larger target a finger gets (touch.css) spreads over the whole note, and a tap anywhere takes the tag off. */
+.ui .note-tags .note-tag button { all: unset; position: relative; cursor: pointer; display: inline-flex; align-items: center; justify-content: center; width: 26px; height: 26px; border-radius: 50%; color: var(--muted); }
 .ui .note-tags .note-tag button:hover { color: var(--ink); background: var(--rule); }
 .ui .note-tags .note-tag button .i { width: 12px; height: 12px; }
 .ui .note-tag-new { all: unset; cursor: pointer; flex: none; display: inline-flex; align-items: center; gap: 5px; min-height: 32px; padding: 0 8px; border-radius: 8px; color: var(--muted); font-size: 13px; }
