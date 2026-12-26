@@ -1,5 +1,5 @@
 // Which voice, how fast, when to stop and what is marked. All of it is remembered but the stop, which is for now.
-import { useId } from "react";
+import { lazy, Suspense, useId } from "react";
 import { RATES } from "../../lib/reading";
 import type { VoiceSettings } from "../../lib/types";
 import { SlowHard } from "../language/SlowHard";
@@ -12,6 +12,8 @@ import { canStayOn, onApplePhone } from "./device";
 import { langName } from "./language";
 import { rateSaid, whySilent } from "./say";
 import { nameOf } from "./voices";
+
+const VoiceRows = lazy(() => import("../audiobook/VoiceRows").then((m) => ({ default: m.VoiceRows })));
 
 /** When it stops by itself: after so many minutes, after this section, or not (""). */
 export type StopAfter = "" | "5" | "15" | "30" | "section";
@@ -45,6 +47,7 @@ function Choices({ stopAfter, onStopAfter }: { stopAfter: StopAfter; onStopAfter
       {why && <p className="ln-why"><Icon name="volume" /><span><b>{why.text}</b> {why.detail}</span></p>}
       <Slide name="Speed" value={stepOf(voice.rate)} min={0} max={RATES.length - 1} show={() => rateSaid(voice.rate)} onChange={(i) => { n.setRate(RATES[i]); save({ rate: RATES[i] }); }} />
       <SlowHard />
+      <Suspense fallback={null}><VoiceRows doc={r.doc} /></Suspense>
       {own.length + others.length > 0 && (
         <div className="ln-voice">
           <label htmlFor={id}>Voice</label>

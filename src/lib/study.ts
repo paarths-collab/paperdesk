@@ -160,9 +160,11 @@ export async function soundSize(): Promise<{ files: number; bytes: number }> {
   return { files, bytes };
 }
 
-/** How much room the files kept here take: originals and sound. */
-export async function filesSize(): Promise<{ files: number; bytes: number }> {
-  let files = 0, bytes = 0;
-  await db().files.each((f) => { files++; bytes += f.size; });
-  return { files, bytes };
+/** How much room the files kept here take: originals and sound. `recorded`: the bytes of added recordings. */
+export async function filesSize(): Promise<{ files: number; bytes: number; recorded?: number }> {
+  let files = 0, bytes = 0, recorded = 0;
+  await db().files.each((f) => { if (f.docId.startsWith("audio:")) recorded += f.size; else { files++; bytes += f.size; } });
+  return recorded ? { files, bytes, recorded } : { files, bytes };
 }
+/** Takes away every file whose name begins so (the recordings added to an item, say). */
+export const removeFiles = (prefix: string): Promise<void> => write(async (d) => { await d.files.where("docId").startsWith(prefix).delete(); });

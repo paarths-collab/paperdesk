@@ -33,6 +33,8 @@ import { NoteText } from "./map/NoteText";
 import { hrefFor, navigate, parseHash, type Route } from "./router";
 import { toast } from "./toast";
 
+const ItemSound = lazy(() => import("../reader/audiobook/Panel").then((m) => ({ default: m.ItemSound })));
+
 // Loaded only for items made from another reader's highlights; offline without it, the page just does without.
 const IntoBook = lazy(() => import("./bring/IntoBook").catch(() => ({ default: () => null })));
 
@@ -137,6 +139,7 @@ function ReadingCard({ doc: d, marks, keep }: { doc: Doc; marks: number; keep: R
         </dl>
         {d.tags.length > 0 && <div className="d-tags"><h2>Tags</h2><p>{d.tags.map((t) => <span key={t}>#{t}</span>)}</p></div>}
         <TooLong id={d.id} />
+        <Suspense fallback={null}><ItemSound key={d.id} doc={d} /></Suspense>
         <div className="d-actions">
           <a className="btn primary" href={st === "finished" ? hrefFor.passage(d.id, { offset: 0, snippet: "" }) : hrefFor.read(d.id)}><Icon name="book" />{st === "reading" ? "Continue reading" : st === "finished" ? "Read again" : "Start reading"}</a>
           <a className="btn" href={hrefFor.item(d.id, { ...keep, tab: "edit" })}><Icon name="pencil" />Edit details</a>

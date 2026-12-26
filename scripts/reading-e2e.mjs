@@ -145,6 +145,15 @@ async function standInAi(page) {
   await page.route('**/api/ai/usage', (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ available: true, day: '2026-01-01', quick: count, deeper: count, web: count, voice: count }) }));
 }
 
+/** A sound file that pauses as speech does: so many stretches of tone, each followed by quiet. */
+function spokenLike(stretches, rate = 8000) {
+  const each = rate * 2.5, data = Buffer.alloc(stretches * each * 2);
+  for (let i = 0; i < stretches * each; i++) if (i % each < rate * 2) data.writeInt16LE(Math.round(9000 * Math.sin(i / 3)), i * 2);
+  const head = Buffer.alloc(44);
+  head.write('RIFF'); head.writeUInt32LE(36 + data.length, 4); head.write('WAVEfmt ', 8); head.writeUInt32LE(16, 16); head.writeUInt16LE(1, 20); head.writeUInt16LE(1, 22);
+  head.writeUInt32LE(rate, 24); head.writeUInt32LE(rate * 2, 28); head.writeUInt16LE(2, 32); head.writeUInt16LE(16, 34); head.write('data', 36); head.writeUInt32LE(data.length, 40);
+  return Buffer.concat([head, data]);
+}
 async function check() {
   const chromium = await findPlaywright();
   if (!chromium) return withoutPlaywright('read in');
@@ -314,6 +323,25 @@ async function check() {
       await press('Listen');
       await expectMark(page, 'kit-word', /\S/);
       await press(/^Pause$/);
+    });
+    await step('a recording of one’s own is added, read with, and removed', async () => {
+      await go(`#/item/${item}`);
+      await page.getByText('Recording', { exact: true }).click();
+      await page.locator('.ab-panel input[type=file]').setInputFiles({ name: 'habit.wav', mimeType: 'audio/wav', buffer: spokenLike(40) });
+      await page.getByRole('button', { name: 'Remove the recording' }).waitFor();
+      await page.evaluate(axe);
+      assert.deepEqual(await faults(page), []);
+      await go(`#/read/${item}`);
+      await press('Listen');
+      // Where its sentences are has been worked out from the pauses, and kept.
+      for (let i = 0; i < 50 && !(await table(page, 'kept')).some((k) => k.kind === 'audio' && k.key.startsWith('part:')); i++) await page.waitForTimeout(100);
+      assert.ok((await table(page, 'kept')).some((k) => k.kind === 'audio' && k.key.startsWith('part:') && k.data.spans.length > 3));
+      await press('Stop listening');
+      await go(`#/item/${item}`);
+      await page.getByText('Recording', { exact: true }).click();
+      page.once('dialog', (d) => void d.accept());
+      await press('Remove the recording');
+      await page.getByRole('button', { name: 'Add a recording' }).waitFor();
     });
     await step('without AI, two people talking gives way to reading it aloud', async () => {
       await go(`#/read/${item}?do=podcast`);

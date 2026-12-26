@@ -78,9 +78,12 @@ function Sound() {
 }
 
 function OriginalFiles() {
-  const all = useLive(() => filesSize().catch(() => NONE), [], NONE), sound = useLive(() => soundSize().catch(() => NONE), [], NONE);
+  const all = useLive<{ files: number; bytes: number; recorded?: number }>(() => filesSize().catch(() => NONE), [], NONE), sound = useLive(() => soundSize().catch(() => NONE), [], NONE);
   const files = all.files - sound.files, bytes = all.bytes - sound.bytes;
-  return files > 0 ? <Row name="Files you added" about={`${count(files, "original file")}, ${size(bytes)}. They stay on this device.`} /> : null;
+  return <>
+    {files > 0 && <Row name="Files you added" about={`${count(files, "original file")}, ${size(bytes)}. They stay on this device.`} />}
+    {!!all.recorded && <Row name="Recordings you added" about={`${size(all.recorded)}. They stay on this device. Each can be removed on its item’s page.`} />}
+  </>;
 }
 
 /** Whether the browser may clear the library when the device runs out of room. */
