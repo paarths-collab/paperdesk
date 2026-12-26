@@ -2,16 +2,15 @@
 // saved straight away. The work itself is in file-queue.ts, so it goes on when this screen is left.
 import { useEffect, useRef, useState } from "react";
 import { ACCEPT } from "./deps";
-import type { Draft } from "./draft-logic";
 import { FileList } from "./FileList";
-import { cancelOne, clearFiles, filesIn, NOTHING_THERE, onHanded, takeFiles, takeIn, useQueue } from "./file-queue";
+import { cancelOne, clearFiles, filesIn, NOTHING_THERE, onHanded, seeOne, takeFiles, takeIn, useQueue } from "./file-queue";
 import { Icon } from "./icons";
 import { ShopHelp } from "./ShopHelp";
 import { StatusLine } from "./StatusLine";
 import { toast } from "./toast";
 import "./files.css";
 
-export function FilePanel({ folder, onDraft, onFiles }: { folder: string; onDraft: (d: Draft | null) => void; onFiles: () => void }) {
+export function FilePanel({ folder, visible, onFiles }: { folder: string; visible: boolean; onFiles: () => void }) {
   const [over, setOver] = useState(false);
   const picker = useRef<HTMLInputElement>(null), panel = useRef<HTMLLabelElement>(null);
   const { rows, one } = useQueue(), now = one?.progress ? { ...one.progress, name: one.file.name } : null;
@@ -22,11 +21,7 @@ export function FilePanel({ folder, onDraft, onFiles }: { folder: string; onDraf
     hadKeys.current = false;
     if (document.activeElement === document.body) picker.current?.focus({ preventScroll: true });
   }, [busy, rows.length]);
-  // The preview comes when the file is read, also to somebody who comes back to it, and goes with it.
-  const shown = useRef<Draft | null>(null);
-  useEffect(() => {
-    if (draft !== shown.current) onDraft((shown.current = draft));
-  }, [draft]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (visible) seeOne(); }, [visible, one?.status]);
 
   function cancel() {
     hadKeys.current = true;
@@ -37,9 +32,10 @@ export function FilePanel({ folder, onDraft, onFiles }: { folder: string; onDraf
     if (!files.length) return;
     onFiles();
     const where = takeIn(files, folder);
+    // The file that waits to be saved, chosen again: its preview is what there is to see.
+    if (!where && draft) panel.current?.closest("main")?.querySelector(".result:not([hidden])")?.scrollIntoView?.({ block: "start" });
     if (where !== "one") return;
     hadKeys.current = document.activeElement === picker.current;
-    onDraft(null);
     // Dropped while an earlier file was looked at further down: go where it is told how this one is getting on.
     if ((panel.current?.getBoundingClientRect().top ?? 0) < 0) panel.current!.scrollIntoView({ block: "center" });
   }

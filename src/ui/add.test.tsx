@@ -488,3 +488,90 @@ describe("AI on save and Find a free copy", () => {
     expect(byText(el, "button", "Find a free copy / AI summary")).toBeFalsy();
   });
 });
+
+describe("Add, coming back and changing tabs", () => {
+  const picker = (el: HTMLElement) => el.querySelector<HTMLInputElement>('input[type="file"]')!;
+  async function choose(el: HTMLElement, file: File) {
+    Object.defineProperty(picker(el), "files", { value: [file], configurable: true });
+    await act(async () => { picker(el).dispatchEvent(new Event("change", { bubbles: true })); });
+    await flush();
+  }
+  const open = async (hash = "#/add") => { cleanup(); const el = await render(<Add route={parseHash(hash)} />); await flush(); return el; };
+  const chosen = (el: HTMLElement) => el.querySelector('[role="tab"][aria-selected="true"]')!.textContent;
+  const previews = (el: HTMLElement) => [...el.querySelectorAll<HTMLElement>(".result")].filter((r) => !r.hidden).map((r) => r.querySelector(".preview h2")!.textContent);
+  const box = (el: HTMLElement) => el.querySelector<HTMLElement>('[aria-label="Paste the article here"]')!;
+  async function paste(el: HTMLElement, html: string) {
+    const ev = new Event("paste", { bubbles: true, cancelable: true }) as Event & { clipboardData: unknown };
+    ev.clipboardData = { getData: (t: string) => (t === "text/html" ? html : "") };
+    await act(async () => { box(el).dispatchEvent(ev); });
+  }
+  const broken = () => vi.mocked(deps.importFile).mockRejectedValue(new Error("no words"));
+
+  it("shows how a file ended once, and then opens as usual", async () => {
+    broken();
+    let el = await open("#/add?tab=file");
+    await choose(el, new File(["x"], "x.epub"));
+    const said = visiblePanel(el).querySelector(".status")!.textContent;
+    expect(said).not.toBe("");
+    el = await open();
+    expect(chosen(el)).toBe("From a link");
+    expect(el.querySelector("#add-panel-file .status")!.textContent).toBe("");
+  });
+
+  it("keeps how it ended until it has been seen, when that happened elsewhere", async () => {
+    let fail!: () => void;
+    vi.mocked(deps.importFile).mockImplementation(() => new Promise((_, no) => { fail = () => no(new Error("no words")); }));
+    let el = await open("#/add?tab=file");
+    await choose(el, new File(["x"], "x.epub"));
+    cleanup();
+    await act(async () => { fail(); });
+    await flush();
+    el = await open("#/add?tab=paste"); // not looked at from here
+    el = await open();
+    expect(chosen(el)).toBe("Upload a file");
+    expect(visiblePanel(el).querySelector(".status.err")).not.toBeNull();
+    el = await open();
+    expect(chosen(el)).toBe("From a link");
+  });
+
+  it("shows each tab its own preview, and the waiting file's also after another was thrown away", async () => {
+    let el = await open("#/add?tab=file");
+    await choose(el, new File(["PK"], "tides.epub"));
+    expect(previews(el)).toEqual(["tides"]);
+    await click(tab(el, "Paste"));
+    expect(previews(el)).toEqual([]);
+    await paste(el, "<h1>Tea for two</h1><p>Leaves need water just off the boil.</p>");
+    await click(byText(visiblePanel(el), "button", "Preview"));
+    await flush();
+    expect(previews(el)).toEqual(["Found article"]); // what the stand-in for the extractor finds
+    await click(tab(el, "Upload a file"));
+    expect(previews(el)).toEqual(["tides"]);
+    await click(tab(el, "Paste"));
+    await click(byText(el, ".result:not([hidden]) button", "Discard"));
+    await click(tab(el, "Upload a file"));
+    expect(previews(el)).toEqual(["tides"]);
+    el = await open("#/add?tab=paste");
+    expect(previews(el)).toEqual([]);
+  });
+
+  it("doesn't bring the waiting file in a second time", async () => {
+    const el = await open("#/add?tab=file"), at = (lastModified: number) => new File(["PK"], "tides.epub", { lastModified });
+    await choose(el, at(1));
+    for (const again of [at(1), at(2)]) {
+      await choose(el, again);
+      expect(previews(el)).toEqual(["tides"]);
+      expect(deps.saveDoc).not.toHaveBeenCalled();
+      expect(el.querySelector(".files")).toBeNull();
+    }
+  });
+
+  it("keeps the link the page filled in beside the text that is pasted after it", async () => {
+    vi.mocked(deps.fetchPage).mockRejectedValue(Object.assign(new Error("Paste the article instead."), { code: "no-server" }));
+    let el = await open("#/add?tab=link");
+    await extractLink(el, "news.example.org/story");
+    await flush();
+    await paste(el, "<p>Words to keep</p>");
+    el = await open();
+    expect(byText(visiblePanel(el), "label", "Link")!.querySelector("input")!.value).toBe("news.example.org/story");
+  });
+});

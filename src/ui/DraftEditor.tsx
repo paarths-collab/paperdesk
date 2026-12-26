@@ -1,4 +1,4 @@
-import { useRef, useEffect, useMemo, useState } from "react";
+import { useRef, useEffect, useId, useMemo, useState } from "react";
 import type { Doc, DocKind } from "../lib/types";
 import { classifyDoc, findDoubles, GENRES, sanitizeArticle, saveDoc, useAiSettings } from "./deps";
 import { beginning, fileSize, keepFile, newDocOf, readingTime, saidDouble, sortingOf, type Draft, type NewDoc } from "./draft-logic";
@@ -39,7 +39,7 @@ function useDouble(draft: Draft): { doc: Doc; said: string } | null {
   return like;
 }
 
-export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER }: { draft: Draft; onDiscard?: () => void; folder?: string }) {
+export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER, hidden }: { draft: Draft; onDiscard?: () => void; folder?: string; hidden?: boolean }) {
   const r = draft.result, original = draft.original;
   const rules = useMemo(() => sortingOf(draft), [draft]);
   // The suggestion shown: keyword rules at once, then the AI's when it is asked and answers (it never replaces a field the
@@ -72,7 +72,7 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER 
   useEffect(() => { if (mayAsk && sort && !original && asked.current !== r) suggest(); }, [r, mayAsk, sort, original]); // eslint-disable-line react-hooks/exhaustive-deps
   const [keepImages, setKeepImages] = useState(true);
   const [keepOriginal, setKeepOriginal] = useState(true);
-  const like = useDouble(draft);
+  const like = useDouble(draft), hint = useId();
   const [saving, setSaving] = useState(false);
   const { folders, tree } = useFolders();
   const [folderId, setFolderId] = useState(startFolder);
@@ -125,7 +125,7 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER 
 
   const by = [author, r.siteName].filter(Boolean).join(" · "), [time, unit] = readingTime(r.words).split(" ");
   return (
-    <section className="result" aria-label="Preview" ref={panel}>
+    <section className="result" aria-label="Preview" ref={panel} hidden={hidden}>
       <div className="double-note" role="status">
         {like && (
           <div className="card">
@@ -167,8 +167,8 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER 
           <summary>Edit details and tags</summary>
           {mayAsk && ai.by !== "ai" && (
             <div className="field">
-              <button type="button" className="btn" disabled={ai.by === "asking"} aria-describedby="ai-sort-hint" onClick={suggest}><Icon name="sparkles" />{ai.by === "asking" ? "Asking AI…" : "Suggest these with AI"}</button>
-              <span className="muted small" id="ai-sort-hint">Sends {share === "part" ? "the first two pages" : r.text.length > 60_000 ? "the beginning" : "this text"} to OpenAI for a genre, tags and a short summary. What you typed stays.</span>
+              <button type="button" className="btn" disabled={ai.by === "asking"} aria-describedby={hint} onClick={suggest}><Icon name="sparkles" />{ai.by === "asking" ? "Asking AI…" : "Suggest these with AI"}</button>
+              <span className="muted small" id={hint}>Sends {share === "part" ? "the first two pages" : r.text.length > 60_000 ? "the beginning" : "this text"} to OpenAI for a genre, tags and a short summary. What you typed stays.</span>
             </div>
           )}
           <label className="field">Author<input value={author} onChange={(e) => setAuthor(e.target.value)} /></label>

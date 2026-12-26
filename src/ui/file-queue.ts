@@ -28,7 +28,11 @@ export interface Row {
   left?: number;
 }
 /** The file that is shown before it is saved: being read (`progress`), ready (`draft`), or how it ended. */
-export interface One { file: File; progress: Progress | null; draft: Draft | null; status: Status }
+export interface One {
+  file: File; progress: Progress | null; draft: Draft | null; status: Status;
+  /** How it ended has been on the screen. */
+  seen?: boolean;
+}
 export interface Queue { rows: Row[]; folder: string; keep: boolean; one: One | null }
 
 let state: Queue = { rows: [], folder: "", keep: true, one: null };
@@ -49,6 +53,11 @@ async function add(row: Row, signal: AbortSignal): Promise<Partial<Row>> {
   const have = async (doc: Doc): Promise<Partial<Row>> => ({ state: "known", doc: light(doc), text: (await bringOriginal(doc, row.file)) ? "Its original file is now on this device too." : "" });
   const key = await fileKey(row.file), known = certain(key) ? await findBySource(key) : undefined;
   if (known) return have(known);
+  // The file that is shown and waits to be saved, brought again under another date: it would come in twice.
+  if (certain(key) && state.one?.draft?.sourceKey === key) {
+    set({ rows: state.rows.filter((r) => r.id !== row.id) });
+    return {};
+  }
   const made = await importFile(row.file, (p) => edit(row.id, { text: p.text, part: p.total ? p.done / p.total : 0 }), { signal, key });
   const again = await pdfAgain(made, row.file);
   if (again.known) return have(again.known);
@@ -123,7 +132,7 @@ export function readOne(file: File): void {
     if (stopOne !== stop || stop.signal.aborted) return;
     stopOne = null;
     if (!running) window.removeEventListener("beforeunload", holdOn);
-    editOne({ ...end, progress: null });
+    editOne({ ...end, progress: null, seen: false });
     if (!watchers.size && end.draft) toast(`“${end.draft.result.title}” is ready, but not saved yet. You’ll find it under Add.`, true);
   })();
 }
@@ -133,7 +142,16 @@ export function cancelOne(): void {
   stopOne = null;
   reading = Promise.resolve();
   if (!running) window.removeEventListener("beforeunload", holdOn);
-  editOne({ progress: null, draft: null, status: { text: "Stopped. Nothing was added." } });
+  editOne({ progress: null, draft: null, status: { text: "Stopped. Nothing was added." }, seen: false });
+}
+
+/** How the file ended is on the screen now. */
+export function seeOne(): void {
+  if (state.one && !state.one.progress && !state.one.seen) editOne({ seen: true });
+}
+/** The screen is left: a file that nothing is left to do with is forgotten, once how it ended has been seen. */
+export function dropSeen(): void {
+  if (state.one && !state.one.progress && !state.one.draft && state.one.seen) set({ one: null });
 }
 
 /** It was saved, or thrown away. */

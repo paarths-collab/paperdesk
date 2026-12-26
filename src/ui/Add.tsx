@@ -13,7 +13,7 @@ import { forgetPaste, keepPaste, keptPaste } from "./paste-kept";
 import { DraftEditor, type Draft } from "./DraftEditor";
 import { fileLink } from "./draft-logic";
 import { FilePanel } from "./FilePanel";
-import { queueNow } from "./file-queue";
+import { dropSeen, queueNow, useQueue } from "./file-queue";
 import { hrefFor, type Route } from "./router";
 import { StatusLine, type Status } from "./StatusLine";
 
@@ -76,13 +76,21 @@ export async function webSummaryResult(found: { title: string; html?: string; te
   };
 }
 
+/** Each preview is its own: what was changed in one must not turn up in the next. */
+const previewKeys = new WeakMap<Draft, number>();
+let previews = 0;
+const keyOf = (d: Draft) => previewKeys.get(d) ?? (previewKeys.set(d, ++previews), previews);
+
 export function Add({ route }: { route: Route }) {
   // "pdf" is the name of this tab in older links. A list of files that is still there is shown again.
   const asked = route.params.get("tab");
   const [kept] = useState(keptPaste);
   const [tab, setTab] = useState<Tab>(asked === "paste" ? "paste" : asked === "file" || asked === "pdf" || (!asked && (queueNow().rows.length || queueNow().one)) ? "file" : !asked && kept.raw && !route.params.get("url") ? "paste" : "link");
-  const [draft, setDraft] = useState<Draft | null>(null);
-  const [draftKey, setDraftKey] = useState(0);
+  // Each way has its own preview. The file's is kept with the file, so it is there however one comes back to it.
+  const [drafts, setDrafts] = useState<Partial<Record<Tab, Draft | null>>>({});
+  const { one } = useQueue();
+  const folder = route.params.get("folder") || "";
+  useEffect(() => dropSeen, []);
   const online = useOnline();
 
   // From a link
@@ -129,8 +137,8 @@ export function Add({ route }: { route: Route }) {
     goTo(TABS.at(to % TABS.length)![0]);
   }
 
-  const show = (d: Draft) => { setDraft(d); setDraftKey((k) => k + 1); };
-  const twin = (set: (s: Status) => void, doc: Doc, more?: string) => { setDraft(null); set({ text: "", twin: doc, more }); };
+  const show = (way: Tab, d: Draft | null) => setDrafts((all) => ({ ...all, [way]: d }));
+  const twin = (way: Tab, set: (s: Status) => void, doc: Doc, more?: string) => { show(way, null); set({ text: "", twin: doc, more }); };
 
   async function fromLink(e: FormEvent) {
     e.preventDefault();
@@ -146,15 +154,15 @@ export function Add({ route }: { route: Route }) {
     try {
       // Already saved? Say so (with a way to open it) instead of adding it twice.
       const known = await twinFor(keyForLink(typed));
-      if (known) return twin(setLinkStatus, known);
+      if (known) return twin("link", setLinkStatus, known);
       const page = await fetchPage(full);
       const result = await extractArticle(page.html, page.url);
       const finalUrl = result.url || page.url;
       const key = keyForLink(finalUrl);
       const again = await twinFor(key); // the link may have redirected to one that's saved
-      if (again) return twin(setLinkStatus, again);
+      if (again) return twin("link", setLinkStatus, again);
       setLinkStatus({ text: `Found “${result.title}”.` });
-      show({ result: { ...result, url: finalUrl }, kind: "article", sourceKey: key, kick: `Article · ${result.siteName || hostOf(finalUrl)}` });
+      show("link", { result: { ...result, url: finalUrl }, kind: "article", sourceKey: key, kick: `Article · ${result.siteName || hostOf(finalUrl)}` });
     } catch (err) {
       const msg = messageFor(err);
       setLinkStatus({ text: msg, err: true });
@@ -194,10 +202,10 @@ export function Add({ route }: { route: Route }) {
         // The archive sends the page as it was saved, so its relative links belong to the original address.
         const result = await extractArticle(page.html, found.html && found.kind === "wayback" ? link : page.url);
         setLinkStatus({ text: `Found ${where}.` });
-        show({ result: { ...result, url: link, notes: [...result.notes, `From ${where}: ${page.url}`] }, kind: "article", sourceKey: keyForLink(link), kick: `Article · ${found.kind === "wayback" ? "Wayback Machine" : "free copy"}` });
+        show("link", { result: { ...result, url: link, notes: [...result.notes, `From ${where}: ${page.url}`] }, kind: "article", sourceKey: keyForLink(link), kick: `Article · ${found.kind === "wayback" ? "Wayback Machine" : "free copy"}` });
       } else {
         setLinkStatus({ text: "No free copy found, so here is an AI summary from a web search. It is labelled as a summary when saved." });
-        show({ result: await webSummaryResult(found, link), kind: "web-summary", sourceKey: "", kick: "Web summary (AI) · not the original article" });
+        show("link", { result: await webSummaryResult(found, link), kind: "web-summary", sourceKey: "", kick: "Web summary (AI) · not the original article" });
       }
       setFailed("");
     } catch (err) {
@@ -207,6 +215,9 @@ export function Add({ route }: { route: Route }) {
     }
   }
 
+  /** The box with the fields as they are now, the link too when the page filled it in. */
+  const keepBox = (raw: string) => keepPaste({ raw, title: pTitle, author: pAuthor, link: pUrl, auto: !!pUrl && pUrl === autoLink.current });
+
   function onPaste(e: ReactClipboardEvent<HTMLDivElement>) {
     const html = e.clipboardData.getData("text/html");
     const text = e.clipboardData.getData("text/plain");
@@ -215,7 +226,7 @@ export function Add({ route }: { route: Route }) {
     const raw = html || textToHTML(text);
     box.innerHTML = sanitizeArticle(tidyPasted(raw));
     rawPaste.current = { raw, shown: box.innerHTML };
-    keepPaste({ raw });
+    keepBox(raw);
     setPasteStatus({ text: `Pasted ${box.querySelectorAll("img").length} images and ${box.querySelectorAll("p").length} paragraphs. Press Preview.` });
   }
 
@@ -229,7 +240,7 @@ export function Add({ route }: { route: Route }) {
     setPasteBusy(true);
     try {
       const known = await twinFor(key);
-      if (known) return twin(setPasteStatus, known, PASTE_TWIN);
+      if (known) return twin("paste", setPasteStatus, known, PASTE_TWIN);
       const result = await extractPasted(html, link || undefined);
       const site = link ? hostOf(/^[a-z][a-z0-9+.-]*:/i.test(link) ? link : "https://" + link) || link : "";
       const full = {
@@ -240,7 +251,7 @@ export function Add({ route }: { route: Route }) {
         siteName: result.siteName || site,
       };
       setPasteStatus(null);
-      show({ result: full, kind: "article", sourceKey: key, kick: `Article · ${full.siteName || "Pasted"}`, forget: forgetPaste });
+      show("paste", { result: full, kind: "article", sourceKey: key, kick: `Article · ${full.siteName || "Pasted"}`, forget: forgetPaste });
     } catch (err) {
       setPasteStatus({ text: messageFor(err), err: true });
     } finally {
@@ -293,7 +304,7 @@ export function Add({ route }: { route: Route }) {
           <label className="field">Link<input value={pUrl} onChange={(e) => { setPUrl(e.target.value); keepPaste({ link: e.target.value, auto: false }); }} placeholder="Optional: where it came from" /></label>
         </details>
         <div ref={pasteBox} className="paste prose" contentEditable suppressContentEditableWarning role="textbox" aria-multiline="true"
-          aria-label="Paste the article here" onPaste={onPaste} onInput={(e) => keepPaste({ raw: e.currentTarget.textContent?.trim() || e.currentTarget.querySelector("img") ? e.currentTarget.innerHTML : "" })} />
+          aria-label="Paste the article here" onPaste={onPaste} onInput={(e) => keepBox(e.currentTarget.textContent?.trim() || e.currentTarget.querySelector("img") ? e.currentTarget.innerHTML : "")} />
         <div className="row end">
           <button className="btn" type="button" onClick={clearPaste}>Clear</button>
           <button className="btn primary" type="button" disabled={pasteBusy} onClick={previewPaste}>Preview</button>
@@ -302,10 +313,14 @@ export function Add({ route }: { route: Route }) {
       </section>
 
       <section className="card panel" role="tabpanel" id="add-panel-file" aria-labelledby="add-tab-file" hidden={tab !== "file"}>
-        <FilePanel folder={route.params.get("folder") || ""} onDraft={(d) => (d ? show(d) : setDraft(null))} onFiles={() => setTab("file")} />
+        <FilePanel folder={folder} visible={tab === "file"} onFiles={() => setTab("file")} />
       </section>
 
-      {draft && <DraftEditor key={draftKey} draft={draft} onDiscard={() => { if (draft.original) draft.forget?.(); setDraft(null); }} folder={route.params.get("folder") || ""} />}
+      {TABS.map(([way]) => {
+        const draft = way === "file" ? one?.draft : drafts[way];
+        // A thrown-away file is forgotten with it; a pasted text stays in its box.
+        return draft && <DraftEditor key={keyOf(draft)} draft={draft} hidden={way !== tab} folder={folder} onDiscard={() => (way === "file" ? draft.forget?.() : show(way, null))} />;
+      })}
     </main>
   );
 }
