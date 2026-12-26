@@ -36,6 +36,10 @@ describe("what is read aloud", () => {
   it("leaves out the number of a note that is plain text, and keeps powers", () => {
     expect(read("<p>It was quiet,¹ the boats lay still² and the area is 40 m² for 10⁶ fish.</p>").said).toEqual(["It was quiet, the boats lay still and the area is 40 m² for 10⁶ fish."]);
   });
+  it("keeps the powers of functions and units in plain text, and takes a row of notes out as one", () => {
+    const text = "<p>Take sin² x + cos² x = 1 and log¹⁰ of five metres² or 5 mol² x.</p><p>Ask others.³,⁴ On the quay³, ⁴ they wait.⁵⁻⁷ Then.</p>";
+    expect(read(text).said).toEqual(["Take sin² x + cos² x = 1 and log¹⁰ of five metres² or 5 mol² x.", "Ask others.", "On the quay they wait.", "Then."]);
+  });
 
   it("passes over the footnotes at the end, with their heading, but not a chapter that a number leads to", () => {
     const notes = `<h2>Notes</h2><ol><li id="rd-fn1">One study. <a href="#rd-ref1">↩</a></li><li id="rd-fn2"><p>Another study. <a href="#rd-ref2">↩</a></p></li></ol>`;
