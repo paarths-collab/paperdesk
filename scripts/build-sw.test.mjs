@@ -67,9 +67,9 @@ function fakeCaches(fetch) {
   return { open: async (n) => make(n), keys: async () => [...stores.keys()], has: (n) => stores.has(n), delete: async (n) => stores.delete(n) };
 }
 
-function loadWorker({ caches, fetch, registration = {} }) {
-  const ctx = vm.createContext({ caches, fetch, Response, Request, URL, setTimeout, clearTimeout, self: { location: { origin: O }, registration } });
-  return vm.runInContext(`${SW}; ({ cacheFirst, networkFirst, staleWhileRevalidate, strategyFor })`, ctx);
+function loadWorker({ caches, fetch }) {
+  const ctx = vm.createContext({ caches, fetch, Response, Request, URL, setTimeout, clearTimeout, self: { location: { origin: O } } });
+  return vm.runInContext(`${SW}; ({ cacheFirst, staleWhileRevalidate, strategyFor })`, ctx);
 }
 const basic = (body, type = "text/javascript", status = 200) => {
   const res = new Response(body, { status, headers: { "content-type": type } });
@@ -83,20 +83,6 @@ test("an older worker still finds assets of a newer build that sit in the newer 
   await (await caches.open("reader-shell-NEW")).put("/assets/app-new.js", basic("new app"));
   const { cacheFirst } = loadWorker({ caches, fetch: offline });
   assert.equal(await (await cacheFirst(new Request(O + "/assets/app-new.js"))).text(), "new app");
-});
-
-test("a waiting newer worker keeps its page: the older worker does not overwrite index.html", async () => {
-  const caches = fakeCaches();
-  const shell = await caches.open("reader-shell-v1");
-  await shell.put("/index.html", basic("old page", "text/html"));
-  const net = async () => basic("new page", "text/html");
-  const request = new Request(O + "/");
-  const waiting = loadWorker({ caches, fetch: net, registration: { waiting: {} } });
-  assert.equal(await (await waiting.networkFirst(request)).text(), "new page");
-  assert.equal(await (await shell.match("/index.html")).text(), "old page");
-  const alone = loadWorker({ caches, fetch: net });
-  await alone.networkFirst(request);
-  assert.equal(await (await shell.match("/index.html")).text(), "new page");
 });
 
 test("never caches an HTML answer for an asset, icon or the manifest", async () => {
@@ -119,17 +105,17 @@ test("still caches real assets on first fetch, and treats /boot.js as an offline
 
 // ---- the worker's life: install, take over, answer the page ----
 /** Runs public/sw.js as a browser does, stamped like a build, and sends it events. */
-function startWorker({ caches, fetch = offline, stamp = {}, windows = 1, setTimeout: timer = setTimeout }) {
+function startWorker({ caches, fetch = offline, stamp = {}, windows = 1 }) {
   const on = {}, channels = {}, seen = { claimed: 0, skipped: 0 };
   const self = {
-    location: { origin: O }, registration: {},
+    location: { origin: O },
     clients: { claim: async () => { seen.claimed++; }, matchAll: async () => Array(windows).fill({}) }, skipWaiting: () => { seen.skipped++; },
     addEventListener: (type, fn) => { on[type] = fn; },
   };
   class SiteRequest extends Request { constructor(input, init) { super(typeof input === "string" ? new URL(input, O).href : input, init); } }
   class BroadcastChannel { constructor(name) { channels[name] = this; } }
   const source = Object.entries(stamp).reduce((text, [name, value]) => text.replace(new RegExp(`const ${name} = .*?;`), `const ${name} = ${JSON.stringify(value)};`), SW);
-  vm.runInContext(source, vm.createContext({ caches, fetch, Response, Request: SiteRequest, URL, BroadcastChannel, setTimeout: timer, clearTimeout, self }));
+  vm.runInContext(source, vm.createContext({ caches, fetch, Response, Request: SiteRequest, URL, BroadcastChannel, setTimeout, clearTimeout, self }));
   const send = async (type, about = {}) => {
     const waits = []; let answer;
     on[type]({ ...about, waitUntil: (p) => waits.push(p), respondWith: (p) => { answer = p; } });
@@ -266,24 +252,36 @@ test("a picture that disappeared from its cache is asked for at its own site", a
   assert.equal(await worker.send("fetch", { request: image("https://example.com/a.jpg") }), undefined);
 });
 
-test("opens the installed page when the network is there but doesn't answer", async () => {
+test("opens the installed page at once, whatever the network does", async () => {
   const caches = fakeCaches();
   await (await caches.open("reader-shell-NEW")).put("/index.html", basic("installed page", "text/html"));
-  let answer;
-  const slow = () => new Promise((done) => { answer = done; });
-  const soon = (fn) => setTimeout(fn, 0);
-  const worker = startWorker({ caches, fetch: slow, stamp: NEW, setTimeout: soon });
-  const shown = worker.send("fetch", { request: page });
-  await new Promise((done) => setTimeout(done, 20));
-  answer(basic("late page", "text/html"));
-  assert.equal(await (await shown).text(), "installed page");
-  assert.equal(await text(caches, "reader-shell-NEW", "/index.html"), "late page", "the late answer is there the next time");
-  // Without an installed page there is nothing better to do than wait.
-  const empty = startWorker({ caches: fakeCaches(), fetch: slow, stamp: NEW, setTimeout: soon });
-  const waiting = empty.send("fetch", { request: page });
-  await new Promise((done) => setTimeout(done, 20));
-  answer(basic("first page", "text/html"));
-  assert.equal(await (await waiting).text(), "first page");
+  const never = () => new Promise(() => {});
+  for (const fetch of [never, offline, async () => basic("Welcome to the hotel. Please sign in.", "text/html")]) {
+    const worker = startWorker({ caches, fetch, stamp: NEW });
+    assert.equal(await (await worker.send("fetch", { request: page })).text(), "installed page");
+  }
+});
+
+test("the worker in charge never keeps a newer page: it would name scripts that may never arrive", async () => {
+  const asked = [];
+  const net = async (r) => { asked.push(r.url); return basic("newer page", "text/html"); };
+  const caches = fakeCaches();
+  const worker = startWorker({ caches, fetch: net, stamp: NEW });
+  // Nothing installed (yet): the network's page is shown, and not kept.
+  assert.equal(await (await worker.send("fetch", { request: page })).text(), "newer page");
+  assert.equal(await text(caches, "reader-shell-NEW", "/index.html"), undefined);
+  await (await caches.open("reader-shell-NEW")).put("/", basic("installed page", "text/html"));
+  asked.length = 0;
+  for (const url of [O + "/", O + "/?share-text=words", O + "/index.html", O + "/read"]) {
+    assert.equal(await (await worker.send("fetch", { request: { ...page, url } })).text(), "installed page");
+  }
+  assert.deepEqual(asked, []);
+  assert.equal(await text(caches, "reader-shell-NEW", "/"), "installed page");
+});
+
+test("a file opened in a tab of its own is not answered with the app", async () => {
+  const worker = startWorker({ caches: fakeCaches(), stamp: NEW });
+  for (const path of ["/licences.txt", "/typefaces.txt", "/extension/paperdesk-extension.zip"]) assert.equal(await worker.send("fetch", { request: { ...page, url: O + path } }), undefined, path);
 });
 
 test("covers and icons are there without a connection", async () => {

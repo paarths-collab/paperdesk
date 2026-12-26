@@ -111,8 +111,9 @@ export async function restoreSession(): Promise<boolean> {
   return true;
 }
 
-/** How long the start waits for the server when its last answer still holds. */
-const PATIENCE = 4_000;
+/** How long the start waits for the server when its last answer still holds: a connection that is there but doesn't
+ *  answer (a train, a hotel) mustn't keep anyone from what is on the device. */
+const PATIENCE = 1_000;
 /** Opens the library at the start: asks the server, and goes by its last answer when none comes. */
 export async function openWorkspace(): Promise<boolean> {
   const asked = restoreSession();

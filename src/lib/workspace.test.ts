@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiFetch, canOpenWorkspace, clearLegacyAccess, restoreSession, signIn, signOut } from "./workspace";
+import { apiFetch, canOpenWorkspace, clearLegacyAccess, openWorkspace, restoreSession, signIn, signOut } from "./workspace";
 
 const KEY = "synthetic-hosted-api-key-".padEnd(43, "x");
 beforeEach(() => { localStorage.clear(); sessionStorage.clear(); history.replaceState(null, "", "/"); });
@@ -82,5 +82,18 @@ describe("hosted sign-in", () => {
     await restoreSession();
     window.dispatchEvent(new StorageEvent("storage", { key: "paperdesk:logout" }));
     expect(canOpenWorkspace()).toBe(false);
+  });
+});
+
+describe("a connection that is there but doesn't answer", () => {
+  it("opens by the server's last answer after a second", async () => {
+    vi.stubGlobal("location", { origin: "https://reader.example.com", hostname: "reader.example.com", pathname: "/", search: "", hash: "" });
+    vi.useFakeTimers();
+    localStorage.setItem("paperdesk:open-until", String(Date.now() + 30 * 86_400_000));
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+    let opened = false;
+    void openWorkspace().then(() => { opened = true; });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(opened).toBe(true);
   });
 });
