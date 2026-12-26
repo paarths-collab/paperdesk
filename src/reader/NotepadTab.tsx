@@ -1,14 +1,16 @@
 // The article's notepad (first tab of the side panel). One per article; it is stored only once
 // something is typed or dropped in. Quote cards and saving come from the Notes editor's handle.
-// That editor is a big part of its own, which comes when the notepad is looked at. Nothing waits for it: until it is
-// there, or when it can't come, words and quotes go into the stored note directly.
+// That editor is a big part of its own, which comes in an idle moment once the text is open. Quotes and clips don't
+// wait for it: until it is there, or when it can't come, they go into the stored note directly (lib/noteAdd.ts).
 import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useState } from "react";
 // (The editor saves the note with its docId and the ids of the quote cards in it.)
 import type { Doc, Highlight, Note } from "../lib/types";
-import { getArticleNote, newArticleNote, saveNote } from "../lib/repo";
-import { addBlocks, docToText, markdownToDoc, quotesInDoc, titleFromText, type PMNode } from "../lib/notesMarkdown";
+import { getArticleNote, getNote, newArticleNote } from "../lib/repo";
+import { markdownToDoc, quotesInDoc, type PMNode } from "../lib/notesMarkdown";
+import { addToNote, inTurn, rescueUnsaved } from "../lib/noteAdd";
 import type { NotesEditor, NotesEditorHandle } from "../ui/NotesEditor";
-import type { SaveStatus } from "../lib/notesAutosave";
+import { noteTitle, type SaveStatus } from "../lib/notesAutosave";
+import { useLive } from "../lib/useLive";
 import { quoteCards } from "../ui/quoteCard";
 import { SaveFailed } from "../ui/SaveFailed";
 import { Icon } from "./shared";
@@ -31,7 +33,12 @@ const STATUS: Record<SaveStatus, string> = { idle: "", pending: "Editing…", sa
 let Editor: typeof NotesEditor | null = null, coming: Promise<void> | null = null;
 const getEditor = () => (coming ??= import("../ui/NotesEditor").then((m) => { Editor = m.NotesEditor; }).catch((e) => { coming = null; throw e; }));
 
-const paragraphs = (words: string): PMNode[] => words.split("\n").map((line) => ({ type: "paragraph", ...(line && { content: [{ type: "text", text: line }] }) }));
+/** Runs when the browser has nothing better to do, and gives back how to call it off. */
+function whenIdle(run: () => void): () => void {
+  if (typeof requestIdleCallback === "function") { const id = requestIdleCallback(run, { timeout: 3000 }); return () => cancelIdleCallback(id); }
+  const id = setTimeout(run, 500);
+  return () => clearTimeout(id);
+}
 
 interface Props { doc: Doc; highlights: Highlight[]; /** It can be seen: the tab is chosen and the panel is open. */ shown: boolean; toast(m: string): void }
 
@@ -40,64 +47,67 @@ export const NotepadTab = forwardRef<NotepadApi, Props>(function NotepadTab({ do
   const [status, setStatus] = useState<SaveStatus>("idle");
   const [words, setWords] = useState(0);
   const [part, setPart] = useState<"" | "here" | "missing">(Editor ? "here" : "");
+  /** "Try again" was pressed and the editor still didn't come. */
+  const [tried, setTried] = useState(false);
   /** How many things are being stored without the editor. It opens after them, with them in it. */
   const [storing, setStoring] = useState(0);
-  const last = useRef<Promise<void>>(Promise.resolve());
+  const [ready, setReady] = useState(false);
   const editor = useRef<NotesEditorHandle | null>(null);
-  const stored = useRef(false);
-  /** What is typed before the editor is there. It waits for the end of a word that is still being put together (as keyboards for many languages do). */
-  const [typed, setTyped] = useState(""), [composing, setComposing] = useState(false);
-  const early = useRef({ words: "", typing: false });
-  early.current.words = typed;
+  /** The cursor is in the place that waits for the editor, or is to be put there. */
+  const here = useRef(false), wanted = useRef(false);
+  const held = useRef("");
+  held.current = note?.id ?? "";
+  const key = `notepad:${doc.id}`;
 
+  // Behind what is still being stored (by the notepad this one replaces) and what was kept aside.
   useEffect(() => {
     let live = true;
-    stored.current = false;
-    getArticleNote(doc.id).then(
-      (n) => { if (!live) return; stored.current = !!n; setNote(n ?? newArticleNote(doc.id)); },
-      () => { if (live) setNote(newArticleNote(doc.id)); },
-    );
+    setReady(false);
+    void inTurn(key, rescueUnsaved).then(() => { if (live) setReady(true); });
     return () => { live = false; };
-  }, [doc.id]);
+  }, [key]);
+  // The note as it is stored now: another tab or device may write in it while it lies open.
+  const stored = useLive<Note | null | undefined>(async () => {
+    if (!ready) return undefined;
+    try { return (held.current && (await getNote(held.current))) || (await getArticleNote(doc.id)) || null; }
+    catch { return null; }
+  }, [doc.id, ready], undefined);
+  useEffect(() => {
+    if (stored === undefined) return;
+    setNote((now) => {
+      if (stored === null) return now && !now.updatedAt ? now : newArticleNote(doc.id);
+      return now?.id === stored.id && now.updatedAt > stored.updatedAt ? now : stored;
+    });
+  }, [stored, doc.id]);
 
-  useEffect(() => { if (shown && !part) void getEditor().then(() => setPart("here"), () => setPart("missing")); }, [shown, part]);
+  useEffect(() => {
+    if (part) return;
+    const load = (missing: () => void) => void getEditor().then(() => setPart("here"), missing);
+    if (shown) return load(() => {
+      if (here.current) { here.current = false; wanted.current = true; } // the cursor goes on to "Try again"
+      setPart("missing");
+    });
+    return whenIdle(() => load(() => { /* asked for again when the notepad is looked at */ }));
+  }, [shown, part]);
 
   /** Puts blocks where the editor's cursor is, or without it at the end of the stored note. */
   const put = useCallback((nodes: PMNode[]): Promise<void> => {
-    if (editor.current) { editor.current.insertBlocks(nodes); stored.current = true; return editor.current.flush(); }
+    if (editor.current) { editor.current.insertBlocks(nodes); return editor.current.flush(); }
     setStoring((n) => n + 1);
-    const done = last.current.then(async () => {
-      const n = (await getArticleNote(doc.id)) ?? newArticleNote(doc.id), next = addBlocks(n.doc, nodes), text = docToText(next);
-      const saved = await saveNote({ id: n.id, title: titleFromText(text), doc: next, text, docId: doc.id, quotes: quotesInDoc(next) }, { expectedDoc: n.doc });
-      stored.current = true;
-      if (saved) setNote(saved);
-    });
-    last.current = done.catch(() => { /* whoever asked is told */ });
-    return done.finally(() => setStoring((n) => n - 1));
-  }, [doc.id]);
+    return addToNote(key, async () => (await getArticleNote(doc.id)) ?? newArticleNote(doc.id), nodes, (n, next, text) => ({ title: noteTitle(text, n.title), quotes: quotesInDoc(next) }))
+      .then((saved) => { if (saved) setNote(saved); })
+      .finally(() => setStoring((n) => n - 1));
+  }, [doc.id, key]);
 
   const onHandle = useCallback((h: NotesEditorHandle | null) => {
     editor.current = h;
-    if (!h) return;
-    const { words, typing } = early.current;
-    early.current = { words: "", typing: false };
-    setTyped("");
-    if (words.trim() || typing) h.insertBlocks(words.trim() ? paragraphs(words) : [], { focus: typing });
+    if (!h || !here.current) return;
+    here.current = false;
+    h.insertBlocks([], { focus: true });
   }, []);
-  // The notepad is closed or left before the editor came: the words are stored without it.
-  const keepEarly = useRef(() => {});
-  keepEarly.current = () => {
-    const { words } = early.current;
-    if (!words.trim()) return;
-    early.current.words = "";
-    setTyped("");
-    put(paragraphs(words)).catch(() => { setTyped((now) => words + now); toast("Couldn’t save what you typed into the notepad"); });
-  };
-  useEffect(() => { if (!shown) keepEarly.current(); }, [shown]);
-  useEffect(() => {
-    const hidden = () => { if (document.visibilityState === "hidden") keepEarly.current(); };
-    document.addEventListener("visibilitychange", hidden);
-    return () => { document.removeEventListener("visibilitychange", hidden); keepEarly.current(); };
+  /** Takes the cursor that is to go to the waiting place, or to the button that asks again. */
+  const take = useCallback((el: HTMLElement | null) => {
+    if (el && wanted.current) { wanted.current = false; el.focus(); }
   }, []);
 
   const source = { title: doc.title || "Untitled", docId: doc.id };
@@ -110,11 +120,11 @@ export const NotepadTab = forwardRef<NotepadApi, Props>(function NotepadTab({ do
   };
   useImperativeHandle(ref, () => api);
 
-  const Pad = part === "here" && !storing && !composing ? Editor : null, open = note && Pad;
+  const Pad = part === "here" && !storing ? Editor : null, open = note && Pad;
   return (
     <div className="rp-notepad">
       <div className="rp-np-head">
-        <span className="rp-np-status" aria-live="polite">{open ? `${STATUS[status] || (stored.current ? "Saved" : "Starts when you type")}${words ? ` · ${words} ${words === 1 ? "word" : "words"}` : ""}` : part === "missing" ? "" : "Opening your notepad…"}</span>
+        <span className="rp-np-status" aria-live="polite">{open ? `${STATUS[status] || (note.updatedAt ? "Saved" : "Starts when you type")}${words ? ` · ${words} ${words === 1 ? "word" : "words"}` : ""}` : ""}</span>
         <SayNoteButton />
         <button
           type="button"
@@ -129,8 +139,9 @@ export const NotepadTab = forwardRef<NotepadApi, Props>(function NotepadTab({ do
       {status === "failed" ? <div className="ui"><SaveFailed editor={editor} className="note-failed rp-np-failed" /></div> : null}
       {part === "missing" ? (
         <div className="rp-empty" role="alert">
-          <p>Your notepad couldn’t be opened. What you wrote is safe, and what you write here is added to it. Check your connection, then try again.</p>
-          <button type="button" className="kit-btn" onClick={() => setPart("")}>Try again</button>
+          <p>Your notepad couldn’t be opened. What’s in it is safe. Check your connection, then try again{tried ? ", or reload the page" : ""}.</p>
+          <button ref={take} type="button" className="kit-btn" onClick={() => { wanted.current = true; setPart(""); void getEditor().catch(() => setTried(true)); }}>Try again</button>
+          {tried ? <button type="button" className="kit-btn" onClick={() => location.reload()}>Reload</button> : null}
         </div>
       ) : null}
       <div className="ui rp-np-editor">
@@ -140,19 +151,19 @@ export const NotepadTab = forwardRef<NotepadApi, Props>(function NotepadTab({ do
             note={note}
             handle={onHandle}
             onWords={setWords}
-            onStatus={(s) => { setStatus(s); if (s === "saved") stored.current = true; }}
+            onStatus={setStatus}
           />
-        ) : (
+        ) : part === "missing" ? null : (
+          // Holds the cursor while the editor is on its way, so that keys pressed now don't work the page's one-letter commands.
           <textarea
+            ref={take}
             className="note-prose rp-np-early"
             aria-label="Notepad"
-            placeholder={note && !stored.current ? "Start writing… Your first line becomes the title." : "Go on writing…"}
-            value={typed}
-            onChange={(e) => setTyped(e.target.value)}
-            onFocus={() => { early.current.typing = true; }}
-            onBlur={() => { early.current.typing = false; setComposing(false); }}
-            onCompositionStart={() => setComposing(true)}
-            onCompositionEnd={() => setComposing(false)}
+            aria-busy="true"
+            placeholder="Opening your notepad…"
+            readOnly
+            onFocus={() => { here.current = true; }}
+            onBlur={(e) => { if (document.activeElement !== e.currentTarget) here.current = false; }}
           />
         )}
       </div>

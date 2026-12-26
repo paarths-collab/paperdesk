@@ -9,12 +9,16 @@ import { TaskItem, TaskList } from "@tiptap/extension-list";
 import Highlight from "@tiptap/extension-highlight";
 import { Placeholder } from "@tiptap/extensions";
 import { closeHistory } from "@tiptap/pm/history";
+import type { Node as ProseNode } from "@tiptap/pm/model";
+import { Selection, TextSelection, type EditorState, type Transaction } from "@tiptap/pm/state";
+import { StepMap } from "@tiptap/pm/transform";
+import { createDocument, getSchema } from "@tiptap/core";
 import type { Note } from "../lib/types";
 import { cleanHref, countWords, docToMarkdown, docToText, isEmptyDoc, markdownToDoc, quotesInDoc, titleFromText, type PMNode } from "../lib/notesMarkdown";
-import { createAutosave, type SaveStatus } from "../lib/notesAutosave";
-import { forgetUnsaved, keepUnsaved, unsavedFor } from "../lib/unsavedNotes";
+import { createAutosave, noteTitle, type SaveStatus } from "../lib/notesAutosave";
+import { forgetStored, keepUnsaved, unsavedFor } from "../lib/unsavedNotes";
 import { getDoc, getNote, getSettings, listHighlights, saveNote, setNoteTags } from "./notesDeps";
-import { Collapsible, CollapsibleContent, CollapsibleSummary, QuoteCard, canMove, insertCollapsible, moveBlock, slashMatch, type SlashMatch } from "./notesNodes";
+import { Collapsible, CollapsibleContent, CollapsibleSummary, QuoteCard, UnknownBlock, canMove, insertCollapsible, moveBlock, shelve, slashMatch, unshelve, type SlashMatch } from "./notesNodes";
 import {
   DRAFT_ACTION, LANGUAGES, NOTE_COMMANDS, ONLY_SELECTION, SELECTION_ACTIONS, aiProblem, articleFor, buildRequest, cardsAsHighlights, fromHighlights, isAbort, parseTitleTags, withoutQuotesFrom,
   type AiContextPart, type NoteAiAction, type NoteAiId,
@@ -42,7 +46,7 @@ export interface NotesEditorHandle {
   selectionText(): string;
 }
 
-interface Content { doc: unknown; text: string; quotes: string[] }
+interface Content { doc: unknown; text: string; quotes: string[]; /** When it was typed. */ at: number }
 type Range = { from: number; to: number };
 
 // ── Putting content into the note ──
@@ -84,6 +88,82 @@ export function placeBlocks(editor: Editor, nodes: PMNode[], range: Range, repla
   return editor.chain().command(({ tr }) => { closeHistory(tr); return true; }).insertContentAt(target, content as never, { updateSelection: true }).scrollIntoView().run();
 }
 
+function exactly(state: EditorState, next: ProseNode, start: number, endA: number, endB: number): Transaction | null {
+  try {
+    const tr = state.tr.replace(start, endA, next.slice(start, endB));
+    return tr.doc.eq(next) ? tr : null;
+  } catch { return null; }
+}
+function wholeBlocks(state: EditorState, next: ProseNode): Transaction {
+  const old = state.doc, most = Math.min(old.childCount, next.childCount);
+  let head = 0, tail = 0, from = 0, after = 0;
+  while (head < most && old.child(head).eq(next.child(head))) from += old.child(head++).nodeSize;
+  while (tail < most - head && old.child(old.childCount - 1 - tail).eq(next.child(next.childCount - 1 - tail))) after += old.child(old.childCount - 1 - tail++).nodeSize;
+  return state.tr.replace(from, old.content.size - after, next.slice(from, next.content.size - after));
+}
+
+/**
+ * Shows a newer stored version of the open note. Only what differs is replaced, outside the Undo history,
+ * and the cursor stays with the words it was among. A cursor at the very end stays at the very end.
+ */
+function takeIn(editor: Editor, stored: unknown) {
+  const { state } = editor;
+  const next = createDocument((shelve(stored, state.schema) ?? "") as never, state.schema);
+  const start = state.doc.content.findDiffStart(next.content);
+  if (start == null) return;
+  const old = state.doc.content;
+  let { a: endA, b: endB } = old.findDiffEnd(next.content)!;
+  const overlap = start - Math.min(endA, endB);
+  if (overlap > 0) { endA += overlap; endB += overlap; }
+  // Only what differs, so that Undo still takes back one's own words around it. A cut through the cells of a table or
+  // a section can be fitted back together wrongly: then whole blocks go in.
+  const tr = (exactly(state, next, start, endA, endB) ?? wholeBlocks(state, next))
+    .setMeta("addToHistory", false).setMeta("preventUpdate", true).setMeta("preventAutolink", true);
+  // Where the cursor was, going by the characters that differ.
+  const near = new StepMap([start, endA - start, endB - start]);
+  const sel = state.selection;
+  if (sel.empty && sel.to >= state.doc.content.size - 1) tr.setSelection(Selection.atEnd(tr.doc));
+  else if (sel instanceof TextSelection) {
+    // With changes above and below it, the cursor's own line lies inside what was replaced: find it by its words.
+    const place = (pos: number) => {
+      const $pos = state.doc.resolve(pos), mapped = near.map(pos);
+      if (!$pos.parent.content.size) return mapped;
+      let best = -1;
+      tr.doc.descendants((node, at) => {
+        if (!node.eq($pos.parent)) return true;
+        const there = at + 1 + $pos.parentOffset;
+        if (best < 0 || Math.abs(there - mapped) < Math.abs(best - mapped)) best = there;
+        return false;
+      });
+      return best < 0 ? mapped : best;
+    };
+    tr.setSelection(TextSelection.between(tr.doc.resolve(place(sel.anchor)), tr.doc.resolve(place(sel.head))));
+  }
+  editor.view.dispatch(tr);
+}
+
+const EXTENSIONS = [
+  StarterKit.configure({
+    heading: { levels: [1, 2, 3] },
+    link: { openOnClick: false, autolink: true, defaultProtocol: "https", protocols: ["http", "https", "mailto"] },
+  }),
+  TaskList,
+  TaskItem.configure({ nested: true }),
+  Highlight,
+  TableKit.configure({ table: { resizable: true, cellMinWidth: 96, lastColumnResizable: false } }),
+  QuoteCard,
+  Collapsible,
+  CollapsibleSummary,
+  CollapsibleContent,
+  UnknownBlock,
+  Placeholder.configure({
+    includeChildren: true,
+    showOnlyCurrent: false,
+    placeholder: ({ node }) => (node.type.name === "collapsibleSummary" ? "Section title" : "Start writing… Your first line becomes the title."),
+  }),
+];
+const schema = () => getSchema(EXTENSIONS);
+
 export function NotesEditor(props: {
   note: Note;
   /** A note that was just made: put the cursor in it. */
@@ -95,15 +175,25 @@ export function NotesEditor(props: {
   onAsk?: () => void;
   /** Start this AI action as soon as the note is open (e.g. a first draft from highlights). */
   autoAi?: NoteAiId;
+  /** The words went into another note, as this one had changed elsewhere. The editor goes on in that one: keep it and pass it that note. */
+  onMoved?: (to: Note) => void;
 }) {
   const { note } = props;
   // Text from an earlier visit that never reached the database comes back first.
-  const restored = useMemo(() => unsavedFor(note.id, note.updatedAt), [note.id]); // eslint-disable-line react-hooks/exhaustive-deps
-  const latest = useRef<Content>(restored ? { doc: restored.doc, text: restored.text, quotes: restored.quotes } : { doc: note.doc, text: note.text, quotes: note.quotes || [] });
+  const [restored] = useState(() => unsavedFor(note.id, note.updatedAt, note.text));
+  const latest = useRef<Content>({ ...(restored ?? { doc: note.doc, text: note.text, quotes: note.quotes || [] }), at: restored?.at ?? 0 });
+  // Copies kept from then on are this editor's own, so a later save of its words makes them needless.
+  const since = useRef(restored?.at ?? Date.now());
   const lastStatus = useRef<SaveStatus>("idle");
   const savingId = useRef(note.id);
   const savedDoc = useRef(note.doc);
+  /** The time of the newest version of the note this editor has seen. */
+  const savedAt = useRef(note.updatedAt);
+  /** A new note gets its row with its first words, not after a pause: a tab closed at once would lose them. */
+  const hasRow = useRef(note.updatedAt > 0);
+  const name = useRef(note.title);
   const [recoveredId, setRecoveredId] = useState<string | null>(null);
+  const closed = useRef(false);
   const cb = useRef(props);
   cb.current = props;
   const aiOn = useAiOn();
@@ -112,15 +202,24 @@ export function NotesEditor(props: {
     () =>
       createAutosave<Content>({
         save: async (c) => {
-          const result = await saveNote({ id: savingId.current, title: titleFromText(c.text), doc: c.doc, text: c.text, docId: note.docId || "", quotes: c.quotes }, { empty: isEmptyDoc(c.doc), expectedDoc: savedDoc.current });
-          if (result && result.id !== savingId.current) { savingId.current = result.id; setRecoveredId(result.id); }
+          const from = savingId.current;
+          const result = await saveNote({ id: from, title: noteTitle(c.text, name.current), doc: c.doc, text: c.text, docId: cb.current.note.docId || "", quotes: c.quotes }, { empty: isEmptyDoc(c.doc), expectedDoc: savedDoc.current });
+          if (result) { savingId.current = result.id; name.current = result.title; savedAt.current = result.updatedAt; }
           savedDoc.current = c.doc;
-          forgetUnsaved(note.id);
+          forgetStored(from, c, since.current);
+          if (result && result.id !== from) {
+            forgetStored(result.id, c, since.current);
+            setRecoveredId(result.id);
+            if (!closed.current) cb.current.onMoved?.(result);
+          }
           return result;
         },
-        onStatus: (s) => { lastStatus.current = s; cb.current.onStatus?.(s); },
+        onStatus: (s) => {
+          lastStatus.current = s;
+          cb.current.onStatus?.(s);
+        },
       }),
-    [note.id], // eslint-disable-line react-hooks/exhaustive-deps
+    [], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   // "/" menu state; the editor's key handler reads it through a ref.
@@ -132,26 +231,8 @@ export function NotesEditor(props: {
   const hadFocus = useRef(!!props.fresh);
 
   const editor = useEditor({
-    extensions: [
-      StarterKit.configure({
-        heading: { levels: [1, 2, 3] },
-        link: { openOnClick: false, autolink: true, defaultProtocol: "https", protocols: ["http", "https", "mailto"] },
-      }),
-      TaskList,
-      TaskItem.configure({ nested: true }),
-      Highlight,
-      TableKit.configure({ table: { resizable: true, cellMinWidth: 96, lastColumnResizable: false } }),
-      QuoteCard,
-      Collapsible,
-      CollapsibleSummary,
-      CollapsibleContent,
-      Placeholder.configure({
-        includeChildren: true,
-        showOnlyCurrent: false,
-        placeholder: ({ node }) => (node.type.name === "collapsibleSummary" ? "Section title" : "Start writing… Your first line becomes the title."),
-      }),
-    ],
-    content: ((restored?.doc ?? note.doc) as object) || undefined,
+    extensions: EXTENSIONS,
+    content: shelve(restored?.doc ?? note.doc, schema()),
     autofocus: props.fresh ? "end" : false,
     editorProps: {
       attributes: { class: "note-prose", role: "textbox", "aria-multiline": "true", "aria-label": "Note" },
@@ -161,46 +242,51 @@ export function NotesEditor(props: {
       },
     },
     onUpdate({ editor }) {
-      const doc = editor.getJSON();
+      const doc = unshelve(editor.getJSON());
       const text = docToText(doc);
-      latest.current = { doc, text, quotes: quotesInDoc(doc) };
+      latest.current = { doc, text, quotes: quotesInDoc(doc), at: Date.now() };
       cb.current.onWords?.(countWords(text));
       saver.change(latest.current);
+      if (!hasRow.current && !isEmptyDoc(doc)) { hasRow.current = true; void saver.flush(); }
     },
     onFocus() { hadFocus.current = true; },
     onBlur() { void saver.flush(); },
-  }, [note.id]);
+  }, []);
 
-  useEffect(() => { cb.current.onWords?.(countWords(note.text)); }, [note.id]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { cb.current.onWords?.(countWords(latest.current.text)); }, []);
 
   // Never lose a draft: save when the tab is hidden, when the page goes away and when this note closes.
   // A save that is still running or has failed also leaves a copy in localStorage, which is synchronous and
   // so survives the tab closing; it is offered back the next time this note opens.
   useEffect(() => {
+    closed.current = false;
     if (restored) { saver.change(latest.current); toast("Restored text that hadn’t been saved yet.", true); }
     const save = () => { void saver.flush(); };
     const onVisible = () => { if (document.visibilityState === "hidden") save(); };
-    const onHide = () => { save(); if (saver.busy()) keepUnsaved(note.id, latest.current); };
+    const keep = (c: Content) => keepUnsaved(savingId.current, { ...c, docId: cb.current.note.docId });
+    const onHide = () => { save(); if (saver.busy()) keep(latest.current); };
     const onLeave = (e: BeforeUnloadEvent) => {
       if (!saver.busy() || (lastStatus.current !== "error" && lastStatus.current !== "failed")) return;
-      keepUnsaved(note.id, latest.current);
+      keep(latest.current);
       e.preventDefault(); // the browser asks "Leave site?": the last changes are not stored yet
     };
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener("pagehide", onHide);
     window.addEventListener("beforeunload", onLeave);
     return () => {
+      closed.current = true;
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener("pagehide", onHide);
       window.removeEventListener("beforeunload", onLeave);
+      const id = savingId.current;
       const last = saver.flush().then(() => {
         const left = saver.unsaved();
         if (left === undefined) return;
-        toast(keepUnsaved(note.id, left)
+        toast(keep(left)
           ? "The last changes to that note couldn’t be saved. A copy is kept in this browser and comes back when you open the note."
           : "The last changes to that note couldn’t be saved.", true);
-      }).finally(() => { if (closing.get(note.id) === last) closing.delete(note.id); });
-      closing.set(note.id, last);
+      }).finally(() => { if (closing.get(id) === last) closing.delete(id); });
+      closing.set(id, last);
     };
   }, [saver]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -249,6 +335,19 @@ export function NotesEditor(props: {
     const t = setTimeout(() => setUndo(null), 10_000);
     return () => clearTimeout(t);
   }, [undo]);
+
+  // Written in from elsewhere (another tab or device) while nothing is being typed here: show it, and go on in the
+  // same note. With something unsaved, or an AI answer still to be placed, the two versions stay two notes.
+  useEffect(() => {
+    if (!editor || run || note.updatedAt <= savedAt.current || saver.busy() || savingId.current !== note.id || editor.view.composing) return;
+    savedAt.current = note.updatedAt;
+    savedDoc.current = note.doc;
+    name.current = note.title;
+    if (JSON.stringify(note.doc) === JSON.stringify(latest.current.doc)) return;
+    takeIn(editor, note.doc);
+    latest.current = { doc: note.doc, text: note.text, quotes: note.quotes || [], at: 0 };
+    cb.current.onWords?.(countWords(note.text));
+  }, [editor, note, run, saver]);
 
   const where = useCallback((): Range => {
     if (!editor) return { from: 0, to: 0 };
@@ -389,7 +488,11 @@ export function NotesEditor(props: {
     insertBlocks: (nodes, opts) => {
       if (!editor) return;
       placeBlocks(editor, nodes, where(), false);
-      if (opts?.focus) editor.commands.focus(nodes.length ? undefined : "end");
+      if (!opts?.focus) return;
+      // At once, not through Tiptap's focus command: that one waits for the next frame, and keys pressed
+      // meanwhile would work the page's one-letter commands, or on a phone land at the start of the note.
+      if (!nodes.length) editor.commands.setTextSelection(editor.state.doc.content.size);
+      editor.view.focus();
     },
     insertMarkdown: (md, opts) => {
       if (!editor) return;
@@ -426,7 +529,7 @@ export function NotesEditor(props: {
 
   return (
     <div className="note-editor">
-      {recoveredId && <p className="warn-note" role="status">This note changed in another tab or on another device. Your edits are saved in a separate recovered note. <a href={`#/notes/${encodeURIComponent(recoveredId)}`}>Open recovered note</a></p>}
+      {recoveredId && <p className="warn-note" role="status">This note changed in another tab or on another device. Your edits are saved in a separate recovered note.{recoveredId === note.id ? null : <> <a href={`#/notes/${encodeURIComponent(recoveredId)}`}>Open recovered note</a></>}</p>}
       <Toolbar voice={<Tool label="Voice dictation" icon="mic" active={voiceOpen} disabled={voiceBusy} onClick={() => setVoiceOpen(v => !v)} />}
         editor={editor} ai={aiOn} hasArticle={!!note.docId} onAi={(a, lang) => void startAi(a, { language: lang })} onAsk={props.onAsk} />
       {voiceOpen && <Dictation onBusy={setVoiceBusy} noteId={note.id} onInsert={async (text) => {

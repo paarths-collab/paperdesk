@@ -9,11 +9,14 @@ vi.mock("./notesDeps", async () => ({
   getArticleNote: vi.fn(async () => undefined),
 }));
 import { act, createRef } from "react";
-import type { Editor } from "@tiptap/core";
+import { createRoot } from "react-dom/client";
+import { createDocument, type Editor } from "@tiptap/core";
+import { TextSelection } from "@tiptap/pm/state";
 import * as deps from "./notesDeps";
 import { NotesEditor, whenSaved, type NotesEditorHandle } from "./NotesEditor";
 import { docToMarkdown } from "../lib/notesMarkdown";
 import { quoteCards } from "./quoteCard";
+import { shelve } from "./notesNodes";
 import type { Highlight } from "../lib/types";
 import { SETTINGS, TestAiError, byText, cleanup, click, flush, makeNote, render } from "./test-utils";
 
@@ -387,5 +390,198 @@ describe("AI actions", () => {
     await click(byText(el.querySelector(".note-ai-card")!, "button", "Use these"));
     expect(md(handle)).toBe("## Sleep plan\n\nfirst words\n");
     expect(deps.setNoteTags).toHaveBeenCalledWith("n7", ["old", "health", "sleep"]);
+  });
+});
+
+describe("written in from elsewhere, or by a newer Paperdesk", () => {
+  const para = (text: string) => ({ type: "paragraph", content: [{ type: "text", text }] });
+  const at = (updatedAt: number, ...lines: string[]) => makeNote({ id: "n5", doc: { type: "doc", content: lines.map(para) }, text: lines.join("\n"), updatedAt });
+  const shown = (note: ReturnType<typeof makeNote>, handle: React.RefObject<NotesEditorHandle | null>) => <div className="ui"><NotesEditor note={note} handle={handle} /></div>;
+
+  it("shows what another device added while nothing is being typed, and goes on in the same note", async () => {
+    const handle = createRef<NotesEditorHandle>();
+    const el = document.body.appendChild(document.createElement("div")), root = createRoot(el);
+    const rerender = async (ui: React.ReactNode) => { await act(async () => root.render(ui)); await flush(); };
+    await rerender(shown(at(1, "Shopping"), handle));
+    const editor = (el.querySelector(".ProseMirror") as unknown as { editor: Editor }).editor;
+    await rerender(shown(at(2, "Shopping", "bread"), handle));
+    expect(el.querySelector(".ProseMirror")!.textContent).toBe("Shoppingbread");
+    expect(deps.saveNote).not.toHaveBeenCalled();
+    await act$(() => editor.commands.undo()); // the other device's line is not this one's to take back
+    expect(el.querySelector(".ProseMirror")!.textContent).toBe("Shoppingbread");
+    await act$(() => editor.commands.insertContentAt(editor.state.doc.content.size, para("eggs")));
+    await savedDraft(handle);
+    const [, opts] = vi.mocked(deps.saveNote).mock.calls[0];
+    expect(opts).toMatchObject({ expectedDoc: at(2, "Shopping", "bread").doc });
+    await act(async () => root.unmount());
+    el.remove();
+  });
+
+  it("keeps a block it doesn't know, shows its words, and saves it unchanged", async () => {
+    const later = { type: "linkCard", attrs: { to: "x" }, content: [{ type: "text", text: "Water the hose" }] };
+    const note = makeNote({ id: "n6", doc: { type: "doc", content: [para("Garden"), later] }, text: "Garden\nWater the hose" });
+    const { el, handle, editor } = await open(note);
+    expect(el.querySelector(".note-unknown")!.textContent).toContain("can’t be shown here");
+    expect(el.querySelector(".note-unknown")!.textContent).toContain("Water the hose");
+    await act$(() => editor.commands.insertContentAt(editor.state.doc.content.size, para("new")));
+    expect((await savedDraft(handle)).doc).toMatchObject({ content: [{ type: "paragraph" }, later, { type: "paragraph" }] });
+  });
+
+  it("counts the words it shows, also those that came back from a kept copy", async () => {
+    localStorage.setItem("reader:unsaved-note:n9", JSON.stringify({ doc: { type: "doc", content: [para("six words are written down here")] }, text: "six words are written down here", quotes: [], at: 5 }));
+    const counted = vi.fn();
+    await render(<div className="ui"><NotesEditor note={makeNote({ id: "n9", updatedAt: 1, text: "six" })} onWords={counted} /></div>);
+    expect(counted).toHaveBeenLastCalledWith(6);
+  });
+
+  it("keeps the cursor in its line when another tab adds a line above it", async () => {
+    const handle = createRef<NotesEditorHandle>();
+    const el = document.body.appendChild(document.createElement("div")), root = createRoot(el);
+    const rerender = async (ui: React.ReactNode) => { await act(async () => root.render(ui)); await flush(); };
+    await rerender(shown(at(1, "Garden", "three four", "last line"), handle));
+    const editor = (el.querySelector(".ProseMirror") as unknown as { editor: Editor }).editor;
+    const typed = async (words: string) => { await act$(() => editor.commands.insertContent(words)); await savedDraft(handle); return editor.getText({ blockSeparator: " / " }); };
+    await act$(() => editor.commands.setTextSelection(14)); // after "three"
+    await rerender(shown(at(2, "Garden plan", "bread and milk", "three four", "last line"), handle));
+    expect(await typed("AND")).toBe("Garden plan / bread and milk / threeAND four / last line");
+    // Changes above and below at once, as a device that was away brings them.
+    vi.mocked(deps.saveNote).mockClear();
+    await rerender(shown(at(Date.now(), "Garden", "bread and milk", "threeAND four", "last line", "eggs"), handle));
+    expect(deps.saveNote).not.toHaveBeenCalled();
+    expect(await typed("!")).toBe("Garden / bread and milk / threeAND! four / last line / eggs");
+    await act(async () => root.unmount());
+    el.remove();
+  });
+
+  describe("a change from elsewhere inside blocks shows exactly what is stored", () => {
+    const p = (t: string) => ({ type: "paragraph", content: t ? [{ type: "text", text: t }] : [] });
+    const D = (...content: object[]) => ({ type: "doc", content });
+    const table = (...rows: string[][]) => ({ type: "table", content: rows.map((r, i) => ({ type: "tableRow", content: r.map((c) => ({ type: i ? "tableCell" : "tableHeader", content: [p(c)] })) })) });
+    const fold = (title: string, body: string) => ({ type: "collapsible", attrs: { open: true }, content: [{ type: "collapsibleSummary", content: [{ type: "text", text: title }] }, { type: "collapsibleContent", content: [p(body)] }] });
+    /** One open editor that is handed one stored version after another. */
+    async function follow(first: object) {
+      const el = document.body.appendChild(document.createElement("div")), root = createRoot(el);
+      const handle = createRef<NotesEditorHandle>();
+      let t = Date.now();
+      const put = async (doc: object) => { await act(async () => root.render(<NotesEditor note={makeNote({ id: "n5", doc, text: "x", updatedAt: (t += 60_000) })} handle={handle} />)); };
+      await put(first);
+      const editor = (el.querySelector(".ProseMirror") as unknown as { editor: Editor }).editor;
+      const stored = (doc: object) => createDocument(shelve(doc, editor.schema) as never, editor.schema);
+      return { editor, handle, put, stored, close: async () => { await act(async () => root.unmount()); el.remove(); } };
+    }
+
+    it.each([
+      ["two cells of a table", D(p("Plan"), table(["Day", "Do"], ["Mon", "milk"]), p("end")), D(p("Plan"), table(["Day", "Do"], ["Monday", "bread"]), p("end"))],
+      ["a section's body and the line below it", D(p("Plan"), fold("Shop", "milk"), p("end")), D(p("Plan"), fold("Shop", "bread"), p("end now"))],
+    ])("%s", async (_name, before, after) => {
+      const note = await follow(before);
+      await note.put(after);
+      expect(note.editor.state.doc.toJSON()).toEqual(note.stored(after).toJSON());
+      await note.close();
+    });
+
+    const list = (...items: string[]) => ({ type: "bulletList", content: items.map((t) => ({ type: "listItem", content: [p(t)] })) });
+    it.each([
+      ["list", (x: string, y: string) => list(x, "eggs", y)],
+      ["table", (x: string, y: string) => table(["What", "Where"], [x, y])],
+      ["section", (x: string, y: string) => ({ ...fold("Shop", x), content: [{ type: "collapsibleSummary", content: [{ type: "text", text: "Shop" }] }, { type: "collapsibleContent", content: [p(x), p(y)] }] })],
+    ])("Undo takes back one’s own words, and only those, in the same %s", async (_name, block) => {
+      const note = await follow(D(p("Plan"), block("milk", "tea"), p("end")));
+      let end = 0;
+      note.editor.state.doc.descendants((n, at) => { if (n.isText && n.text === "milk") end = at + 4; });
+      await act$(() => note.editor.commands.setTextSelection(end));
+      await act$(() => note.editor.commands.insertContent(" and bread"));
+      await savedDraft(note.handle);
+      await note.put(D(p("Plan"), block("milk and bread", "tea bags"), p("end")));
+      await act$(() => note.editor.commands.undo());
+      const after = note.stored(D(p("Plan"), block("milk", "tea bags"), p("end")));
+      expect(note.editor.state.doc.toJSON()).toEqual(after.toJSON());
+      expect(note.editor.state.selection.from).toBe(end);
+      await note.close();
+    });
+
+    it("after many random changes, with the cursor anywhere", async () => {
+      let seed = 1;
+      const rand = (n: number) => { seed = (seed * 48271) % 2147483647; return seed % n; };
+      const some = <T,>(f: () => T) => Array.from({ length: 1 + rand(3) }, f);
+      const word = () => p(["", "a", "ab", "milk", "bread"][rand(5)]);
+      const block = (depth = 0): any => {
+        const k = rand(depth > 1 ? 1 : 6);
+        if (k === 0) return word();
+        if (k === 1) return { type: "bulletList", content: some(() => ({ type: "listItem", content: [word()] })) };
+        if (k === 2) return { type: "blockquote", content: some(() => block(depth + 1)) };
+        if (k === 3) { const columns = 1 + rand(3); return { type: "table", content: some(() => ({ type: "tableRow", content: Array.from({ length: columns }, () => ({ type: "tableCell", content: [word()] })) })) }; }
+        if (k === 4) return { type: "collapsible", attrs: { open: true }, content: [{ type: "collapsibleSummary" }, { type: "collapsibleContent", content: some(() => block(depth + 1)) }] };
+        return { type: "quoteCard", attrs: { text: "q" + rand(3), highlightId: "h" + rand(3) } };
+      };
+      /** Changes up to three places: words anywhere inside, or a whole block added or taken away. */
+      const change = (doc: any) => {
+        const next = structuredClone(doc);
+        for (let i = rand(3); i >= 0; i--) {
+          const lines: any[] = [];
+          const walk = (n: any) => { if (n.type === "paragraph") lines.push(n); n.content?.forEach(walk); };
+          walk(next);
+          const k = rand(4);
+          if (k < 2 && lines.length) lines[rand(lines.length)].content = word().content;
+          else if (k === 2 && next.content.length > 1) next.content.splice(rand(next.content.length), 1);
+          else next.content.splice(rand(next.content.length + 1), 0, block());
+        }
+        if (next.content.at(-1).type !== "paragraph") next.content.push(word()); // as the editor keeps it
+        return next;
+      };
+      let doc: any = D(block(), block(), word());
+      const note = await follow(doc);
+      for (let i = 0; i < 150; i++) {
+        doc = change(doc);
+        const { state, view } = note.editor;
+        view.dispatch(state.tr.setSelection(TextSelection.near(state.doc.resolve(rand(state.doc.content.size + 1)))));
+        await note.put(doc);
+        expect(note.editor.state.doc.toJSON(), `change ${i}`).toEqual(note.stored(doc).toJSON());
+      }
+      await note.close();
+    }, 20_000);
+  });
+
+  it("takes the cursor in the same moment, so that no key falls through to the page", async () => {
+    const { el, handle, editor } = await open();
+    act(() => {
+      handle.current!.insertBlocks([], { focus: true });
+      expect(document.activeElement).toBe(editor.view.dom); // before anything is awaited
+    });
+    expect(el.contains(document.activeElement)).toBe(true);
+  });
+
+  it("leaves a kept copy whose words are not stored when the note is opened", async () => {
+    localStorage.setItem("reader:unsaved-note:n5", JSON.stringify({ doc: { type: "doc", content: [para("Garden"), para("beans")] }, text: "Garden\nbeans", quotes: [], at: 5 }));
+    await render(shown(at(6, "Garden", "peas"), createRef<NotesEditorHandle>()));
+    expect(localStorage.getItem("reader:unsaved-note:n5")).toContain("beans");
+    localStorage.clear();
+  });
+
+  it("goes on in the recovered note in the same editor, with the cursor where it was", async () => {
+    const moved = vi.fn();
+    vi.mocked(deps.saveNote).mockImplementation(async (d) => makeNote({ ...(d as object), id: "other", title: "Recovered: Garden", updatedAt: 3 }));
+    const h = createRef<NotesEditorHandle>();
+    const el = document.body.appendChild(document.createElement("div")), root = createRoot(el);
+    const rerender = async (note: ReturnType<typeof makeNote>) => { await act(async () => root.render(<div className="ui"><NotesEditor note={note} onMoved={moved} handle={h} /></div>)); await flush(); };
+    await rerender(at(1, "Garden", "first", "last"));
+    const editor = (el.querySelector(".ProseMirror") as unknown as { editor: Editor }).editor;
+    await act$(() => { editor.commands.setTextSelection(14); editor.commands.insertContent(" peas"); }); // the end of the second line
+    await savedDraft(h);
+    expect(moved).toHaveBeenCalledWith(expect.objectContaining({ id: "other" }));
+    await rerender(moved.mock.calls[0][0]);
+    expect((el.querySelector(".ProseMirror") as unknown as { editor: Editor }).editor).toBe(editor);
+    expect(el.querySelector(".warn-note a")).toBeNull();
+    await act$(() => editor.commands.insertContent(" and hose"));
+    expect(editor.getText({ blockSeparator: " / " })).toBe("Garden / first peas and hose / last");
+    expect(await savedDraft(h)).toMatchObject({ id: "other", title: "Recovered: Garden" });
+    await act(async () => root.unmount());
+    el.remove();
+  });
+
+  it("stores a new note with its first words, not after a pause", async () => {
+    const { editor } = await open(makeNote({ id: "n8", updatedAt: 0, doc: { type: "doc", content: [{ type: "paragraph" }] }, text: "" }));
+    await act$(() => editor.commands.insertContent("C"));
+    expect(deps.saveNote).toHaveBeenCalledTimes(1);
   });
 });

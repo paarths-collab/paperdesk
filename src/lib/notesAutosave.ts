@@ -4,6 +4,14 @@
 // the content and tries again, a few times. When the retries run out the status becomes "failed" (the
 // content is still held; the next change or an explicit flush() tries once more).
 
+import { titleFromText } from "./notesMarkdown";
+
+/** A note is called after its first line. A recovered copy keeps saying so while that line is the other note's. */
+export function noteTitle(text: string, before: string): string {
+  const title = titleFromText(text);
+  return before === `Recovered: ${title}` ? before : title;
+}
+
 export type SaveStatus = "idle" | "pending" | "saving" | "saved" | "error" | "failed";
 
 export interface Autosave<T> {
