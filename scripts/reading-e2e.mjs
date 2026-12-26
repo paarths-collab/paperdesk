@@ -6,7 +6,7 @@
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { findPlaywright, freePort, startServer, watch } from './browser.mjs';
+import { failedAt, findPlaywright, freePort, startServer, watch, withoutPlaywright } from './browser.mjs';
 
 const PHONE = { width: 390, height: 844 }, DESK = { width: 1280, height: 860 };
 const HABIT = `# The habit of noticing
@@ -116,10 +116,10 @@ const faults = (page) => page.evaluate(async () => {
 
 async function check() {
   const chromium = await findPlaywright();
-  if (!chromium) return console.log('Skipped: Playwright was not found, so there is no browser to read in. (npm install --global playwright)');
+  if (!chromium) return withoutPlaywright('read in');
   const axe = await readFile(createRequire(import.meta.url).resolve('axe-core/axe.min.js'), 'utf8');
   const port = await freePort(), base = `http://127.0.0.1:${port}`, stop = await startServer(port), problems = [];
-  const step = async (name, run) => { try { const said = await run(); console.log(`  - ${name}${said ? ` (${said})` : ''}`); } catch (e) { e.message = `${name}: ${e.message}`; throw e; } };
+  const step = async (name, run) => { try { const said = await run(); console.log(`  - ${name}${said ? ` (${said})` : ''}`); } catch (e) { throw failedAt(name, e, problems); } };
   let browser;
   try {
     browser = await chromium.launch();
@@ -225,6 +225,33 @@ async function check() {
       await page.setViewportSize(PHONE);
       return `${looks.length} looks`;
     });
+    await step('a larger text is still there after loading again', async () => {
+      const size = () => page.locator('article p').first().evaluate((p) => parseFloat(getComputedStyle(p).fontSize));
+      await page.reload();
+      await page.locator('article p').first().waitFor();
+      const before = await size();
+      await page.keyboard.press('t');
+      await press('Larger');
+      await until(async () => assert.ok(await size() > before, 'the text is larger'));
+      await page.keyboard.press('Escape');
+      const larger = await size();
+      await page.reload();
+      await page.locator('article p').first().waitFor();
+      await until(async () => assert.equal(await size(), larger));
+    });
+    await step('listening marks the word being said', async () => {
+      // (Without a voice, as here, the words are marked one by one at a steady pace.)
+      await press('Listen');
+      await expectMark(page, 'kit-word', /\S/);
+      await press('Pause listening');
+    });
+    await step('a search finds words in a text, and a note is written', async () => {
+      await go('#/explore?q=beetle');
+      await page.locator('a[data-hit]').filter({ hasText: 'Every beetle stops the walk' }).first().waitFor();
+      await go('#/notes?new=1');
+      await page.getByRole('textbox', { name: 'Note' }).pressSequentially('Ask what is different.');
+      await until(async () => assert.equal((await table(page, 'notes'))[0]?.text, 'Ask what is different.'));
+    });
     await step('everything goes into one file, and an empty browser has it all back', async () => {
       await go('#/settings?section=backup');
       const [file] = await Promise.all([page.waitForEvent('download'), press('Export everything (JSON)')]), backup = await readFile(await file.path(), 'utf8');
@@ -236,6 +263,9 @@ async function check() {
         const kept = await table(page, name);
         await until(async () => assert.deepEqual((await table(other.page, name)).map((r) => r.id ?? r.docId).sort(), kept.map((r) => r.id ?? r.docId).sort(), name));
       }
+      const words = async (page) => (await table(page, 'notes')).map((n) => n.text).sort(), size = async (page) => (await table(page, 'settings'))[0]?.size;
+      await until(async () => assert.deepEqual(await words(other.page), await words(page), 'notes'));
+      await until(async () => assert.equal(await size(other.page), await size(page), 'settings'));
       await other.go(`#/read/${item}`);
       await expectMark(other.page, 'kit-blue', /^What it has met a hundred times/);
       phone.other = other;
@@ -247,7 +277,7 @@ async function check() {
       await page.getByRole('textbox', { name: 'Notepad' }).pressSequentially('Look ', { delay: 20 });
       await page.getByRole('textbox', { name: 'Note', exact: true }).waitFor();
       await page.keyboard.type('closer', { delay: 20 });
-      await until(async () => assert.equal((await table(page, 'notes'))[0]?.text, 'Look closer'));
+      await until(async () => assert.ok((await table(page, 'notes')).some((n) => n.text === 'Look closer'), 'the words are kept'));
       await page.locator('.rp').getByRole('button', { name: /^Close/ }).click();
     });
     await step('the flashcard is asked the next day', async () => {
@@ -259,7 +289,13 @@ async function check() {
       await page.waitForTimeout(600); // a double tap on “Show the answer” is not an answer yet
       await press(/^Good/);
       await page.getByRole('heading', { name: /^Done\./ }).waitFor();
-      assert.equal((await table(page, 'cards'))[0].reviews, 1);
+      const [card] = await table(page, 'cards');
+      assert.equal(card.reviews, 1);
+      assert.ok(card.due > await page.evaluate(() => Date.now()) + 12 * 3_600_000, 'a card answered “Good” waits until another day');
+      await go('#/');
+      await go('#/practice');
+      await page.locator('main h1').first().waitFor();
+      assert.equal(await page.getByRole('heading', { name: '1 card today' }).count(), 0);
     });
     await step('a book of 250,000 words doesn’t hold up a slow phone', async () => {
       const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true });

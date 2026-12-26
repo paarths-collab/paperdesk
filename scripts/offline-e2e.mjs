@@ -9,7 +9,7 @@ import { createServer } from 'node:http';
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { crc32, deflateSync } from 'node:zlib';
-import { findPlaywright, freePort, startServer, watch } from './browser.mjs';
+import { failedAt, findPlaywright, freePort, startServer, watch, withoutPlaywright } from './browser.mjs';
 import { root } from './local-env.mjs';
 
 const NEWS = 'https://news.example.com', PHOTOS = 'https://photos.example.com';
@@ -70,17 +70,17 @@ async function pretendSites() {
 
 async function check() {
   const chromium = await findPlaywright();
-  if (!chromium) return console.log('Skipped: Playwright was not found, so there is no browser to check offline reading in. (npm install --global playwright)');
+  if (!chromium) return withoutPlaywright('check offline reading in');
   const port = await freePort(), base = `http://127.0.0.1:${port}`;
   const sites = await pretendSites();
   const start = () => startServer(port, { script: ownFile, args: ['--server'], env: { PRETEND_SITES: sites.address } });
   let stop = await start(), online = true, browser;
-  const passed = [], step = async (name, run) => { try { await run(); } catch (e) { e.message = `${name}: ${e.message}`; throw e; } passed.push(name); };
+  const passed = [], problems = [], step = async (name, run) => { try { await run(); } catch (e) { throw failedAt(name, e, problems); } passed.push(name); };
   try {
     browser = await chromium.launch();
     const context = await browser.newContext({ viewport: { width: 1280, height: 860 } });
     // What the browser asks other sites for itself. Offline nobody answers.
-    const direct = [], problems = [];
+    const direct = [];
     await context.route((url) => url.hostname.endsWith('.example.com'), (route) => {
       const { hostname, pathname } = new URL(route.request().url());
       direct.push(hostname + pathname);
