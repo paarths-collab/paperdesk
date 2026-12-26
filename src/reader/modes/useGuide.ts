@@ -38,10 +38,11 @@ export function useGuide() {
   useKitEvent("move", () => guide?.moved());
   useKitEvent("layout", () => guide?.reshaped());
   useKitEvent("jump", (offset) => guide?.jump(offset));
-  useKitEvent("word", (place) => { if (place) guide?.hear(place); });
+  // (A passage read as help isn't where they are.)
+  useKitEvent("word", (place) => { if (place && !api?.narrator.state().aside) guide?.hear(place); });
   useKitEvent("narration", (s) => { if (!s.active) guide?.hush(); });
   // Some voices don't say which word they are at. The narrator knows the sentence, so it is asked now and then.
-  useEffect(() => attention?.on(() => { const n = api?.narrator, at = n?.state().playing ? n.at() : null; if (at) guide?.hear(at); }), [api, attention, guide]);
+  useEffect(() => attention?.on(() => { const n = api?.narrator, voice = n?.state(), at = voice?.playing && !voice.aside ? n!.at() : null; if (at) guide?.hear(at); }), [api, attention, guide]);
   // What the reading time, the saved place and "this part" go by.
   useEffect(() => (attention && guide && on ? attention.follow(guide.place, guide.chosen) : undefined), [attention, guide, on]);
 

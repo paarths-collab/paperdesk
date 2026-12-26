@@ -204,6 +204,21 @@ describe("the voice that waits for somebody writing", () => {
   });
 });
 
+describe("a passage read slowly on a page with highlighting", () => {
+  it("leaves the highlighting and the place where they were", async () => {
+    await show({ settings: { modes: { ...SETTINGS.modes, guide: "sentence" } } });
+    await s.press("Move on by itself");
+    await s.press("Pause");
+    const was = s.r.attention!.exact();
+    await s.run("explain", { offset: at("Four comes"), end: at("Five follows") + 17 });
+    await s.press("Read it slowly");
+    await sayItAll();
+    await s.press("Got it");
+    await wait(500);
+    expect(s.r.attention!.exact()).toBe(was);
+  });
+});
+
 describe("when the time of a short session is up", () => {
   const stopOffer = () => s.r.offers.find((o) => o.id === "stop");
   const pass = (seconds: number) => s.act(() => { for (let i = 0; i < seconds; i++) { if (i % 30 === 0) window.dispatchEvent(new Event("keydown")); vi.advanceTimersByTime(1000); } });
