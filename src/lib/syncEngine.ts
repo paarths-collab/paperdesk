@@ -3,6 +3,7 @@ import { keepRevision } from "./recovery";
 import { bumpDocsRev, queue, showReading, usualShared, withReading } from "./repo";
 import { APART_FROM, lightDoc, putDoc, wholeDoc } from "./content";
 import { normalizeRow } from "./normalizeRow";
+import { shows } from "./clashes";
 import { hashes, identical, joinRows, keepUnsaid, sameRow, type Hashes } from "./joinRows";
 import { packRow, TooLarge, unpackRow } from "./wire";
 import { BASE_COLLECTIONS, COLLECTIONS, MAX_BATCH, MAX_PAYLOAD, tablesIn, validItem, validNumber, type Change, type Collection, type Page, type Receipt, type Write, type SyncRequest } from "./syncProtocol";
@@ -145,7 +146,8 @@ async function pull(d: ReaderDB, send: Transport) {
             await queue(d, "notes", copy.id);
           }
         }
-        if (result.lost) conflicts++;
+        // Only what Recovery can show is announced as kept there.
+        if (result.lost && shows(table, result.lost === "mine" ? mine : row, joined)) conflicts++;
       } else if (previous) {
         joined = keepUnsaid(table, row, previous, raw);
         if (table === "notes") await keepRevision(d, table, previous, "edit");

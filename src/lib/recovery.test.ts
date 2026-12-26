@@ -4,7 +4,7 @@ import { db, openUserDB, setCurrentUser } from "./db";
 import { createFolder, getDoc, getNote, getSettings, listDocs, listFolders, listHighlights, listNotes, putHighlight, removeDoc, removeHighlight, saveDoc, saveNote, setSettings, updateDoc, type NewDoc } from "./repo";
 import { createRecoverySnapshot, keepRevision, listRevisions, migratePreviousLibrary, pickSnapshots, requestPersistentStorage, restoreRevision, restoreSnapshot, safetySnapshot, snapshotLibrary, snapshotProblem, startRecovery } from "./recovery";
 import { listTrash, restoreFromTrash } from "./trash";
-import { bringBack, keepAsNow, listClashes } from "./clashes";
+import { bringBack, keepAsNow, listClashes, shows } from "./clashes";
 import { addCard, addTask, removeCard, removeTask } from "./study";
 import { ReaderError } from "./types";
 
@@ -218,6 +218,26 @@ describe("a clash between devices", () => {
     await bringBack(clash.id, "note");
     expect(await db().highlights.get("h")).toMatchObject({ note: "My remark", color: "mint" });
     expect((await listClashes())[0].differs.map((x) => x.field)).toEqual(["color"]);
+  });
+
+  it("shows the words that were lost with a half-written explanation, and brings them back", async () => {
+    const row = (kind: string, data: object) => ({ id: "d:recall:", docId: "d", kind, key: "0-9", data, by: "", created: 1, updatedAt: 1, deleted: false });
+    for (const kind of ["recall-draft", "recall-note"]) {
+      await Promise.all([db().revisions.clear(), db().kept.clear()]);
+      await lose("kept", row(kind, { text: "Sleep files memories", start: 0 }));
+      await db().kept.put(row(kind, { text: "Something else", start: 0 }));
+      const [clash] = await listClashes();
+      expect(clash.differs).toEqual([{ field: "data", label: "What you wrote", value: "Sleep files memories" }]);
+      await bringBack(clash.id, "data");
+      expect((await db().kept.get("d:recall:"))?.data).toMatchObject({ text: "Sleep files memories" });
+    }
+  });
+
+  it("is only announced when there is something to show", () => {
+    const kept = (kind: string, key: string, data: unknown) => ({ kind, key, data });
+    expect(shows("kept", kept("learn", "state", { on: true }), kept("learn", "state", { on: false }))).toBe(false);
+    expect(shows("kept", kept("recall-draft", "0-9", { text: "" }), kept("recall-draft", "0-9", { text: "Mine" }))).toBe(false);
+    expect(shows("kept", kept("settings", "needs", ["a"]), kept("settings", "needs", ["b"]))).toBe(true);
   });
 
   const clashed = (table: "highlights" | "notes" | "cards", lost: any, won: any) => db().transaction("rw", db().revisions, () => keepRevision(db(), table, lost, "sync-conflict", Object.keys({ ...lost, ...won }).filter((k) => JSON.stringify(lost[k]) !== JSON.stringify(won[k]))));

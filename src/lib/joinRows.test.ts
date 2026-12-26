@@ -111,3 +111,45 @@ describe("joining what the server had, this device and the server", () => {
     expect(joinRows("docs", doc({ noAi: true }), theirs, { raw }).row.noAi).toBe(true);
   });
 });
+
+describe("rows kept as one value for two devices", () => {
+  const row = (kind: string, key: string, data: object, updatedAt = 1) => ({ id: `library:${kind}:${key}`, docId: "", kind, key, data, by: "", updatedAt });
+  const state = (o: object = {}, updatedAt = 1) => row("learn", "state", { on: true, since: 0, no: {}, offered: null, ...o }, updatedAt);
+  const join = (was: ReturnType<typeof row> | undefined, mine: ReturnType<typeof row>, theirs: ReturnType<typeof row>) =>
+    joinRows("kept", mine, theirs, { base: was && hashes("kept", was) });
+  /** As an older version noted what the server had: one hash for the whole of `data`. */
+  const oldBase = (was: ReturnType<typeof row>) => { const { data, ...rest } = was; return { ...hashes("kept", rest), data: hashes("kept", { kind: "other", data }).data }; };
+
+  it("leaves learning off when the other device only noted an offer", () => {
+    const off = state({ on: false }, 2), offered = state({ offered: { at: 9, id: "a", where: "home" } }, 3);
+    for (const was of [state(), undefined]) for (const [mine, theirs] of [[off, offered], [offered, off]]) {
+      const got = join(was, mine, theirs);
+      expect(got.row.data).toMatchObject({ on: false, offered: { at: 9 } });
+      expect(got.lost).toBeUndefined();
+    }
+  });
+
+  it("keeps every “No thanks”, but none from before “Forget”", () => {
+    const was = state({ no: { "time:x": 5 } });
+    expect(join(was, state({ no: { "time:x": 5, "mood:a": 20 } }), state({ no: { "time:x": 5, "aid:b": 30 } }, 2)).row.data).toMatchObject({ no: { "time:x": 5, "mood:a": 20, "aid:b": 30 } });
+    expect(join(was, state({ no: { "time:x": 5, "mood:a": 20 } }), state({ since: 10 }, 2)).row.data).toMatchObject({ since: 10, no: { "mood:a": 20 } });
+  });
+
+  it("adds both “less often” lists, and takes back what only one side took back", () => {
+    const less = (ids: string[], at = 1) => row("daily", "less", { ids }, at);
+    for (const was of [less([]), undefined]) expect((join(was, less(["a"], 2), less(["b"], 3)).row.data as { ids: string[] }).ids.sort()).toEqual(["a", "b"]);
+    expect(join(less(["a"]), less([]), less(["a"], 5)).row.data).toEqual({ ids: [] });
+  });
+
+  it("keeps the days of both, with everything that was shown", () => {
+    const month = (days: object, at = 1) => row("daily", "2026-11", { days }, at);
+    const got = join(month({}), month({ "2026-11-01": { ids: ["a", "b"], seen: ["a"] }, "2026-11-02": { ids: ["c"], seen: ["c"] } }, 2), month({ "2026-11-01": { ids: ["a", "x"], seen: ["x"] } }, 3));
+    expect(got.row.data).toEqual({ days: { "2026-11-01": { ids: ["a", "x"], seen: ["a", "x"] }, "2026-11-02": { ids: ["c"], seen: ["c"] } } });
+    expect(got.lost).toBeUndefined();
+  });
+
+  it("still knows which side left the row alone after an older version", () => {
+    const was = state({ on: false }), mine = state({ on: false }), theirs = state({ on: true }, 2);
+    expect(joinRows("kept", mine, theirs, { base: oldBase(was) }).row.data).toMatchObject({ on: true });
+  });
+});
