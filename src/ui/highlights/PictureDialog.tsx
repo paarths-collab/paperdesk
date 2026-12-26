@@ -45,7 +45,7 @@ export default function PictureDialog({ row, onClose }: { row: HlRow; onClose():
     const mark = getComputedStyle(el).getPropertyValue(`--sw-${canonColor(row.h.color)}`).trim() || ink;
     draw(el, { text: passageWords(row.h), title, author, shape, long, font: FONT_STACKS[face], bg, ink, mark });
     const ctx = el.getContext("2d");
-    setLongText(!!ctx && isLong(row.h.text, shape, measureWith(ctx, FONT_STACKS[face])));
+    setLongText(!!ctx && isLong(passageWords(row.h), shape, measureWith(ctx, FONT_STACKS[face])));
   }, [row, title, author, shape, long, face, page, ready]);
 
   const done = ready === face && author !== null;
@@ -65,7 +65,7 @@ export default function PictureDialog({ row, onClose }: { row: HlRow; onClose():
       <button type="button" className={`btn${canShare ? "" : " primary"}`} disabled={!done} onClick={() => void give(false)}><Icon name="download" />Download</button>
       {canShare && <button type="button" className="btn primary" disabled={!done} onClick={() => void give(true)}><Icon name="share" />Share</button>}
     </>}>
-      <canvas ref={canvas} className="pic-view" role="img" aria-label={`A picture of: ${row.h.text.slice(0, 200)}${title ? `, from ${title}` : ""}`} />
+      <canvas ref={canvas} className="pic-view" role="img" aria-label={`A picture of: ${passageWords(row.h).slice(0, 200)}${title ? `, from ${title}` : ""}`} />
       <div className="pic-choices">
         <div className="seg" role="group" aria-label="Shape">
           {(["square", "tall"] as const).map((s) => <button key={s} type="button" aria-pressed={shape === s} onClick={() => setShape(s)}>{s === "square" ? "Square" : "Tall"}</button>)}

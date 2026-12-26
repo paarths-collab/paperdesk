@@ -1,5 +1,6 @@
 // Where the suggestions come from: the part or the highlights they are about, the sentences that read like advice
 // (advice.ts), and what the AI is asked and how its answer is tied back to the text.
+import { passageWords } from "../../lib/highlightWords";
 import type { AiRequest } from "../../lib/ai";
 import { textKey, type Spot } from "../../lib/once";
 import { findQuote } from "../../lib/quotes";
@@ -64,8 +65,8 @@ const MARKS_MOST = 10;
 /** What someone marked that reads like advice, or that they marked as something to do. */
 export function fromMarks(api: KitApi, list: readonly EngineHighlight[], actionable: (h: EngineHighlight) => boolean): Suggestion[] {
   const lang = unitsOf(api).lang;
-  const found = list.filter((h) => h._pos).map((h) => ({ h, score: actionable(h) ? 9 : Math.max(0, ...h.text.split(/(?<=[.!?।])\s+/).map((s) => adviceScore(s, lang))) })).filter((x) => x.score > 0);
-  return found.sort((a, b) => b.score - a.score).slice(0, MARKS_MOST).sort((a, b) => a.h._pos![0] - b.h._pos![0]).map(({ h }) => plain(h._pos![0], h._pos![1], h.text, h.id));
+  const found = list.filter((h) => h._pos).map((h) => ({ h, score: actionable(h) ? 9 : Math.max(0, ...passageWords(h).split(/(?<=[.!?।])\s+|\n+/).map((s) => adviceScore(s, lang))) })).filter((x) => x.score > 0);
+  return found.sort((a, b) => b.score - a.score).slice(0, MARKS_MOST).sort((a, b) => a.h._pos![0] - b.h._pos![0]).map(({ h }) => plain(h._pos![0], h._pos![1], passageWords(h), h.id));
 }
 
 /** What the words of a suggestion are when the person makes an action of it: tidied, and theirs to change. */
@@ -83,7 +84,7 @@ export interface Asking { ask: Omit<AiRequest, "task">; spot: Omit<Spot, "kind">
 /** The request about a part, or about the marked passages. Null when what may be sent doesn't cover it. */
 export function asking(ai: Pick<AiHelp, "context" | "mayReadAlong">, docId: string, api: KitApi, of: Range | readonly EngineHighlight[]): Asking | null {
   if (!("start" in of)) {
-    const marked = of.map((h) => h.text).join("\n\n").slice(0, MARKED_MAX);
+    const marked = of.map(passageWords).join("\n\n").slice(0, MARKED_MAX);
     if (!marked.trim()) return null;
     // Words someone marked are words they picked: they go along even when only a selection may.
     return { ask: { prompt: MARKED_PROMPT, context: ai.context({ text: "", passage: { text: marked } }) }, spot: { docId, key: `marks:${textKey(marked)}` } };

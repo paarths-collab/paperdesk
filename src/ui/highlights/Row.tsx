@@ -31,7 +31,7 @@ export const Row = memo(function Row({ row, kind, picked, grouped, onPick, onAct
   return (
     <li className={`hl-row${picked ? " is-picked" : ""}`} style={{ "--q": cardColor(h.color) } as CSSProperties}>
       <label className="hl-pick">
-        <input type="checkbox" checked={picked} onChange={() => onPick(h.id)} aria-label={`Select: ${h.text.slice(0, 60)}`} />
+        <input type="checkbox" checked={picked} onChange={() => onPick(h.id)} aria-label={`Select: ${passageWords(h).slice(0, 60)}`} />
       </label>
       <div className="hl-body">
         <blockquote dir="auto" lang={otherLang(row.lang)}>{long && !all ? `${passageWords(h).slice(0, LONG).replace(/\s+\S*$/, "")}…` : passageWords(h)}</blockquote>
@@ -47,7 +47,7 @@ export const Row = memo(function Row({ row, kind, picked, grouped, onPick, onAct
             ) : <span lang={otherLang(row.lang)}>{title}</span>}
             {h.tags?.map((t) => <span key={t} className="note-tag">{t}</span>)}
           </p>
-          <Menu label={`More for “${h.text.slice(0, 40)}”`} className="btn ghost sm hl-dots" items={[
+          <Menu label={`More for “${passageWords(h).slice(0, 40)}”`} className="btn ghost sm hl-dots" items={[
             item("edit", h.note ? "Note and tags" : "Add a note or tags", "note"),
             item("kind", "Change what it is", "marker"),
             item("copy", "Copy", "copy"),
