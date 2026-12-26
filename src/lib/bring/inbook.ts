@@ -4,7 +4,7 @@ import { wholeDoc } from "../content";
 import { db } from "../db";
 import { sanitizeArticle } from "../extract/sanitize";
 import { startWork, type Progress } from "../import/steps";
-import { getDoc, listDocs, queue, stamp, write } from "../repo";
+import { docLocks, getDoc, getSettings, listDocs, queue, stamp, write } from "../repo";
 import { fold } from "../search";
 import { keep } from "../study";
 import type { Doc, Highlight } from "../types";
@@ -125,17 +125,25 @@ function breaksOf(body: HTMLElement): Set<number> {
   return out;
 }
 
-/** Of the items these highlights are in, those that are in Trash or not there at all. */
-async function gone(rows: Iterable<Highlight>): Promise<Set<string>> {
+/**
+ * Of the items these highlights are in, those in Trash, and those that aren't on this device (too long to sync, or
+ * still on the way). Nothing is ever removed from the table, so no row never means Trash.
+ */
+async function notHere(rows: Iterable<Highlight>): Promise<{ trashed: Set<string>; elsewhere: Set<string> }> {
   const ids = [...new Set(Array.from(rows, (h) => h.docId))];
   const docs = await db().docs.bulkGet(ids);
-  return new Set(ids.filter((_, i) => docs[i]?.deleted !== false));
+  return { trashed: new Set(ids.filter((_, i) => docs[i]?.deleted)), elsewhere: new Set(ids.filter((_, i) => !docs[i])) };
 }
 
 /** The words of an item's page. Call inside a transaction over MOVE_TABLES. */
 async function pageText(d: ReturnType<typeof db>, docId: string): Promise<string> {
   const row = await d.docs.get(docId);
   return row ? bodyText((await wholeDoc(d, row)).html) : "";
+}
+
+/** Whether putting this list's highlights into a book can hand them to AI: it is on, and the list is kept away. */
+export async function keptFromAi(docId: string): Promise<boolean> {
+  return (await getSettings()).ai.enabled && !!(await docLocks()).find((d) => d.id === docId)?.noAi;
 }
 
 /** Finds each quote in the book and moves its highlight there. Those not found stay in the highlights item. */
@@ -146,8 +154,8 @@ export async function putIntoBook(docId: string, bookId: string, onProgress?: (p
   const marks = inOrder(record.marks).filter((m) => m.hl && m.text);
   // Highlights the person still has in the list go across, and those whose book is in Trash by now. Those in a book
   // already show where one is.
-  const away = await gone(rows.values());
-  const waiting = marks.filter((m) => { const h = rows.get(m.hl!); return !!h && (h.docId === docId || away.has(h.docId)); });
+  const { trashed } = await notHere(rows.values());
+  const waiting = marks.filter((m) => { const h = rows.get(m.hl!); return !!h && (h.docId === docId || trashed.has(h.docId)); });
   const page = parsed(book.html), text = page.textContent ?? "";
   const body: Body = { folded: fold(text), breaks: breaksOf(page) };
   const work = startWork(onProgress);
@@ -205,9 +213,10 @@ async function outThere(docId: string, record: Brought): Promise<{ moved: Highli
 export interface InBook {
   /** A book they are in, when one is still in the library. */
   book?: Doc;
-  /** How many are in a book, and how many of those in one that is in Trash. */
+  /** How many are in a book, and how many of those in one that is in Trash, or in one that isn't on this device. */
   n: number;
   away: number;
+  elsewhere: number;
   /** How many are only in the list. */
   rest: number;
 }
@@ -219,16 +228,22 @@ export async function inBook(docId: string): Promise<InBook | null> {
   const { moved, copies, rest } = await outThere(docId, record);
   const out = [...moved, ...copies];
   if (!out.length) return null;
-  const away = await gone(out);
-  const here = out.find((h) => !away.has(h.docId));
-  return { book: here && (await getDoc(here.docId)), n: out.length, away: out.filter((h) => away.has(h.docId)).length, rest };
+  const { trashed, elsewhere } = await notHere(out);
+  const here = out.find((h) => !trashed.has(h.docId) && !elsewhere.has(h.docId));
+  const count = (ids: Set<string>) => out.filter((h) => ids.has(h.docId)).length;
+  return { book: here && (await getDoc(here.docId)), n: out.length, away: count(trashed), elsewhere: count(elsewhere), rest };
 }
 
-/** Takes them out of the book again: the moved ones go back to the list, old copies are removed. */
+/**
+ * Takes them out of the book again: the moved ones go back to the list, old copies are removed. Those in a book that
+ * isn't on this device stay in it.
+ */
 export async function takeOutOfBook(docId: string): Promise<void> {
   const record = await broughtOf(docId);
   if (!record) return;
-  const { moved, copies } = await outThere(docId, record);
+  const out = await outThere(docId, record);
+  const { elsewhere } = await notHere([...out.moved, ...out.copies]);
+  const [moved, copies] = [out.moved, out.copies].map((list) => list.filter((h) => !elsewhere.has(h.docId)));
   await write((d) => d.transaction("rw", MOVE_TABLES(d), async () => {
     const spot = spotsIn(await pageText(d, docId), record.marks, record.source);
     await moveHighlights(d, moved.map((h) => [h, spot(h.id)]), docId);
@@ -237,5 +252,5 @@ export async function takeOutOfBook(docId: string): Promise<void> {
       await queue(d, "highlights", h.id);
     }
   }));
-  await keep(docId, BRING, "", { ...record, into: undefined } satisfies Brought);
+  if (copies.length === out.copies.length) await keep(docId, BRING, "", { ...record, into: undefined } satisfies Brought);
 }

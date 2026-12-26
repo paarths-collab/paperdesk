@@ -278,6 +278,20 @@ describe("putting highlights into the book itself", () => {
     html: `<h2>Chapter 1</h2><p>Emma Woodhouse, handsome, clever, and <em>rich</em>, with a comfortable home.</p><p>Filler.</p><p>“${SECOND}”</p>`, text: "x", ...over,
   });
 
+  it("leaves highlights where they are when their book isn’t on this device, and doesn’t call it Trash", async () => {
+    const { docIds: [id] } = await bring(entry(10, FIRST) + entry(30, SECOND));
+    const first = await own();
+    await putIntoBook(id, first.id);
+    // Too long to sync, or not here yet: the highlights arrived and the book didn't.
+    await db().docs.delete(first.id);
+    expect(await inBook(id)).toMatchObject({ n: 2, away: 0, elsewhere: 2, rest: 0, book: undefined });
+    const other = await own({ sourceKey: "file:emma2" });
+    expect(await putIntoBook(id, other.id)).toMatchObject({ found: 0, of: 0 });
+    await takeOutOfBook(id);
+    expect((await listHighlights(first.id)).map((h) => h.docId)).toEqual([first.id, first.id]);
+    expect(await listHighlights(id)).toEqual([]);
+  });
+
   it("finds each quote in the book, keeps the rest, and can take them out again", async () => {
     const { docIds: [id] } = await bring(entry(10, FIRST) + entry(30, SECOND) + entry(50, "Words that are not in that edition at all."));
     const book = await own();

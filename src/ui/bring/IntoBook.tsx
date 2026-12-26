@@ -1,6 +1,6 @@
 // "Put the highlights into the book's text": offered when the book itself is in the library too, or chosen by hand.
 import { useEffect, useState } from "react";
-import { booksFor, inBook, ownBooks, putIntoBook, takeOutOfBook, type InBook, type Placed } from "../../lib/bring/inbook";
+import { booksFor, inBook, keptFromAi, ownBooks, putIntoBook, takeOutOfBook, type InBook, type Placed } from "../../lib/bring/inbook";
 import { broughtOf } from "../../lib/bring/save";
 import type { Doc } from "../../lib/types";
 import { hrefFor } from "../router";
@@ -16,13 +16,14 @@ export default function IntoBook({ docId, quiet }: { docId: string; quiet?: bool
   const [trouble, setTrouble] = useState("");
   const [byHand, setByHand] = useState(false);
   const [taking, setTaking] = useState(false);
+  const [guarded, setGuarded] = useState(false);
 
   useEffect(() => {
     let off = false;
     void (async () => {
       if (!(await broughtOf(docId))?.marks.some((m) => m.hl)) return;
-      const [fit, all, now] = [await booksFor(docId), await ownBooks(), await inBook(docId)];
-      if (!off) { setBooks({ fit, all }); setThere(now); setChoice(now?.book?.id ?? fit[0]?.id ?? ""); }
+      const [fit, all, now, away] = [await booksFor(docId), await ownBooks(), await inBook(docId), await keptFromAi(docId)];
+      if (!off) { setBooks({ fit, all }); setThere(now); setGuarded(away); setChoice(now?.book?.id ?? fit[0]?.id ?? ""); }
     })().catch(() => {});
     return () => { off = true; };
   }, [docId]);
@@ -50,30 +51,39 @@ export default function IntoBook({ docId, quiet }: { docId: string; quiet?: bool
 
   const shown = out?.book ?? there?.book;
   const yours = (n: number) => `${n.toLocaleString("en-GB")} of your highlights`;
+  const are = (n: number) => `${yours(n)} ${n === 1 ? "is" : "are"}`;
+  const here = there ? there.n - there.away - there.elsewhere : 0;
+  const movable = !there || there.rest + there.away > 0;
+  const elsewhere = !!there?.elsewhere && <p role="status">{are(there.elsewhere)} in a book that isn’t on this device.</p>;
+  const aiToo = guarded && book && !book.noAi && <p className="muted small">AI may then use them with the book.</p>;
   const takeButton = <button type="button" className="btn sm ghost" disabled={taking || !!step} onClick={takeOut}>Take them out again</button>;
 
   return (
     <section className="bring-into" aria-label="Put the highlights into the book’s text">
       {shown ? (
         <>
-          <p role="status">{!out ? `${yours(there!.n - there!.away)} ${there!.n - there!.away === 1 ? "is" : "are"} in “${shown.title}”.`
+          <p role="status">{!out ? `${are(here)} in “${shown.title}”.`
             : out.of ? `${out.found} of ${out.of} found in “${shown.title}”.${out.of > out.found ? " The rest stay here." : ""}` : "They are in the book already."}</p>
+          {elsewhere}
+          {!out && movable && aiToo}
           <div className="bring-acts">
             <a className="btn sm" href={hrefFor.read(shown.id)}>Open the book</a>
             {there && takeButton}
-            {!out && book && there!.rest + there!.away > 0 && <button type="button" className="btn sm ghost" disabled={!!step} onClick={() => void put()}>Look for the others</button>}
+            {!out && book && movable && <button type="button" className="btn sm ghost" disabled={!!step} onClick={() => void put()}>Look for the others</button>}
           </div>
         </>
       ) : (
         <>
-          {there && (
+          {!!there?.away && (
             <>
-              <p role="status">{yours(there.away)} {there.away === 1 ? "is" : "are"} in a book that is in Trash.</p>
+              <p role="status">{are(there.away)} in a book that is in Trash.</p>
               <div className="bring-acts">{takeButton}</div>
             </>
           )}
-          {books.all.length > 0 && <>
+          {elsewhere}
+          {movable && books.all.length > 0 && <>
           <p>{books.fit.length ? <>You have “{books.fit[0].title}” too.</> : "Which book are they from?"}</p>
+          {aiToo}
           <div className="bring-acts">
             {(books.fit.length !== 1) && (
               <select aria-label="Which book" value={choice} onChange={(e) => setChoice(e.target.value)}>
