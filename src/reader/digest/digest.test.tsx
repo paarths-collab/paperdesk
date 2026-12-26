@@ -205,6 +205,19 @@ describe("before reading", () => {
     await seen(() => expect(texts(".rx-group h3")).toContain("Sentences that say a lot"));
   });
 
+  it("says “Start reading” on a short text whose first screen is already a fair share of it", async () => {
+    await show();
+    await s!.act(() => s!.r.api!.goTo(0));
+    await s!.act(() => Object.defineProperty(s!.r.progress, "pct", { value: 0.1, configurable: true }));
+    await s!.run("overview");
+    expect(texts(".rx-foot button")[0]).toBe("Start reading");
+    await s!.close();
+    await show({ doc: { progress: 0.1 } });
+    await s!.act(() => Object.defineProperty(s!.r.progress, "pct", { value: 0.1, configurable: true }));
+    await s!.run("overview");
+    expect(texts(".rx-foot button")[0]).toBe("Continue reading");
+  });
+
   it("says more when asked, without spoilers, and keeps it", async () => {
     ai.data.mockResolvedValue({ data: { about: "A piece about attention.", points: ["Why minds wander."], good: "Anyone who reads.", minutes: 0 }, by: "Test" });
     await show({ doc: { genre: "Fiction" } });
