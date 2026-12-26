@@ -244,7 +244,7 @@ describe("from the extension to the library", () => {
     openPopup();
     const { key } = await save("later"), tab = world.list.at(-1)!;
     const el = await openTab();
-    expect(deps.extractArticle).toHaveBeenCalledWith(PAGE.html, PAGE.url);
+    expect(deps.extractArticle).toHaveBeenCalledWith(PAGE.html, PAGE.url, true);
     expect(vi.mocked(deps.saveDoc).mock.calls).toEqual([[expect.objectContaining({ url: PAGE.url, sourceKey: "url:news.example/story", folderId: "" })]]);
     expect(el.textContent).toContain("Saved");
     await vi.waitFor(() => expect(heard).toEqual([expect.objectContaining({ key, state: "saved", id: "new1" })]));
