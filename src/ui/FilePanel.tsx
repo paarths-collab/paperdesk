@@ -2,7 +2,6 @@
 // saved straight away. The work itself is in file-queue.ts, so it goes on when this screen is left.
 import { useEffect, useRef, useState } from "react";
 import { ENCODINGS } from "../lib/import/encodings";
-import { ACCEPT } from "./deps";
 import { FileList } from "./FileList";
 import { cancelOne, clearFiles, filesIn, NOTHING_THERE, onHanded, readOne, seeOne, takeFiles, takeIn, useQueue } from "./file-queue";
 import { Icon } from "./icons";
@@ -59,8 +58,8 @@ export function FilePanel({ folder, visible, onFiles }: { folder: string; visibl
         onDrop={(e) => { e.preventDefault(); setOver(false); void filesIn(e.dataTransfer).then((list) => (list.length ? take(list) : toast(NOTHING_THERE, true))); }}>
         <Icon name="upload" />
         <b>{more ? "Add more files" : <>Choose a file<span className="by-mouse"> or drop it here</span></>}</b>
-        <span className="muted">EPUB, PDF, Word, Markdown, text or web page. You can choose several.</span>
-        <input ref={picker} className="sr" type="file" multiple accept={ACCEPT}
+        <span className="muted">Books and documents: EPUB, PDF, Word, Kindle and more. You can choose several.</span>
+        <input ref={picker} className="sr" type="file" multiple
           onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; take(files); }} />
       </label>
       {/* Said once: the chapters go by too fast to be read out. The bar can be asked. */}

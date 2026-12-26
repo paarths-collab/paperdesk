@@ -34,20 +34,14 @@ describe("sniff", () => {
   });
 
   const refused: [string, () => File, string][] = [
-    ["PowerPoint", () => zipFile({ "[Content_Types].xml": "", "ppt/presentation.xml": "" }, "a.pptx"), "PowerPoint"],
     ["Excel", () => zipFile({ "[Content_Types].xml": "", "xl/workbook.xml": "" }, "a.xlsx"), "spreadsheet"],
-    ["OpenDocument", () => zipFile({ mimetype: "application/vnd.oasis.opendocument.text", "content.xml": "" }, "a.odt"), "OpenDocument"],
     ["Pages", () => zipFile({ "Index/Document.iwa": "x" }, "a.pages"), "Pages document"],
     ["comics", () => zipFile({ "01.jpg": "x", "02.jpg": "x" }, "a.cbz"), "set of pictures"],
     ["zip archives", () => zipFile({ "a.txt": "x", "b.pdf": "x" }, "a.zip"), "Unpack it first"],
     ["old Word", () => fileOf(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, 0xa1, 0xb1, 0x1a, 0xe1, 0, 0]), "a.doc"), "older Word file"],
     ["locked Word", () => fileOf(new Uint8Array([0xd0, 0xcf, 0x11, 0xe0, ...[..."EncryptedPackage"].flatMap((c) => [c.charCodeAt(0), 0])]), "a.docx"), "locked with a password"],
-    ["rich text", () => fileOf("{\\rtf1\\ansi Hello}", "a.rtf"), "rich text"],
-    ["Kindle", () => fileOf(new Uint8Array([...new Uint8Array(60), ...new TextEncoder().encode("BOOKMOBI"), 0, 0]), "a.azw3"), "Kindle"],
     ["Adobe tickets", () => fileOf('<?xml version="1.0"?>\n<fulfillmentToken fulfillmentType="buy" xmlns="http://ns.adobe.com/adept">…</fulfillmentToken>', "URLLink.acsm"), "only a ticket"],
     ["backups", () => fileOf('{\n  "app": "paperdesk",\n  "version": 1,\n  "docs": []}', "paperdesk.json"), "Backup and storage"],
-    ["FictionBook", () => fileOf('<?xml version="1.0"?><FictionBook xmlns="x"><body/></FictionBook>', "a.fb2"), "FictionBook"],
-    ["web archives", () => fileOf("From: <Saved>\nSnapshot-Content-Location: https://a.example\nMIME-Version: 1.0\nContent-Type: multipart/related;\n\n", "a.mhtml"), "saved web page"],
     ["pictures", () => fileOf(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10, 0]), "a.png"), "picture"],
     ["sound", () => fileOf("ID3x", "a.mp3", "audio/mpeg"), "sound or video"],
     ["programs", () => fileOf(new Uint8Array([0x7f, 0x45, 0x4c, 0x46, 0, 0, 0, 1, 2]), "a.bin"), "can’t open this kind"],

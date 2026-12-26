@@ -3,12 +3,10 @@
 import { pdfSourceKey, pdfToResult } from "../extract/pdf";
 import { ReaderError, type DocKind, type ExtractResult } from "../types";
 import type { Converted } from "./collect";
-import { startWork, type Progress } from "./steps";
+import type { Other } from "./sniff";
+import { startWork, type Progress, type Work } from "./steps";
 
 export { wasStopped, type Progress } from "./steps";
-
-/** For file pickers. Android and iOS show files greyed out unless their type or ending is named. */
-export const ACCEPT = ".epub,.pdf,.docx,.md,.markdown,.txt,.html,.htm,.xhtml,application/epub+zip,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/markdown,text/plain,text/html,application/xhtml+xml";
 
 export interface Imported {
   result: ExtractResult;
@@ -57,7 +55,17 @@ export const fileKey = (file: File): Promise<string> => reading(async () => {
 
 /** From this length on, a text is a book rather than an article (about two hours of reading). */
 const BOOK_WORDS = 25_000;
-const LABEL = { epub: "Book", docx: "Word", markdown: "Markdown", text: "Text", html: "Web page" };
+const LABEL = { epub: "Book", docx: "Word", markdown: "Markdown", text: "Text", html: "Web page", mobi: "Kindle", fb2: "FictionBook", rtf: "Rich text", odf: "OpenDocument", pptx: "Slides", mhtml: "Web page" };
+
+/** The reader of each of the other kinds, loaded when the first such file comes in. */
+const OTHER: Record<Other, (file: File, work: Work) => Promise<Converted | File>> = {
+  mobi: async (f, w) => (await import("./mobi")).readMobi(f, w),
+  fb2: async (f, w) => (await import("./fb2")).readFb2(f, w),
+  rtf: async (f, w) => (await import("./rtf")).readRtf(f, w),
+  odf: async (f, w) => (await import("./odt")).readOdf(f, w),
+  pptx: async (f, w) => (await import("./pptx")).readPptx(f, w),
+  mhtml: async (f, w) => (await import("./mhtml")).readMhtml(f, w),
+};
 
 async function convert(file: File, onProgress: ((p: Progress) => void) | undefined, signal: AbortSignal | undefined, encoding: string | undefined): Promise<Omit<Imported, "sourceKey">> {
   const work = startWork(onProgress, signal);
@@ -73,10 +81,16 @@ async function convert(file: File, onProgress: ((p: Progress) => void) | undefin
   if ("zip" in found) made = found.kind === "epub" ? await (await import("./epub")).epubToResult(found.zip, file, work) : await (await import("./docx")).docxToResult(found.zip, file, work);
   else if (found.kind === "markdown") made = await (await import("./markdown")).markdownToResult(found.text, file, work);
   else if (found.kind === "html") made = await (await import("./html")).htmlToResult(found.text, file, work);
-  else made = await (await import("./text")).textToItem(found.text, file, work);
+  else if (found.kind === "text") made = await (await import("./text")).textToItem(found.text, file, work);
+  else {
+    const read = await OTHER[found.kind](file, work);
+    // A Kindle print replica is a PDF in a wrapper.
+    if (read instanceof File) return convert(read, onProgress, signal, encoding);
+    made = read;
+  }
   if (!made.result.words) throw new ReaderError("no-article", "There are no words in this file that Paperdesk can read.");
-  const book = found.kind === "epub" || made.result.words > BOOK_WORDS;
-  return { ...made, encoding: "text" in found ? found.encoding : undefined, kind: book ? "book" : "article", kick: `${book ? "Book" : LABEL[found.kind]} · ${file.name}`, pages: 0, keepOriginal: found.kind === "epub" || (found.kind === "docx" && made.left > 0) };
+  const book = found.kind === "epub" || found.kind === "fb2" || found.kind === "mobi" || made.result.words > BOOK_WORDS;
+  return { ...made, encoding: "text" in found ? found.encoding : undefined, kind: book ? "book" : "article", kick: `${book ? "Book" : LABEL[found.kind]} · ${file.name}`, pages: 0, keepOriginal: found.kind === "epub" || made.left > 0 };
 }
 
 /**
