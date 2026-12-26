@@ -8,6 +8,7 @@ import { getFile } from "../lib/study";
 import { useLive } from "../lib/useLive";
 import { useAiHold } from "../lib/aiHold";
 import { Icon } from "./shared";
+import { backToOpener } from "../ui/focusTrap";
 import { hasPages } from "./pages/Original";
 
 export interface MenuItem { label: string; icon: string; run(): void }
@@ -37,7 +38,8 @@ export function ReaderMenu({ doc, groups, articleText, toast, onClose }: { doc: 
     if (e.key === "ArrowUp") { e.preventDefault(); all[(i - 1 + all.length) % all.length]?.focus(); }
     if (e.key === "Escape") { e.stopPropagation(); onClose(); }
   };
-  const pick = (fn: () => void) => () => { onClose(); fn(); };
+  // Back to ⋯ first, so that what opens next knows where to give the keyboard back to.
+  const pick = (fn: () => void) => () => { backToOpener(ref.current?.parentElement); onClose(); fn(); };
   const shown = groups.map((g) => g.filter((it) => !!it)).filter((g) => g.length);
   // Where the pages can be seen, the page on the web and the file are in that view, so this list stays short.
   const elsewhere = hasPages(doc.extractor);

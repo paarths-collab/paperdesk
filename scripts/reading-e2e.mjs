@@ -318,6 +318,16 @@ async function check() {
       await page.locator('article p').first().waitFor();
       await until(async () => assert.equal(await size(), larger));
     });
+    await step('the keyboard is seen on the reader’s buttons', async () => {
+      await go(`#/read/${item}`);
+      await page.locator('article p').first().waitFor();
+      const seen = [];
+      for (let i = 0; i < 3; i++) {
+        await page.keyboard.press('Tab');
+        seen.push(await page.evaluate(() => { const e = document.activeElement; return [e.getAttribute('aria-label') ?? e.textContent, getComputedStyle(e).outlineStyle]; }));
+      }
+      assert.deepEqual(seen.filter(([, ring]) => ring === 'none'), []);
+    });
     await step('listening marks the word being said', async () => {
       // (Without a voice, as here, the words are marked one by one at a steady pace.)
       await press('Listen');

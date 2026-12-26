@@ -141,6 +141,16 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
     },
   };
 
+  // Closed with the keyboard in it, it gives the keyboard back to what opened it (a button, or the ⋯ of the menu).
+  useEffect(() => {
+    if (!open) return;
+    const before = document.activeElement as HTMLElement | null;
+    return () => { setTimeout(() => {
+      const at = document.activeElement;
+      if (before?.isConnected && (!at || at === document.body || hostRef.current?.contains(at))) before.focus({ preventScroll: true });
+    }); };
+  }, [open]);
+
   const escape = () => {
     if (now.current.picker) { setPicker(null); return true; }
     const p = now.current.placement;
