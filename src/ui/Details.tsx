@@ -222,10 +222,10 @@ function Edit({ doc: d, done, back }: { doc: Doc; done: string; back: string }) 
     if (name !== d.title) { patch.title = name; patch.userSet!.title = true; }
     if (genre !== d.genre) { patch.genre = genre; patch.userSet!.genre = true; }
     if (String(list) !== String(d.tags)) { patch.tags = list; patch.userSet!.tags = true; }
-    if (author.trim() !== d.author) patch.author = author.trim();
-    if (published.trim() !== d.published) patch.published = published.trim();
-    if (summary.trim() !== d.summary) patch.summary = summary.trim();
-    if (cover !== d.leadImage) patch.leadImage = cover;
+    if (author.trim() !== d.author) { patch.author = author.trim(); patch.userSet!.author = true; }
+    if (published.trim() !== d.published) { patch.published = published.trim(); patch.userSet!.published = true; }
+    if (summary.trim() !== d.summary) { patch.summary = summary.trim(); patch.userSet!.summary = true; }
+    if (cover !== d.leadImage) { patch.leadImage = cover; patch.userSet!.leadImage = true; }
     if (away !== !!d.noAi) patch.noAi = away;
     setBusy(true); setError("");
     try {

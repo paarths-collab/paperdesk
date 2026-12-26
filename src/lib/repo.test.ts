@@ -273,3 +273,23 @@ describe("storage full", () => {
     expect(f).toHaveBeenCalledTimes(2);
   });
 });
+
+describe("an item added again", () => {
+  it("comes back kept away from AI, with the title, author, tags, summary and goal the person gave it", async () => {
+    const file = newDoc({ sourceKey: "file:abc", title: "letter-from-the-clinic", author: "", tags: ["memory"] });
+    const first = await saveDoc(file);
+    await updateDoc(first.id, { title: "My blood results", author: "Dr Rao", tags: ["health"], summary: "Mine.", noAi: true, goal: "Know the numbers", userSet: { title: true, author: true, tags: true, summary: true } });
+    await removeDoc(first.id);
+    const back = await saveDoc(file);
+    expect(back).toMatchObject({ id: first.id, title: "My blood results", author: "Dr Rao", tags: ["health"], summary: "Mine.", noAi: true, goal: "Know the numbers", deleted: false });
+    expect(back.userSet).toEqual({ title: true, author: true, tags: true, summary: true });
+  });
+
+  it("takes what this save sets anew, and what was never set by hand from the file", async () => {
+    const first = await saveDoc(newDoc({ sourceKey: "file:abc" }));
+    await updateDoc(first.id, { title: "Old name", userSet: { title: true } });
+    await removeDoc(first.id);
+    const back = await saveDoc(newDoc({ sourceKey: "file:abc", title: "New name", author: "B", userSet: { title: true } }));
+    expect(back).toMatchObject({ title: "New name", author: "B", noAi: false });
+  });
+});

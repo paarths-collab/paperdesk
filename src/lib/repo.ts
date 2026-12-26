@@ -290,6 +290,19 @@ export async function findBySource(sourceKey: string): Promise<Doc | undefined> 
   return rows.filter((d) => !d.deleted).sort((a, b) => b.addedAt - a.addedAt)[0];
 }
 
+/** What the person had set for an item that is saved again: it comes back with it, unless this save sets it anew. */
+function chosenBefore(old: Doc, input: NewDoc): Partial<Doc> {
+  const marks = Object.keys(old.userSet ?? {}) as (keyof Doc["userSet"])[];
+  const own = marks.filter((k) => old.userSet[k] && !input.userSet?.[k]);
+  return {
+    ...unknown(old, normalizeDoc({}), ["goal", "lang", "apart"]),
+    ...Object.fromEntries(own.map((k) => [k, old[k]])),
+    userSet: { ...input.userSet, ...Object.fromEntries(own.map((k) => [k, true])) },
+    noAi: old.noAi || input.noAi,
+    ...(old.goal !== undefined && input.goal === undefined ? { goal: old.goal } : {}),
+  };
+}
+
 /**
  * Saves a new item. If a removed item has the same sourceKey it comes back with the same id (so its
  * highlights, progress and place come back too). With an id that already exists, that item's content is
@@ -307,6 +320,7 @@ export function saveDoc(input: NewDoc): Promise<Doc> {
       const now = Date.now();
       const doc = normalizeDoc({
         ...input,
+        ...(old ? chosenBefore(old, input) : {}),
         id: old?.id || input.id || crypto.randomUUID(),
         // A revived item goes back to its old folder unless this save picks one.
         folderId: input.folderId ?? old?.folderId ?? "",
