@@ -86,9 +86,10 @@ export function normalizeDoc(x: unknown): Doc {
     done: bool(d.done),
     updatedAt: num(d.updatedAt),
     deleted: bool(d.deleted),
-    noAi: d.noAi === true,
   };
-  Object.assign(doc, unknown(d, doc, ["goal", "lang", "apart"]));
+  // A row from before the lock existed says nothing of it, and an edit must not turn that into "switched off".
+  if (typeof d.noAi === "boolean") doc.noAi = d.noAi;
+  Object.assign(doc, unknown(d, doc, ["noAi", "goal", "lang", "apart"]));
   // The reading goal (Studio's goal card). Not in types.ts yet, so it rides along as an optional extra.
   if (typeof d.goal === "string") (doc as Doc & { goal?: string }).goal = d.goal;
   if (typeof d.lang === "string" && /^[A-Za-z]{2,3}(-[A-Za-z0-9]{1,8})*$/.test(d.lang)) doc.lang = d.lang;
@@ -127,8 +128,9 @@ export function normalizeHighlight(x: unknown): Highlight {
     deleted: bool(h.deleted),
   };
   if (typeof h.section === "string") out.section = h.section;
-  out.tags = Array.isArray(h.tags) ? [...new Set(h.tags.filter((t: unknown): t is string => typeof t === "string").map((t) => t.trim()).filter(Boolean))] as string[] : [];
-  return Object.assign(out, unknown(h, out, ["section"]));
+  // As with the lock: a row without tags stays without, until tags are given to it.
+  if (Array.isArray(h.tags)) out.tags = [...new Set(h.tags.filter((t: unknown): t is string => typeof t === "string").map((t) => t.trim()).filter(Boolean))] as string[];
+  return Object.assign(out, unknown(h, out, ["section", "tags"]));
 }
 
 export function normalizePosition(x: unknown): Position {
@@ -295,10 +297,11 @@ function chosenBefore(old: Doc, input: NewDoc): Partial<Doc> {
   const marks = Object.keys(old.userSet ?? {}) as (keyof Doc["userSet"])[];
   const own = marks.filter((k) => old.userSet[k] && !input.userSet?.[k]);
   return {
-    ...unknown(old, normalizeDoc({}), ["goal", "lang", "apart"]),
+    ...unknown(old, normalizeDoc({}), ["noAi", "goal", "lang", "apart"]),
     ...Object.fromEntries(own.map((k) => [k, old[k]])),
     userSet: { ...input.userSet, ...Object.fromEntries(own.map((k) => [k, true])) },
-    noAi: old.noAi || input.noAi,
+    // Left out only when neither says anything of it (see normalizeDoc).
+    ...(old.noAi === undefined && input.noAi === undefined ? {} : { noAi: !!(old.noAi || input.noAi) }),
     ...(old.goal !== undefined && input.goal === undefined ? { goal: old.goal } : {}),
   };
 }
@@ -311,19 +314,22 @@ function chosenBefore(old: Doc, input: NewDoc): Partial<Doc> {
  */
 export function saveDoc(input: NewDoc): Promise<Doc> {
   return write((d) =>
-    d.transaction("rw", [d.docs, d.contents, d.outbox, d.meta], async () => {
+    d.transaction("rw", [d.docs, d.folders, d.contents, d.outbox, d.meta], async () => {
       let old: Doc | undefined = input.id ? await d.docs.get(input.id) : undefined;
       if (!old && input.sourceKey) {
         const gone = (await d.docs.where("sourceKey").equals(input.sourceKey).toArray()).filter((x) => x.deleted);
         old = gone.sort((a, b) => b.updatedAt - a.updatedAt)[0];
       }
       const now = Date.now();
+      // A removed item that is added again without a folder picked goes back to its own, if that is still there.
+      const folderId = old?.deleted
+        ? input.folderId || ((await d.folders.get(old.folderId))?.deleted === false ? old.folderId : "")
+        : input.folderId ?? old?.folderId ?? "";
       const doc = normalizeDoc({
         ...input,
-        ...(old ? chosenBefore(old, input) : {}),
+        ...(old ? chosenBefore(old, input) : { noAi: !!input.noAi }),
         id: old?.id || input.id || crypto.randomUUID(),
-        // A revived item goes back to its old folder unless this save picks one.
-        folderId: input.folderId ?? old?.folderId ?? "",
+        folderId,
         addedAt: old && !old.deleted ? old.addedAt : now,
         openedAt: old?.openedAt ?? 0,
         progress: old?.progress ?? 0,
@@ -347,7 +353,9 @@ export function updateDoc(id: string, patch: Partial<Doc>): Promise<Doc> {
       if (!row || row.deleted) throw new Error("That item isn't in your library any more.");
       // Only a change to the text itself needs the whole text.
       const old = patch.html !== undefined || patch.text !== undefined ? await wholeDoc(d, row) : row;
-      const doc = normalizeDoc({ ...old, ...patch, id, apart: old.apart, updatedAt: stamp(old.updatedAt) });
+      // Taking the lock off is said as "false", so that the other devices hear of it.
+      const lock = "noAi" in patch ? { noAi: !!patch.noAi } : {};
+      const doc = normalizeDoc({ ...old, ...patch, ...lock, id, apart: old.apart, updatedAt: stamp(old.updatedAt) });
       await putDoc(d, doc);
       await queue(d, "docs", id);
       await bumpDocsRev(d);
@@ -511,7 +519,8 @@ export function putHighlight(h: Highlight): Promise<void> {
   return write((d) =>
     d.transaction("rw", d.highlights, d.outbox, async () => {
       const old = await d.highlights.get(h.id);
-      const row = normalizeHighlight({ ...h, created: h.created || old?.created || Date.now(), updatedAt: stamp(old?.updatedAt), deleted: false });
+      // A new highlight has a list of tags. One stored without stays without, unless this change brings some.
+      const row = normalizeHighlight({ ...h, tags: h.tags ?? (old ? old.tags : []), created: h.created || old?.created || Date.now(), updatedAt: stamp(old?.updatedAt), deleted: false });
       if (!row.id || !row.docId) throw new Error("A highlight needs an id and a docId.");
       await d.highlights.put(row);
       await queue(d, "highlights", row.id);

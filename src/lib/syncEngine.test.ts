@@ -429,6 +429,39 @@ it("leaves the lock and the tags alone when an older device sends a row without 
   await tablet.delete();
 });
 
+it("keeps the lock and the tags through the first edits on a device that was just updated", async () => {
+  const { updateDoc, putHighlight } = await import("./repo");
+  await together();
+  await change(mac, "docs", { noAi: true });
+  await change(mac, "highlights", { tags: ["exam"] });
+  await synchronize(mac, send);
+  await synchronize(phone, send);
+  // As the former version left them: the rows without the two fields, and nothing known of the server's but its revision.
+  const { noAi: _, ...doc } = (await phone.docs.get("d"))!;
+  const { tags: __, ...mark } = (await phone.highlights.get("h"))!;
+  await phone.docs.put(doc as never);
+  await phone.highlights.put(mark as never);
+  for (const k of ["sync:v1:row:docs:d", "sync:v1:row:highlights:h"]) await phone.meta.put({ key: k, value: { rev: ((await phone.meta.get(k))!.value as { rev: number }).rev } });
+  await on(phone, () => updateDoc("d", { done: true }));
+  // What the reader hands back has no list of tags either.
+  await on(phone, () => putHighlight({ ...mark, note: "Longer now" }));
+  await settle(phone, mac);
+  for (const d of [mac, phone]) {
+    expect(await d.docs.get("d")).toMatchObject({ done: true, noAi: true });
+    expect(await d.highlights.get("h")).toMatchObject({ note: "Longer now", tags: ["exam"] });
+  }
+});
+
+it("says nothing of a lock it was never told of, so an older row passed on can't take it off", async () => {
+  const { updateDoc } = await import("./repo");
+  const { noAi: _, ...old } = normalizeDoc(item({ noAi: false }));
+  await mac.docs.put(old as never); // as an older version uploads it
+  await synchronize(mac, send);
+  await synchronize(phone, send);
+  await on(phone, () => updateDoc("d", { done: true }));
+  expect((await phone.docs.get("d"))!).not.toHaveProperty("noAi");
+});
+
 it("keeps an item that is too long on its device, tries it again only when it changes, and syncs the rest", async () => {
   const bytes = new Uint8Array(3_600_000);
   for (let i = 0; i < bytes.length; i += 65536) crypto.getRandomValues(bytes.subarray(i, i + 65536));
