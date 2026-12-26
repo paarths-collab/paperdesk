@@ -605,7 +605,7 @@ export function markOpened(docId: string, at = Date.now()): Promise<void> {
 // Most settings belong to one device. What you decided about your reading (what the colours mean, your goal, how you
 // revise, what you find hard) and about what the AI may see goes with the library instead. Each of them has its own row
 // in the `kept` table, so a choice made on one device never takes back another one made elsewhere.
-const SHARED = ["meanings", "goal", "recall", "needs", "setupAt", "privacy"] as const;
+export const SHARED = ["meanings", "goal", "recall", "needs", "setupAt", "privacy"] as const;
 const sharedOf = (s: Settings) => ({ meanings: s.meanings, goal: s.goal, recall: s.recall, needs: s.needs, setupAt: s.setupAt, privacy: { share: s.ai.share, sort: s.ai.sort } });
 const sharedId = (key: string) => `library:settings:${key}`;
 /** What a shared setting is before anybody changes it. */
