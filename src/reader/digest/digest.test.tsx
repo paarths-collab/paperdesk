@@ -319,6 +319,35 @@ describe("the offer after a section", () => {
     expect(offer()).toBeUndefined();
   });
 
+  it("stays away after “Not today” to the question, also for the same section", async () => {
+    await sectionEnds();
+    await s!.act(() => s!.r.offer({ id: "quick-question", text: "One quick question?", actions: [{ label: "Not today", run: () => after.notToday.set() }] }));
+    // Refused before the next look.
+    await s!.press("Not today");
+    await seconds(20);
+    expect(offer()).toBeUndefined();
+    await s!.act(() => ends.forEach((e) => e(s!.api.sections()[2])));
+    await seconds(20);
+    expect(offer()).toBeUndefined();
+  });
+
+  it("keeps four minutes from the last one", async () => {
+    await sectionEnds();
+    const now = Date.now(), clock = vi.spyOn(Date, "now").mockReturnValue(now);
+    await seconds(12);
+    expect(offer()).toBe("Main points of “What attention does”?");
+    await s!.press("Show them");
+    await s!.press("Go on reading");
+    clock.mockReturnValue(now + 3 * 60_000);
+    await s!.act(() => ends.forEach((e) => e(s!.api.sections()[2])));
+    await seconds(20);
+    expect(offer()).toBeUndefined();
+    clock.mockReturnValue(now + 5 * 60_000);
+    await s!.act(() => ends.forEach((e) => e(s!.api.sections()[0])));
+    await seconds(20);
+    expect(offer()).toContain("Main points of");
+  });
+
   it("isn't made to someone who didn't ask to be questioned", async () => {
     await sectionEnds({ settings: { recall: { ...SETTINGS.recall, questions: false } } });
     expect(ends).toEqual([]);
