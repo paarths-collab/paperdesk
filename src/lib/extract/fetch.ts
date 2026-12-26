@@ -8,6 +8,9 @@ const CODES: ReaderErrorCode[] = ["blocked", "robots", "not-public", "not-html",
 const NO_SERVER = "Adding by link needs the Paperdesk server, and it isn’t reachable. Paste the article instead.";
 const OFFLINE = "You’re offline, so Paperdesk can’t open that link now. Try again when you’re connected, or paste the article instead.";
 
+/** The server gives up on a page after 16 s. Past this, it is the server that doesn't answer. */
+const PATIENCE_MS = 30_000;
+
 const isAbort = (e: unknown) => !!e && typeof e === "object" && (e as { name?: string }).name === "AbortError";
 
 /**
@@ -16,18 +19,27 @@ const isAbort = (e: unknown) => !!e && typeof e === "object" && (e as { name?: s
  */
 export async function fetchPage(url: string, opts: { signal?: AbortSignal } = {}): Promise<{ html: string; url: string }> {
   const target = parseWebUrl(url).href;
-  let res: Response;
+  // Our own stop, so that running out of time isn't taken for the person's "never mind".
+  const stop = new AbortController(), giveUp = () => stop.abort(opts.signal?.reason);
+  let late = false;
+  const timer = setTimeout(() => { late = true; stop.abort(); }, PATIENCE_MS);
+  opts.signal?.addEventListener("abort", giveUp);
+  let res: Response, j: unknown = null;
   try {
-    res = await apiFetch("/api/fetch?url=" + encodeURIComponent(target), { headers: { Accept: "application/json" }, signal: opts.signal });
-  } catch (e) {
-    if (isAbort(e)) throw e;
-    throw new ReaderError("no-server", isOnline() ? NO_SERVER : OFFLINE);
-  }
-  if (res.status === 404) throw new ReaderError("no-server", NO_SERVER);
-  let j: unknown = null;
-  try { j = await res.json(); } catch (e) {
-    if (isAbort(e)) throw e;
-    j = null;
+    try {
+      res = await apiFetch("/api/fetch?url=" + encodeURIComponent(target), { headers: { Accept: "application/json" }, signal: stop.signal });
+    } catch (e) {
+      if (isAbort(e) && !late) throw e;
+      throw new ReaderError("no-server", isOnline() ? NO_SERVER : OFFLINE);
+    }
+    if (res.status === 404) throw new ReaderError("no-server", NO_SERVER);
+    try { j = await res.json(); } catch (e) {
+      if (isAbort(e) && !late) throw e;
+      j = null;
+    }
+  } finally {
+    clearTimeout(timer);
+    opts.signal?.removeEventListener("abort", giveUp);
   }
   if (!j || typeof j !== "object") throw new ReaderError("no-server", NO_SERVER);
   const body = j as { html?: unknown; url?: unknown; error?: unknown; code?: unknown };
