@@ -47,6 +47,8 @@ const withId = <R extends { id?: string }>(r: R): R & { id: string } => ({ ...r,
 // ── Flashcards ──
 /** Live cards, soonest due first. */
 export const listCards = async (docId?: string): Promise<Card[]> => (await live("cards", docId)).sort((a, b) => a.due - b.due || a.created - b.created);
+/** Every live card, those of items in Trash too: for what was answered in the past. */
+export const allCards = async (): Promise<Card[]> => (await db().cards.toArray()).filter((c) => !c.deleted);
 export const cardsFor = async (highlightId: string): Promise<Card[]> => (await db().cards.where("highlightId").equals(highlightId).toArray()).filter((c) => !c.deleted);
 /** Cards to ask now, soonest due first. */
 export const dueCards = async (now = Date.now(), docId?: string): Promise<Card[]> => (await listCards(docId)).filter((c) => isDue(c, now));
@@ -70,7 +72,7 @@ export const undoGrade = (before: Card) => save("cards", [before]);
 /** Live actions: open ones first (by date, then newest), then what is done. */
 export const listTasks = async (docId?: string): Promise<Task[]> =>
   (await live("tasks", docId)).sort((a, b) => Number(a.done) - Number(b.done) || (a.due || Infinity) - (b.due || Infinity) || b.created - a.created);
-/** Every live action, those of items in Trash too: the Actions screen says where they were from. */
+/** Every live action, those of items in Trash too: what was done with them stays done. */
 export const allTasks = async (): Promise<Task[]> => (await db().tasks.toArray()).filter((t) => !t.deleted);
 export const addTask = async (t: Pick<Task, "text"> & Partial<Task>): Promise<Task> => (await save("tasks", [withId(t)]))[0];
 export const updateTask = async (id: string, patch: Partial<Task>): Promise<Task> => (await save("tasks", [{ ...patch, id }]))[0];

@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import type { Card, Session, Task } from "../../lib/types";
 import { byDay } from "../../lib/habit";
-import { sittings } from "../../lib/learn";
-import { calendar, came, dayOf, daysCsv, emptyOf, fading, following, nextDay, spanOf, stays, validDay, week, type Everything } from "./logic";
+import { questionsAlone, sittings } from "../../lib/learn";
+import { calendar, came, dayOf, daysCsv, daysToWait, emptyOf, fading, following, nextDay, spanOf, stays, validDay, week, type Everything } from "./logic";
 
 const local = (d: number, h = 12, month = 5) => new Date(2026, month, d, h).getTime();
 const NOW = local(15);
@@ -49,6 +49,41 @@ describe("the overview's numbers", () => {
     const w = week([session(local(15)), session(local(14), { kind: "listen" }), session(local(13), { kind: "recall" }), session(local(1))], NOW);
     expect(w).toMatchObject({ ms: 1_200_000, read: 600_000, listen: 600_000, active: 2 });
     expect(w.days.map((d) => d.day.slice(8))).toEqual(["09", "10", "11", "12", "13", "14", "15"]);
+  });
+  it("counts a day under a minute nowhere", () => {
+    const w = week([session(local(15)), session(local(12), { ms: 40_000 })], NOW);
+    expect(w).toMatchObject({ ms: 600_000, read: 600_000, active: 1 });
+    expect(w.days[3]).toMatchObject({ day: "2026-06-12", ms: 0, read: 0 });
+  });
+  it("counts the answers of a visit that was only questions, on the screen, the day and the file", () => {
+    const asked = session(local(15), { kind: "recall", ms: 90_000, words: 0, asked: 4, right: 4, from: 10, to: 900 });
+    const practice = session(local(15, 14), { kind: "recall", docId: "d", asked: 3, right: 1 });
+    const rows = [asked, practice];
+    expect(following(sittings(rows), NOW, questionsAlone(rows))).toMatchObject({ asked: 4, right: 4, answered: 0 });
+    const day = dayOf({ ...empty, sessions: rows }, "2026-06-15");
+    expect(day).toMatchObject({ asked: 4, right: 4, sittings: [], ms: 0 });
+    expect(emptyOf(day)).toBe(false);
+    expect(daysCsv({ ...empty, sessions: rows }).split("\r\n")[1]).toBe("2026-06-15,0,0,0,0,0,0,4,4,0,0,0,0,0,0");
+  });
+  it("counts a habit once a day, and a weekly one once a week, however many devices ticked it", () => {
+    const habit = (more: Partial<Task>): Task => ({ id: "t", docId: "", highlightId: "", text: "x", done: false, doneAt: 0, due: 0, repeat: "daily", remind: "", log: [], created: local(1), updatedAt: 1, deleted: false, ...more });
+    const tasks = [habit({ log: [local(10, 8), local(10, 9), local(11)] }), habit({ repeat: "weekly", log: [local(9), local(11)] })];
+    expect(came(tasks, [], [], NOW).habits).toBe(3);
+    const lines = daysCsv({ ...empty, tasks }).split("\r\n");
+    expect(lines.find((l) => l.startsWith("2026-06-10"))).toMatch(/,1$/);
+  });
+  it("says when a fading idea comes back, if Practice has nothing for it now", () => {
+    const missed = card({ step: -1, lapses: 1, due: local(16, 4), last: local(15, 9), history: [{ at: local(15, 9), grade: "again" }] });
+    expect(daysToWait([missed], "d", 20, NOW)).toBe(1);
+    expect(daysToWait([{ ...missed, due: local(18, 4) }], "d", 20, NOW)).toBe(3);
+    expect(daysToWait([{ ...missed, due: local(14, 4) }], "d", 20, NOW)).toBe(0);
+    // Due, but today's share is used up.
+    expect(daysToWait([{ ...missed, due: local(14, 4) }], "d", 1, NOW)).toBe(1);
+  });
+  it("keeps what was answered in the past, also for cards that can't be asked now", () => {
+    const answered = card({ history: [{ at: local(10), grade: "good" }] });
+    expect(stays([], NOW, [answered])).toMatchObject({ total: 0, answers: 1, remembered: 1 });
+    expect(dayOf({ ...empty, past: [answered] }, "2026-06-10")).toMatchObject({ answers: 1, remembered: 1 });
   });
   it("sorts the answers into eight weeks", () => {
     const f = following(sittings([session(local(15), { understood: 5, asked: 2, right: 1 }), session(local(5), { understood: 2 }), session(local(1, 12, 0), { understood: 5 })]), NOW);

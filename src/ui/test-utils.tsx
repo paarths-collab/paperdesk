@@ -135,7 +135,7 @@ export function makeDeps() {
 function studyDeps() {
   const none = () => vi.fn(async () => [] as unknown[]), saved = (id: string) => vi.fn(async (x: object) => ({ id, ...x })), changed = () => vi.fn(async (id: string, x: object) => ({ id, ...x })), gone = () => vi.fn(async (_id: string) => {});
   return {
-    listCards: none(), cardsFor: none(), dueCards: none(), addCards: vi.fn(async (cards: object[]) => cards.map((c, i) => ({ id: `card${i}`, ...c }))), addCard: saved("card0"), updateCard: changed(), removeCard: gone(),
+    listCards: none(), allCards: none(), cardsFor: none(), dueCards: none(), addCards: vi.fn(async (cards: object[]) => cards.map((c, i) => ({ id: `card${i}`, ...c }))), addCard: saved("card0"), updateCard: changed(), removeCard: gone(),
     gradeCard: vi.fn(async () => undefined as unknown), undoGrade: vi.fn(async (c: object) => [c]),
     listTasks: none(), addTask: saved("task0"), updateTask: changed(), removeTask: gone(),
     listSessions: none(), saveSession: saved("session0"), removeSession: gone(),

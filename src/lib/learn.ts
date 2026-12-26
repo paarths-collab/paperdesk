@@ -33,12 +33,21 @@ export interface Sitting {
 /** Rows of one item that lie this close belong to one visit (the same as record.ts). */
 const SAME_VISIT_MS = 30 * 60_000;
 
+/** A row of questions from the reader says where in the text it was; flashcard practice saves none (0 and 0). */
+const fromReader = (s: Session) => s.from !== 0 || s.to !== 0;
+
 /** Reading and listening, sitting by sitting, oldest first. Flashcard practice on its own is not a sitting. */
 export function sittings(sessions: readonly Session[]): Sitting[] {
-  const out: Sitting[] = [], last = new Map<string, Sitting>(), recalls: Session[] = [];
+  return sorted(sessions).out;
+}
+/** Questions answered about an item with no reading beside them (a Quick check a day later): answers, but no sitting. */
+export const questionsAlone = (sessions: readonly Session[]): Session[] => sorted(sessions).alone;
+
+function sorted(sessions: readonly Session[]): { out: Sitting[]; alone: Session[] } {
+  const out: Sitting[] = [], last = new Map<string, Sitting>(), recalls: Session[] = [], alone: Session[] = [];
   for (const s of [...sessions].sort((a, b) => a.start - b.start)) {
     if (s.deleted || !s.docId) continue;
-    if (s.kind === "recall") { recalls.push(s); continue; }
+    if (s.kind === "recall") { if (fromReader(s)) recalls.push(s); continue; }
     let v = last.get(s.docId);
     if (!v || s.start - v.end > SAME_VISIT_MS) {
       v = { docId: s.docId, start: s.start, end: s.end, ms: 0, words: 0, read: 0, listen: 0, modes: new Set(), mood: "", minutesSet: 0, asked: 0, right: 0, understood: 0 };
@@ -51,9 +60,9 @@ export function sittings(sessions: readonly Session[]): Sitting[] {
   // Questions answered in a window of their own belong to the sitting they came in; their time is not reading.
   for (const r of recalls) {
     const v = out.findLast((x) => x.docId === r.docId && r.start >= x.start - SAME_VISIT_MS && r.start <= x.end + SAME_VISIT_MS);
-    if (v) add(v, r);
+    if (v) add(v, r); else if (r.asked) alone.push(r);
   }
-  return out;
+  return { out, alone };
 }
 function add(v: Sitting, s: Session) {
   v.end = Math.max(v.end, s.end);

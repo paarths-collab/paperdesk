@@ -2,7 +2,7 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
-import { dayKey } from "../../lib/recall";
+import { dayKey, daysLater } from "../../lib/recall";
 import { useLive } from "../../lib/useLive";
 import { db } from "../../lib/db";
 import { getNote, removeNote, saveNote, newNote } from "../../lib/repo";
@@ -27,7 +27,7 @@ const sitting = (i: number) => {
   return saveSession({ id: `s${i}`, kind: "read", docId: "gone", start, end: start + 600_000, ms: 600_000, words: 2000, modes: i % 2 ? ["spotlight"] : [], understood: i % 2 ? 5 : 2 });
 };
 
-beforeEach(async () => { await Promise.all([db().sessions.clear(), db().kept.clear(), db().notes.clear(), db().cards.clear(), db().outbox.clear()]); });
+beforeEach(async () => { await Promise.all([db().sessions.clear(), db().kept.clear(), db().notes.clear(), db().cards.clear(), db().outbox.clear(), db().tasks.clear(), db().highlights.clear(), db().docs.clear()]); });
 
 describe("Insights", () => {
   it("says what will appear when there is nothing yet, without empty charts", async () => {
@@ -95,6 +95,63 @@ describe("Insights", () => {
     await until(() => expect(el.textContent).toContain("Saved to your notes"));
     expect((await getNote(note.id))?.text).toBe(`${note.title}\nAgain.`);
     expect(await db().notes.count()).toBe(1);
+  });
+
+  const answers = (over: object) => saveSession({ id: "q", kind: "recall", docId: "gone", start: Date.now() - 60_000, end: Date.now(), ms: 14_000, words: 0, from: 2238, to: 2634, asked: 4, right: 4, ...over });
+  it("shows the answers of a visit that was only questions, here and on the day", async () => {
+    await answers({});
+    let el = await show();
+    await until(() => expect(el.textContent).toContain("You answered 4 of 4 questions right."));
+    expect(el.textContent).toContain("Download as CSV");
+    el = await show(`#/insights?day=${today()}`);
+    await until(() => expect(el.textContent).toContain("Questions: 4 of 4 right."));
+    expect(el.textContent).not.toContain("Nothing that day");
+  });
+
+  it("says what was done with a day, listening as listening", async () => {
+    const start = Date.now() - 3_600_000;
+    await saveSession({ id: "l", kind: "listen", docId: "gone", start, end: start + 1_200_000, ms: 1_200_000, words: 2000 });
+    const el = await show(`#/insights?day=${dayKey(start)}`);
+    await until(() => expect(el.textContent).toContain("You listened for 20 minutes"));
+  });
+
+  it("counts remembered ideas and first right answers as two things", async () => {
+    const at = Date.now() - 3_600_000, history = [{ at, grade: "good" }];
+    for (let i = 0; i < 3; i++) await db().cards.put({ id: `c${i}`, kind: "basic", docId: "", highlightId: "", front: "q", back: "a", context: "", source: "me", step: i ? 0 : 3, due: at + 9 * DAY, last: at, reviews: 1, right: 1, lapses: 0, suspended: false, history, created: at, updatedAt: at, deleted: false } as never);
+    const el = await show();
+    await until(() => expect(el.textContent).toContain("1 idea remembered. 3 ideas answered right for the first time this month."));
+  });
+
+  it("offers practice only when there is a card to practise, and else says when", async () => {
+    const now = Date.now();
+    await db().cards.put({ id: "m", kind: "basic", docId: "", highlightId: "", front: "q", back: "a", context: "", source: "me", step: -1, due: daysLater(now, 1), last: now, reviews: 3, right: 2, lapses: 1, suspended: false, history: [{ at: now, grade: "again" }], created: now, updatedAt: now, deleted: false } as never);
+    const el = await show();
+    await until(() => expect(el.textContent).toContain("It comes back tomorrow."));
+    expect(el.textContent).not.toContain("Practise these");
+  });
+
+  it("doesn’t say nothing stands out after someone said no thanks", async () => {
+    for (let i = 0; i < 20; i++) await sitting(i);
+    const lib = await import("../../lib/learnState"), repo = await import("../../lib/repo");
+    await repo.setSettings({ modes: repo.DEFAULT_SETTINGS.modes });
+    let el = await show();
+    await until(() => expect(el.textContent).toContain("you followed more"));
+    await click([...el.querySelectorAll("button")].find((b) => b.textContent === "No thanks")!);
+    await until(async () => expect(Object.keys((await lib.learnState()).no)).toHaveLength(1));
+    el = await show();
+    await until(() => expect(el.textContent).toContain("Nothing else stands out. You said no thanks to one suggestion."));
+    expect(el.textContent).not.toContain("Nothing stands out yet");
+  });
+
+  it("takes the highlights of an item in Trash out, and keeps what was done", async () => {
+    const at = Date.now() - 60_000;
+    await db().docs.put({ id: "binned", title: "Old book", deleted: true, updatedAt: 1 } as never);
+    await db().meta.put({ key: "docsRev", value: Date.now() });
+    await db().highlights.put({ id: "h1", docId: "binned", text: "Gone with it", note: "", color: "yellow", created: at, updatedAt: at, deleted: false } as never);
+    await db().tasks.put({ id: "t1", docId: "binned", highlightId: "", text: "Finished long ago", done: true, doneAt: at, due: 0, repeat: "", remind: "", log: [], created: at, updatedAt: at, deleted: false });
+    const el = await show(`#/insights?day=${dayKey(at)}`);
+    await until(() => expect(el.textContent).toContain("Finished long ago"));
+    expect(el.textContent).not.toContain("Gone with it");
   });
 
   it("leaves a note that holds more than plain lines to the notes editor", async () => {
