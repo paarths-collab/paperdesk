@@ -92,11 +92,14 @@ export function Modes() {
 /** Says on the page which aids are on, for the styles: <html data-modes="guide ruler">. */
 function useModeNames(m: ReadingModes): void {
   const names = [m.guide !== "off" && "guide", m.spotlight && "spotlight", m.bionic && "bionic", m.ruler && "ruler", m.finger && "finger"].filter(Boolean).join(" ");
+  // Written in one go, and only when it changes. Taken off and put back, the whole page is styled and laid out twice
+  // (the ruler measures in between): seconds in a long book.
   useLayoutEffect(() => {
     const { dataset } = document.documentElement;
-    if (names) dataset.modes = names;
-    return () => { delete dataset.modes; };
+    if (!names) delete dataset.modes;
+    else if (dataset.modes !== names) dataset.modes = names;
   }, [names]);
+  useLayoutEffect(() => () => { delete document.documentElement.dataset.modes; }, []);
 }
 
 /** These do something themselves when they are tapped. */

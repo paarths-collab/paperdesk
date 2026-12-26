@@ -38,6 +38,18 @@ describe("the switches", () => {
     await s.run(id);
     expect([s.r.settings.modes[id], says(), html.dataset.modes]).toEqual([false, `${words} off`, undefined]);
   });
+  // Taken off and put back, the page is styled twice over: seconds in a long book.
+  it("write the aids that are on in one go, never taking them off in between", async () => {
+    await show({ bionic: true });
+    const seen: (string | null)[] = [], look = new MutationObserver((all) => all.forEach((m) => seen.push(m.oldValue)));
+    look.observe(html, { attributeFilter: ["data-modes"], attributeOldValue: true });
+    await s.run("ruler");
+    await s.run("spotlight");
+    look.disconnect();
+    expect(seen).toEqual(["bionic", "bionic ruler"]);
+    await s.close();
+    expect(html.dataset.modes).toBeUndefined();
+  });
   it("bring back the kind of dynamic highlighting used last, a sentence at first", async () => {
     await show();
     await s.run("guide");
