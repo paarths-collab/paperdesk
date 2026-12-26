@@ -10,6 +10,15 @@ export const SIZES: ScreenSize[] = ["phone", "middle", "wide"];
 export const SIZE_LABEL: Record<ScreenSize, string> = { phone: "Phone (under 640px)", middle: "Middle (640–1023px, e.g. iPad upright)", wide: "Wide (1024px and up)" };
 export const SIZE_SHORT: Record<ScreenSize, string> = { phone: "phone", middle: "middle", wide: "wide" };
 
+/**
+ * The width that decides the look and the screen size. A phone on its side is still a phone: with a finger on a
+ * small screen, its shorter side counts, so turning it changes the shape of the page and nothing else. (The
+ * screen's side, not the window's: an on-screen keyboard makes the window short.)
+ */
+export function deviceWidth(width = window.innerWidth): number {
+  const short = Math.min(window.screen?.width || width, window.screen?.height || width);
+  return short < 640 && window.matchMedia?.("(pointer: coarse)").matches ? Math.min(width, short) : width;
+}
 export const sizeFor = (width: number): ScreenSize => (width < 640 ? "phone" : width < 1024 ? "middle" : "wide");
 
 export const TAB_IDS: PanelTabId[] = ["notepad", "highlights", "ask", "search"];

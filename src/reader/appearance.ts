@@ -1,6 +1,7 @@
 // Appearance: puts the person's settings on <html> as data attributes and CSS variables, for the
 // reader views (Pocket, Studio) and the rest of the app. Ported from makeSettings()/apply() and
 // boot.js in the prototypes. Each view has page colours of its own for each mode.
+import { deviceWidth } from "./layouts";
 import { DEFAULT_COMFORT, mergeComfort } from "../lib/reading";
 import type { Settings } from "../lib/types";
 import { readyTypefaces } from "./typefaces";
@@ -113,7 +114,7 @@ export function applyAppearance(settings: Settings, view: View): void {
   html.dataset.mode = mode;
   html.dataset.modePref = settings.mode || "auto";
   html.dataset.theme = theme;
-  const look = view === "app" ? pickLook(settings.look, window.innerWidth) : view, font = fontFor(settings, look);
+  const look = view === "app" ? pickLook(settings.look, deviceWidth()) : view, font = fontFor(settings, look);
   if (view === "app") delete html.dataset.font;
   else html.dataset.font = font;
   readyTypefaces(look, font, view === "app");

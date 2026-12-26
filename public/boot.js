@@ -10,7 +10,12 @@
     try { s = obj(JSON.parse(localStorage.getItem("reader:appearance") || "{}")); } catch (e) {}
     var reading = /^#\/read\//.test(location.hash);
     var view = "app";
-    if (reading) view = s.look === "pocket" || s.look === "studio" ? s.look : (window.innerWidth < 640 ? "pocket" : "studio");
+    if (reading) {
+      // With a finger on a small screen the shorter side counts, so a phone on its side keeps its look (layouts.ts).
+      var short = Math.min((window.screen || {}).width || 9999, (window.screen || {}).height || 9999);
+      var narrow = window.innerWidth < 640 || (short < 640 && !!window.matchMedia && window.matchMedia("(pointer: coarse)").matches);
+      view = s.look === "pocket" || s.look === "studio" ? s.look : narrow ? "pocket" : "studio";
+    }
     var mode = s.mode === "light" || s.mode === "dark" || s.mode === "eyesafe" ? s.mode : "light";
     if (s.mode === "auto") {
       try { mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; } catch (e) {}
