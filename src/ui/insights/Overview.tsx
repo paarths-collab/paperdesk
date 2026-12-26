@@ -37,14 +37,15 @@ function ThisWeek({ w, goal }: { w: Week; goal: number }) {
 
 function followSaid(f: Following): string {
   if (!f.answered) return `You answered ${f.right} of ${many(f.asked, "question")} right.`;
-  if (!f.followed) return `Following all of it was hard in ${f.answered === 1 ? "the sitting" : `all ${f.answered} sittings`} you told us about.`;
+  // (Not “you told us”: a sitting's level may come from what was ticked off, or from what the AI compared.)
+  if (!f.followed) return `Following all of it was hard in ${f.answered === 1 ? "1 sitting" : `all ${f.answered} sittings`}.`;
   return `You followed most of it in ${f.followed} of ${many(f.answered, "sitting")}.`;
 }
 function Follow({ f }: { f: Following }) {
   const columns: Column[] = f.weeks.map((w) => ({
     key: w.from, label: dateShort(w.from).replace(" ", "\n"), value: w.answered ? `${w.followed}/${w.answered}` : "",
     parts: [{ n: w.followed, look: "solid" }, { n: w.answered - w.followed, look: "hollow" }],
-    says: `Week from ${dateShort(w.from)}: ${w.answered ? `followed most of it in ${w.followed} of ${many(w.answered, "sitting")}` : "no answers"}`,
+    says: `Week from ${dateShort(w.from)}: ${w.answered ? `followed most of it in ${w.followed} of ${many(w.answered, "sitting")}` : "nothing to go by"}`,
   }));
   const weeks = f.weeks.filter((w) => w.answered).length;
   return (
@@ -53,9 +54,9 @@ function Follow({ f }: { f: Following }) {
       <p className="in-say">{followSaid(f)}</p>
       {f.answered > 0 && f.asked > 0 && <p>Of {many(f.asked, "question")} after reading, you got {f.right} right.</p>}
       {weeks > 1 && <>
-        <Columns name="Sittings followed in each of the last eight weeks" columns={columns} most={Math.max(...f.weeks.map((w) => w.answered))} hint="The last eight weeks, as you rated them." />
+        <Columns name="Sittings followed in each of the last eight weeks" columns={columns} most={Math.max(...f.weeks.map((w) => w.answered))} hint="The last eight weeks." />
         <Key items={[["solid", "Followed most of it"], ["hollow", "Less than that"]]} />
-        <Numbers caption="Sittings followed in each of the last eight weeks" head={["Week from", "Followed", "Rated"]} rows={f.weeks.map((w) => [dateShort(w.from), w.followed, w.answered])} />
+        <Numbers caption="Sittings followed in each of the last eight weeks" head={["Week from", "Followed", "Out of"]} rows={f.weeks.map((w) => [dateShort(w.from), w.followed, w.answered])} />
       </>}
     </section>
   );

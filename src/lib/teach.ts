@@ -2,7 +2,7 @@
 // main point turns up in what they wrote (without AI), how much of it they had, and how their words are sent.
 import { keyTerms } from "./gist";
 import { fold } from "./search";
-import { words } from "./sentences";
+import { sentences, words } from "./sentences";
 
 const STARTS = ["This part is about", "The main point is", "It matters because"];
 const STARTS_HI = ["यह हिस्सा इस बारे में है कि", "मुख्य बात यह है कि", "यह इसलिए ज़रूरी है क्योंकि"];
@@ -24,13 +24,16 @@ function same(a: string, b: string): boolean {
   const short = Math.min(a.length, b.length), least = /\p{Script=Latin}/u.test(a) ? 4 : 3;
   return n >= least && n >= short * 0.7;
 }
-/** Do the words that carry this point turn up in what was said? A kind guess: the person judges, not the app. */
+/** Do words that carry this point turn up together, in one sentence of what was said? A guess: the person judges, not the app. */
 export function mentions(point: string, said: string, lang?: string): boolean {
   const want = [...new Set(keyTerms(point, 12, lang).flatMap((t) => t.split(/\s+/)).map(plain).filter(Boolean))];
   if (!want.length) return false;
-  const have = [...new Set(words(said, lang).map(([a, b]) => plain(said.slice(a, b))).filter(Boolean))];
-  const found = want.filter((w) => have.some((h) => same(w, h))).length;
-  return found >= Math.min(want.length, Math.max(2, Math.ceil(want.length * 0.35)));
+  const enough = Math.min(want.length, Math.max(2, Math.ceil(want.length * 0.35)));
+  // (A line of its own is a sentence too: dictated and typed words often have no full stops.)
+  return said.split("\n").some((line) => sentences(line, lang).some(([from, to]) => {
+    const one = line.slice(from, to), have = words(one, lang).map(([a, b]) => plain(one.slice(a, b))).filter(Boolean);
+    return want.filter((w) => have.some((h) => same(w, h))).length >= enough;
+  }));
 }
 
 /** How well someone followed, 1 to 5, from how many of the points they had. Undefined when there were none. */

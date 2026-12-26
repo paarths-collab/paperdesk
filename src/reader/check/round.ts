@@ -45,10 +45,13 @@ export function howItWent(r: Round): string {
 }
 /** What happens with the missed ones, and the full name of the button that takes that back ("" when there is nothing to take back). */
 export function whatComesBack(r: Round): { says: string; undo: string } {
-  const back = r.answers.filter((a) => a.back === "tomorrow").length, never = r.answers.filter((a) => a.back === "never").length, missed = missedIn(r).length;
+  const coming = r.answers.filter((a) => a.back === "tomorrow"), back = coming.length, never = r.answers.filter((a) => a.back === "never").length, missed = missedIn(r).length;
   // (A flashcard that was missed is asked again after ten minutes: recall.ts.)
   if (r.kind === "due") return { says: missed ? `The missed one${missed > 1 ? "s" : ""} will come back in a few minutes.` : "", undo: "" };
-  if (never) return { says: `All right, ${never > 1 ? "they" : "it"} won’t come back.`, undo: "" };
-  if (!back) return { says: "", undo: "" };
-  return { says: back > 1 ? `The ${back} missed ones will come back tomorrow.` : missed > 1 ? "One of them will come back tomorrow." : "The missed one will come back tomorrow.", undo: `Undo: don’t bring ${back > 1 ? "them" : "it"} back` };
+  if (!back) return { says: never ? `All right, ${never > 1 ? "they" : "it"} won’t come back.` : "", undo: "" };
+  // (A card that was there already and due by then has nothing to take back.)
+  const can = coming.filter((a) => a.undo).length;
+  const says = back === 1 ? (missed > 1 ? "One of them will come back tomorrow." : "The missed one will come back tomorrow.")
+    : back < missed ? `${back} of them will come back tomorrow.` : `The ${back} missed ones will come back tomorrow.`;
+  return { says, undo: can ? `Undo: don’t bring ${can > 1 ? "them" : "it"} back` : "" };
 }

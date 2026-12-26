@@ -56,6 +56,20 @@ describe("recoverable voice drafts", () => {
     vi.stubGlobal("MediaRecorder", class { static isTypeSupported() { return true; } constructor() { throw new Error("Unsupported codec"); } });
     await expect(startRecording("n", { onStopped: vi.fn(), onError: vi.fn() })).rejects.toThrow("Unsupported codec"); expect(stop).toHaveBeenCalledOnce();
   });
+  it("never sends a recording of an item that is kept away from AI, or was when that item is gone", async () => {
+    const send = vi.fn(async () => Response.json({ text: "words" })); vi.stubGlobal("fetch", send);
+    await db().docs.put({ id: "locked", noAi: true } as never);
+    for (const of of [{ docId: "locked" }, { docId: "removed", held: true }]) {
+      const draft = await saveAudioFile(file(), "", of);
+      await expect(transcribeDraft(draft.id)).rejects.toThrow("You keep this item away from AI");
+      expect(await db().dictations.get(draft.id)).toMatchObject({ ...of, text: "", error: "" });
+    }
+    expect(send).not.toHaveBeenCalled();
+    // The lock lifted, it goes like any other.
+    await db().docs.update("locked", { noAi: false });
+    const open = await saveAudioFile(file(), "", { docId: "locked", held: true });
+    expect((await transcribeDraft(open.id)).text).toBe("words");
+  });
   it("a double Retry makes one paid request and both callers get the result", async () => {
     const draft = await saveAudioFile(file(), "note");
     let release!: () => void; const gate = new Promise<void>((r) => { release = r; });

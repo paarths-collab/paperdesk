@@ -29,7 +29,11 @@ export function Sitting() {
   useKitEvent("word", sitting.onWord);
   useReaderEvent("answered", ({ right }) => { stay.asked++; if (right) stay.right++; });
   // From 1 up: 0 in a saved session means that nobody asked.
-  useReaderEvent("understood", ({ level }) => { stay.understood = Math.max(1, Math.min(5, Math.round(level))); void sitting.save(); });
+  useReaderEvent("understood", ({ level, own }) => {
+    if (stay.rated && !own) return;
+    stay.rated ||= own;
+    stay.understood = Math.max(1, Math.min(5, Math.round(level))); void sitting.save();
+  });
 
   // "Minutes left" in the reader goes by the person's own speed, once there is enough reading to know it.
   useEffect(() => {

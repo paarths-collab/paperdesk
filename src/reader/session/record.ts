@@ -45,6 +45,8 @@ export interface Stay {
   asked: number;
   right: number;
   understood: number;
+  /** They said it themselves, so nothing worked out from their answers takes its place. */
+  rated?: boolean;
   run: Run | null;
   /** The link that was already followed ("open it with a five-minute session"), so a new look doesn't start it again. */
   start: Start | null;

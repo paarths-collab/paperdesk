@@ -3,19 +3,25 @@
 // at the bottom of the page (Quick.tsx). Testing yourself is the strongest way to remember, so it is made short and
 // kind: try first, then look. With the text "due" the command asks those flashcards, with "questions" it begins there.
 // "teach" (explain it back) is the same window, begun at one's own words and worded for it.
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useLayoutEffect, useRef, useState } from "react";
 import { sectionHere } from "../passage";
 import { useCommand, useReader, type CommandArg } from "../reader";
 import { spotNow } from "./part";
 import { AfterSection } from "./Quick";
-import { keptDraft } from "./save";
 import type { Memory, Opening } from "./useCheck";
+import { keptDrafts } from "./save";
 import { useVoice } from "./voice";
 import { CheckWindow } from "./Window";
 
 export function Check() {
   const r = useReader(), voice = useVoice(), [opening, setOpening] = useState<Opening | null>(null), asked = useRef(new Set<number>());
-  const memory = useRef<Memory>({ visit: null, draft: null, back: null }), from = useRef<Element | null>(null);
+  const memory = useRef<Memory>({ visit: null, drafts: new Map(), reading: null, back: null }), from = useRef<Element | null>(null);
+
+  // What was being written when the app was closed is there again.
+  useLayoutEffect(() => {
+    const m = memory.current;
+    m.reading = keptDrafts(r.doc.id).then((drafts) => { m.drafts = drafts; }, () => {}).then(() => { m.reading = null; });
+  }, [r.doc.id]);
 
   const start = (arg: CommandArg, what: Opening["ask"]) => {
     const { api } = r;
@@ -31,9 +37,6 @@ export function Check() {
     r.setSheet("check");
     return true;
   };
-  // What was being written when the app was closed is there again.
-  useEffect(() => { keptDraft(r.doc.id).then((d) => { memory.current.draft ??= d; }, () => {}); }, [r.doc.id]);
-
   useCommand("check", (arg) => start(arg, arg.text === "due" || arg.text === "questions" ? arg.text : ""));
   useCommand("teach", (arg) => start(arg, "teach"));
   /** The window gives the focus back itself, but not after a trip to the text in between. */

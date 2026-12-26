@@ -33,9 +33,10 @@ export function VoiceNote() {
 
 function Note({ about: { anchor, id } }: { about: About }) {
   const r = useReader(), { doc, toast, panel, setSheet } = r, api = r.api!, [text, setText] = useState(""), [typing, setTyping] = useState(false);
-  const say = useSay((words) => setText((t) => join(t, words)), { lang: unitsOf(api).lang, hold: useAiHold(doc) });
   const done = useRef(false), now = useRef(text);
   now.current = text;
+  // (Also into `now`: the last words can arrive as the sheet is taken down, when nothing is drawn any more.)
+  const say = useSay((words) => { now.current = join(now.current, words); setText(now.current); }, { lang: unitsOf(api).lang, hold: useAiHold(doc), docId: doc.id });
 
   const save = () => {
     const said = now.current.trim();

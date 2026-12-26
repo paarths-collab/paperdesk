@@ -3,7 +3,7 @@
 // with AI the explanation is compared with the text (teach/), without it the main points follow. Window.tsx shows it.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Visit } from "../../lib/presets";
-import { hideGap } from "../../lib/recall";
+import { fillGap, hideGap } from "../../lib/recall";
 import { gradeCard, listCards, undoGrade, updateCard } from "../../lib/study";
 import { asWritten, levelOf } from "../../lib/teach";
 import { todays } from "../../ui/practice/sitting";
@@ -16,8 +16,8 @@ import { unitsOf } from "../units";
 import { cameUp, gapAsks, nothing, pointAsks, type Ask } from "./asks";
 import { choicesFor, type PartKind, type Spot } from "./part";
 import { askNow, isOver, missedIn, newRound, stepBack, withAnswer, without, type Answer, type Round } from "./round";
-import { comeBack, earlier, keepDraft, keepWords, type Attempt, type Draft, type Undo } from "./save";
-import { compare, type Compared } from "./teach/compare";
+import { comeBack, draftKey, draftsFor, earlier, keepDraft, keepWords, type Attempt, type Draft, type Drafts, type Undo } from "./save";
+import { compare, scoreOf, type Compared } from "./teach/compare";
 import { askFor, keptAsks, mayAsk } from "./written";
 
 /** What was asked for when the window opened. */
@@ -33,8 +33,10 @@ export interface Opening {
 export interface Memory {
   /** The visit whose mood has had its beginning already. */
   visit: Visit | null;
-  /** What someone was writing when the window was closed, and about which words. It is there again when they come back to those. */
-  draft: Draft | null;
+  /** Everything that is being written about this item, by its row. It is there also when saving it failed. */
+  drafts: Drafts;
+  /** Set while they are still being read. */
+  reading: Promise<void> | null;
   /** Goes back to the question from a passage, while there is one to go back to. */
   back: (() => void) | null;
 }
@@ -47,11 +49,17 @@ const QUESTIONS = 4, CARDS = 10;
 export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory }) {
   const r = useReader(), ai = useAiHelp(), { doc, toast, panel } = r, api = r.api!, { lang } = unitsOf(api);
   const [choices] = useState(() => choicesFor(r, spot));
-  const [was] = useState(() => { const d = memory.current.draft; return d && choices.some((c) => c.kind === d.kind && c.start < d.end && d.start < c.end) ? d : null; });
-  const [kind, setKind] = useState<PartKind | undefined>(was && open && !spot.picked ? was.kind : choices[0]?.kind);
+  /** What was being written, part by part. What they wrote last is what they were writing about. */
+  const restore = () => {
+    const found = draftsFor(memory.current.drafts, choices);
+    return { ...found, kind: (open && !spot.picked && found.latest) || choices[0]?.kind };
+  };
+  const [was] = useState(() => (memory.current.reading ? null : restore()));
+  const [kind, setKind] = useState<PartKind | undefined>(was ? was.kind : choices[0]?.kind);
   const part = useMemo(() => choices.find((c) => c.kind === kind)?.make() ?? null, [choices, kind]);
   const [step, setStep] = useState<Step>(""), [round, setRound] = useState<Round | null>(null);
-  const [mine, setMine] = useState<Partial<Record<PartKind, string>>>(was ? { [was.kind]: was.text } : {}); // what was written, for each part
+  const [mine, setMine] = useState<Partial<Record<PartKind, string>>>(was?.mine ?? {}); // what was written, for each part
+  const [ready, setReady] = useState(!!was); // the drafts have been read
   const [more, setMore] = useState(0); // flashcards that wait for another go
   const [note, setNote] = useState(""), [wanted, setWanted] = useState<"quiz" | "digest" | "teachback">("quiz");
   const [teaching, setTeaching] = useState(ask === "teach"), [compared, setCompared] = useState<Compared | null>(null);
@@ -59,8 +67,12 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
   const [brought, setBrought] = useState<{ says: string; n: number; undo: Undo[] } | null>(null); // missed ideas added as flashcards
   const [noted, setNoted] = useState(false);
   const task = useAiTask<Ask[]>(), judging = useAiTask<Compared>();
-  const before = useRef(nothing()), kept = useRef<typeof mine>({}), since = useRef(was?.since ?? Date.now());
-  const busy = useRef(false), told = useRef(0), live = useRef(round), rated = useRef<Round["asks"] | null>(null), typed = useRef(false);
+  const before = useRef(nothing()), kept = useRef<typeof mine>({});
+  const busy = useRef(false), told = useRef(0), live = useRef(round), rated = useRef<Round["asks"] | null>(null);
+  // For each part: what is in its field (also when the window is gone), since when, the row its draft is in, and whether it was changed here.
+  const said = useRef(mine), since = useRef(was?.since ?? {}), rows = useRef(was?.rows ?? {});
+  const typed = useRef(new Set<PartKind>()), gone = useRef(false);
+  const sinceOf = (k: PartKind) => (since.current[k] ??= Date.now());
   live.current = round;
   useLayoutEffect(() => { busy.current = false; }, [round]);
 
@@ -68,7 +80,8 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
   const tell = useRef(() => {});
   tell.current = () => {
     const answers = live.current?.answers ?? [];
-    for (const a of answers.slice(told.current)) r.emit("answered", { right: a.right, ...(part?.title && live.current?.kind !== "due" ? { section: part.title } : {}) });
+    // Points ticked off after explaining something back are not questions that were asked and got right.
+    if (!(teaching && live.current?.kind === "points")) for (const a of answers.slice(told.current)) r.emit("answered", { right: a.right, ...(part?.title && live.current?.kind !== "due" ? { section: part.title } : {}) });
     told.current = answers.length;
     // How well they followed comes only from what they ticked off themselves.
     const all = live.current;
@@ -85,29 +98,60 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
   const keepMine = () => {
     if (!part || !written || kept.current[part.kind] === written) return;
     kept.current[part.kind] = written;
-    keepWords(doc.id, part, written, since.current).catch(failed("keep what you wrote"));
+    keepWords(doc.id, part, written, sinceOf(part.kind)).catch(failed("keep what you wrote"));
   };
-  /** What is in the field and not yet looked at: it must be there again after closing, or after the app is gone. */
-  const draft = (): Draft | null => (part && written && (step === "words" || step === "writing") ? { kind: part.kind, start: part.start, end: part.end, text: written, since: since.current } : null);
+  /** Fills or empties one row. */
+  const put = (key: string, draft: Draft | null) => {
+    const { drafts } = memory.current;
+    drafts.delete(key); // (so that the latest stands at the end)
+    if (draft) drafts.set(key, draft);
+    keepDraft(doc.id, key, draft).catch(() => {});
+  };
+  /** It has been looked at: it isn't a draft any more. */
+  const finish = (k: PartKind) => {
+    typed.current.delete(k);
+    const row = rows.current[k];
+    if (row) put(row, null);
+    delete rows.current[k];
+  };
+  /** What is in a field and not yet looked at must be there again after closing, or after the app is gone. Only rows that this window read or wrote are touched. */
   const saveDraft = useRef(() => {});
-  saveDraft.current = () => { if (typed.current) keepDraft(doc.id, draft()).catch(() => {}); };
+  saveDraft.current = () => {
+    for (const k of [...typed.current]) {
+      const c = choices.find((x) => x.kind === k), text = said.current[k]?.trim(), old = rows.current[k];
+      if (!c || !text) { finish(k); continue; }
+      const key = draftKey(c);
+      put(key, { kind: k, start: c.start, end: c.end, text, since: sinceOf(k) });
+      if (old && old !== key) put(old, null); // (the part has grown since it was written: the words moved with it)
+      rows.current[k] = key;
+    }
+  };
   useEffect(() => {
     const t = setTimeout(() => saveDraft.current(), 500);
     return () => clearTimeout(t);
-  }, [written, step]);
+  }, [mine, kind]);
   useEffect(() => {
     const hidden = () => { if (document.visibilityState === "hidden") saveDraft.current(); };
     document.addEventListener("visibilitychange", hidden);
     return () => document.removeEventListener("visibilitychange", hidden);
   }, []);
   const leave = useRef(() => {});
-  leave.current = () => { tell.current(); keepMine(); saveDraft.current(); memory.current.draft = draft(); };
-  useLayoutEffect(() => () => leave.current(), []); // (while the other parts still listen, also when the item is closed)
+  leave.current = () => { tell.current(); keepMine(); saveDraft.current(); };
+  useLayoutEffect(() => { gone.current = false; return () => { leave.current(); gone.current = true; }; }, []); // (while the other parts still listen, also when the item is closed)
+
+  /** Into a part's field: what was typed, or what was said about that part. */
+  const write = (text: string | ((now: string) => string), k = kind) => {
+    if (!k) return;
+    said.current = { ...said.current, [k]: typeof text === "string" ? text : text(said.current[k] ?? "") };
+    typed.current.add(k);
+    setMine(said.current);
+    if (gone.current) saveDraft.current(); // the last words said, as the window closed
+  };
 
   /** Once an explanation has been counted, the count is kept with it, so that the next one can be compared. */
   useEffect(() => {
     if (!teaching || !over || !part || !written || round.kind !== "points") return;
-    keepWords(doc.id, part, written, since.current, { had: round.asks.length - missedIn(round).length, of: round.asks.length }).catch(() => {});
+    keepWords(doc.id, part, written, sinceOf(part.kind), { had: round.asks.length - missedIn(round).length, of: round.asks.length, by: "ticks" }).catch(() => {});
   }, [over, round?.answers]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const begin = (what: Round["kind"], asks: Ask[], onceMore = false) => {
@@ -130,8 +174,13 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
   // ── Questions ──
   /** These, and more from the text itself (without AI) when they are too few. */
   const fill = (some: Ask[]) => [...some, ...(some.length < QUESTIONS && part ? gapAsks(api, doc.id, part, before.current, QUESTIONS - some.length) : [])];
-  const gaps = (some: Ask[] = []) => begin("questions", fill(some));
-  const write = async (what: "quiz" | "digest") => {
+  /** The words are done with only when there is something to ask. Until then they are still the draft of their part. */
+  const quiz = (asks: Ask[]) => {
+    if (part && asks.length) finish(part.kind);
+    begin("questions", asks);
+  };
+  const gaps = (some: Ask[] = []) => quiz(fill(some));
+  const askAi = async (what: "quiz" | "digest") => {
     if (!part) return undefined;
     setWanted(what); setStep("writing");
     return task.run((signal) => askFor(what, ai, part, doc.id, lang, signal, what === "quiz" ? [...before.current.questions].map((front) => hideGap(front).split("\n- ")[0]) : []));
@@ -143,26 +192,27 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
     setNote("");
     const old = await keptAsks("quiz", part, doc.id, lang).catch(() => []), fresh = old.filter((q) => !before.current.questions.has(q.card.front));
     const ready = (fresh.length ? fresh : others ? [] : old).slice(0, QUESTIONS);
-    if (ready.length > 2 && !(others && mayAsk(ai, part))) return begin("questions", ready);
+    if (ready.length > 2 && !(others && mayAsk(ai, part))) return quiz(ready);
     if (!mayAsk(ai, part)) return gaps(ready);
-    const got = await write("quiz");
+    const got = await askAi("quiz");
     if (!got) return;
     if (!got.data.length) setNote("The AI’s questions didn’t fit the text, so these come from the text itself.");
-    if (got.data.length) begin("questions", got.data.slice(0, QUESTIONS)); else gaps(ready);
+    if (got.data.length) quiz(got.data.slice(0, QUESTIONS)); else gaps(ready);
   };
 
   // ── The main points ──
   const points = async () => {
     if (!part) return;
     keepMine();
+    finish(part.kind);
     task.reset(); judging.reset();
-    if (teaching) setLast(await earlier(doc.id, part, since.current).catch(() => null));
+    if (teaching) setLast(await earlier(doc.id, part, sinceOf(part.kind)).catch(() => null));
     const old = await keptAsks("digest", part, doc.id, lang).catch(() => []);
     setCompared(null); // only now: until here the window may still be showing what was compared
     begin("points", old.length ? old : pointAsks(api, doc.id, part, before.current));
   };
   const sumUp = async () => {
-    const there = live.current, got = await write("digest");
+    const there = live.current, got = await askAi("digest");
     if (!got) return;
     if (got.data.length) return begin("points", got.data);
     setNote("The AI’s points didn’t fit the text, so these are the text’s own.");
@@ -177,16 +227,15 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
     if (!aiCompares) return points();
     keepMine();
     setNote(""); setBrought(null); setNoted(false);
-    setLast(await earlier(doc.id, part, since.current).catch(() => null));
+    setLast(await earlier(doc.id, part, sinceOf(part.kind)).catch(() => null));
     setWanted("teachback"); setStep("writing");
     const got = await judging.run((signal) => compare(ai, part, doc.id, lang, written, signal));
     if (!got) return;
-    const { got: had, missing, mistaken } = got.data, of = had.length + missing.length + mistaken.length, section = part.title ? { section: part.title } : {};
-    had.forEach(() => r.emit("answered", { right: true, ...section }));
-    for (let i = had.length; i < of; i++) r.emit("answered", { right: false, ...section });
-    const level = levelOf(had.length, of);
+    // Only what was counted in full is told on: the AI's points are not questions anybody was asked.
+    const score = scoreOf(got.data), level = score && levelOf(score.had, score.of);
     if (level) r.emit("understood", { level });
-    keepWords(doc.id, part, written, since.current, { had: had.length, of }).catch(failed("keep what you wrote"));
+    if (score) keepWords(doc.id, part, written, sinceOf(part.kind), score).catch(failed("keep what you wrote"));
+    finish(part.kind);
     setCompared(got.data);
     setStep("compared");
   };
@@ -195,10 +244,9 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
   const again = () => {
     if (!kind) return;
     tell.current();
-    if (written) setLast({ text: written, ...(compared ? { had: compared.got.length, of: compared.got.length + compared.missing.length + compared.mistaken.length } : round ? { had: round.asks.length - missedIn(round).length, of: round.asks.length } : {}) });
-    since.current = Date.now(); kept.current = {};
-    typed.current = true;
-    setMine((m) => ({ ...m, [kind]: "" }));
+    if (written) setLast({ text: written, ...(compared ? scoreOf(compared) : round ? { had: round.asks.length - missedIn(round).length, of: round.asks.length, by: "ticks" as const } : {}) });
+    since.current[kind] = Date.now(); delete kept.current[kind];
+    write("");
     clear();
     setStep("words");
   };
@@ -207,12 +255,15 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
   /** What was missed comes back tomorrow, the same way as in a round. */
   const bring = () => save(async () => {
     const undo: Undo[] = [];
+    let there = 0;
     for (const { ask } of compared ? [...compared.missing, ...compared.mistaken] : []) {
       const back = await comeBack(doc.id, ask);
-      if (back) undo.push(back);
+      if (back?.undo) undo.push(back.undo);
+      else if (back) there++;
     }
     const n = undo.length;
-    setBrought({ undo, n, says: n > 1 ? `${n} flashcards. They come back tomorrow.` : n ? "One flashcard. It comes back tomorrow." : "You have these already, and paused them." });
+    setBrought({ undo, n, says: n > 1 ? `${n} flashcards. They come back tomorrow.` : n ? "One flashcard. It comes back tomorrow."
+      : there > 1 ? "You have these already. They come back tomorrow." : there ? "You have this one already. It comes back tomorrow." : "You have these already, and paused them." });
     busy.current = false;
     return undefined;
   });
@@ -246,7 +297,15 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
     if (!at) return undefined;
     const a: Answer = { right, tried: round.tried, undo: null };
     // When it can't be saved, the check goes on: only the card for tomorrow is missing.
-    if (!right) { a.undo = await comeBack(doc.id, at).catch((e) => { failed("keep it for tomorrow")(e); return null; }); if (a.undo) a.back = "tomorrow"; }
+    if (!right) {
+      const back = await comeBack(doc.id, at).catch((e) => { failed("keep it for tomorrow")(e); return null; });
+      if (back) {
+        // Two points can rest on one sentence and so share a card: what takes the first one's back takes this one's too.
+        const shared = round.answers.some((x, i) => x.undo && fillGap(round.asks[i].card.front) === fillGap(at.card.front));
+        a.undo = back.undo ?? (shared ? async () => {} : null);
+        a.back = "tomorrow";
+      }
+    }
     return withAnswer(round, a);
   });
   const grade = (g: Grade) => save(async () => {
@@ -268,19 +327,39 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
     await last.undo?.();
     return stepBack(round);
   });
-  /** Nothing comes back tomorrow after all. */
+  /** What this round let come back doesn't after all. A card that was coming by then anyway still does. */
   const dontBring = () => save(async () => {
     if (!round) return undefined;
     for (const a of round.answers) await (a.back ? a.undo?.() : undefined);
-    return { ...round, answers: round.answers.map((a) => (a.back ? { ...a, back: "never", undo: null } : a)) };
+    return { ...round, answers: round.answers.map((a) => (a.back && a.undo ? { ...a, back: "never", undo: null } : a)) };
   });
 
   const first = (k: PartKind): Step => (spot.fresh && k === "here" ? "fresh" : "words");
-  // Where it begins. The mood is looked at here, not when the command came: it is set in the same moment.
+  // The window was opened before the drafts had been read (a link that asks for it): they are put in when they come.
+  useEffect(() => {
+    if (ready) return;
+    let on = true;
+    void memory.current.reading?.then(() => {
+      if (!on) return;
+      const found = restore();
+      said.current = found.mine; since.current = found.since; rows.current = found.rows;
+      setMine(found.mine); setKind(found.kind); setReady(true);
+    });
+    return () => { on = false; };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  // What was said last time stands beside the empty field, not only after the next go.
   useEffect(() => {
     let on = true;
+    if (ready && teaching && step === "words" && part) void earlier(doc.id, part, sinceOf(part.kind)).then((found) => { if (on) setLast((now) => now ?? found); }, () => {});
+    return () => { on = false; };
+  }, [ready, teaching, step, part]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Where it begins. The mood is looked at here, not when the command came: it is set in the same moment.
+  useEffect(() => {
+    if (!ready) return;
+    let on = true;
     void (async () => {
-      const visit = r.visit, revising = open && visit?.preset.start === "recall" && memory.current.visit !== visit, start = kind ? (was?.kind === kind ? "words" : first(kind)) : "little";
+      const visit = r.visit, revising = open && visit?.preset.start === "recall" && memory.current.visit !== visit, start = kind ? (said.current[kind] ? "words" : first(kind)) : "little";
       if (ask === "due" || (revising && ask !== "teach")) {
         const list = await cards().catch(() => []);
         if (!on) return;
@@ -301,7 +380,7 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
       setStep(start);
     })();
     return () => { on = false; };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [ready]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Asks about another part: from the start. */
   const choose = (k: PartKind) => { tell.current(); keepMine(); task.reset(); clear(); setLast(null); setKind(k); setStep(first(k)); };
@@ -310,7 +389,7 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
     choices, part, step, round, over, note, more, lang, wanted, task: wanted === "teachback" ? judging : task,
     teaching, compared, last, brought, noted, sends, aiCompares, explain, again, teach, bring, unbring, keepInNotepad,
     mine: (kind && mine[kind]) ?? "",
-    write: (text: string | ((now: string) => string)) => { typed.current = true; if (kind) setMine((m) => ({ ...m, [kind]: typeof text === "string" ? text : text(m[kind] ?? "") })); },
+    write,
     mayAsk: !!part && mayAsk(ai, part), choose, points, sumUp, questions, gaps: () => gaps(), askCards, answer, grade, undo, dontBring,
     askMissed: () => { if (round) begin("due", round.answers.flatMap((a) => (!a.right && a.card ? [{ card: a.card, at: null }] : [])), true); },
     show: (tried?: string[]) => setRound((x) => x && { ...x, shown: true, tried: tried ?? x.tried }),

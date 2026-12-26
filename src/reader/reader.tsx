@@ -72,7 +72,7 @@ export interface ReaderEvents {
   /** A question about the text was answered. */
   answered: { right: boolean; section?: string };
   /** How well someone says they followed (0 not at all – 5 completely). */
-  understood: { level: number };
+  understood: { level: number; own?: boolean };
   /** Help was asked for: which kind ("focus", "confused"…). */
   helped: { kind: string };
   /** Open what a highlight was made into (after/). */

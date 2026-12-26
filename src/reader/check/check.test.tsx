@@ -67,6 +67,50 @@ describe("the three steps, without AI", () => {
     expect(ai.data).not.toHaveBeenCalled();
   });
 
+  it("offers to undo only what it can take back, when the same points are missed again", async () => {
+    await show(<Check />);
+    await s.run("check");
+    await press("Show me the main points");
+    await all("Missed it");
+    const made = await cards();
+    expect(made).toHaveLength(3);
+
+    // All there already: they come back, and there is nothing to undo.
+    await press("Close quick check");
+    await s.run("check");
+    await press("Show me the main points");
+    await all("Missed it");
+    expect(words(".ck-lead")).toBe("The 3 missed ones will come back tomorrow.");
+    expect(await cards()).toHaveLength(3);
+
+    // One card is gone, so it is made anew: Undo takes that one away and leaves the other two.
+    await study.removeCard(made[0].id);
+    await press("Close quick check");
+    await s.run("check");
+    await press("Show me the main points");
+    await all("Missed it");
+    expect(words(".ck-lead")).toBe("The 3 missed ones will come back tomorrow. Undo");
+    expect(await cards()).toHaveLength(3);
+    await press("Undo: don’t bring it back");
+    expect(words(".ck-lead")).toBe("2 of them will come back tomorrow.");
+    expect((await cards()).map((c) => c.id).sort()).toEqual(made.slice(1).map((c) => c.id).sort());
+  });
+
+  it("takes back the card that two points on one sentence share", async () => {
+    withAi();
+    const same = DIGEST.points[0];
+    ai.data.mockResolvedValue({ data: { ...DIGEST, points: [same, { ...same, text: "Said another way." }] }, by: "Test" });
+    await show(<Check />);
+    await s.run("check");
+    await press("Show me the main points");
+    await press("Let AI sum it up instead");
+    await all("Missed it");
+    expect(await cards()).toHaveLength(1);
+    await press("Undo: don’t bring them back");
+    expect(words(".ck-lead")).toBe("All right, they won’t come back.");
+    expect(await cards()).toEqual([]);
+  });
+
   it("takes a slip back, with the card it made", async () => {
     await show(<Check />);
     await s.run("check");
@@ -163,10 +207,10 @@ describe("the three steps, without AI", () => {
     await type(".ck-own", "Attention is a spotlight");
     await press("Ask me questions instead");
     expect((await notes()).sort()).toEqual(["Attention is a spotlight", "Testing yourself, and gaps"]);
-    // Once it was used, the next time begins with an empty field again.
+    // Once it was used, the next time begins with an empty field again. What was only left for another part is still being written.
     await key("Escape");
     await s.run("check");
-    expect(field()).toBe("");
+    expect(field()).toBe("Testing yourself, and gaps");
     await pick("all");
     expect(field()).toBe("");
     // It begins with what they were writing about, whatever that was.
@@ -370,6 +414,35 @@ describe("with AI", () => {
     await press("Ask me questions instead");
     await press("Go on without AI");
     expect(document.querySelector(".pc-gap")).toBeTruthy();
+  });
+
+  it("keeps the words in the field until there are questions, also when asking is stopped or fails", async () => {
+    withAi();
+    const open = async () => { await show(<Check />, { doc: { id: "asked-and-left" } }); await s.run("check"); await s.act(() => {}); };
+    const field = () => document.querySelector<HTMLTextAreaElement>(".ck-own")!.value;
+    const reopened = async () => {
+      await press("Close quick check");
+      await s.run("check");
+      expect(field()).toBe("Half written");
+      await s.close();
+      await open();
+      await seen(() => expect(field()).toBe("Half written"));
+    };
+    ai.data.mockImplementation((_: string, { signal }: AiRequest) => new Promise((_ok, no) => { signal!.addEventListener("abort", () => no(new DOMException("", "AbortError"))); }));
+    await open();
+    await type(".ck-own", "Half written");
+    await press("Ask me questions instead");
+    await press("Stop");
+    await reopened();
+    ai.data.mockRejectedValue(new AiError("network", "No connection."));
+    await press("Ask me questions instead");
+    await reopened();
+    // Once there is something to answer, they are done with.
+    await press("Ask me questions instead");
+    await press("Go on without AI");
+    await press("Close quick check");
+    await s.run("check");
+    expect(field()).toBe("");
   });
 
   it("sums the part up when it is asked to, with a card in the text’s own words", async () => {

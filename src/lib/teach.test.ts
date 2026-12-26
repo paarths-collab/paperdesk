@@ -13,6 +13,11 @@ describe("whether a point turns up in what someone said", () => {
     expect(mentions(point, "I don't know", "en")).toBe(false);
     expect(mentions(point, "", "en")).toBe(false);
   });
+  it("asks for them in one sentence, so that everyday words strewn about don’t count", () => {
+    const essay = "People who close the book and try to remember do better a week later than people who read the same page twice.";
+    expect(mentions(essay, "closing the book and trying to remember is better than reading a page twice", "en")).toBe(true);
+    expect(mentions(essay, "I forget a page in a week.\nMy book is closed. People say I should read.", "en")).toBe(false);
+  });
   it("works in Hindi", () => {
     expect(mentions("हर दिन थोड़ा पढ़ने से मन शांत रहता है।", "रोज़ पढ़ना अच्छा है क्योंकि इससे मन शांत होता है", "hi")).toBe(true);
     expect(mentions("हर दिन थोड़ा पढ़ने से मन शांत रहता है।", "चाय अच्छी होती है", "hi")).toBe(false);

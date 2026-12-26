@@ -6,10 +6,12 @@ import { begin, join, starters, tongueOf } from "../../../lib/teach";
 import { AiBy } from "../../../ui/AiTask";
 import { useReader } from "../../reader";
 import { Icon } from "../../shared";
-import { useSay } from "../../voiceNote/useSay";
 import type { Ask } from "../asks";
+import { useDictated } from "../dictated";
+import type { Score } from "../save";
 import { Foot, onDone, useTurn } from "../turn";
 import type { Check } from "../useCheck";
+import { saysNothing, scoreOf } from "./compare";
 import "./teach.css";
 
 /** An earlier explanation, folded away until it is wanted. */
@@ -20,10 +22,10 @@ export const Said = ({ name, text, lang, children }: { name: string; text: strin
     {children}
   </details>
 );
-/** How this go compares with the one before, when both were counted. */
-export function Progress({ c, had, of }: { c: Check; had: number; of: number }) {
+/** How this go compares with the one before, when both were counted, and in the same way. */
+export function Progress({ c, score }: { c: Check; score: Score | undefined }) {
   const last = c.last;
-  return last?.of && of ? <p className="ck-lead">Last time you had {last.had} of {last.of} points. This time {had} of {of}.</p> : null;
+  return score?.of && last?.of && last.by === score.by ? <p className="ck-lead">Last time you had {last.had} of {last.of} points. This time {score.had} of {score.of}.</p> : null;
 }
 
 /** “Keep my explanation”: into the item's notepad, in the person's own words and marked as theirs. */
@@ -39,7 +41,7 @@ export function KeepMine({ c }: { c: Check }) {
 export function Explain({ c }: { c: Check }) {
   const { doc } = useReader(), id = useId(), { box } = useTurn(c.part?.kind ?? "", false), field = useRef<HTMLTextAreaElement>(null), [empty, setEmpty] = useState(false);
   const tongue = tongueOf(c.lang, c.part?.text ?? "");
-  const say = useSay((words) => c.write((t) => join(t, words)), { lang: tongue, hold: useAiHold(doc) });
+  const say = useDictated(c, tongue, useAiHold(doc));
   const written = !!c.mine.trim();
   const go = () => {
     if (say.busy) return;
@@ -83,12 +85,13 @@ const See = ({ ask, onLook, about }: { ask: Ask; onLook(q: Ask): void; about: st
 
 /** What they got, what is missing, what the text says differently, and one question to think further. */
 export function Result({ c, onRead, onLook }: { c: Check; onRead(): void; onLook(q: Ask): void }) {
-  const { got, missing, mistaken, question, by } = c.compared!, { box } = useTurn("compared", false), gaps = missing.length + mistaken.length;
+  const { got, missing, mistaken, unproved, question, by } = c.compared!, { box } = useTurn("compared", false), gaps = missing.length + mistaken.length;
+  const nothing = saysNothing(c.compared!);
   return (
     <div className="ck-step tb-result" ref={box}>
-      <h2 data-ask tabIndex={-1}>{got.length ? "Here’s what you got" : "That’s a different take from the text."}</h2>
+      <h2 data-ask tabIndex={-1}>{got.length ? "Here’s what you got" : nothing ? "The AI couldn’t compare this." : "That’s a different take from the text."}</h2>
       {!!got.length && <ul className="tb-got">{got.map((g) => <li key={g}><Icon name="check" /><span dir="auto">{g}</span></li>)}</ul>}
-      <Progress c={c} had={got.length} of={got.length + gaps} />
+      <Progress c={c} score={scoreOf(c.compared!)} />
       {!!missing.length && (
         <section>
           <h3>You didn’t mention</h3>
@@ -107,12 +110,13 @@ export function Result({ c, onRead, onLook }: { c: Check; onRead(): void; onLook
           ))}</ul>
         </section>
       )}
-      {!gaps && !!got.length && <p className="ck-lead">Nothing important is missing.</p>}
+      {!gaps && !!got.length && !unproved && <p className="ck-lead">Nothing important is missing.</p>}
+      {!!unproved && !nothing && <p className="ck-lead">Some of what the AI said couldn’t be matched to the text, so it is left out.</p>}
       {!!gaps && (c.brought === null
         ? <button type="button" className="ck-link" onClick={() => void c.bring()}><Icon name="cards" />Add what I missed to my flashcards</button>
         : <p className="ck-lead tb-brought" role="status">{c.brought.says}{!!c.brought.n && <> <button type="button" className="ck-undo" aria-label="Undo: don’t add them" onClick={() => void c.unbring()}>Undo</button></>}</p>)}
       {question && <section><h3>Something to think about</h3><p dir="auto">{question}</p></section>}
-      {!got.length && <button type="button" className="ck-link" onClick={() => void c.points()}><Icon name="line" />Show me the main points</button>}
+      {(!got.length || !!unproved) && <button type="button" className="ck-link" onClick={() => void c.points()}><Icon name="line" />Show me the main points</button>}
       <div>
         <Said name="What you said" text={c.mine.trim()} lang={c.lang}><KeepMine c={c} /></Said>
         {c.last && <Said name="What you said last time" text={c.last.text} lang={c.lang} />}

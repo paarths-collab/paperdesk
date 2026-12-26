@@ -28,5 +28,4 @@
 .tb-said summary::-webkit-details-marker{display:none}
 .tb-said summary{list-style:none}
 
-.tb-hit{display:flex;align-items:center;gap:8px;margin:0;font-weight:600;color:var(--ink)}
-.tb-hit .i{width:20px;height:20px;color:var(--ok)}
+.tb-hit{margin:0;color:var(--muted)}
