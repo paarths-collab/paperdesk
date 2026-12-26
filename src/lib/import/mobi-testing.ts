@@ -6,7 +6,7 @@ const ascii = (s: string) => [...enc.encode(s)];
 const join = (list: (Uint8Array | number[])[]): Uint8Array<ArrayBuffer> => { const out = new Uint8Array(list.reduce((n, p) => n + p.length, 0)); let at = 0; for (const p of list) { out.set(p, at); at += p.length; } return out; };
 
 /** PalmDOC: literals, runs of them, a space before a letter, and copies from a little way back. */
-export function palmPack(b: Uint8Array): Uint8Array {
+export function palmPack(b: Uint8Array): Uint8Array<ArrayBuffer> {
   const out: number[] = [];
   for (let i = 0; i < b.length;) {
     let back = 0, length = 0;
@@ -25,7 +25,7 @@ export function palmPack(b: Uint8Array): Uint8Array {
 
 /** A code book in which every code is one byte: code c stands for the phrase 255 − c, which is c itself. Phrase for
  *  "~" is itself packed, so that unpacking has to go a level deeper. */
-export function huffRecords(): [huff: Uint8Array, cdic: Uint8Array] {
+export function huffRecords(): [huff: Uint8Array<ArrayBuffer>, cdic: Uint8Array<ArrayBuffer>] {
   const first = Array.from({ length: 256 }, () => u32((255 << 8) | 0x80 | 8)).flat();
   const huff = join([ascii("HUFF"), u32(24), u32(24), u32(24 + 1024), u32(0), u32(0), first, new Array(256).fill(0)]);
   const phrases = Array.from({ length: 256 }, (_, i) => { const byte = 255 - i; return byte === 0x7e ? { packed: true, data: ascii("and") } : { packed: false, data: [byte] }; });
@@ -50,7 +50,7 @@ export function palmDb(name: string, type: string, records: Uint8Array[]): Uint8
 const vwi = (n: number) => { const out = [n & 0x7f | 0x80]; for (n = Math.floor(n / 128); n; n = Math.floor(n / 128)) out.unshift(n & 0x7f); return out; };
 
 /** An index of rows whose every row has the same tags, each with `per` values. */
-export function indexRecords(tags: [tag: number, per: number][], rows: { name: string; values: number[] }[], words: string[] = []): Uint8Array[] {
+export function indexRecords(tags: [tag: number, per: number][], rows: { name: string; values: number[] }[], words: string[] = []): Uint8Array<ArrayBuffer>[] {
   const table = [...tags.flatMap(([tag, per], i) => [tag, per, 1 << i, 0]), 0, 0, 0, 1];
   const tagx = [...ascii("TAGX"), ...u32(12 + table.length), ...u32(1), ...table];
   const head = [...ascii("INDX"), ...u32(56), ...new Array(16).fill(0), ...u32(1), ...new Array(24).fill(0), ...u32(words.length ? 1 : 0)];
@@ -74,18 +74,18 @@ export interface MobiOptions {
   version?: number;
   latin?: boolean;
   exth?: [type: number, data: string | number][];
-  pictures?: Uint8Array[];
+  pictures?: Uint8Array<ArrayBuffer>[];
   title?: string;
   /** Extra records after the text, and header fields that point at them (by their offset in record 0). */
-  extra?: { field: number; records: Uint8Array[] }[];
+  extra?: { field: number; records: Uint8Array<ArrayBuffer>[] }[];
 }
 
 export function mobiBytes(o: MobiOptions): Uint8Array<ArrayBuffer> {
   const compression = o.compression ?? 2, text = o.latin ? Uint8Array.from(o.html, (c) => c.charCodeAt(0) & 255) : enc.encode(o.html);
-  const chunks: Uint8Array[] = [];
+  const chunks: Uint8Array<ArrayBuffer>[] = [];
   for (let i = 0; i < text.length; i += 4096) chunks.push(text.subarray(i, i + 4096));
   // Every text record ends in two extra bytes of a kind that isn't text (flags 2): their size is the last byte.
-  const records = chunks.map((c) => join([compression === 2 ? palmPack(c) : c, [0, 0x82]]));
+  const records: Uint8Array<ArrayBuffer>[] = chunks.map((c) => join([compression === 2 ? palmPack(c) : c, [0, 0x82]]));
   const exth = (o.exth ?? []).map(([type, data]) => { const d = typeof data === "number" ? u32(data) : ascii(data); return [...u32(type), ...u32(8 + d.length), ...d]; });
   const exthBlock = [...ascii("EXTH"), ...u32(12 + exth.flat().length), ...u32(exth.length), ...exth.flat()];
   const title = ascii(o.title ?? "A test book"), length = 0xf8 + 16;

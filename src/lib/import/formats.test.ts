@@ -8,7 +8,7 @@ import { fileOf, zipFile } from "./testing";
 
 const enc = new TextEncoder();
 /** A one-dot PNG, small enough to go inside an item. */
-const PNG = Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0));
+const PNG = new Uint8Array(Uint8Array.from(atob("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="), (c) => c.charCodeAt(0)));
 const read = (file: File) => importFile(file);
 const page = (html: string) => new DOMParser().parseFromString(html, "text/html").body;
 
