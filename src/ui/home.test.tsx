@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { act } from "react";
 vi.mock("./deps", async () => (await import("./test-utils")).makeDeps());
 import * as deps from "./deps";
+import { getSettings, setSettings } from "../lib/repo";
 import { Home } from "./Home";
 import { SETTINGS, cleanup, click, makeDoc, makeNote, render, submit, type } from "./test-utils";
 
@@ -238,6 +239,17 @@ it("has no microphone in the chat when AI is off", async () => {
   await click(el.querySelector(".hc-launch"));
   expect(el.querySelector(".hc-compose [aria-label='Dictate question']")).toBeNull();
   expect(el.querySelector(".hc-compose [aria-label='Upload audio']")).toBeNull();
+});
+
+it("says, with AI off, that the New note microphone only records", async () => {
+  const before = await getSettings();
+  await setSettings({ ai: { ...before.ai, enabled: false } });
+  const el = await render(<Home />);
+  await click(el.querySelector(".compose-trigger"));
+  const mic = el.querySelector<HTMLButtonElement>(".compose-bottom [aria-label^='Record only']")!;
+  expect(mic.title).toBe("Record only. AI is off, so it isn’t turned into text");
+  expect(el.querySelector(".compose-dialog")!.innerHTML).not.toContain("OpenAI");
+  await setSettings({ ai: before.ai });
 });
 
 it("sends nothing of the notepad of an item that is kept away and in Trash", async () => {
