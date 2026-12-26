@@ -8,7 +8,6 @@ import { wordsOf } from "../../lib/words";
 import type { AiHelp } from "../aiHelp";
 import type { KitApi } from "../kit";
 import type { Here } from "../passage";
-import { unitsOf } from "../units";
 
 /** The AI may turn out to be there a moment after a sheet opened. Later than this, nothing starts by itself any more. */
 export const SOON = 5000;
@@ -65,11 +64,21 @@ export const visualSpot = (docId: string, p: Here): Omit<Spot, "kind"> => ({ doc
 /** When all that was read doesn't fit: this many short pieces from before the last pages, and then those. */
 const EARLIER = 4, EARLY = 5_000, LATE = 30_000;
 type Recapper = Pick<AiHelp, "context"> & { share?: AiHelp["share"] };
+/** The beginning, places on the way and the last pages: together always short enough to go along whole. */
+function inPiecesOf(text: string): string {
+  // Where a paragraph begins, unless that is far back: then between two words.
+  const near = (at: number) => {
+    const line = text.lastIndexOf("\n", at) + 1;
+    return at - line < EARLY / 4 ? line : Math.max(line, text.lastIndexOf(" ", at) + 1);
+  };
+  const late = near(text.length - LATE), starts = Array.from({ length: EARLIER }, (_, i) => near(Math.round((late * i) / EARLIER)));
+  const spans = starts.map((from, i) => text.slice(from, Math.min(from + EARLY, starts[i + 1] ?? late)));
+  return [...spans, text.slice(late)].map((t) => t.trim()).filter(Boolean).join("\n[…]\n");
+}
 function readSoFarAsSent(ai: Recapper, upTo: number, api?: KitApi): AiContext[] {
-  if (!api || ai.share !== "all" || upTo <= LATE + EARLIER * EARLY || wordsOf(api.root, 0, upTo).length <= WHOLE_MAX) return ai.context({ at: upTo, upTo });
-  const units = unitsOf(api), paragraph = (o: number) => units.blockAt(o)?.start ?? o, late = paragraph(upTo - LATE);
-  const spans = Array.from({ length: EARLIER }, (_, i): [number, number] => { const from = paragraph(Math.round((late * i) / EARLIER)); return [from, Math.min(late, from + EARLY)]; });
-  const text = [...spans, [late, upTo] as const].map(([a, b]) => wordsOf(api.root, a, b)).join("\n[…]\n");
+  const read = api && ai.share === "all" ? wordsOf(api.root, 0, upTo) : "";
+  if (read.length <= WHOLE_MAX) return ai.context({ at: upTo, upTo });
+  const text = inPiecesOf(read);
   return ai.context({ text, at: text.length }).map((c) => (c.label === "Article" ? { ...c, label: "Pieces of everything read so far, in order" } : c));
 }
 export const recapAsk = (ai: Recapper, upTo: number, section: string, api?: KitApi): Ask =>

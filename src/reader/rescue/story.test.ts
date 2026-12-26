@@ -98,6 +98,20 @@ describe("what goes to the AI", () => {
     expect(c.text).not.toContain("The passage");
     expect(rest).toEqual([]);
   });
+  it("has the beginning and the last pages of a long recap, also when the paragraphs are very long", () => {
+    const line = (n: number) => `Line ${n}: the river had risen by this many fingers in the night and nobody slept.`, lines = Array.from({ length: 2000 }, (_, i) => line(i + 1));
+    for (const html of [lines.map((l) => `<p>${l}</p>`).join(""), `<p>${lines.join("<br>")}</p>`, `<p>${lines.join(" ")}</p>`]) {
+      show(html);
+      const [c, ...rest] = recapAsk({ ...help("all"), share: "all", context: (about) => articleContext("all", { title: "T", text: api.text(), ...about }) }, api.text().indexOf("Line 1801:"), "", api).context!;
+      expect(c.label).toBe("Pieces of everything read so far, in order");
+      expect(c.text).toMatch(/^Line 1:/);
+      expect(c.text).toContain("Line 1800:");
+      expect(c.text.split("\n[…]\n")).toHaveLength(5);
+      expect(c.text).not.toContain("Line 1801:");
+      expect(rest).toEqual([]);
+      api.destroy();
+    }
+  });
   it("stays short enough for one request", () => { for (const w of WAYS) expect(w.prompt.length).toBeLessThan(400); });
 });
 
