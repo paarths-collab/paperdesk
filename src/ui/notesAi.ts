@@ -153,14 +153,24 @@ export function restoreQuotes(md: string, cards: PMNode[]): { md: string; whole:
   return { md: out, whole: seen.length === cards.length && new Set(seen).size === cards.length };
 }
 
-/** What a piece of a note holds, leaving aside what makes no difference (empty lines, how a link opens). */
+/** A line's words, each letter with its marks. Blanks at its ends, and whether a mark takes in a blank, lose nothing. */
+function lineShape(content: PMNode[]): string {
+  return content.map((c) => {
+    if (c.type !== "text") return c.type === "hardBreak" ? "\n" : shape(c);
+    const marks = (c.marks || []).map((m) => `\u0001${m.type}${m.attrs?.href ?? ""}`).sort().join("");
+    const code = c.marks?.some((m) => m.type === "code");
+    return [...(c.text || "")].map((ch) => (!code && (ch === " " || ch === "\t") ? " " : `${ch}${marks}\u0002`)).join("");
+  }).join("").replace(/^[ ]+|[ ]+$/gm, "");
+}
+
+/** What a piece of a note holds, leaving aside what makes no difference (empty lines, blanks at a line's ends, how a link opens). */
 function shape(n: PMNode): string {
-  if (n.type === "text") return `${n.text}${(n.marks || []).map((m) => `\u0001${m.type}${m.attrs?.href ?? ""}`).sort().join("")}\u0002`;
-  if (n.type === "paragraph" && !n.content?.length) return "";
+  const line = n.type === "paragraph" || n.type === "heading" ? lineShape(n.content || []) : null;
+  if (n.type === "paragraph" && !line) return "";
   const a = n.attrs || {};
   const attrs = [a.level, a.checked, a.start > 1 && a.start, a.language, a.colspan > 1 && a.colspan, a.rowspan > 1 && a.rowspan, a.colwidth,
     ...(n.type === "quoteCard" ? [a.text, a.note, a.title, a.docId, a.highlightId, a.color] : [])].map((v) => v || "");
-  return `(${n.type} ${attrs.join("|")} ${(n.content || []).map(shape).join("")})`;
+  return `(${n.type} ${attrs.join("|")} ${line ?? (n.content || []).map((c) => (c.type === "text" ? c.text : shape(c))).join("")})`;
 }
 /** Can this piece go to the AI as Markdown and come back the same? A replacement must not quietly lose anything. */
 export const faithful = (doc: PMNode): boolean => shape(doc) === shape(markdownToDoc(docToMarkdown(doc)));

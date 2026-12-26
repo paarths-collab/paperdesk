@@ -88,6 +88,20 @@ describe("notes AI requests", () => {
     expect(restoreQuotes("⟦quote 1⟧\n⟦quote 1⟧", cards).whole).toBe(false);
   });
 
+  it("counts blanks at a line's ends, or just inside a mark, as nothing lost", () => {
+    const t = (text: string, mark?: string) => ({ type: "text", text, ...(mark ? { marks: [{ type: mark }] } : {}) });
+    const p = (...content: object[]) => ({ type: "paragraph", content });
+    const holds = (...content: object[]) => faithful({ type: "doc", content } as never);
+    expect(holds(p(t("I like reeding. ")), p(t("It is slow.")))).toBe(true);
+    expect(holds(p(t("First")), p(t(" Second.")))).toBe(true);
+    expect(holds({ type: "bulletList", content: [{ type: "listItem", content: [p(t("one "))] }, { type: "listItem", content: [p(t("two"))] }] })).toBe(true);
+    expect(holds(p(t("a "), t("bold ", "bold"), t("b")))).toBe(true);
+    expect(holds(p(t("a"), t(" bold", "bold")))).toBe(true);
+    expect(holds({ type: "heading", attrs: { level: 2 }, content: [t("Head ")] })).toBe(true);
+    // A line break after a blank would still be lost.
+    expect(holds(p(t("a "), { type: "hardBreak" }, t("b")))).toBe(false);
+  });
+
   it("clips long material and says so", () => {
     expect(clip("abcdef", 3)).toBe("abc\n\n[…the rest was left out to keep this short]");
     expect(clip(" ab ", 3)).toBe("ab");
