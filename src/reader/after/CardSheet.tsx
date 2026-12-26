@@ -25,7 +25,7 @@ const PASSAGE_MAX = 20_000;
 function useIdeas({ p }: Subject) {
   const r = useReader(), ai = useAiHelp(), task = useAiTask<Sides[]>();
   const ask = (fresh?: boolean) => task.run(async (signal) => {
-    const passage = p.text.slice(0, PASSAGE_MAX), near = r.api && p.about ? textAround(r.api, p) : "";
+    const passage = p.text.slice(0, PASSAGE_MAX), near = r.api && p.about ? textAround(r.api, p, ai.readTo(p.start + p.text.length)) : "";
     const out = await askOnce("cards", { docId: r.doc.id, kind: "card-ideas", key: `${p.start}-${textKey(passage)}` }, {
       prompt: "Make 3 flashcards about the selected passage only, each about a different idea in it. The rest of the text is there to understand the passage.",
       context: ai.context({ text: near, at: near.length / 2, passage: { text: passage, section: p.section } }), signal,

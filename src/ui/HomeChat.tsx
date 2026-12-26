@@ -5,8 +5,8 @@ import type { Doc, Note } from "../lib/types";
 import { docToText, markdownToDoc, titleFromText } from "../lib/notesMarkdown";
 import { Answer } from "./Answer";
 import { ChatInput, useChatOptions } from "./ChatInput";
-import { askAi, getDoc, newNote, saveNote, useAiSettings } from "./deps";
-import { articleContext, KEPT_AWAY } from "../lib/aiContext";
+import { askAi, getDoc, getSettings, newNote, saveNote, useAiSettings } from "./deps";
+import { articleContext, savedReading, KEPT_AWAY } from "../lib/aiContext";
 import { Icon } from "./icons";
 import { aiProblem } from "./notesAi";
 import { toast } from "./toast";
@@ -117,11 +117,12 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
     ]);
     try {
       // Only the start of a long book is in the list: the rest is read from the library.
-      const text = item ? ("apart" in item && item.apart ? (await getDoc(item.id))?.text : item.text) || "" : "";
+      const full = item && "apart" in item && item.apart ? await getDoc(item.id) : item;
       const result = await askAi({
         task: source.startsWith("note:") ? "ask-note" : "ask", prompt: question, history,
-        context: !item ? [] : source.startsWith("note:") ? [{ label: "Note", title: sourceTitle, text: text.slice(0, 60000) }]
-          : articleContext(ai.share, { title: sourceTitle ?? "", text, at: "progress" in item ? Math.round(item.progress * text.length) : 0 }),
+        context: !full ? [] : source.startsWith("note:") ? [{ label: "Note", title: sourceTitle, text: (full.text || "").slice(0, 60000) }]
+          // The choice of what to send is read now, not taken from the screen, which may not have it yet.
+          : "progress" in full ? articleContext((await getSettings()).ai.share, { ...savedReading(full), title: sourceTitle ?? "" }) : [],
         ...options, web, signal: controller.signal,
       }, text => patch({ text }));
       patch({ result, text: result.text });
@@ -193,7 +194,7 @@ function ChatCard({ docs, notes, open, close }: Library & { open: boolean; close
           placeholder="Message Paperdesk AI…" busy={busy} stop={() => request.current?.abort()} web={web} toggleWeb={() => setWeb(!web)} />
         <small>{!ai.enabled ? <a href="#/settings?section=ai">Turn on AI in Settings</a> :
           !online ? OFFLINE_MESSAGE :
-          !ai.available ? <a href="#/settings?section=ai">Check OpenAI setup in Settings</a> :
+          !ai.available && !ai.unknown ? <a href="#/settings?section=ai">Check OpenAI setup in Settings</a> :
           !item ? "Only this conversation is sent to OpenAI."
           : source.startsWith("doc:") && ai.share === "passage" ? <>Your settings send only words you select while reading, so this article isn’t sent. <a href="#/settings?section=privacy">Change this</a></>
           : source.startsWith("doc:") && ai.share === "part" ? "Your chat and about two pages of this article are sent to OpenAI."

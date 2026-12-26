@@ -83,7 +83,7 @@ describe("what goes to the AI", () => {
       expect(near.text).toContain("Before it.");
       expect(near.text).not.toContain("After it");
       expect(near.text.length).toBeLessThan(8100);
-      expect(near.label).toBe("Part of the article");
+      expect(near.label).toMatch(/^Part of /);
       expect(rest).toEqual([]);
     }
   });

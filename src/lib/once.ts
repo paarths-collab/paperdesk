@@ -14,7 +14,7 @@ export function textKey(s: string): string {
   return `${s.length.toString(36)}${(h >>> 0).toString(36)}`;
 }
 
-export interface Known<T> { data: T; by: string; /** It was kept from an earlier time. */ kept: boolean }
+export interface Known<T> { data: T; by: string; /** It was kept from an earlier time. */ kept: boolean; /** It stopped at its length limit, so it wasn’t kept. */ cut?: true }
 /** Where an answer is kept: for which item, what kind, and which part of it (start with the part's offset, end with textKey of what was sent). */
 export interface Spot { docId: string; kind: string; key: string }
 
@@ -25,13 +25,13 @@ export async function known<T>({ docId, kind, key }: Spot, read: (v: unknown) =>
 }
 /** Has the person kept this item away from the AI? The screens ask as well; checked here again, so that it always holds. */
 const keptAway = async (docId: string) => { try { return !!docId && (await db().docs.get(docId))?.noAi === true; } catch { return false; } };
-async function once<T>(spot: Spot, read: (v: unknown) => T | undefined, make: () => Promise<{ data: T; by: string }>, fresh?: boolean): Promise<Known<T>> {
+async function once<T>(spot: Spot, read: (v: unknown) => T | undefined, make: () => Promise<{ data: T; by: string; cut?: true }>, fresh?: boolean): Promise<Known<T>> {
   const old = fresh ? undefined : await known(spot, read);
   if (old) return old;
   if (await keptAway(spot.docId)) throw new AiError("away", KEPT_AWAY);
   const made = await make();
-  // An answer that can't be kept (no room left) is still an answer.
-  await keep(spot.docId, spot.kind, spot.key, made.data, made.by).catch(() => {});
+  // Half an answer isn't kept, or it would be shown for good. One that can't be kept (no room left) is still an answer.
+  if (!made.cut) await keep(spot.docId, spot.kind, spot.key, made.data, made.by).catch(() => {});
   return { ...made, kept: false };
 }
 
@@ -43,4 +43,4 @@ export const askOnce = <K extends DataTask>(task: K, spot: Omit<Spot, "kind"> & 
 export const readText = (v: unknown) => (typeof v === "string" && v.trim() ? v : undefined);
 /** A written answer (an explanation, a recap), asked for once. `onText` follows a new one as it is written. */
 export const writeOnce = (task: AiTask, spot: Omit<Spot, "kind"> & { kind?: string }, req: Omit<AiRequest, "task">, onText?: (soFar: string) => void, fresh?: boolean): Promise<Known<string>> =>
-  once({ kind: task, ...spot }, readText, async () => { const r = await askAi({ ...req, task }, onText); return { data: r.text, by: r.modelName }; }, fresh);
+  once({ kind: task, ...spot }, readText, async () => { const r = await askAi({ ...req, task }, onText); return { data: r.text, by: r.modelName, ...(r.incomplete ? { cut: true as const } : {}) }; }, fresh);

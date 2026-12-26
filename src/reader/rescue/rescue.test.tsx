@@ -434,7 +434,7 @@ describe("The story so far", () => {
     await s!.press("Write me a recap");
     await answered();
     expect(sent()).toHaveLength(1);
-    expect(sent()[0]).toMatchObject({ label: "What has been read so far" });
+    expect(sent()[0]).toMatchObject({ label: expect.stringMatching(/^What has been read so far \(reader is \d+% in\)$/) });
     expect(sent()[0].text).toMatch(/what is remembered\.\s*$/);
     await s!.press("Go on reading");
     ai.settings = { ...ai.settings, available: false };
@@ -629,5 +629,43 @@ describe("Together with the rest of the reader", () => {
     expect(texts("blockquote")).toEqual(["a small area bright"]);
     await answered();
     expect(sent()[0].text).toBe("a small area bright");
+  });
+});
+
+describe("whole passages and whole answers", () => {
+  const ROWS = `<p>Who took part.</p><table><tbody><tr><th>Day</th><th>Readers</th></tr><tr><td>Day 1</td><td>25</td></tr><tr><td>Day 2</td><td>23</td></tr></tbody></table><p>The paragraph after it.</p>`;
+
+  it("explains the table someone is looking at, not the paragraph after it", async () => {
+    await show({ html: ROWS, at: "Day 1" });
+    await s!.run("explain");
+    await answered();
+    expect(sent()[0].text).toBe("Day | Readers\nDay 1 | 25\nDay 2 | 23");
+    expect(said()).toContain("The table");
+    await s!.press("Next paragraph");
+    expect(texts("blockquote")).toEqual(["The paragraph after it."]);
+    await s!.press("Previous paragraph");
+    expect(texts("blockquote")[0]).toContain("Day 1 | 25");
+    await s!.press("Previous paragraph");
+    expect(texts("blockquote")).toEqual(["Who took part."]);
+  });
+  it("sends the rest of the sentence when the words picked are below the line being read", async () => {
+    await show({ at: "Everyone" });
+    selectWords(s!.page, "a few ideas");
+    await s!.run("explain");
+    await answered();
+    expect(sent()[1].text).toContain("a long sentence can fill it.");
+    expect(sent()[1].text).not.toContain("Testing yourself");
+  });
+  it("says that an answer was cut short, doesn't keep it, and writes it again when asked", async () => {
+    ai.ask.mockResolvedValueOnce({ text: "Your eyes go on but", modelName: "Test", sources: [], incomplete: true });
+    await show({ at: "It holds only" });
+    await s!.run("explain");
+    await answered("Your eyes go on but");
+    expect(said()).toContain("This was cut short.");
+    expect(await listKept(s!.r.doc.id, "explain")).toEqual([]);
+    await s!.press("Write it again");
+    await answered("in simpler words");
+    expect(said()).not.toContain("This was cut short.");
+    expect(await listKept(s!.r.doc.id, "explain")).toHaveLength(1);
   });
 });

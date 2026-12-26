@@ -2,8 +2,8 @@
 // Everything the AI reads (selection, note, article, highlights) goes in `context` as quoted material;
 // the prompt itself only says what to do with it. Results are previews: nothing goes into a note until
 // the person accepts it.
-import { articleContext, type Share } from "../lib/aiContext";
-import type { Doc, Highlight } from "../lib/types";
+import { articleContext, savedReading, type Share } from "../lib/aiContext";
+import type { Highlight } from "../lib/types";
 
 export interface AiContextPart { label: string; title?: string; text: string }
 
@@ -89,8 +89,8 @@ export const AWAY_NOTE = "You keep this item away from AI, and its notepad with 
 export const ONLY_SELECTION = "Your settings send only words you select, so the article stays here. You can change that in Settings → AI and privacy.";
 
 /** The article a note belongs to, as much of it as may be sent; null when none of it may. */
-export function articleFor(share: Share, d: Pick<Doc, "title" | "text" | "progress" | "noAi"> | null | undefined): AiContextPart | null {
-  return d?.text.trim() ? articleContext(share, { title: d.title, text: d.text, at: Math.round((d.progress || 0) * d.text.length), noAi: d.noAi })[0] ?? null : null;
+export function articleFor(share: Share, d: Parameters<typeof savedReading>[0] | null | undefined): AiContextPart | null {
+  return d?.text.trim() ? articleContext(share, savedReading(d))[0] ?? null : null;
 }
 /** A note without its quotes from items that are kept away. */
 export function withoutQuotesFrom<T>(doc: T, away: ReadonlySet<string>): T {

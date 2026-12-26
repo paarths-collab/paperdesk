@@ -4,10 +4,11 @@ import type { CommandArg } from "../../lib/commands";
 import type { Place } from "../../lib/search";
 import type { Highlight } from "../../lib/types";
 import type { KitApi } from "../kit";
-import { linesOf } from "../lines";
+import { wordsOf } from "../../lib/words";
 import { justRead, lookingAt, passageHere, readSoFar, sectionHere, selected, type Here } from "../passage";
 import type { Reader } from "../reader";
 import { unitsOf, type Block } from "../units";
+import { PASSAGE_MAX } from "./ask";
 
 type Eyes = Pick<Reader, "api" | "attention">;
 export interface Moment {
@@ -28,9 +29,39 @@ function paragraphFrom({ blocks }: { blocks: Block[] }, from: Block): Block {
   return from;
 }
 
-/** A passage with its paragraphs on lines of their own (words selected in a table or a caption have none). */
-const passageOf = (api: KitApi, p: Here): Here => ({ ...p, text: linesOf(api, [[p.start, p.end]]).text.replace(/[^\S\n]+/g, " ").replace(/ ?\n ?/g, "\n").trim() || p.text });
+/** A passage as it is read: paragraphs, rows and lines on lines of their own, cells parted. */
+const passageOf = (api: KitApi, p: Here): Here => ({ ...p, text: wordsOf(api.root, p.start, p.end).trim() || p.text });
 const whole = (api: KitApi, b: Block): Here | null => { const p = passageHere({ api, attention: null }, { offset: b.start, end: b.end }); return p?.text ? passageOf(api, p) : null; };
+
+// ── Tables and code ──
+/** What units.ts makes no paragraphs of, so that help in one doesn't go to the paragraph after it. */
+const APART = "table, pre";
+const spanOf = (api: KitApi, el: Element): Place => { const start = api.offsetOf(el, 0); return [start, start + (el.textContent || "").length]; };
+const onScreen = (box: DOMRect | undefined) => !box?.height || (box.bottom > 0 && box.top < window.innerHeight);
+/** The rows of a table, or the lines of a piece of code: where each is, and whether it is in the window. */
+function rowsOf(api: KitApi, el: Element): { place: Place; seen(): boolean }[] {
+  if (el instanceof HTMLTableElement) return [...el.rows].map((row) => ({ place: spanOf(api, row), seen: () => onScreen(row.getBoundingClientRect()) }));
+  const [start] = spanOf(api, el);
+  return [...(el.textContent || "").matchAll(/[^\n]+/g)].map((m) => {
+    const place: Place = [start + m.index, start + m.index + m[0].length];
+    return { place, seen: () => onScreen(api.rangeAt(...place)?.getBoundingClientRect?.()) };
+  });
+}
+/** A table or a piece of code as a passage: all of it, or of the one in the window the rows that can be seen. */
+function setApart(api: KitApi, el: Element, inView: boolean): Here | null {
+  const all = rowsOf(api, el), seen = inView ? all.filter((x) => x.seen()) : [], rows = seen.length ? seen : all;
+  if (!rows.length) return null;
+  const start = rows[0].place[0], end = Math.min(rows[rows.length - 1].place[1], start + PASSAGE_MAX), table = el instanceof HTMLTableElement;
+  // The headings of the columns go along, however far down the table they are.
+  const head = table && el.rows[0]?.querySelector("th") && spanOf(api, el.rows[0]);
+  const text = [head && head[1] <= start ? wordsOf(api.root, ...head) : "", wordsOf(api.root, start, end)].join("\n").trim();
+  const section = api.sections().find((s) => s.start <= start && s.end > start && s.el)?.title ?? "";
+  return text ? { start, end, text, section, what: table ? "table" : "code" } : null;
+}
+function apartAt(api: KitApi, at: number): Here | null {
+  const el = api.rangeAt(at, at + 1)?.startContainer.parentElement?.closest(APART);
+  return el && api.root.contains(el) ? setApart(api, el, true) : null;
+}
 
 /** Null when there is no text to help with. `held` are words that were selected when the button was pressed (some browsers let go of them then). */
 export function momentOf(r: Eyes, arg: CommandArg = {}, held: Here | null = null): Moment | null {
@@ -38,15 +69,22 @@ export function momentOf(r: Eyes, arg: CommandArg = {}, held: Here | null = null
   if (!api) return null;
   const units = unitsOf(api), at = lookingAt(r), given = arg.offset !== undefined && arg.end !== undefined && arg.end > arg.offset;
   const mine = given ? passageHere(r, arg) : arg.offset === undefined ? selected(api) ?? held : null;
-  const block = units.blockAt(arg.offset ?? at), passage = mine?.text ? passageOf(api, mine) : block && whole(api, paragraphFrom(units, block));
-  return passage && { at, upTo: readSoFar(r), passage, picked: !!mine?.text };
+  const block = units.blockAt(arg.offset ?? at), passage = mine?.text ? passageOf(api, mine) : apartAt(api, arg.offset ?? at) ?? (block && whole(api, paragraphFrom(units, block)));
+  if (!passage) return null;
+  // They are looking at what they ask about, so the paragraph it ends in has been read, also low in the window.
+  const last = units.blockAt(Math.max(0, passage.end - 1)), seen = last && last.start < passage.end ? Math.max(last.end, passage.end) : passage.end;
+  return { at, upTo: Math.max(readSoFar(r), seen), passage, picked: !!mine?.text };
 }
 
-/** The paragraph before or after a passage, or null at the ends of the text. */
+/** The paragraph (or table, or code) before or after a passage, or null at the ends of the text. */
 export function besides(api: KitApi, p: Here, by: 1 | -1): Here | null {
-  const units = unitsOf(api), from = units.blockAt(by > 0 ? Math.max(p.start, p.end - 1) : p.start);
-  for (let b = from && units.blocks[from.index + by]; b; b = units.blocks[b.index + by]) if (isText(b)) return whole(api, b);
-  return null;
+  const { blocks } = unitsOf(api), beyond = ([a, b]: Place) => (by > 0 ? a >= p.end : b <= p.start), nearer = (a: number, b: number) => (by > 0 ? a < b : a > b);
+  const block = (by > 0 ? blocks : [...blocks].reverse()).find((b) => isText(b) && beyond([b.start, b.end]));
+  const aside = [...api.root.querySelectorAll(APART)].filter((el) => !el.parentElement!.closest(APART) && !blocks.some((b) => b.el.contains(el)) && el.textContent!.trim());
+  if (by < 0) aside.reverse();
+  const el = aside.find((x) => beyond(spanOf(api, x)));
+  if (el && (!block || nearer(spanOf(api, el)[0], block.start))) return setApart(api, el, false);
+  return block ? whole(api, block) : null;
 }
 
 /** Lights a passage up for a moment, without moving the page. */

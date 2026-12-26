@@ -90,7 +90,7 @@ it("opens one chat card, keeps follow-ups when minimized and saves a reply as a 
 });
 
 it("sends only the selected reference and honors the model, effort and web controls", async () => {
-  vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ title: "Stars", text: "A star" })]);
+  vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ title: "Stars", html: "<p>A star</p>", text: "A star" })]);
   vi.mocked(deps.listNotes).mockResolvedValue([makeNote({ text: "Private note" })]);
   vi.mocked(deps.askAi).mockResolvedValue({ engine: "openai", modelName: "Test model", text: "Answer", sources: [] });
   const el = await render(<Home />);

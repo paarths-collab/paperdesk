@@ -235,6 +235,13 @@ describe("Look up", () => {
     expect(sheet()!.textContent).toContain(EFFECT.here);
     expect([sheet()!.textContent!.includes("In your words"), s!.button("Add to my words")]).toEqual([true, null]);
   });
+  it("keeps to the word alone when the settings say only words you select, whatever the hook says", async () => {
+    ai.on = true;
+    ai.asked.mockResolvedValue({ by: "Test", data: EFFECT });
+    await show({ settings: { ai: { enabled: true, engine: "openai", model: "quick", effort: "auto", country: "", share: "passage", sort: false } } });
+    await use("define", "testing effect");
+    expect(ai.asked.mock.calls[0][1].context.map((c: { label: string }) => c.label)).toEqual(["Selected passage"]);
+  });
   it("without AI there is room for a meaning of one’s own", async () => {
     await show();
     await use("define", "spotlight");

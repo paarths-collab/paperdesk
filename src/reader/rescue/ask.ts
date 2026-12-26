@@ -2,10 +2,13 @@
 // answer is kept. What goes along is always put together by the reader's own rules (aiHelp.ts: only what the person
 // allows in Settings, only what they have read), and here it is cut to what the question needs.
 import type { AiContext, AiRequest } from "../../lib/ai";
-import { pieceAround } from "../../lib/aiContext";
+import { pieceAround, WHOLE_MAX } from "../../lib/aiContext";
 import { textKey, type Spot } from "../../lib/once";
+import { wordsOf } from "../../lib/words";
 import type { AiHelp } from "../aiHelp";
+import type { KitApi } from "../kit";
 import type { Here } from "../passage";
+import { unitsOf } from "../units";
 
 /** The AI may turn out to be there a moment after a sheet opened. Later than this, nothing starts by itself any more. */
 export const SOON = 5000;
@@ -59,8 +62,18 @@ export const visualAsk = (ai: Pick<AiHelp, "context">, p: Here, upTo: number, wh
 export const visualSpot = (docId: string, p: Here): Omit<Spot, "kind"> => ({ docId, key: `${p.start}:${textKey(p.text)}` });
 
 // ── The story so far ──
-export const recapAsk = (ai: Pick<AiHelp, "context">, upTo: number, section: string): Ask =>
-  quick(`Remind me what has happened up to the place where I stopped, which is the end of the material${section ? ` (in the part called “${section}”)` : ""}.`, ai.context({ at: upTo, upTo }));
+/** When all that was read doesn't fit: this many short pieces from before the last pages, and then those. */
+const EARLIER = 4, EARLY = 5_000, LATE = 30_000;
+type Recapper = Pick<AiHelp, "context"> & { share?: AiHelp["share"] };
+function readSoFarAsSent(ai: Recapper, upTo: number, api?: KitApi): AiContext[] {
+  if (!api || ai.share !== "all" || upTo <= LATE + EARLIER * EARLY || wordsOf(api.root, 0, upTo).length <= WHOLE_MAX) return ai.context({ at: upTo, upTo });
+  const units = unitsOf(api), paragraph = (o: number) => units.blockAt(o)?.start ?? o, late = paragraph(upTo - LATE);
+  const spans = Array.from({ length: EARLIER }, (_, i): [number, number] => { const from = paragraph(Math.round((late * i) / EARLIER)); return [from, Math.min(late, from + EARLY)]; });
+  const text = [...spans, [late, upTo] as const].map(([a, b]) => wordsOf(api.root, a, b)).join("\n[…]\n");
+  return ai.context({ text, at: text.length }).map((c) => (c.label === "Article" ? { ...c, label: "Pieces of everything read so far, in order" } : c));
+}
+export const recapAsk = (ai: Recapper, upTo: number, section: string, api?: KitApi): Ask =>
+  quick(`Remind me what has happened up to the place where I stopped, which is the end of the material${section ? ` (in the part called “${section}”)` : ""}.`, readSoFarAsSent(ai, upTo, api));
 
 /** An answer as plain text for a note: what it is, that an AI wrote it, and no formatting marks. */
 export const asNote = (way: Way, answer: string): string => `${way.as} (written by AI):\n${answer.replace(/\*\*([^*]+)\*\*/g, "$1").replace(/^#{1,4}\s+/gm, "").trim()}`;

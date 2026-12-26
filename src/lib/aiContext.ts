@@ -2,7 +2,8 @@
 // only the words they selected, the part around them, or as much of the item as helps, and nothing at all of an item
 // they keep away from the AI (doc.noAi). Every request about an item is put together here, so the choice always holds.
 import type { AiContext } from "./ai";
-import type { AiSettings } from "./types";
+import type { AiSettings, Doc } from "./types";
+import { wordsOfHtml } from "./words";
 
 export type Share = AiSettings["share"];
 
@@ -25,6 +26,19 @@ export interface Reading {
   upTo?: number;
   /** The person keeps this item away from the AI. */
   noAi?: boolean;
+  /** What they are reading this item for, when the question is about that. */
+  goal?: string;
+}
+
+// ── Not spoiling a story ──
+/** Can a later page spoil an earlier one? A book, or anything that tells a story, that isn't finished. */
+export const canSpoil = (d: Partial<Pick<Doc, "kind" | "genre" | "done">>): boolean => !d.done && (d.kind === "book" || d.genre === "Fiction");
+
+type Saved = Pick<Doc, "title" | "text"> & Partial<Pick<Doc, "html" | "progress" | "kind" | "genre" | "done" | "noAi">>;
+/** An item as a question outside the reader has it (Home, notes): its words, where the person is by what was saved, and, for a story, nothing after that. */
+export function savedReading(d: Saved): Reading {
+  const text = d.html ? wordsOfHtml(d.html) : d.text, at = Math.round((d.progress || 0) * text.length), end = text.indexOf("\n", at);
+  return { title: d.title, text, at, noAi: d.noAi, ...(canSpoil(d) ? { upTo: !at ? 0 : end < 0 ? text.length : end } : {}) };
 }
 
 /** A piece of about `size` characters around a place, cut between paragraphs or words. */
@@ -40,24 +54,30 @@ export function pieceAround(text: string, at: number, size: number): { text: str
   return { text: text.slice(start, end).trim(), start, end };
 }
 
-/** The quoted material for a question about an item. Empty when the setting allows only a passage and there is none. */
+/**
+ * The quoted material for a question about an item. Empty when the setting allows only a passage and there is none.
+ * The words picked and the goal come first: whatever is cut for length is cut from the end, so the text around gives way.
+ */
 export function articleContext(share: Share, r: Reading): AiContext[] {
   const title = r.title || "Untitled", out: AiContext[] = [];
   if (r.noAi) return out;
   const text = r.upTo === undefined ? r.text : r.text.slice(0, Math.max(0, r.upTo));
-  const at = Math.min(r.passage?.start ?? r.at ?? 0, text.length);
-  if (share !== "passage" && text.trim()) {
-    const p = pieceAround(text, at, share === "part" ? PART_MAX : WHOLE_MAX), whole = p.start === 0 && p.end === text.length;
-    const where = Math.round((p.start / Math.max(1, r.text.length)) * 100);
-    out.push(whole && r.upTo === undefined ? { label: "Article", title, text: p.text }
-      : { label: whole ? "What has been read so far" : "Part of the article", title: whole || !p.start ? title : `${title} (from about ${where}% of the way in)`, text: p.text });
-  }
-  if (r.passage?.text.trim()) out.push({ label: "Selected passage", title: r.passage.section || (out.length ? "" : title), text: r.passage.text });
+  const at = Math.min(r.passage?.start ?? r.at ?? 0, text.length), goes = share !== "passage" && !!r.text.trim();
+  if (r.passage?.text.trim()) out.push({ label: "Selected passage", title: r.passage.section || (goes ? "" : title), text: r.passage.text });
+  if (r.goal) out.push({ label: "My reading goal", title: "", text: r.goal });
+  if (!goes) return out;
+  if (!text.trim()) return [...out, { label: "Nothing has been read yet", title, text: "(The reader hasn’t read any of this yet, so none of it is quoted.)" }];
+  const p = pieceAround(text, at, share === "part" ? PART_MAX : WHOLE_MAX), whole = p.start === 0 && p.end === text.length;
+  const where = Math.round((p.start / Math.max(1, r.text.length)) * 100), read = r.upTo !== undefined && text.length < r.text.length;
+  const label = read ? `${whole ? "What" : "Part of what"} has been read so far (reader is ${Math.round((text.length / r.text.length) * 100)}% in)`
+    : whole ? "Article" : "Part of the article";
+  out.push({ label, title: whole || !p.start ? title : `${title} (from about ${where}% of the way in)`, text: p.text });
   return out;
 }
 
 /** One line for the person about what goes along. */
-export function sharedNote(share: Share, hasPassage: boolean): string {
+export function sharedNote(share: Share, hasPassage: boolean, story = false): string {
   if (share === "passage") return hasPassage ? "Only the words you selected are sent." : "Your settings send only words you select, so select some first.";
+  if (story) return share === "part" ? "About two pages are sent, up to where you’ve read." : "Only what you’ve read so far is sent.";
   return share === "part" ? "The part you’re reading is sent, about two pages." : "The article is sent (for a long book, the part around where you are).";
 }

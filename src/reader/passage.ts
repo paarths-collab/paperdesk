@@ -7,7 +7,13 @@ import type { KitApi, Section } from "./kit";
 import type { Reader } from "./reader";
 import { unitsOf, type UnitKind } from "./units";
 
-export interface Here { start: number; end: number; text: string; /** The heading it is under ("" before the first one). */ section: string }
+export interface Here {
+  start: number; end: number; text: string;
+  /** The heading it is under ("" before the first one). */
+  section: string;
+  /** Taken from a table or a piece of code, which are no paragraphs. */
+  what?: "table" | "code";
+}
 type Eyes = Pick<Reader, "api" | "attention">;
 
 const here = (api: KitApi, [start, end]: Place): Here => ({ start, end, text: api.text().slice(start, end).trim(), section: api.sections().find((s) => s.start <= start && s.end > start && s.el)?.title ?? "" });
