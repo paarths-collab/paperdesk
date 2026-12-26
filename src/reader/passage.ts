@@ -76,5 +76,8 @@ export function justRead(r: Eyes, words = 700, at = lookingAt(r)): Here | null {
 export function readSoFar(r: Eyes): number {
   if (!r.api) return 0;
   const at = Math.max(lookingAt(r), r.attention?.steady() ?? 0);
-  return Math.max(at, unitsOf(r.api).blockAt(at)?.end ?? 0);
+  const block = unitsOf(r.api).blockAt(at);
+  // In a table or a piece of code the block found is the one after it, which hasn't been reached.
+  const reached = block && (block.start <= at || !r.api.text().slice(at, block.start).trim());
+  return Math.max(at, reached ? block.end : 0);
 }

@@ -33,6 +33,10 @@ describe("what a request for help is about", () => {
     expect(m).toMatchObject({ picked: true, passage: { text: "begins here" } });
     expect(api.text().slice(0, m.upTo)).toMatch(/Nothing moved\.$/);
   });
+  it("doesn't count the paragraph after a table as read while they are in the table", () => {
+    const m = momentOf(eyes("<p>Before.</p><table><tbody><tr><td>In the table.</td></tr></tbody></table><p>Still to come.</p>", "In the table"))!;
+    expect(api.text().slice(0, m.upTo)).not.toContain("Still to come");
+  });
   it("is nothing when there is no text", () => {
     expect(momentOf(eyes("<img alt=''>", null))).toBeNull();
     expect(momentOf({ api: null, attention: null })).toBeNull();

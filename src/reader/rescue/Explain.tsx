@@ -8,7 +8,7 @@ import { AiBy, AiProblem, AiWait, useAiTask } from "../../ui/AiTask";
 import { Answer } from "../../ui/Answer";
 import type { AiHelp } from "../aiHelp";
 import type { KitApi } from "../kit";
-import { linesOf } from "../lines";
+import { gather, linesOf } from "../lines";
 import { sectionHere, type Here } from "../passage";
 import { useReader } from "../reader";
 import { Icon } from "../shared";
@@ -121,10 +121,12 @@ function NoteButton({ done, onSave }: { done: boolean; onSave(): void }) {
 function Slow({ here, slowly }: { here: Here; slowly: Slowly }) {
   const { api, doc } = useReader();
   const { before, sentences, back, text, keys } = useMemo(() => {
-    const { lang } = unitsOf(api!), { text, back } = linesOf(api!, [[here.start, Math.min(here.end, here.start + PASSAGE_MAX)]]);
+    const { lang } = unitsOf(api!), end = Math.min(here.end, here.start + PASSAGE_MAX), lines = linesOf(api!, [[here.start, end]]);
+    // Words from a cell of a big table are in no paragraph of the reader's, so they are taken as they stand.
+    const { text, back } = lines.text ? lines : gather([{ at: here.start, words: api!.text().slice(here.start, end) }]);
     // What its part and the titles over it talk about shows which words matter.
     const s = sectionHere({ api, attention: null }, here.start), around = `${doc.title}\n${s ? linesOf(api!, [[s.start, Math.min(s.end, s.start + 40_000)]]).text : text}`;
-    return { text, back, sentences: inPieces(text, lang), keys: keyWords(text, around, lang), before: sentenceBefore(api!, here.start) };
+    return { text, back, sentences: inPieces(text, lang), keys: keyWords(text, around, lang), before: lines.text ? sentenceBefore(api!, here.start) : "" };
   }, [api, doc.title, here]);
   const reading = (p: Place) => { const [a, b] = back(p), at = slowly.word?.[0] ?? -1; return at >= a && at < b; };
   return (
