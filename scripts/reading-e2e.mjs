@@ -670,7 +670,23 @@ async function check() {
       });
       await page.waitForTimeout(2000);
       const scrolling = await blocked(() => page.evaluate(async () => { for (let i = 0; i < 60; i++) { scrollBy(0, 400); await new Promise(requestAnimationFrame); } }));
+      // A finger that comes down on the top bar while it slides away: the bar stays where it is, and the menu opens.
+      const barTop = () => page.evaluate(() => Math.round(document.querySelector('.rd .top').getBoundingClientRect().top));
+      await page.evaluate(() => scrollBy(0, -400));
+      await until(async () => assert.equal(await barTop(), 0));
+      await page.evaluate(() => scrollBy(0, 400));
+      await until(async () => assert.ok(await page.evaluate(() => { const slide = document.querySelector('.rd .top').getAnimations()[0]; if (!slide) return false; slide.pause(); slide.currentTime = 100; return true; })));
+      const under = await barTop(), button = await page.locator('.rd .top [aria-label="More"]').boundingBox();
+      await page.mouse.move(button.x + button.width / 2, button.y + button.height - 2);
+      await page.mouse.down();
+      assert.equal(await barTop(), under, 'the bar moved under the finger');
+      await page.mouse.up();
+      await page.getByRole('menuitem', { name: 'Contents' }).waitFor();
+      await page.keyboard.press('Escape');
       let jumped = 0;
+      // Scrolling up a little brings the bar back.
+      await page.evaluate(() => scrollBy(0, -40));
+      await until(async () => assert.equal(await barTop(), 0));
       const jumping = await blocked(async () => {
         await press('More');
         await page.getByRole('menuitem', { name: 'Contents' }).click();

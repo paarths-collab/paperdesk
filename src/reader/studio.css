@@ -35,7 +35,7 @@
 [data-panel="below"] .rd-studio main{padding-bottom:calc(var(--pb,0px) + 120px)}
 /* Bars that hide while scrolling down (Layout → "Hide the bars while scrolling down") */
 .rd-studio .strip{transition:transform .3s}
-[data-autohide="on"][data-scroll="down"] .rd-studio .strip:not(:focus-within){transform:translateY(-100%)}
+[data-autohide="on"][data-scroll="down"] .rd-studio .strip:not(:has(:focus-visible),:has([aria-haspopup="menu"][aria-expanded="true"])){transform:translateY(-100%)}
 .rd-studio .strip{position:sticky;top:0;z-index:30;display:flex;align-items:center;gap:14px;height:54px;padding:0 24px;background:color-mix(in srgb,var(--bg) 90%,transparent);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);border-bottom:1px solid var(--rule)}
 .rd-studio .crumbs{color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
 .rd-studio .crumbs a{text-decoration:none}
