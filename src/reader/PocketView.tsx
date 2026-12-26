@@ -13,6 +13,7 @@ import { ReaderMenu } from "./ReaderMenu";
 import { shortcutsName } from "./nav/Shortcuts";
 import { guessLang } from "./listen/language";
 import { useBackButton } from "./backButton";
+import { directed, lineDirection } from "./direction";
 import { editLayout } from "./layouts";
 import { trapTab } from "../ui/focusTrap";
 import { useFocusInside } from "./sheet";
@@ -49,6 +50,7 @@ export function PocketView(props: ViewProps) {
   const lang = useMemo(() => doc.lang || guessLang(doc.text) || undefined, [doc.id, doc.lang]); // eslint-disable-line react-hooks/exhaustive-deps
   const libraryHref = props.libraryHref ?? "#/inbox";
   const rootRef = useRef<HTMLElement>(null);
+  const shown = useMemo(() => directed(html), [html]);
   const goalRef = useRef<HTMLSpanElement>(null);
   const [list, setList] = useState<Highlight[]>(props.highlights);
   const [progress, setProgress] = useProgress();
@@ -191,7 +193,7 @@ export function PocketView(props: ViewProps) {
 
       <main className="page">
         <p className="kicker">{[kindLabel(doc), doc.genre].filter(Boolean).join(" · ")}</p>
-        <h1 lang={lang} dir="auto">{doc.title}</h1>
+        <h1 lang={lang} dir={lineDirection(doc.title, shown.dir)}>{doc.title}</h1>
         <p className="meta">{meta}</p>
         {doc.previewOnly && <p className="preview-note">Only the start of this article was available: the site keeps the rest for subscribers.</p>}
         <details className="pocket-goal">
@@ -216,7 +218,7 @@ export function PocketView(props: ViewProps) {
           {goal && <button className="goal-ask" onClick={() => panel.ask(`Am I on track for my goal: ${goal}`, "goal")}><Icon name="sparkles" />Am I on track?</button>}
         </details>
         <hr className="rule" />
-        <article className="article-body" lang={lang} dir="auto" ref={rootRef} dangerouslySetInnerHTML={{ __html: html }} />
+        <article className="article-body" lang={lang} dir={shown.dir} ref={rootRef} dangerouslySetInnerHTML={{ __html: shown.html }} />
         <div className="end">
           <div>You reached the end of “{doc.title}”.</div>
           {doc.done && <p className="finished"><Icon name="check" />Finished</p>}

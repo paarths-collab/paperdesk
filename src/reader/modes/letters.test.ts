@@ -22,6 +22,10 @@ describe("which letters stand out", () => {
     expect(heads("注意力像一盏聚光灯。")).toEqual([]);
     expect(heads("การอ่านหนังสือ และ reading")).toEqual(["rea"]);
   });
+  it("takes a word with signs that can't be seen for one word", () => {
+    expect(heads("Donau\u00addampf\u00adschiff and work\u200bplace\u2060s").map((h) => h.replace(/[\u00ad\u200b\u2060]/g, "·"))).toEqual(["Donau·d", "a", "work·"]);
+    expect(heads("می\u200cروم")).toHaveLength(1);
+  });
   it("points at the right letters of a longer text", () => {
     const text = "  “Yes,” she said — and left.";
     expect(beginnings(text).map(([a]) => text[a])).toEqual(["Y", "s", "s", "a", "l"]);

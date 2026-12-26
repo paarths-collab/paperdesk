@@ -12,9 +12,9 @@ import { byText, cleanup, click, flush, makeDoc, render, submit, type } from "..
 import { make, makeCards, undoMade } from "../../reader/after/made";
 import { cardsFrom, changeMeaning, editHighlights, makeOne, removeHighlights } from "./changes";
 import { toCsv, toMarkdown } from "./export";
-import { passageFrom } from "./passage";
 import { filterHighlights, grouped, kindOf, kindsIn, rowsOf } from "./model";
 import { arrange, draw, wrap } from "./picture";
+import { passageFrom } from "./passage";
 import { renamed, retag, withTags } from "./tags";
 
 const NOW = Date.now(), DAY = 86_400_000;
@@ -282,6 +282,14 @@ describe("tags", () => {
     expect((await db().highlights.get("a"))!.tags).toEqual(["later"]);
     expect(location.hash).toContain("tag=later");
     expect(el.textContent).toContain("joined with");
+  });
+});
+
+describe("a passage over two paragraphs", () => {
+  it("has its words apart on a card, whether it is found in the text or not", () => {
+    const h = { text: "the walk.Always stretch", words: "the walk.\nAlways stretch", start: 7 } as Highlight;
+    expect(passageFrom({ text: "Before the walk.\n\nAlways stretch.", lang: "en" }, h).text).toBe("the walk. Always stretch");
+    expect(passageFrom(undefined, h).text).toBe("the walk. Always stretch");
   });
 });
 

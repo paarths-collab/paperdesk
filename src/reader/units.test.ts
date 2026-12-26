@@ -35,6 +35,14 @@ describe("the text in units", () => {
     expect(u.text(u.at(api.text().length + 50, "sentence")!)).toBe("One thing, and another.");
   });
 
+  it("isn't led astray by footnote marks", () => {
+    api.destroy();
+    document.body.innerHTML = `<article lang="en"><p>Small.<sup>1</sup> The second was larger.<sup>2</sup> Nobody saw it.[1] Then it left.</p></article>`;
+    api = create({ root: document.querySelector("article")!, docId: "d" });
+    const u = unitsOf(api);
+    expect(u.of(u.blocks[0], "sentence").map(u.text)).toEqual(["Small.1", "The second was larger.2", "Nobody saw it.[1]", "Then it left."]);
+  });
+
   it("is kept until the text changes", async () => {
     const first = unitsOf(api);
     expect(unitsOf(api)).toBe(first);

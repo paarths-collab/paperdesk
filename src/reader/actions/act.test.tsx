@@ -4,10 +4,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { setCurrentUser } from "../../lib/db";
 import { addTask, listKept, listTasks } from "../../lib/study";
 import type { Highlight } from "../../lib/types";
+import type { EngineHighlight, KitApi } from "../kit";
 import { HighlightsTab } from "../HighlightsTab";
 import { showPart, typeInto, type Shown } from "../test-reader";
 import { ActionsHint } from "./ActionsHint";
 import { ReaderActions } from "./ReaderActions";
+import { asking, fromMarks } from "./suggest";
 
 const ai = vi.hoisted(() => ({ settings: { enabled: true, available: false, engine: "openai", model: "quick", effort: "auto", country: "", share: "all", sort: false }, data: vi.fn() }));
 vi.mock("../../lib/ai", async (real) => ({ ...(await real<typeof import("../../lib/ai")>()), useAiSettings: () => ai.settings, askData: ai.data }));
@@ -186,4 +188,11 @@ describe("what can I do with this", () => {
     await until(() => !s!.r.offers.length);
     await vi.waitFor(async () => expect((await listTasks())[0].log).toHaveLength(1));
   });
+});
+
+it("takes a mark over two paragraphs with its words apart, also to the AI", () => {
+  const h = { id: "h", text: "You should drink water.Then walk.", words: "You should drink water.\nThen walk.", _pos: [0, 33] } as EngineHighlight, api = {} as KitApi;
+  expect(asking({ mayReadAlong: true, context: (c) => [{ label: "", title: "", text: c!.passage!.text }] }, "d1", api, [h])!.ask.context).toEqual([{ label: "", title: "", text: h.words }]);
+  const found = fromMarks({ ...api, text: () => h.text, root: document.createElement("div"), offsetOf: () => 0 } as unknown as KitApi, [h], () => true);
+  expect(found.map((f) => f.words)).toEqual([h.words]);
 });

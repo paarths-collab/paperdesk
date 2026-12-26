@@ -11,11 +11,11 @@ import { folded, piecesOf, placeOf, stopsIn, wordAt, type Piece, type Stop } fro
 import { voicesFor } from "./listen/voices";
 export { voicesFor };
 
-// What's read: paragraphs, h2–h4 headings, list items and quotes, each piece of text once. When one
+// What's read: paragraphs, h2–h6 headings, list items, terms and their meanings, and quotes, each piece of text once. When one
 // holds others (li > p, blockquote > p) the inner ones are read, unless the outer one also has words
 // of its own beside them (a list item with a sub-list): then it's read whole and the inner ones are
 // skipped. A quote's <cite> line isn't read. Pull quotes, tables and figures are skipped.
-const READ = "p, h2, h3, h4, li, blockquote";
+const READ = "p, h2, h3, h4, h5, h6, li, blockquote, dt, dd";
 export function readingBlocks(root: Element): Element[] {
   const doc = root.ownerDocument;
   const own = (b: Element) => {

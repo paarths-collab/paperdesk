@@ -205,6 +205,8 @@ async function check() {
       await press(/^Highlight New knowledge/);
       await until(async () => assert.deepEqual(await kept(), [1, 1]));
       await expectMark(page, 'kit-blue', /^What it has met a hundred times/);
+      // What the colour did has its say, and the way back stays beside it.
+      await page.locator('.kit-toast button', { hasText: 'Undo' }).waitFor();
       await page.keyboard.press('Control+z');
       await until(async () => assert.deepEqual(await kept(), [0, 0]));
       assert.equal((await marks(page))['kit-blue'], undefined);

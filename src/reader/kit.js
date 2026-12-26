@@ -11,6 +11,7 @@
 
 import { HL_COLORS, canonColor, validColors } from "../lib/palette";
 import { commandFor, keyFor, keyLabel, pressed } from "../lib/commands";
+import { passageWords } from "../lib/highlightWords";
 import { DEFAULT_MEANINGS, colorName, labelOf, shortLabelOf } from "../lib/meanings";
 import { firstWhere } from "../lib/values";
 import { mdQuote, mdRemark } from "../lib/mdLines";
@@ -135,7 +136,7 @@ const BASE_CSS = `
 @media (max-width:560px){.kit-toolbar > .kit-more:not([hidden]){display:grid;grid-template-columns:1fr 1fr}.kit-more > .kit-more{display:contents}}
 .kit-pop .kit-tag{font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:4px}
 .kit-pop .kit-row.wrap{display:grid;grid-template-columns:1fr 1fr;gap:0 4px}
-.kit-pop{position:absolute;z-index:62;width:min(320px,calc(100vw - 24px));padding:14px;border-radius:12px;background:var(--surface);color:var(--ink);border:1px solid var(--rule);box-shadow:0 18px 50px rgba(0,0,0,.2);font:14px/1.45 var(--ui-font);box-sizing:border-box}
+.kit-pop{position:absolute;z-index:62;width:min(320px,calc(100vw - 24px));max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain;padding:14px;border-radius:12px;background:var(--surface);color:var(--ink);border:1px solid var(--rule);box-shadow:0 18px 50px rgba(0,0,0,.2);font:14px/1.45 var(--ui-font);box-sizing:border-box}
 .kit-pop textarea{display:block;width:100%;min-height:84px;resize:vertical;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);padding:10px;font:inherit;font-size:16px;box-sizing:border-box;outline-offset:1px}
 .kit-pop .kit-quote{margin:0 0 10px;color:var(--muted);font-family:var(--read-font);font-style:italic;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .kit-pop .kit-row{display:flex;align-items:center;gap:4px;margin-top:10px}
@@ -154,7 +155,8 @@ const BASE_CSS = `
 .kit-toast.is-on{opacity:1;transform:translate(-50%,0)}
 .kit-toast:has(button){display:flex;align-items:center;padding:5px 6px 5px 16px}
 .kit-toast.is-on:has(button){pointer-events:auto}
-.kit-toast button{all:unset;cursor:pointer;flex:none;white-space:nowrap;margin-left:10px;padding:8px 12px;border-radius:999px;font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.kit-toast button{all:unset;position:relative;cursor:pointer;flex:none;white-space:nowrap;margin-left:10px;padding:8px 12px;border-radius:999px;font-weight:650;text-decoration:underline;text-underline-offset:3px}
+.kit-toast button::after{content:"";position:absolute;inset:-6px 0}
 .kit-toast button:hover{background:var(--kit-hover,rgba(255,255,255,.13))}
 .kit-toast button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 ::highlight(kit-note){text-decoration:underline dotted;text-underline-offset:5px}
@@ -279,25 +281,31 @@ export function create(opts) {
   offs.push(keepMarkRules(doc));
 
   // ── Toast ──
-  let toastEl = null, toastTimer = 0, warnUntil = 0;
-  /** `action` ({ label, run }) adds one button, e.g. Undo, and keeps the message up longer. */
+  let toastEl = null, toastTimer = 0, warnUntil = 0, standing = null;
+  /**
+   * `action` ({ label, run }) adds one button, e.g. Undo, and keeps the message up longer. With `stays` (the Undo of a
+   * highlight) it is kept beside whatever is said right after: what a colour does has its own line, and button.
+   */
   function toast(msg, warn, action) {
     if (dead) return;
     // A save warning stays readable: a plain message right after it is dropped.
     const now = Date.now();
     if (!warn && now < warnUntil) return;
+    if (action?.stays) standing = { action, until: now + 3000 };
+    const kept = standing && now < standing.until && standing.action !== action && standing.action.label !== action?.label ? standing.action : null;
     if (!toastEl) { toastEl = el(doc, '<div class="kit-toast" role="status" aria-live="polite"></div>'); doc.body.append(toastEl); }
     toastEl.textContent = msg;
-    if (action) {
-      const b = el(doc, `<button type="button">${esc(action.label)}</button>`);
-      b.addEventListener("click", () => { toastEl.classList.remove("is-on"); toastEl.textContent = ""; action.run(); });
+    for (const a of [kept, action]) {
+      if (!a) continue;
+      const b = el(doc, `<button type="button">${esc(a.label)}</button>`);
+      b.addEventListener("click", () => { toastEl.classList.remove("is-on"); toastEl.textContent = ""; if (a === standing?.action) standing = null; a.run(); });
       toastEl.append(b);
     }
     toastEl.classList.add("is-on");
     cancel(toastTimer);
-    const ms = action ? 7000 : warn ? 4000 : 2200;
+    const ms = kept || action ? 7000 : warn ? 4000 : 2200;
     if (warn) warnUntil = now + ms;
-    toastTimer = later(() => { if (!toastEl) return; toastEl.classList.remove("is-on"); toastEl.querySelector("button")?.remove(); }, ms);
+    toastTimer = later(() => { if (!toastEl) return; toastEl.classList.remove("is-on"); toastEl.querySelectorAll("button").forEach((b) => b.remove()); }, ms);
   }
 
   let chosen = validColors(opts.settings && opts.settings.colors);
@@ -419,15 +427,31 @@ export function create(opts) {
   let marked = new Set();
   function paint() {
     if (!hasHL || dead) return;
-    const groups = { note: [], innotes: [] };
+    const groups = { note: [], innotes: [] }, drawn = [];
     HL_COLORS.forEach(({ id }) => { groups[id] = []; });
     for (const h of api.highlights) {
       const r = api.rangeOf(h);
       if (!r) continue;
-      groups[isColor(h.color) ? canonColor(h.color) : "yellow"].push(r);
+      drawn.push({ h, r });
       if (h.note) groups.note.push(r.cloneRange());
       if (marked.has(h.id)) groups.innotes.push(r.cloneRange());
     }
+    // A highlight with shorter ones inside it is drawn around them: the colours lie over each other in a fixed order,
+    // so the inner one could not be seen with half of the pairs.
+    drawn.sort((a, b) => a.h._pos[0] - b.h._pos[0] || b.h._pos[1] - a.h._pos[1]);
+    drawn.forEach(({ h, r }, i) => {
+      const [start, end] = h._pos, group = groups[isColor(h.color) ? canonColor(h.color) : "yellow"];
+      let from = start, cut = false;
+      for (let k = i + 1; k < drawn.length && drawn[k].h._pos[0] < end; k++) {
+        const [a, b] = drawn[k].h._pos;
+        if (b > end || b - a >= end - start) continue;
+        if (a > from) group.push(api.rangeAt(from, a));
+        from = Math.max(from, b);
+        cut = true;
+      }
+      if (!cut) group.push(r);
+      else if (end > from) group.push(api.rangeAt(from, end));
+    });
     for (const [c, rs] of Object.entries(groups)) CSS.highlights.set("kit-" + c, new Highlight(...rs));
   }
   api.paint = paint;
@@ -456,6 +480,8 @@ export function create(opts) {
     api.highlights = list;
     paint(); // finds each passage again (h._pos), so the list can be kept in reading order
     if (!hasHL) list.forEach((h) => { h._pos = locate(h); }); // (no painting here, but tapping and recolouring need them)
+    // Highlights from before the breaks were kept get them here; they are saved with the next change made to them.
+    for (const h of list) if (!h.words && h._pos) { const words = readAs(...h._pos); if (words) h.words = words; }
     list.sort((a, b) => (a._pos ? a._pos[0] : a.start) - (b._pos ? b._pos[0] : b.start));
   }
   // Undo and redo: for every change made here, the change that takes it back (the last 100 while the item is open).
@@ -512,6 +538,31 @@ export function create(opts) {
   };
   api.refresh = () => { paint(); emitChange(); };
 
+  // The words from one place to another as they are read, or "" when they are all in one line: the item's text has
+  // nothing between two paragraphs, list items or cells, and none of a <br>.
+  const BREAKS = "p,div,li,ul,ol,h1,h2,h3,h4,h5,h6,blockquote,pre,dt,dd,dl,table,tr,td,th,caption,figure,figcaption,section,article,header,footer,aside,details,summary";
+  function readAs(start, end) {
+    const r = api.rangeAt(start, end);
+    if (!r || r.startContainer === r.endContainer) return "";
+    const walk = doc.createTreeWalker(root);
+    walk.currentNode = r.startContainer;
+    let out = "", was = null, br = false, broke = false;
+    for (let n = r.startContainer; n; n = n === r.endContainer ? null : walk.nextNode()) {
+      if (n.nodeType === 1) { br ||= n.tagName === "BR"; continue; }
+      if (n.nodeType !== 3) continue;
+      const block = n.parentElement.closest(BREAKS), from = n === r.startContainer ? r.startOffset : 0, piece = n.data.slice(from, n === r.endContainer ? r.endOffset : undefined);
+      if (!/\S/.test(piece)) { out += " "; continue; }
+      if (was && (br || block !== was)) {
+        const cells = !br && block.matches("td,th") && was.matches("td,th") && block.parentElement === was.parentElement;
+        out += cells ? " " : "\n";
+        broke = true;
+      }
+      out += block?.closest("pre") ? piece : piece.replace(/\s+/g, " ");
+      was = block;
+      br = false;
+    }
+    return broke ? out.replace(/[^\S\n]*\n\s*/g, "\n").replace(/[^\S\n]+/g, " ").trim() : "";
+  }
   function anchorFrom(range) {
     const r = range.cloneRange();
     if (!root.contains(r.startContainer)) r.setStart(root, 0);
@@ -521,7 +572,8 @@ export function create(opts) {
     while (s < e && /\s/.test(text[s])) s++;
     while (e > s && /\s/.test(text[e - 1])) e--;
     if (s < 0 || e <= s) return null;
-    return { start: s, end: e, text: text.slice(s, e), prefix: text.slice(Math.max(0, s - 32), s), suffix: text.slice(e, e + 32), section: api.sectionAt(s) };
+    const words = readAs(s, e);
+    return { start: s, end: e, text: text.slice(s, e), ...(words ? { words } : {}), prefix: text.slice(Math.max(0, s - 32), s), suffix: text.slice(e, e + 32), section: api.sectionAt(s) };
   }
   api.anchorFrom = anchorFrom;
   api.add = (anchor, patch = {}) => {
@@ -657,7 +709,7 @@ export function create(opts) {
     let sec = "";
     for (const h of list) {
       if (h.section !== sec) { sec = h.section; lines.push(`## ${sec || "Introduction"}`, ""); }
-      lines.push(mdQuote(h.text), "");
+      lines.push(mdQuote(passageWords(h)), "");
       if (h.note) lines.push(mdRemark(h.note), "");
     }
     return lines.join("\n");
@@ -666,7 +718,7 @@ export function create(opts) {
   // ── Selection toolbar ──
   // Each colour stands next to what it means, so nobody has to tell the colours apart.
   const swatchName = (c) => { const label = labelOf(c, meanings), name = colorName(c); return label === name ? name : `${label} (${name.toLowerCase()})`; };
-  const swatchHTML = () => chosen.map((c, i) => `<button class="kit-swatch" data-color="${c}" style="--sw:var(--sw-${c})" aria-label="Highlight ${esc(swatchName(c))}" title="${esc(swatchName(c))}, key ${i + 1}${i === 0 && keyFor("highlight", ownKeys) ? ` or ${esc(keyLabel(keyFor("highlight", ownKeys)))}` : ""}">${esc(shortLabelOf(c, meanings))}</button>`).join("");
+  const swatchHTML = () => chosen.map((c, i) => `<button class="kit-swatch" data-color="${c}" style="--sw:var(--sw-${c})" aria-label="Highlight ${esc(swatchName(c))}" title="${esc(swatchName(c))}${ownKeys.digits === "" ? "" : `, key ${i + 1}`}${i === 0 && keyFor("highlight", ownKeys) ? ` or ${esc(keyLabel(keyFor("highlight", ownKeys)))}` : ""}">${esc(shortLabelOf(c, meanings))}</button>`).join("");
   // What other parts of the reader can do with a passage (explain it, make a card…): see api.setActions.
   let actions = [];
   const actionHTML = (more) => actions.filter((a) => !!a.more === more).map((a) => `<button data-act="${esc(a.id)}" title="${esc(a.title || a.label)}">${icon(a.icon)}<span class="kit-label">${esc(a.label)}</span></button>`).join("");
@@ -739,11 +791,10 @@ export function create(opts) {
     let top = rect.top + sy - h - 10;
     // Under the selection on touch screens, clear of its handles (popovers always go under).
     if (below || touchy || rect.top - h - 10 < 64) top = rect.bottom + sy + (below || !touchy ? 12 : 28);
-    if (!below) {
-      // Keep the toolbar on screen: above instead when there's no room below, else at the nearest edge.
-      if (top + h > sy + ih - 8 && rect.top - h - 10 >= 64) top = rect.top + sy - h - 10;
-      top = clamp(top, sy + 8, sy + ih - h - 8);
-    }
+    // All of it stays in the window: above the words instead when there is no room below, else at the nearest edge.
+    // (A pop-up lies over the bars at the top and at the foot, so it may use that room too.)
+    if (top + h > sy + ih - 8 && rect.top - h - 10 >= (below ? 8 : 64)) top = rect.top + sy - h - 10;
+    top = clamp(top, sy + 8, Math.max(sy + 8, sy + ih - h - 8));
     const left = clamp(rect.left + win.scrollX + rect.width / 2 - w / 2, win.scrollX + 8, win.scrollX + html.clientWidth - w - 8);
     node.style.left = left + "px"; node.style.top = top + "px";
     node.style.visibility = "";
@@ -818,7 +869,13 @@ export function create(opts) {
     const same = api.highlights.find((h) => h._pos && h._pos[0] === anchor.start && h._pos[1] === anchor.end);
     if (color) {
       clear();
-      if (same) api.update(same.id, { color }); else api.add(anchor, { color });
+      if (same) api.update(same.id, { color });
+      else {
+        // Said first, so that what the colour does has its say after.
+        let id = "";
+        toast("Highlighted", false, { label: "Undo", stays: true, run: () => { if (!api.get(id)) return; api.remove(id); toast("Highlight undone"); } });
+        id = api.add(anchor, { color }).id;
+      }
       return;
     }
     // To notepad / Send to note…: the passage becomes a highlight first (if it isn't one), then goes to a note.
@@ -830,14 +887,14 @@ export function create(opts) {
       return;
     }
     if (act === "note") { const rect = r.getBoundingClientRect(); clear(); openNote(anchor, rect); }
-    if (act === "ask") { clear(); opts.onAsk && opts.onAsk({ text: anchor.text, section: anchor.section, anchor }); }
+    if (act === "ask") { clear(); opts.onAsk && opts.onAsk({ text: passageWords(anchor), section: anchor.section, anchor }); }
     if (act === "search") { clear(); opts.onSearch && opts.onSearch({ text: anchor.text, anchor }); }
     if (act === "chart") { const t = (r.startContainer.parentElement || r.startContainer).closest("table"); clear(); if (t) opts.onChart && opts.onChart(tableData(t), t); }
     if (act === "listen") { clear(); if (!opts.onCommand || opts.onCommand("listen", { offset: anchor.start }) === false) api.narrator.playAt(anchor.start); }
     if (act === "copy") {
       const a = opts.article || {};
       const by = [a.author, a.title].filter(Boolean).join(", ");
-      const p = win.navigator.clipboard?.writeText(`“${anchor.text}”${by ? `\n— ${by}` : ""}`);
+      const p = win.navigator.clipboard?.writeText(`“${passageWords(anchor)}”${by ? `\n— ${by}` : ""}`);
       if (p) p.then(() => toast("Copied with citation"), () => toast("Copy blocked by the browser")); else toast("Copy blocked by the browser");
       clear();
     }
@@ -853,7 +910,7 @@ export function create(opts) {
   function openNote(anchor, rect, existing) {
     closePop();
     pop = el(doc, `<div class="kit-pop" role="dialog" aria-label="Note">
-      <p class="kit-quote">“${esc(anchor.text)}”</p>
+      <p class="kit-quote">“${esc(passageWords(anchor))}”</p>
       <textarea placeholder="What do you think about this?">${esc(existing ? existing.note : "")}</textarea>
       <div class="kit-row"><span class="kit-spacer"></span><button class="kit-btn" data-x="cancel">Cancel</button><button class="kit-btn primary" data-x="save">Save note</button></div>
     </div>`);
@@ -918,7 +975,8 @@ export function create(opts) {
     if (html.dataset.marks === "off") return; // highlights are out of sight (after/hide.ts), so nothing here says it can be pressed
     const o = caretOffset(x, y);
     if (o < 0) return;
-    const h = api.highlights.find((h) => h._pos && h._pos[0] <= o && o < h._pos[1]);
+    // Of highlights inside one another, the shortest at this place.
+    const [h] = api.highlights.filter((h) => h._pos && h._pos[0] <= o && o < h._pos[1]).sort((a, b) => a._pos[1] - a._pos[0] - (b._pos[1] - b._pos[0]));
     if (h) api.openHighlight(h.id);
   }
   api.openHighlight = (id) => {
@@ -962,9 +1020,9 @@ export function create(opts) {
       if (x === "delete") {
         const gone = plain(api.get(id) || h);
         closePop(false); api.remove(id);
-        toast("Highlight removed", false, { label: "Undo", run: () => { api.putBack(gone); toast("Highlight restored"); } });
+        toast("Highlight removed", false, { label: "Undo", stays: true, run: () => { api.putBack(gone); toast("Highlight restored"); } });
       }
-      if (x === "ask") { closePop(); opts.onAsk && opts.onAsk({ text: h.text, section: h.section, anchor: h }); }
+      if (x === "ask") { closePop(); opts.onAsk && opts.onAsk({ text: passageWords(h), section: h.section, anchor: h }); }
       if (x === "tonotepad" || x === "sendnote") { closePop(); const cur = api.get(id); const fn = x === "tonotepad" ? opts.onToNotepad : opts.onSendToNote; if (cur && fn) fn(plain(cur)); }
       if (x && x.startsWith("act:")) { closePop(); const cur = api.get(id), a = actions.find((y) => y.id === x.slice(4)); if (cur && a) a.run(plain(cur), plain(cur)); }
     });
@@ -976,12 +1034,14 @@ export function create(opts) {
   /** Does one command. With words selected, `mark` and `highlight` can be given a colour. */
   api.run = (id, arg) => {
     if (id === "undo" || id === "redo") {
+      standing = null; // taken back another way: the button of a message would take back something else
       const did = id === "undo" ? api.undo() : api.redo();
       toast(did ? (id === "undo" ? UNDONE : REDONE)[did] : id === "undo" ? "Nothing to undo" : "Nothing to redo");
       return true;
     }
     if (id === "back" || id === "forward") return id === "back" ? api.back() : api.forward();
-    const r = currentRange();
+    // A command that says which place it is about (an offer's "Explain") means that one, whatever is selected by now.
+    const r = arg?.offset === undefined ? currentRange() : null;
     if (r) {
       const act = id === "highlight" ? null : id;
       if (act === null || ["note", "ask"].includes(act) || actions.some((a) => a.id === act)) {
@@ -1007,7 +1067,7 @@ export function create(opts) {
     if (doc.querySelector('[aria-modal="true"]:not([inert]), [role=menu], .kit-pop, dialog[open]')) return;
     const press = pressed(e), selected = !!currentRange();
     // 1–6: the colours of the menu, for the selected words or else the sentence being read.
-    const color = press && /^[1-9]$/.test(press) ? chosen[press - 1] : undefined;
+    const color = press && ownKeys.digits !== "" && /^[1-9]$/.test(press) ? chosen[press - 1] : undefined;
     if (color) { if (api.run(selected ? "highlight" : "mark", { color })) e.preventDefault(); return; }
     // Enter and Space belong to the button or link they are on.
     if ((press === "enter" || press === "space") && t && t.closest("button, a, summary, [role=button]")) return;

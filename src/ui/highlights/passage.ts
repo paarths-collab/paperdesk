@@ -1,5 +1,6 @@
 // A highlight as a passage with what stands around it, from the item's plain text. The same shape the reader works
 // with (reader/after/make.ts), so a card made here is the card that would have been made there.
+import { passageWords } from "../../lib/highlightWords";
 import { findQuote } from "../../lib/quotes";
 import { sentences } from "../../lib/sentences";
 import type { Doc, Highlight } from "../../lib/types";
@@ -10,7 +11,7 @@ const AROUND = 3000;
 const squash = (s: string) => s.replace(/\s+/g, " ");
 
 export function passageFrom(doc: Pick<Doc, "text" | "lang"> | undefined, h: Highlight): Passage {
-  const plain = plainPassage(h.text, h.section === "Introduction" ? "" : h.section, doc?.lang || "en");
+  const plain = plainPassage(passageWords(h), h.section === "Introduction" ? "" : h.section, doc?.lang || "en");
   const all = doc?.text ?? "", at = all ? findQuote(all, h.text, h.start) : null;
   if (!at) return plain;
   const [start, end] = at, lineStart = all.lastIndexOf("\n", start) + 1, next = all.indexOf("\n", end), lineEnd = next < 0 ? all.length : next;

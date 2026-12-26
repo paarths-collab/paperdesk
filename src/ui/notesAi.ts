@@ -2,6 +2,7 @@
 // Everything the AI reads (selection, note, article, highlights) goes in `context` as quoted material;
 // the prompt itself only says what to do with it. Results are previews: nothing goes into a note until
 // the person accepts it.
+import { passageWords } from "../lib/highlightWords";
 import { docToMarkdown, docToText, markdownToDoc, titleFromText, type PMNode } from "../lib/notesMarkdown";
 import { articleContext, savedReading, type Share } from "../lib/aiContext";
 import type { Highlight } from "../lib/types";
@@ -199,7 +200,7 @@ export function clip(text: string, max: number): string {
 }
 
 export function highlightsText(hs: { text: string; note?: string; title?: string }[]): string {
-  return hs.map((h, i) => `${i + 1}. “${h.text.replace(/\s+/g, " ").trim()}”${h.note?.trim() ? `\n   My note: ${h.note.trim()}` : ""}${h.title ? `\n   From: ${h.title}` : ""}`).join("\n");
+  return hs.map((h, i) => `${i + 1}. “${passageWords(h).replace(/\s+/g, " ").trim()}”${h.note?.trim() ? `\n   My note: ${h.note.trim()}` : ""}${h.title ? `\n   From: ${h.title}` : ""}`).join("\n");
 }
 
 export interface BuildInput {
@@ -260,7 +261,7 @@ export function cardsAsHighlights(doc: unknown): { text: string; note: string; t
   return out;
 }
 
-export const fromHighlights = (hs: Highlight[], title?: string) => hs.map((h) => ({ text: h.text, note: h.note, title }));
+export const fromHighlights = (hs: Highlight[], title?: string) => hs.map((h) => ({ text: passageWords(h), note: h.note, title }));
 
 // ── Errors in plain English ──
 export interface AiProblem { message: string; useOpenAi: boolean; retry: boolean }

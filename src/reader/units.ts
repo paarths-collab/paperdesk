@@ -2,6 +2,7 @@
 // text. Paragraphs are listed once; sentences and phrases are worked out for a paragraph when it is reached, so a
 // long book costs nothing until it is read. Used by dynamic highlighting, one sentence at a time, speed reading…
 import { readingBlocks, type KitApi } from "./kit";
+import { unmarked } from "./noteMarks";
 import { firstWhere } from "../lib/values";
 import { phrases as cutPhrases, sentences as cutSentences } from "../lib/sentences";
 import type { Place } from "../lib/search";
@@ -51,7 +52,7 @@ export function unitsOf(api: KitApi): Units {
       let list = cut.get(key);
       if (!list) {
         const words = text.slice(b.start, b.end), move = (from: number) => (p: Place): Place => [p[0] + from, p[1] + from];
-        const whole = cutSentences(words, lang);
+        const whole = cutSentences(unmarked(api, b.el, b.start, b.end), lang, words);
         list = kind === "sentence" ? whole.map(move(b.start))
           : kind === "phrase" ? whole.flatMap((s) => cutPhrases(words.slice(s[0], s[1]), size, lang).map(move(b.start + s[0])))
           : whole.length ? [[b.start + whole[0][0], b.start + whole[whole.length - 1][1]]] : [];

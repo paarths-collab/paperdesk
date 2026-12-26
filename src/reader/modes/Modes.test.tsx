@@ -38,6 +38,18 @@ describe("the switches", () => {
     await s.run(id);
     expect([s.r.settings.modes[id], says(), html.dataset.modes]).toEqual([false, `${words} off`, undefined]);
   });
+  // Taken off and put back, the page is styled twice over: seconds in a long book.
+  it("write the aids that are on in one go, never taking them off in between", async () => {
+    await show({ bionic: true });
+    const seen: (string | null)[] = [], look = new MutationObserver((all) => all.forEach((m) => seen.push(m.oldValue)));
+    look.observe(html, { attributeFilter: ["data-modes"], attributeOldValue: true });
+    await s.run("ruler");
+    await s.run("spotlight");
+    look.disconnect();
+    expect(seen).toEqual(["bionic", "bionic ruler"]);
+    await s.close();
+    expect(html.dataset.modes).toBeUndefined();
+  });
   it("bring back the kind of dynamic highlighting used last, a sentence at first", async () => {
     await show();
     await s.run("guide");
@@ -47,6 +59,15 @@ describe("the switches", () => {
     expect([s.r.settings.modes.guide, says()]).toEqual(["off", "Dynamic highlighting is off"]);
     await s.run("guide");
     expect(s.r.settings.modes.guide).toBe("phrase");
+  });
+  it("say so when there is nothing to mark, and mark the terms of a list of them", async () => {
+    await show({}, { html: "<h2>Commands</h2><pre>ls -la</pre>" });
+    await s.run("guide");
+    expect([s.r.settings.modes.guide, says()]).toEqual(["off", "There’s nothing here to mark sentence by sentence"]);
+    await s.close();
+    await show({}, { html: "<dl><dt>Attention</dt><dd>What the eyes rest on.</dd></dl>" });
+    await s.run("guide");
+    expect(guide()).toEqual(["Attention"]);
   });
   it("work together, and each leaves the others as they are", async () => {
     await show({ wpm: 300 });
@@ -245,6 +266,17 @@ describe("bold beginnings", () => {
     await tap("Attention works");
     expect(marked(s.api, "kit-head").join(" ")).toBe("Atte wo li a spot");
   });
+  // A pasted transcript can be one paragraph of thousands of words: all of them drawn again at each step stutters.
+  it("draws only what is within a screen of the window in a very long paragraph, and follows it", async () => {
+    await show({ bionic: true }, { html: `<p>${Array.from({ length: 3000 }, (_, i) => `word${i} and`).join(" ")}</p>` });
+    await scroll(3000);
+    const first = marked(s.api, "kit-head").length;
+    expect(first).toBeGreaterThan(20);
+    expect(first).toBeLessThan(3000);
+    const from = () => (CSS.highlights.get("kit-head") as unknown as { ranges: StaticRange[] }).ranges[0].startOffset, was = from();
+    await scroll(6000);
+    expect(from()).toBeGreaterThan(was);
+  });
   it("changes nothing in a text without spaces between the words", async () => {
     await show({ bionic: true }, { html: "<p>注意力像一盏聚光灯。</p>" });
     expect([marked(s.api, "kit-head"), html.dataset.nobold]).toEqual([[], "on"]);
@@ -398,5 +430,16 @@ describe("in a browser that can’t draw on text", () => {
     await s.run("next"); await s.run("next");
     expect(document.querySelectorAll(".kit-guide, .kit-lit")).toHaveLength(1);
     expect(document.querySelector(".kit-guide")!.textContent).toMatch(/^Working memory/);
+  });
+});
+
+describe("marking the same sentence again", () => {
+  it("never removes a highlight that has a note: it opens", async () => {
+    await show({ guide: "sentence" });
+    await s.run("mark", { color: "yellow" });
+    await s.act(() => { s.api.update(s.api.highlights[0].id, { note: "Mine" }); });
+    await s.run("mark", { color: "yellow" }); // as the key 1 does
+    expect(s.api.highlights.map((h) => h.note)).toEqual(["Mine"]);
+    expect(document.querySelector<HTMLTextAreaElement>(".kit-pop textarea")?.value).toBe("Mine");
   });
 });

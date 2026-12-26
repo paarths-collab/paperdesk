@@ -21,6 +21,31 @@ describe("sentences", () => {
   });
 });
 
+describe("sentences in pasted and wrapped text", () => {
+  it("take a line break for a space", () => {
+    expect(s("We meet in the hall of the University of\nEdinburgh, which starts at\n10 in the morning. Please tell\nAnna.")).toEqual(["We meet in the hall of the University of\nEdinburgh, which starts at\n10 in the morning.", "Please tell\nAnna."]);
+  });
+});
+
+describe("sentences in other turns of speech", () => {
+  it.each([
+    ["de", "Das können z. B. Wahrnehmungen sein. Am 3. Oktober 1990 war es so weit.", ["Das können z. B. Wahrnehmungen sein.", "Am 3. Oktober 1990 war es so weit."]],
+    ["fr", "« Bonjour ! » Puis il est parti.", ["« Bonjour ! »", "Puis il est parti."]],
+    ["zh", "他说完了。“我们走吧。”", ["他说完了。", "“我们走吧。”"]],
+    ["hi", "डॉ. शर्मा और श्री. वर्मा आए। वे बैठ गए।", ["डॉ. शर्मा और श्री. वर्मा आए।", "वे बैठ गए।"]],
+    ["en", "We chose plan B. Then we left. No. It is not. Vitamin C. It helps.", ["We chose plan B.", "Then we left.", "No.", "It is not.", "Vitamin C.", "It helps."]],
+    ["en", "He lives in the U.S. She met George W. Bush and A. A. Milne at No. 10.", ["He lives in the U.S.", "She met George W. Bush and A. A. Milne at No. 10."]],
+    ["en", "It is small.* Its author says so.", ["It is small.*", "Its author says so."]],
+    ["en", "A. The cat sat on the mat.", ["A. The cat sat on the mat."]],
+    ["en", "B. He was wrong about the whole of it.", ["B. He was wrong about the whole of it."]],
+    ["en", "I. The beginning of the war.", ["I. The beginning of the war."]],
+    ["en", "C. All of the above.", ["C. All of the above."]],
+    ["en", "Symphony No. IV was next.", ["Symphony No. IV was next."]],
+    ["en", "See No. A12 for more.", ["See No. A12 for more."]],
+    ["en", "Did she go? No. I stayed. No. 5 is here.", ["Did she go?", "No.", "I stayed.", "No. 5 is here."]],
+  ])("%s: %s", (lang, text, want) => expect(s(text, lang)).toEqual(want));
+});
+
 describe("a sentence that never ends", () => {
   const over = "so then we went over the hill and down to the river again ".repeat(60).trim();
   it("comes in parts of a few lines, cut between phrases, with nothing lost", () => {

@@ -1,5 +1,6 @@
 // What is shown, to take elsewhere: Markdown grouped by item with a link back to each passage, or a table (CSV).
 import { mdQuote, mdRemark } from "../../lib/mdLines";
+import { passageWords } from "../../lib/highlightWords";
 import type { Meanings } from "../../lib/meanings";
 import { dayKey } from "../../lib/recall";
 import { hrefFor } from "../router";
@@ -20,7 +21,7 @@ export function toMarkdown(rows: HlRow[], meanings: Meanings, base?: string): st
     for (const r of [...list].sort((a, b) => a.h.start - b.h.start)) {
       const { h } = r, link = linkTo(r, base);
       const about = [kindOf(h.color, meanings).label, h.section, ...(h.tags ?? []).map((t) => `#${t}`), link && `[Open](${link})`].filter(Boolean).join(" · ");
-      out.push(mdQuote(h.text), "");
+      out.push(mdQuote(passageWords(h)), "");
       if (h.note.trim()) out.push(mdRemark(h.note), "");
       out.push(about, "");
     }
@@ -36,6 +37,6 @@ export function cell(s: string): string {
 const COLUMNS = ["Highlight", "Note", "Item", "Section", "What it is", "Tags", "Date", "Link"];
 /** With the mark that tells Excel the file is UTF-8. */
 export function toCsv(rows: HlRow[], meanings: Meanings, base?: string): string {
-  const lines = rows.map((r) => [r.h.text, r.h.note, r.title, r.h.section ?? "", kindOf(r.h.color, meanings).label, (r.h.tags ?? []).join(", "), r.h.created ? dayKey(r.h.created) : "", linkTo(r, base)].map(cell).join(","));
+  const lines = rows.map((r) => [passageWords(r.h), r.h.note, r.title, r.h.section ?? "", kindOf(r.h.color, meanings).label, (r.h.tags ?? []).join(", "), r.h.created ? dayKey(r.h.created) : "", linkTo(r, base)].map(cell).join(","));
   return `\ufeff${[COLUMNS.join(","), ...lines].join("\r\n")}\r\n`;
 }

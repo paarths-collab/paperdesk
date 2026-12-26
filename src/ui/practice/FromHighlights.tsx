@@ -4,6 +4,7 @@
 import { useState, type ReactNode } from "react";
 import { makeCards } from "../../reader/after/made";
 import { plainPassage, type Passage } from "../../reader/after/make";
+import { passageWords } from "../../lib/highlightWords";
 import { meaningOf, type Meanings } from "../../lib/meanings";
 import { quotePlaces } from "../../lib/quotes";
 import { fold, type Place } from "../../lib/search";
@@ -51,7 +52,7 @@ function placeIn(text: string, h: Highlight): Place | null {
 export function passageIn(doc: Pick<Doc, "text" | "lang">, h: Highlight): Passage {
   const { text } = doc, lang = doc.lang || "en", section = h.section ?? "";
   const at = placeIn(text, h);
-  if (!at) return plainPassage(h.text, section, lang);
+  if (!at) return plainPassage(passageWords(h), section, lang);
   const [start, end] = at;
   /** The sentences of the paragraph around a place, and which of them has it. */
   const around = (place: number) => {

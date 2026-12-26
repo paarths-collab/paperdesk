@@ -1,5 +1,6 @@
 // The rows of the library as a search needs them, safe to use whatever version of the app wrote them. (repo.ts reads
 // them in full, but it brings backups and every importer with it: far too much to load for a search.)
+import { passageWords } from "../highlightWords";
 import { canonColor } from "../palette";
 import type { Doc, Folder, Highlight, Note } from "../types";
 import { between, bool, num, oneOf, str } from "../values";
@@ -16,7 +17,7 @@ export const folderRow = (f: Folder): Folder => ({ ...f, name: str(f.name), pare
 
 export type HighlightRow = Pick<Highlight, "id" | "docId" | "color" | "text" | "note" | "start" | "created" | "deleted"> & { tags: string[] };
 export const highlightRow = (h: Highlight): HighlightRow =>
-  ({ id: h.id, docId: str(h.docId), color: canonColor(str(h.color)), text: str(h.text), note: str(h.note), tags: words(h.tags), start: num(h.start), created: num(h.created), deleted: bool(h.deleted) });
+  ({ id: h.id, docId: str(h.docId), color: canonColor(str(h.color)), text: passageWords({ text: str(h.text), words: str(h.words) }), note: str(h.note), tags: words(h.tags), start: num(h.start), created: num(h.created), deleted: bool(h.deleted) });
 
 export type NoteRow = Pick<Note, "id" | "title" | "text" | "docId" | "tags" | "updatedAt" | "deleted">;
 export const noteRow = (n: Note): NoteRow =>

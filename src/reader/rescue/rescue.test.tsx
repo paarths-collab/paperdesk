@@ -400,6 +400,17 @@ describe("Explain, without AI", () => {
     expect(voice.state()).toMatchObject({ playing: false, rate: 1.5 });
     expect(s!.button("Read it slowly")).not.toBeNull();
   });
+  it("shows the words of a table cell or a caption, and says that the voice passes a table over", async () => {
+    await show({ html: `<p>Who took part, in short.</p><table><tbody><tr><th>Day</th><th>Readers</th></tr><tr><td>Day 1</td><td>25</td></tr></tbody></table><p>The paragraph after it.</p><figure><figcaption>Under the picture.</figcaption></figure>` });
+    await s!.run("explain", { offset: place("Readers"), end: place("Readers") + 7 });
+    await s!.press("Read it slowly");
+    expect(s!.api.narrator.state().playing).toBe(false);
+    expect(said()).toContain("The voice doesn’t read tables");
+    await s!.press("Got it");
+    await s!.run("explain", { offset: place("Under the"), end: place("Under the") + 9 });
+    expect(said()).toContain("Under the");
+    expect(said()).not.toContain("The voice doesn’t read tables");
+  });
   it("stops reading when they press it again, go on to another paragraph, or leave", async () => {
     await show({ at: "It makes a small" });
     const voice = s!.api.narrator;

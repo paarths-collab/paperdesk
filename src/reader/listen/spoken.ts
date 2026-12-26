@@ -101,6 +101,17 @@ export function stopsIn(root: Element, offsetOf: (node: Node, offset: number) =>
 /** A footnote's number or sign: 1, [12], [a], *, †, ↩. */
 export const SIGN = /^[\s[({]*(?:\d{1,4}(?:\s*[,–-]\s*\d{1,4})*|[a-z]|[ivx]{1,5}|[*†‡§¶#^↑↩⤴]+[\ufe0e\ufe0f]?)[\s\])}]*$/i;
 export const BRACKETED = /^\[[^\]]{1,40}\]$/;
+/** A footnote's mark beside the words, whose text `before` ends in: a raised number or sign, or a small link down the page.
+ *  It isn't said, and it isn't a word of the sentence (the guide, one sentence at a time and speed reading). */
+export function isNoteMark(el: Element, before: string, english: boolean): boolean {
+  const short = (el.textContent || "").trim();
+  if (short && el.matches("sup")) {
+    const link = el.querySelector("a") || el.closest("a");
+    if (!link && isPower(short, before)) return false;
+    if ((SIGN.test(short) || BRACKETED.test(short)) && (link || !isEnding(short, before, english))) return true;
+  }
+  return el.matches('a[href^="#"]') && SIGN.test(short);
+}
 /** Where a link inside the page leads. */
 function targetOf(a: HTMLAnchorElement): Element | null {
   let id = a.getAttribute("href")!.slice(1);
@@ -237,11 +248,10 @@ function wordsOf(stop: Stop, lang: string): Said {
     if (forTheEyes(el)) { newLine(); special(el, el.matches("table") ? "table" : el.matches("pre") || el.querySelector("pre") ? "code" : "picture"); return newLine(); }
     if (el.matches("br")) return say.text && /^\s*\p{Ll}/u.test(el.nextSibling?.textContent || "") && !/[.!?:;]\s?$/.test(say.text.slice(-2)) ? letter(" ", at) : newLine();
     if (el.matches("sup") && short) {
-      const before = say.text.slice(-40), link = el.querySelector("a") || el.closest("a");
-      if (!link && isPower(short, before)) return instead(t.length, english ? raised(short) : short);
-      if ((SIGN.test(short) || BRACKETED.test(short)) && (link || !isEnding(short, before, english))) return instead(t.length);
+      const before = say.text.slice(-40);
+      if (!el.querySelector("a") && !el.closest("a") && isPower(short, before)) return instead(t.length, english ? raised(short) : short);
     }
-    if (el.matches('a[href^="#"]') && SIGN.test(short)) return instead(t.length);
+    if (isNoteMark(el, say.text.slice(-40), english)) return instead(t.length);
     if (el.matches("code, samp") && (short.length > 40 || ODD.test(short))) return instead(t.length, FORMULA.test(short) ? line?.formula : line?.code);
     const block = el.matches(BLOCK);
     if (block) newLine();

@@ -1,6 +1,7 @@
 // "The story so far", for coming back after a while or losing the thread. It is there at once and without AI: where
 // they are, what they marked, and the sentences that said the most lately, each a way back to its place. An AI's recap
 // comes on top when they ask for it. Nothing here reaches past what they have read.
+import { passageWords } from "../../lib/highlightWords";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PART_MAX } from "../../lib/aiContext";
 import { labelOf } from "../../lib/meanings";
@@ -89,7 +90,7 @@ export function Recap({ id, choice, moment, ai, onLeave, onGo }: { id: "recap" |
                 {story.marked.map((h) => (
                   <li key={h.id}>
                     <button type="button" className="rescue-place" title="Go to this place" style={{ "--sw": `var(--sw-${h.color})` } as React.CSSProperties} onClick={() => onGo(h._pos!)}>
-                      <span><small className="rescue-mark">{labelOf(h.color, settings.meanings)}</small><span lang={doc.lang}>{h.text}</span>{h.note && <em>{h.note}</em>}</span><Icon name="back" />
+                      <span><small className="rescue-mark">{labelOf(h.color, settings.meanings)}</small><span lang={doc.lang}>{passageWords(h)}</span>{h.note && <em>{h.note}</em>}</span><Icon name="back" />
                     </button>
                   </li>
                 ))}

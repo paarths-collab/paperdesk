@@ -144,6 +144,10 @@ describe("what you made", () => {
     expect(found.notes.hits.map((n) => [show(n.title), show(n.text)])).toEqual([["[Lamps]", "Buy oil for the [lamp]."]]);
     expect(found.cards.hits.map((c) => [c.type, show(c.front), show(c.back)]).sort()).toEqual([["card", "The [lamp] is on a rock", ""], ["task", "Buy a [lamp]", ""]]);
   });
+  it("shows a highlight over two paragraphs with its words apart", async () => {
+    await mark({ id: "h4", docId: id, text: "before the walk.Always stretch", words: "before the walk.\nAlways stretch" });
+    expect((await last("stretch")).highlights.hits.map((h) => show(h.text))).toEqual(["before the walk.\nAlways [stretch]"]);
+  });
   it("can be looked at for one colour, one item, one genre", async () => {
     const coral = await last("lamp", { scope: { meaning: "coral" } });
     expect([coral.items.total, coral.inside.total, coral.highlights.total, coral.notes.total, coral.cards.total]).toEqual([0, 0, 1, 0, 0]);

@@ -6,6 +6,7 @@ import type { Place } from "../../lib/search";
 import type { ReadingModes } from "../../lib/types";
 import { prefs } from "../../ui/prefs";
 import { useCommand, useReader } from "../reader";
+import { unitsOf } from "../units";
 import { Bold } from "./Bold";
 import { pointedAt } from "./eyes";
 import { Finger } from "./Finger";
@@ -64,7 +65,12 @@ export function Modes() {
   useCommand("mark", (arg) => mark(r, arg, wanted && unit ? { place: unit, whole: on } : null));
 
   const say = (what: string, now: boolean, are = "is") => r.toast(`${what} ${are} ${now ? "on" : "off"}`);
-  useCommand("guide", () => { set({ guide: on ? "off" : lastKind() }); say("Dynamic highlighting", !on); });
+  useCommand("guide", () => {
+    // Only code, tables or pictures: saying it is on would leave someone looking for a mark that never comes.
+    if (!on && api && !unitsOf(api).blocks.some((b) => !b.heading)) return r.toast("There’s nothing here to mark sentence by sentence");
+    set({ guide: on ? "off" : lastKind() });
+    say("Dynamic highlighting", !on);
+  });
   useCommand("spotlight", () => { set({ spotlight: !m.spotlight }); say("Spotlight", !m.spotlight); });
   useCommand("bionic", () => { set({ bionic: !m.bionic }); say("Bold beginnings", !m.bionic, "are"); });
   useCommand("ruler", () => { set({ ruler: !m.ruler }); say("Reading ruler", !m.ruler); });
@@ -95,11 +101,14 @@ export function Modes() {
 /** Says on the page which aids are on, for the styles: <html data-modes="guide ruler">. */
 function useModeNames(m: ReadingModes): void {
   const names = [m.guide !== "off" && "guide", m.spotlight && "spotlight", m.bionic && "bionic", m.ruler && "ruler", m.finger && "finger"].filter(Boolean).join(" ");
+  // Written in one go, and only when it changes. Taken off and put back, the whole page is styled and laid out twice
+  // (the ruler measures in between): seconds in a long book.
   useLayoutEffect(() => {
     const { dataset } = document.documentElement;
-    if (names) dataset.modes = names;
-    return () => { delete dataset.modes; };
+    if (!names) delete dataset.modes;
+    else if (dataset.modes !== names) dataset.modes = names;
   }, [names]);
+  useLayoutEffect(() => () => { delete document.documentElement.dataset.modes; }, []);
 }
 
 /** These do something themselves when they are tapped. */

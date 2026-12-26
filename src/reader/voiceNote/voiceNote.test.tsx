@@ -57,6 +57,13 @@ describe("a spoken note", () => {
     expect(s.api.highlights.map((h) => h.note)).toEqual(["remember this one\nremember this one"]);
   });
 
+  it("shows the words it is about with their breaks, over two paragraphs", async () => {
+    s = await showPart(<VoiceNote />, { html: "<p>Drink water first.</p><p>Always stretch.</p>" });
+    await s.run("voice-note", { offset: 0, end: s.api.text().length });
+    await wait();
+    expect(document.querySelector(".say-about")!.textContent).toBe("“Drink water first.\nAlways stretch.”");
+  });
+
   it("goes to the notepad when no words are chosen, and can be thrown away", async () => {
     s = await showPart(<VoiceNote />);
     await s.run("voice-note");

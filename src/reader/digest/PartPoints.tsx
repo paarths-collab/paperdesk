@@ -1,6 +1,7 @@
 // The main points of one part: what they marked as important first, then the points. Without AI those are the sentences
 // that said the most, each a way back to its place; with AI, on request, a short summary, the points and the terms,
 // kept with the item. Nothing from beyond what was read is in either.
+import { passageWords } from "../../lib/highlightWords";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { PART_MAX, pieceAround } from "../../lib/aiContext";
 import { digestKey, DIGEST, pointsMarkdown, type Digest, type DigestData } from "../../lib/digest";
@@ -73,7 +74,7 @@ export function PartPoints({ id, choice, moment, offset, ai, onLeave, onGo, onAw
       {choice}
       {marked.length > 0 && (
         <Group title="You marked as important">
-          <ul className="rescue-places">{marked.map((h, i) => link(i, h._pos!, <>{h.text}{h.note && <em>{h.note}</em>}</>))}</ul>
+          <ul className="rescue-places">{marked.map((h, i) => link(i, h._pos!, <>{passageWords(h)}{h.note && <em>{h.note}</em>}</>))}</ul>
         </Group>
       )}
       {!enough && !digest ? <p className="rescue-say">You’ve only just begun this part. Read a little further, then look again.</p> : (

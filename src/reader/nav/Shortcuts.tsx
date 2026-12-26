@@ -35,7 +35,7 @@ function List({ title, rows }: { title: string; rows: (readonly [does: string, h
 function KeyList() {
   const { can, settings } = useReader(), colours = settings.colors.length;
   const extra: Partial<Record<CommandGroup, [string, string][]>> = {
-    Marking: colours > 1 ? [["Highlight in one of your colours", `1 – ${colours}`]] : [],
+    Marking: colours > 1 && settings.keys.digits !== "" ? [["Highlight in one of your colours", `1 – ${colours}`]] : [],
     Page: [["Close what is open", "Esc"], ["Jump to another item, note or screen", keyLabel("mod+k")]],
   };
   return (

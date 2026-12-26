@@ -2,6 +2,7 @@
 // none), or with nothing selected a few lines in the item's notepad. The words can be corrected before they are
 // saved, and closing the sheet saves them too: nothing that was said is thrown away unless that is asked for.
 import { useAiHold } from "../../lib/aiHold";
+import { passageWords } from "../../lib/highlightWords";
 import { useTyped } from "../typed";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { asWritten, join } from "../../lib/teach";
@@ -34,6 +35,7 @@ export function VoiceNote() {
 
 function Note({ about: { anchor, id } }: { about: About }) {
   const r = useReader(), { doc, toast, panel, setSheet } = r, api = r.api!, [typing, setTyping] = useState(false);
+  const words = anchor ? passageWords(anchor) : "";
   const [text, setText, forget] = useTyped(`${doc.id}:said:${anchor ? anchor.start : ""}`, "");
   const done = useRef(false), now = useRef(text);
   now.current = text;
@@ -68,7 +70,7 @@ function Note({ about: { anchor, id } }: { about: About }) {
   return (
     <Sheet
       id="saynote" title="Say a note" className="say-sheet"
-      lead={anchor ? <span className="say-about">“{anchor.text.length > 160 ? `${anchor.text.slice(0, 160)}…` : anchor.text}”</span> : where}
+      lead={anchor ? <span className="say-about">“{words.length > 160 ? `${words.slice(0, 160)}…` : words}”</span> : where}
       footer={<>
         <button type="button" className="rx-btn is-quiet" onClick={() => { done.current = true; forget(); setSheet(null); }}>Throw away</button>
         <button type="button" className="rx-btn is-main" aria-disabled={say.busy || !text.trim()} onClick={() => { if (!say.busy && text.trim()) { save(); setSheet(null); } }}>Save note</button>
