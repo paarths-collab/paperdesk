@@ -341,6 +341,23 @@ describe("finishing", () => {
     expect(card()).toBeNull();
   });
 
+  it("keeps what was typed when the card is taken down, until it is answered or closed", async () => {
+    await open({ doc: { id: "finish-2" } });
+    await end();
+    await seen(() => expect(card()).not.toBeNull());
+    await s!.act(() => typeInto(card()!.querySelector("input"), "Sleep on it"));
+    // A turned phone or a reload: the card is taken down and the reader made again.
+    await s!.close();
+    await open({ doc: { id: "finish-2", progress: 1 } });
+    await seen(() => expect(card()?.querySelector("input")?.value).toBe("Sleep on it"));
+    await s!.press("Close this card");
+    await s!.close();
+    await open({ doc: { id: "finish-2" } });
+    await end();
+    await s!.act(() => {});
+    expect(card()).toBeNull();
+  });
+
   it("is not for someone who only skimmed down to look, or who had finished it before", async () => {
     await open({ doc: { progress: 1 } });
     await end();

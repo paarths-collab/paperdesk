@@ -51,14 +51,25 @@ describe("what an item's page brings together", () => {
     expect(el.querySelector(".fin")).toBeNull();
     await click(byText(el, "button", "Mark as finished"));
     expect(el.querySelector(".fin")!.textContent).toContain("Did you find it?");
-    expect(deps.keep).toHaveBeenCalledWith("a", "finished-card", "", expect.anything());
+    expect(deps.keep).toHaveBeenCalledWith("a", "finished-card", "", { said: "" });
     await type(el.querySelector(".fin input")!, "Tides follow the moon");
+    expect(deps.keep).toHaveBeenLastCalledWith("a", "finished-card", "", { said: "Tides follow the moon" });
     await submit(el.querySelector(".fin form")!);
     expect(vi.mocked(deps.saveNote).mock.calls[0][0]).toMatchObject({ docId: "a", text: "What I take from it\nTides follow the moon" });
+    expect(deps.keep).toHaveBeenLastCalledWith("a", "finished-card", "", { at: expect.any(Number) });
     cleanup();
-    vi.mocked(deps.getKept).mockResolvedValue({ id: "k" } as never);
+    vi.mocked(deps.getKept).mockResolvedValue({ id: "k", data: { at: 1 } } as never);
     const again = await show();
     await click(byText(again, "button", "Mark as finished"));
     expect(again.querySelector(".fin")).toBeNull();
+  });
+
+  it("still has the card that was neither answered nor closed, with what was typed", async () => {
+    vi.mocked(deps.getKept).mockResolvedValue({ id: "k", data: { said: "Tides follow" } } as never);
+    const el = await show({ ...doc, progress: 1, done: true });
+    expect(el.querySelector<HTMLInputElement>(".fin input")!.value).toBe("Tides follow");
+    await click(el.querySelector(".fin-x"));
+    expect(el.querySelector(".fin")).toBeNull();
+    expect(deps.keep).toHaveBeenLastCalledWith("a", "finished-card", "", { at: expect.any(Number) });
   });
 });

@@ -11,13 +11,17 @@ export interface FinishCardProps {
   /** What they wanted from it ("" = nothing said). */
   goal: string;
   next?: { id: string; title: string };
+  /** What they had typed here before, and hadn't kept. */
+  draft: string;
+  /** Keeps what is being typed, at once: a turned phone or a reload takes the card down. */
+  onDraft(said: string): void;
   /** Keeps their sentence. */
   onKeep(said: string): Promise<unknown>;
   onClose(): void;
 }
 
-export function FinishCard({ docId, numbers, goal, next, onKeep, onClose }: FinishCardProps) {
-  const id = useId(), [said, setSaid] = useState(""), [state, setState] = useState<"" | "busy" | "kept" | "failed">("");
+export function FinishCard({ docId, numbers, goal, next, draft, onDraft, onKeep, onClose }: FinishCardProps) {
+  const id = useId(), [said, setSaid] = useState(draft), [state, setState] = useState<"" | "busy" | "kept" | "failed">("");
   const counted = saidNumbers(numbers);
   const keep = () => {
     if (!said.trim() || state === "busy") return;
@@ -36,7 +40,7 @@ export function FinishCard({ docId, numbers, goal, next, onKeep, onClose }: Fini
         <form onSubmit={(e) => { e.preventDefault(); keep(); }}>
           <label htmlFor={id}>What will you take from it? <small>One sentence is enough.</small></label>
           <div className="fin-row">
-            <input id={id} value={said} maxLength={300} onChange={(e) => setSaid(e.target.value)} />
+            <input id={id} value={said} maxLength={300} onChange={(e) => { setSaid(e.target.value); onDraft(e.target.value); }} />
             <button type="submit" className="fin-btn" disabled={!said.trim() || state === "busy"}>Keep</button>
           </div>
           {state === "failed" && <p className="fin-bad" role="alert">Couldn’t keep it. Try again.</p>}

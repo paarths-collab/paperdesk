@@ -140,4 +140,10 @@ export function addToNote<T extends Pick<Note, "doc" | "text">>(note: T, heading
 // ── Once a card ──
 /** The kind of kept row that says the card for a finished item has been shown. */
 export const FINISHED = "finished-card";
+/** `at`: they answered or closed it, and it doesn't come again. Without it the card still waits, with what they had typed. */
+export interface Finished { at?: number; said?: string }
+export const cardWaits = (row: Pick<Kept, "data"> | undefined): boolean => {
+  const data = row?.data as Finished | undefined;
+  return !data?.at && typeof data?.said === "string";
+};
 export const TAKEAWAY = "What I take from it";
