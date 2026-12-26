@@ -154,6 +154,64 @@ describe("Insights", () => {
     expect(el.textContent).not.toContain("Gone with it");
   });
 
+  const open = async () => {
+    const el = await show(`#/insights?day=${today()}`);
+    await until(() => expect(el.querySelector("textarea")).not.toBeNull());
+    return el;
+  };
+  const write = async (el: Element, words: string) => {
+    await type(el.querySelector("textarea")!, words);
+    await act(async () => { el.querySelector("textarea")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
+  };
+  /** As another tab writes it: the same note, with these lines under the date. */
+  const elsewhere = async (body: string) => {
+    const old = await getNote(`day:${today()}`);
+    await saveNote({ ...newNote(), ...old, id: `day:${today()}`, title: "T", text: `T\n${body}`, doc: { type: "doc", content: [{ type: "heading", attrs: { level: 2 }, content: [{ type: "text", text: "T" }] }, ...body.split("\n").map((l) => ({ type: "paragraph", content: [{ type: "text", text: l }] }))] } });
+  };
+
+  it("shows what was written elsewhere while nothing is typed here", async () => {
+    const el = await open();
+    await elsewhere("Alpha words");
+    await until(() => expect(el.querySelector("textarea")!.value).toBe("Alpha words"));
+  });
+
+  it("keeps both when something was written elsewhere at the same time, without a copy", async () => {
+    const el = await open();
+    // Typed here before the other tab's words arrive.
+    await type(el.querySelector("textarea")!, "Beta words");
+    await elsewhere("Alpha words");
+    await act(async () => { el.querySelector("textarea")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
+    await until(() => expect(el.querySelector("textarea")!.value).toBe("Alpha words\nBeta words"));
+    for (const more of [" one", " two", " three"]) {
+      await write(el, el.querySelector("textarea")!.value + more);
+      await until(async () => expect((await noteNow())!.text).toContain(more));
+    }
+    expect((await noteNow())!.text).toMatch(/Alpha words\nBeta words one two three$/);
+    expect(await db().notes.count()).toBe(1);
+  });
+
+  it("doesn’t put words in Trash that this box never showed", async () => {
+    const el = await open();
+    await write(el, "One word");
+    await until(async () => expect((await noteNow())?.text).toContain("One word"));
+    await type(el.querySelector("textarea")!, "");
+    await elsewhere("One word\nAnd a long sentence");
+    await act(async () => { el.querySelector("textarea")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
+    await until(() => expect(el.querySelector("textarea")!.value).toBe("One word\nAnd a long sentence"));
+    expect((await noteNow())!.deleted).toBeFalsy();
+  });
+
+  it("adds under a note that has become more than plain lines, and leaves that as it is", async () => {
+    const el = await open();
+    await type(el.querySelector("textarea")!, "Typed here");
+    await saveNote({ ...newNote(), id: `day:${today()}`, title: "T", text: "T\nitem", doc: { type: "doc", content: [{ type: "heading", content: [{ type: "text", text: "T" }] }, { type: "bulletList", content: [] }] } });
+    await act(async () => { el.querySelector("textarea")!.dispatchEvent(new FocusEvent("focusout", { bubbles: true })); });
+    await until(() => expect(el.textContent).toContain("Edit in Notes"));
+    const note = (await noteNow())!;
+    expect(note.text).toBe("T\nitem\nTyped here");
+    expect(JSON.stringify(note.doc)).toContain("bulletList");
+  });
+
   it("leaves a note that holds more than plain lines to the notes editor", async () => {
     await saveNote({ ...newNote(), id: `day:${today()}`, title: "T", text: "T\nitem", doc: { type: "doc", content: [{ type: "heading", content: [{ type: "text", text: "T" }] }, { type: "bulletList", content: [] }] } });
     const el = await show(`#/insights?day=${today()}`);
