@@ -1,0 +1,7 @@
+.later-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; padding: 8px 0; border-block: 1px solid var(--rule); }
+.later-bar p { flex: 1 1 14rem; margin: 0; color: var(--muted); }
+.later-bar button { min-height: 44px; }
+.ui .pill.is-later { background: transparent; border: 1px dashed var(--rule); color: var(--muted); }
+.rd-missing .later-quotes { padding-left: 1em; border-left: 3px solid var(--rule); }
+.rd-missing textarea { width: 100%; box-sizing: border-box; }
+.rd-missing .later-acts { display: flex; flex-wrap: wrap; gap: 8px; }

@@ -199,6 +199,12 @@ export async function fetchPage(input: string, opts: FetchPageOptions = {}): Pro
   try {
     const { response, url } = await followRedirects(input, signal, obeyRobots ? checkRobots : undefined);
     const mitigated = (response.headers.get("cf-mitigated") ?? "").toLowerCase();
+    if (response.status === 429 && response.headers.has("retry-after")) {
+      const after = response.headers.get("retry-after")!, wait = Number(after) || (Date.parse(after) - Date.now()) / 1000;
+      discard(response);
+      // The app reads the minutes out of these words, to leave the site alone that long.
+      throw new FetchError("blocked", `That site asks for a pause of about ${Math.min(60, Math.max(1, Math.ceil(wait / 60) || 1))} minutes before it is asked again.`);
+    }
     if (BLOCKED.has(response.status) || mitigated.includes("challenge")) {
       discard(response); // never keep a block page
       throw new FetchError("blocked", MESSAGES.blocked);

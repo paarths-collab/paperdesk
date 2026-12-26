@@ -75,6 +75,8 @@ function Mark() {
 
 function CreateMenu() {
   const [open, setOpen] = useState(false);
+  // Links that are being fetched slowly carry on where they were left.
+  useEffect(() => { void import("../lib/later").then((m) => m.run()).catch(() => {}); }, []);
   const box = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
   useEffect(() => {

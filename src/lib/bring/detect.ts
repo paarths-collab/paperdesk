@@ -28,7 +28,7 @@ const MB = 1024 * 1024;
 const TEXT_MOST = 40 * MB, DB_MOST = 600 * MB;
 const BOOK_NAME = /\.(epub|pdf|mobi|azw3?|kfx|fb2|cbz|cbr)$/i;
 
-const LIST = "is a list of saved links, not highlights from a book. Lists are brought in separately, so nothing was taken from it.";
+const LIST = "is a list of saved links, not highlights from a book. Bring it in under “Saved links and papers”.";
 const NOTEBOOK = "is a saved copy of Amazon’s notebook page. Paperdesk can’t use this page yet. The other Kindle ways above work.";
 const TOLINO = "looks like a notes file from a Tolino reader. Paperdesk can’t read those yet.";
 const UNKNOWN = "isn’t a highlights file Paperdesk knows. If it is a book or a document, add it from the Add screen.";
