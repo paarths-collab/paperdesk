@@ -2,20 +2,38 @@
 // reading aloud. Places are [start, end) offsets into the text that was given, without the spaces around them.
 import type { Place } from "./search";
 
-const TITLES = "mr mrs ms dr prof st sr jr rev hon gen col sgt capt lt gov sen rep pres mt messrs mme mlle fr";
-const SHORT = "fig figs no nos vol vols p pp ch sec eq ed eds cf vs v ibid approx ca al dept est inc ltd co corp e.g i.e viz trans repr op cit resp";
+const TITLES = "mr mrs ms dr prof st sr jr rev hon gen col sgt capt lt gov sen rep pres mt messrs mme mlle fr डॉ डा प्रो पं श्री श्रीमती";
+const SHORT = "fig figs vol vols p pp ch sec eq ed eds cf vs v ibid approx ca al dept est inc ltd co corp e.g i.e viz trans repr op cit resp";
 const MONTHS = "jan feb mar apr jun jul aug sep sept oct nov dec";
 const ALWAYS = new Set(`${TITLES} ${SHORT}`.split(" ")), MONTH = new Set(MONTHS.split(" "));
+/** German short forms that lead on to something ("z. B.", "bzw."), and the words a date's or an ordinal's number goes before. */
+const GERMAN = new Set("z d u bzw vgl evtl ggf inkl sog bsp nr hr str".split(" "));
+const DATED = /^\s*(Januar|Jänner|Februar|März|April|Mai|Juni|Juli|August|September|Oktober|November|Dezember|Jahrhundert|Mal\b)/;
+/** Words a sentence begins with and a surname doesn't: after "plan B." they say that the sentence has ended. */
+const BEGINS = /^\s*(It|Its|He|She|His|Her|They|Their|We|Our|You|I|My|The|This|That|These|Those|Then|There|Here|But|And|So|Or|If|When|While|After|Before|Now|In|On|At|For|As|A|An|No|Yes|Not|Some|Many|Most|All|Each)(?![\p{L}\p{M}.])/u;
 
 /** Does a cut here split one sentence in two? (After "Dr.", an initial, "e.g.", or before a small letter.) */
-function falseEnd(before: string, after: string): boolean {
+function falseEnd(before: string, after: string, lang: string): boolean {
   if (!after) return false;
   if (/^[\s"'“”‘’([]*\p{Ll}/u.test(after)) return true; // “Why?” she asked.
   const word = /(\S+?)\.\s*$/.exec(before)?.[1]?.replace(/^[("'“‘[]+/, "");
   if (!word) return false;
   const low = word.toLowerCase();
-  return ALWAYS.has(low) || (MONTH.has(low) && /^\s*\d/.test(after)) || /^\p{Lu}$/u.test(word) || /^(\p{Lu}\.)+\p{Lu}$/u.test(word) // an initial, U.S.
-    || (/^(\d+|[ivxlc]+|[a-z])$/i.test(word) && !/\S\s+\S+\.\s*$/.test(before)); // "1." at the start of a line
+  if (lang.startsWith("de") && (GERMAN.has(low) || /(^|\s)([zZ]\. ?B|[dD]\. ?h|[uU]\. ?a)\.\s*$/.test(before) || (/^\d{1,4}$/.test(word) && DATED.test(after)))) return true;
+  // "No. 5" and "Jan. 3", but "No. It is not."
+  if (ALWAYS.has(low) || ((low === "no" || low === "nos" || MONTH.has(low)) && /^\s*\d/.test(after))) return true;
+  // An initial or "U.S.": a name goes on after it, a new sentence doesn't.
+  if (/^\p{Lu}$/u.test(word) || /^(\p{Lu}\.)+\p{Lu}$/u.test(word)) return /^\s*\p{Lu}\./u.test(after) || !BEGINS.test(after);
+  return /^(\d+|[ivxlc]+|[a-z])$/i.test(word) && !/\S\s+\S+\.\s*$/.test(before); // "1." at the start of a line
+}
+
+/** Closing marks that stand apart ("Bonjour ! »", "end.*") belong to the sentence before them, and a Chinese opening
+ *  quotation mark to the one after it. */
+function mended(text: string, end: number): number {
+  const after = text.slice(end, end + 12), closing = /^[»›”“’"')\]]+(?=\s|$)\s*/.exec(after) ?? (/\S/.test(text[end - 1] ?? "") ? /^[*†‡]+(?=\s|$)\s*/.exec(after) : null);
+  if (closing) return end + closing[0].length;
+  const opening = /[。！？]\s*([“‘「『（《【]+)\s*$/.exec(text.slice(Math.max(0, end - 12), end));
+  return opening ? end - opening[0].length + opening[0].indexOf(opening[1]) : end;
 }
 
 /** A sentence longer than this never ends (a transcript without full stops): it is cut into parts of a few lines. */
@@ -29,14 +47,16 @@ function linesIn(text: string, a: number, b: number, lang?: string): number[] {
 }
 
 /** Where each sentence ends (the start of the next one). */
-export function sentenceEnds(text: string, lang?: string): number[] {
+export function sentenceEnds(given: string, lang?: string): number[] {
+  // A line break inside a paragraph is a space (pasted and wrapped text has them in the middle of sentences).
+  const text = given.replace(/\s/g, " ");
   let ends: number[];
   try { ends = [...new Intl.Segmenter(lang || undefined, { granularity: "sentence" }).segment(text)].map((s) => s.index + s.segment.length); }
   catch { ends = [...text.matchAll(/[.!?…।]+["'”’)\]]*\s+/g)].map((m) => m.index + m[0].length).concat(text.length); }
-  ends = [...new Set(ends)];
+  ends = [...new Set(ends.map((e) => mended(text, e)))];
   let start = 0;
   return ends.flatMap((e, i) => {
-    if (i < ends.length - 1 && falseEnd(text.slice(start, e), text.slice(e, e + 40))) return [];
+    if (i < ends.length - 1 && falseEnd(text.slice(start, e), text.slice(e, e + 40), lang || "")) return [];
     const from = start;
     start = e;
     return e - from > ENDLESS ? [...linesIn(text, from, e, lang), e] : [e];
@@ -50,10 +70,11 @@ function trim(text: string, a: number, b: number): Place | null {
   return b > a ? [a, b] : null;
 }
 
-/** The sentences of a paragraph, in order. */
-export function sentences(text: string, lang?: string): Place[] {
+/** The sentences of a paragraph, in order. `shown` is the paragraph as it stands, when what is cut had footnote marks
+ *  taken out: a mark then stays with the sentence it follows. */
+export function sentences(text: string, lang?: string, shown = text): Place[] {
   let start = 0;
-  return sentenceEnds(text, lang).flatMap((e) => { const p = trim(text, start, e); start = e; return p ? [p] : []; });
+  return sentenceEnds(text, lang).flatMap((e) => { const p = trim(shown, start, e); start = e; return p ? [p] : []; });
 }
 
 /** The words of a text. Where words aren't written with spaces between them (Chinese, Japanese, Thai) the browser finds them. */
