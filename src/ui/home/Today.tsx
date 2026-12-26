@@ -1,6 +1,6 @@
 // The top of Home: reading first, then how you feel, how the day goes, and what to do. One calm block that stays
 // within a phone's first screen. Each part shows only when it has something to show.
-import { useMemo, useState, type CSSProperties } from "react";
+import { useMemo, useState, useSyncExternalStore, type CSSProperties } from "react";
 import { ownPace } from "../../lib/habit";
 import { genreColor } from "../../lib/palette";
 import { MOODS } from "../../lib/presets";
@@ -9,7 +9,8 @@ import { Cover } from "../Cover";
 import { Icon } from "../icons";
 import { hrefFor } from "../router";
 import { ActionList, Reminders, useActions } from "./Actions";
-import { countToday, minutesFor } from "../practice/sitting";
+import { comingUp, countToday, minutesFor } from "../practice/sitting";
+import { nextShort } from "../practice/wording";
 import { goalText, goalToday, moodHref, newestUnread, shareLines, timeLeft, underWay, urgency, type GoalToday } from "./logic";
 import "./today.css";
 import type { TodayData } from "./useToday";
@@ -19,6 +20,11 @@ import type { TodayData } from "./useToday";
 const linesFor = (width: number, height: number) => (width >= 640 || height >= 900 ? 5 : height >= 700 ? 4 : 2);
 /** Reminders at most; they are shown even when that is a line too many. */
 const REMINDERS = 3;
+
+/** On a phone the bar at the bottom has no room for Practice (feed.css), so Home leads there whenever there are cards. */
+const phoneQuery = () => window.matchMedia?.("(max-width: 639.98px)");
+const watchPhone = (on: () => void) => { const q = phoneQuery(); q?.addEventListener("change", on); return () => q?.removeEventListener("change", on); };
+const usePhone = () => useSyncExternalStore(watchPhone, () => !!phoneQuery()?.matches);
 
 /** The one thing to go on with: its cover, how far it is, how long it still takes, and one large button. */
 function Reading({ d, begun, pace }: { d: Doc; begun: boolean; pace: number }) {
@@ -73,15 +79,16 @@ export function Today({ docs, data: { now, settings, sessions, tasks, cards }, a
   const pace = useMemo(() => ownPace(sessions, now), [sessions, now]);
   const begun = useMemo(() => underWay(docs), [docs]);
   const item = begun[0] ?? newestUnread(docs);
-  const due = countToday(cards, settings.recall.perDay, now);
+  const { perDay } = settings.recall, due = countToday(cards, perDay, now), practice = usePhone() ? cards.length > 0 : due > 0;
+  const next = due ? null : comingUp(cards, perDay, now);
   const goal = goalToday(sessions, settings.goal.minutes, now);
   const actions = useActions(tasks, now);
   const [lines] = useState(() => linesFor(window.innerWidth, window.innerHeight - above));
-  const room = shareLines(lines, { others: Math.min(2, begun.length - 1), actions: actions.today.length, cards: due });
+  const room = shareLines(lines, { others: Math.min(2, begun.length - 1), actions: actions.today.length, cards: practice ? 1 : 0 });
   const others = begun.slice(1, 1 + room.others);
   const reminders = actions.today.filter((t) => urgency(t, now) === 0).slice(0, REMINDERS);
   const few = actions.today.slice(0, room.actions).filter((t) => !reminders.includes(t));
-  if (!item && !due && !goal && !actions.all.length) return null;
+  if (!item && !practice && !goal && !actions.all.length) return null;
   return (
     <section className="today" aria-label="Today">
       <Reminders list={reminders} actions={actions} />
@@ -92,10 +99,11 @@ export function Today({ docs, data: { now, settings, sessions, tasks, cards }, a
         </a></li>)}
       </ul>}
       {item && <Moods d={item} begun={begun.length > 0} cards={due} />}
-      {(goal || due > 0) && <div className="today-part">
+      {(goal || practice) && <div className="today-part">
         {goal && <Goal g={goal} />}
-        {due > 0 && <a className="today-line" href={hrefFor.practice()}>
-          <Icon name="cards" /><span className="today-words">{cardsText(due)}</span><Icon name="chevron" />
+        {practice && <a className="today-line" href={hrefFor.practice()}>
+          <Icon name="cards" /><span className="today-words">{due ? cardsText(due) : "Flashcards"}</span>
+          {next && <small><span className="sr">, </span>{nextShort(next)}</small>}<Icon name="chevron" />
         </a>}
       </div>}
       <ActionList few={few} others={actions.all.filter((t) => !reminders.includes(t))} docs={docs} actions={actions} />

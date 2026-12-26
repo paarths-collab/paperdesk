@@ -181,6 +181,12 @@ async function check() {
       await page.keyboard.press('Control+Shift+z');
       await until(async () => assert.deepEqual(await kept(), [1, 1]));
     });
+    await step('Home leads to the flashcards on a phone, also while none is due', async () => {
+      await go('#/');
+      await page.getByRole('link', { name: /^Flashcards.*next one tomorrow/ }).click();
+      await page.getByRole('heading', { name: 'Nothing to do today' }).waitFor();
+      await go(`#/read/${item}`);
+    });
     await step('the place is kept, on a phone and on a wide window', async () => {
       for (const size of [PHONE, DESK, PHONE]) {
         await page.setViewportSize(size);

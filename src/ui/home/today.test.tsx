@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { act } from "react";
 import { normalizeCard, normalizeSession, normalizeTask } from "../../lib/studyRows";
-import type { Doc, Session, Settings, Task } from "../../lib/types";
+import type { Card, Doc, Session, Settings, Task } from "../../lib/types";
 
 vi.mock("../deps", async () => (await import("../test-utils")).makeDeps());
 import { getSettings, listCards, listDocs, listSessions, listTasks, setSettings, updateTask } from "../deps";
@@ -14,12 +14,12 @@ import { Toaster } from "../toast";
 const at = (day: number, h = 12, m = 0) => new Date(2026, 5, day, h, m).getTime();
 let now = at(17, 21);
 
-interface Shelf { docs?: Partial<Doc>[]; sessions?: [number, number][]; cards?: number; tasks?: (Partial<Task> & { text: string })[]; settings?: Partial<Settings> }
+interface Shelf { docs?: Partial<Doc>[]; sessions?: [number, number][]; cards?: number | Partial<Card>[]; tasks?: (Partial<Task> & { text: string })[]; settings?: Partial<Settings> }
 async function home({ docs = [], sessions = [], cards = 0, tasks = [], settings = {} }: Shelf) {
   vi.mocked(listDocs).mockResolvedValue(docs.map((d) => makeDoc({ words: 2300, ...d })));
   vi.mocked(listSessions).mockResolvedValue(sessions.map(([start, min]): Session => normalizeSession({ id: `s${start}`, start, end: start + min * 60_000, ms: min * 60_000 })));
   const rows = {
-    cards: Array.from({ length: cards }, (_, i) => normalizeCard({ id: `c${i}`, front: "Q", back: "A", due: at(16), last: at(10) })),
+    cards: (typeof cards === "number" ? Array.from({ length: cards }, () => ({})) : cards).map((c, i) => normalizeCard({ id: `c${i}`, front: "Q", back: "A", due: at(16), last: at(10), ...c })),
     tasks: tasks.map((t) => normalizeTask({ id: t.text, created: at(1), updatedAt: at(1), ...t })),
   };
   vi.mocked(listCards).mockImplementation(async () => rows.cards as never);
@@ -132,6 +132,37 @@ describe("today", () => {
   it("asks for no more cards than the person wants a day", async () => {
     const el = await home({ docs: [{ id: "a" }], cards: 40, settings: { recall: { ...SETTINGS.recall, perDay: 10 } } });
     expect(byText(el, ".today-line", "to practise")!.textContent).toBe("10 cards to practise, about 4 minutes");
+  });
+
+  describe("on a phone, whose bar has no room for Practice", () => {
+    beforeEach(() => { vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-width: 639.98px)", addEventListener() {}, removeEventListener() {} })); });
+    afterEach(() => { vi.unstubAllGlobals(); });
+    const line = async (cards: Partial<Card>[], more: Shelf = { docs: [{ id: "a" }] }) => {
+      const a = (await home({ ...more, cards })).querySelector<HTMLAnchorElement>('.today-line[href="#/practice"]');
+      cleanup();
+      return a?.textContent ?? "";
+    };
+
+    it("with a card but none due the way into Practice stays", async () => {
+      expect(await line([{ due: at(18) }])).toBe("Flashcards, next one tomorrow");
+      expect(await line([{ due: at(20) }, { due: at(20), kind: "word" }, { due: at(24) }])).toBe("Flashcards, next 2 in 3 days");
+      expect(await line([{ suspended: true }])).toBe("Flashcards"); // none of them is asked for now
+      expect(await line([{ due: at(18) }], {})).toBe("Flashcards, next one tomorrow"); // nothing in the library, and nothing else to show
+      expect(await line([{}, { due: at(18) }])).toBe("1 card to practise, about 1 minute");
+      expect(await line([])).toBe("");
+    });
+
+    it("says so once the day’s share is answered and more are due", async () => {
+      const cards = [...Array.from({ length: 5 }, () => ({ last: now - 60_000, due: at(24) })), ...Array.from({ length: 8 }, () => ({}))];
+      expect(await line(cards, { docs: [{ id: "a" }], settings: { recall: { ...SETTINGS.recall, perDay: 5 } } })).toBe("Flashcards, next 5 tomorrow");
+    });
+  });
+
+  it("leaves that to the sidebar on a wide window", async () => {
+    const el = await home({ docs: [{ id: "a" }], cards: [{ due: at(18) }] });
+    expect(hrefs(el, ".today-line")).toEqual([]);
+    cleanup();
+    expect(block(await home({ cards: [{ due: at(18) }] }))).toBeNull();
   });
 });
 
