@@ -361,7 +361,7 @@ export function extractArticleDetailed(html: string, pageUrl: string): Extracted
     html: htmlOut,
     text,
     words,
-    leadImage: /^https?:/i.test(leadImage) ? leadImage : "",
+    leadImage: /^https?:/i.test(leadImage) ? leadImage.replace(/^http:/i, "https:") : "",
     previewOnly,
     extractor,
     lang: languageOf(doc.documentElement.getAttribute("lang"), text) || undefined,

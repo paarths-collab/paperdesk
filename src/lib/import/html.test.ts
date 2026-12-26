@@ -26,6 +26,12 @@ describe("htmlToResult", () => {
     expect((await open(before + site(P(1) + P(2), head))).result.url).toBe("https://sea.example/a");
   });
 
+  it("leaves out a picture that only watches, also in a page taken whole", async () => {
+    const { result } = await open(`<html><head><title>Notes</title></head><body><p>Words.</p><img src="https://a.example/p.gif" width="1" height="1"><img src="https://a.example/sea.jpg" alt="sea"></body></html>`);
+    expect(result.html).toContain("sea.jpg");
+    expect(result.html).not.toContain("p.gif");
+  });
+
   it("gives a page that names no address no links into Paperdesk, and its file as its source", async () => {
     const body = `${P(1)}<h2 id="part">Part</h2>${P(2)}<p>See <a href="/about.html">about us</a>, <a href="maps/one.html">the map</a>, <a href="#part">below</a> and <a href="https://sea.example/">there</a>.</p>${P(3)}`;
     const { result } = await open(`<html><head><title>Saved</title></head><body><nav><a href="/">Home</a></nav><article>${body}</article></body></html>`, "saved.html");

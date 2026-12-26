@@ -1,5 +1,6 @@
 // Markdown → a reading item: headings, lists (nested, with tasks), quotes, code, tables, notes and the block of
 // facts ("front matter") at the top. HTML in between is read the way pages of a book are.
+import { isTrackingPixel } from "../extract/images";
 import { flat, normalizeDate } from "../extract/text";
 import { blockHtml, escAttr, escText, inner, noteMark, notesHtml, numbered, plain, SAME_IDS, walk, whole, type Block, type How } from "./blocks";
 import { loose, scenes } from "./chapters";
@@ -82,13 +83,16 @@ class Markdown {
 
   constructor() {
     const link = (href: string) => (/^(https?:|mailto:|#.)/i.test(href.trim()) ? href.trim() : "");
-    const picture = (src: string, alt: string, title: string) => {
+    const picture = (from: string, alt: string, title: string, sized?: Element) => {
+      const src = from.replace(/^(?:http:)?\/\//i, "https://"), asked = sized ?? Object.assign(document.createElement("img"), { src });
+      // A picture nobody can see only tells its site who is reading.
+      if (isTrackingPixel(asked)) return "";
       // Pictures that lie beside the file on someone's computer can't come along.
       if (!/^(https:|data:image\/(png|jpe?g|gif|webp|avif);)/i.test(src)) { this.lostPictures++; return ""; }
       return `<img src="${escAttr(src)}" alt="${escAttr(alt)}"${title ? ` title="${escAttr(title)}"` : ""}>`;
     };
     this.around = { links: this.links, link, picture, note: (name, text) => this.note(name, text) };
-    this.how = { ...SAME_IDS, link, picture: (el) => picture(el.getAttribute("src") ?? "", el.getAttribute("alt") ?? "", el.getAttribute("title") ?? ""), styled: () => [], heading: () => 0, lang: "" };
+    this.how = { ...SAME_IDS, link, picture: (el) => picture(el.getAttribute("src") ?? "", el.getAttribute("alt") ?? "", el.getAttribute("title") ?? "", el), styled: () => [], heading: () => 0, lang: "" };
   }
 
   private note(name: string, text?: string): string {

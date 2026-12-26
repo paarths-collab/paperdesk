@@ -2,6 +2,7 @@
 // from the menus around it. A page that is a text of its own (a book from Project Gutenberg, a document saved as a web
 // page) is taken whole, like a chapter of a book.
 import { extractArticle } from "../extract/article";
+import { isTrackingPixel } from "../extract/images";
 import { flat, normalizeDate, textOfNode } from "../extract/text";
 import { ReaderError, type ExtractResult } from "../types";
 import { absolutize, hostOf } from "../extract/url";
@@ -83,6 +84,7 @@ async function wholePage(html: string, page: Document, address: string, pics: Pi
   preparePage(page);
   const pictures = new Map<Element, string>();
   for (const el of page.querySelectorAll("img")) {
+    if (isTrackingPixel(el)) continue;
     const src = el.getAttribute("src") ?? "", name = nameIn(src), alt = flat(el.getAttribute("alt")), at = /^data:image\//i.test(src) ? (src.length > 400 ? src : "") : absolutize(src, address);
     if (name) pictures.set(el, await pics.tag(name, alt)); else if (/^(https?|data):/i.test(at)) pictures.set(el, `<img src="${escAttr(at)}" alt="${escAttr(alt)}">`);
     await work.step();

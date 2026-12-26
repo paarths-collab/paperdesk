@@ -89,8 +89,8 @@ describe("picturesOf", () => {
   it("leaves out what needs no copy or isn't a picture's address", () => {
     expect(of('<img src="data:image/png;base64,AAAA"><img src="/covers/a.svg"><img src=""><img alt="none"><imgx src="https://a.example/1.jpg"><a href="https://a.example/2.jpg">img src="https://a.example/3.jpg"</a>', "/covers/b.svg")).toEqual([]);
   });
-  it("knows that a secure page asks for https itself, and that another one doesn't show it", () => {
-    expect(of('<img src="http://a.example/1.jpg">')).toEqual([]);
+  it("asks for http pictures by https, on a secure page and on this computer's own", () => {
+    expect(of('<img src="http://a.example/1.jpg">')).toEqual(["https://a.example/1.jpg"]);
     Object.assign(place, { protocol: "https:", origin: "https://paperdesk.example" });
     expect(of('<img src="http://a.example/1.jpg"><img src="https://paperdesk.example/2.jpg">')).toEqual(["https://a.example/1.jpg"]);
   });

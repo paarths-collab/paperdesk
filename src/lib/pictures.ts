@@ -27,8 +27,8 @@ export interface ItemPictures {
 function address(src: string): string {
   try {
     const url = new URL(src.replace(/&amp;/g, "&")), app = typeof location === "undefined" ? null : location;
-    // A secure page asks for https itself. On a page that isn't (this computer's own address), such a picture isn't shown.
-    if (url.protocol === "http:" && app?.protocol === "https:") url.protocol = "https:";
+    // The article asks for https, whatever it was saved with (extract/sanitize.ts).
+    if (url.protocol === "http:") url.protocol = "https:";
     if (url.protocol !== "https:" || url.origin === app?.origin) return "";
     url.hash = "";
     return url.href;

@@ -34,6 +34,13 @@ describe("markdownToResult", () => {
     expect(await html("\\[\nx^2 < 4\n\\]")).toBe("<p>\\[<br>x^2 &lt; 4<br>\\]</p>");
   });
 
+  it("takes pictures at http addresses by https, and leaves out those that only watch", async () => {
+    const c = await open('A ![sea](http://a.example/sea.jpg) <img src="http://a.example/p.gif" width="1" height="1"> ![t](https://b.doubleclick.net/x.gif) view.');
+    expect(c.result.html).toContain('src="https://a.example/sea.jpg"');
+    expect(c.result.html).not.toMatch(/p\.gif|doubleclick/);
+    expect(c.result.notes).toEqual([]);
+  });
+
   it("reads money and brackets with a backslash as words", async () => {
     expect(await html("It costs $5 and *not* $10, see \\[1\\] \\(below\\).")).toBe("<p>It costs $5 and <em>not</em> $10, see [1] (below).</p>");
   });

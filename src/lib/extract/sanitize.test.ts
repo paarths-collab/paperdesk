@@ -34,6 +34,12 @@ describe("sanitizeArticle", () => {
       .not.toMatch(/onclick|style|class|onerror=alert\(1\)>/);
     expect(sanitizeArticle('<p>Say <span lang="fr" onclick="x()">merci</span> <span>now</span></p>')).toBe('<p>Say <span lang="fr">merci</span> now</p>');
   });
+  it("asks for pictures by https, and drops those that only watch the reader", () => {
+    const out = sanitizeArticle('<p>a</p><img src="http://a.example/1.jpg"><img src="http://a.example/p.gif" width="1" height="1"><img src="https://b.doubleclick.net/x.gif">');
+    expect(dom(out).querySelectorAll("img")).toHaveLength(1);
+    expect(dom(out).querySelector("img")!.getAttribute("src")).toBe("https://a.example/1.jpg");
+    expect([...dom(sanitizeArticle('<img src="javascript:alert(1)"><img src="HTTP://a.example/&quot; onerror=&quot;x">')).querySelectorAll("img")].map((i) => i.hasAttribute("onerror"))).toEqual([false]);
+  });
   it("turns h1 into h2 and math into its TeX", () => {
     const b = dom(sanitizeArticle(`<h1>Title</h1><p>Let <math alttext="x^2"><mi>x</mi></math> be.</p>`));
     expect(b.querySelector("h1")).toBeNull();

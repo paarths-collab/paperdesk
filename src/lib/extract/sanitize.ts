@@ -1,5 +1,6 @@
 import DOMPurify, { type Config } from "dompurify";
 import { formulaText } from "./formula";
+import { isTrackingPixel } from "./images";
 import { esc } from "./text";
 import { absolutize } from "./url";
 
@@ -66,6 +67,8 @@ function purify() {
         if (!asset) { el.remove(); return; }
         el.removeAttribute("src");
       }
+      // A secure page asks for https by itself. Elsewhere the security policy would leave an empty frame.
+      else if (/^http:/i.test(src)) el.setAttribute("src", src.replace(/^http:/i, "https:"));
       el.setAttribute("loading", "lazy");
       el.setAttribute("decoding", "async");
       el.setAttribute("referrerpolicy", "no-referrer");
@@ -105,6 +108,9 @@ function prepare(doc: Document, base: string): void {
   body.querySelectorAll("nav, form, button, input, select, textarea, label, script, style, noscript, template, svg").forEach((n) => n.remove());
   // Only imported files have pictures of their own; on a page from the web the same name means something else.
   if (base) body.querySelectorAll("[data-asset]").forEach((n) => n.removeAttribute("data-asset"));
+
+  // Pictures that are only there to tell their site who is reading. Here their sizes can still be seen.
+  body.querySelectorAll("img:not([data-asset])").forEach((img) => { if (isTrackingPixel(img)) img.remove(); });
 
   // Math: keep the formula as a line of text (its TeX source when there is one).
   body.querySelectorAll("math").forEach((m) => {
