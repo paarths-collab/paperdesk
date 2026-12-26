@@ -56,13 +56,24 @@ export function readAppleText(raw: string): Read {
       if (words) book.marks.push(mark({ text: words, chapter: e.lines[0], created: e.date, order: book.marks.length }));
     }
   } else {
-    const source = /\n\s*(?:Excerpts? From:?)[ \t]*/i.exec(text);
-    if (source) {
-      const after = text.slice(source.index + source[0].length).split("\n").map((l) => l.trim()).filter(Boolean);
+    // Passages shared one after another, each with its own "Excerpt From" below it.
+    let rest = text;
+    for (let n = 0; n < MOST_MARKS; n++) {
+      const source = /\n\s*(?:Excerpts? From:?)[ \t]*/i.exec(rest);
+      if (!source) break;
+      const quote = rest.slice(0, source.index), tail = rest.slice(source.index + source[0].length);
+      // What names the book ends with the copyright line, or where the next quotation begins.
+      const end = /^.*may be protected.*$|\n(?=[ \t]*[“‘«„"])/im.exec(tail);
+      const block = end ? tail.slice(0, end.index + end[0].length) : tail;
+      rest = tail.slice(block.length);
+      const after = block.split("\n").map((l) => l.trim()).filter(Boolean);
       const [title = "", author = ""] = /\sby\s/.test(after[0] ?? "") && after.length < 3 ? after[0].split(/\s+by\s+/) : after;
-      const words = clean(text.slice(0, source.index)).replace(QUOTES, "");
+      const words = clean(quote).replace(QUOTES, "");
       const known = !/may be protected|apple books|^https?:/i.test(author);
-      if (words) books.book(title.replace(QUOTES, ""), known ? author : "", link(text)).marks.push(mark({ text: words }));
+      if (words) {
+        const book = books.book(title.replace(QUOTES, ""), known ? author : "", link(block));
+        book.marks.push(mark({ text: words, order: book.marks.length }));
+      }
     }
   }
   out.books = books.all();
