@@ -20,7 +20,7 @@
   /* The reader */
   :root .rp .kit-btn, :root .lay :is(.kit-btn, .lay-seg button) { min-width: 44px; min-height: 44px; }
   :root .rp .rp-chip { min-height: 44px; }
-  :root .rp-grip .handle::after { content: ""; position: absolute; inset: -12px -24px; }
+  :root .rp-grip .handle::after { content: ""; position: absolute; inset: -22px -24px -2px; } /* also a little above the panel: below are its tabs */
   :root .rp .rp-link { min-height: 44px; }
   :root .rp .chat-input textarea { min-height: 44px; padding-block: 11px; }
   :root .rd-pocket .pocket-goal summary { margin-block: 4px -12px; padding-block: 12px; }
