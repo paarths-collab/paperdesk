@@ -49,8 +49,6 @@
 .rescue :is(.ai-acts,.ai-wait) :is(a,button){color:var(--ink);font-weight:600;text-decoration:underline;text-underline-offset:3px}
 .rescue-answer .rp-answer{margin-top:4px}
 .rescue-answer .rp-answer > :last-child{margin-bottom:0}
-.rescue-answer .rp-answer ul{list-style:disc}
-.rescue-answer .rp-answer ol{list-style:decimal}
 .rescue-answer .rp-answer li{margin-bottom:.35em}
 .rescue-ways{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 10px}
 .rescue .rescue-ways button{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;min-height:44px;padding:0 15px;border:1px solid var(--line);border-radius:99px;font-weight:500;font-size:14.5px}

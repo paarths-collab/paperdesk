@@ -1,0 +1,3 @@
+/* How an answer from the AI looks, wherever it is shown. */
+.rp-answer ul { list-style: disc; }
+.rp-answer ol { list-style: decimal; }

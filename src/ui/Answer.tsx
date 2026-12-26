@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import "./answer.css";
 
 /** The answer as paragraphs and lists, with **bold**. Plain text only: nothing from the answer becomes HTML. */
 export function Answer({ text }: { text: string }) {
