@@ -2,6 +2,7 @@
 // saved straight away.
 import { useEffect, useRef, useState } from "react";
 import type { Progress } from "../lib/import";
+import { ENCODINGS } from "../lib/import/encodings";
 import { ACCEPT, fileKey, findBySource, importFile, wasStopped } from "./deps";
 import { bringOriginal, draftOf, readingTime, type Draft } from "./draft-logic";
 import { messageFor } from "./errors";
@@ -17,6 +18,8 @@ export function FilePanel({ folder, onDraft, onFiles }: { folder: string; onDraf
   const running = useRef<AbortController | null>(null), picker = useRef<HTMLInputElement>(null), panel = useRef<HTMLLabelElement>(null);
   const { rows } = useQueue(), listed = rows.some(isBusy);
   const busy = !!now, hadKeys = useRef(false);
+  // A text file whose letters had to be guessed: the person can say which alphabet it is.
+  const [letters, setLetters] = useState<{ file: File; encoding: string } | null>(null);
   // While a file is read the picker can't be used, and Cancel and the list go away when they are done with. The browser lets
   // go of the keyboard then: the picker gets it back.
   useEffect(() => {
@@ -25,12 +28,14 @@ export function FilePanel({ folder, onDraft, onFiles }: { folder: string; onDraf
     if (document.activeElement === document.body) picker.current?.focus({ preventScroll: true });
   }, [busy, rows.length]);
 
-  async function one(file: File) {
+  async function one(file: File, encoding?: string) {
+    running.current?.abort();
     const stop = (running.current = new AbortController());
     hadKeys.current = document.activeElement === picker.current;
     // Dropped while an earlier file was looked at further down: go where it is told how this one is getting on.
     if ((panel.current?.getBoundingClientRect().top ?? 0) < 0) panel.current!.scrollIntoView({ block: "center" });
     setStatus(null);
+    setLetters(encoding ? { file, encoding } : null);
     setNow({ name: file.name, text: "Opening the file", done: 0, total: 0 });
     try {
       const key = await fileKey(file), known = await findBySource(key).catch(() => undefined);
@@ -39,7 +44,8 @@ export function FilePanel({ folder, onDraft, onFiles }: { folder: string; onDraf
         onDraft(null);
         return setStatus({ text: "", twin: known, more });
       }
-      const made = await importFile(file, (p) => { if (!stop.signal.aborted) setNow({ ...p, name: file.name }); }, { signal: stop.signal, key });
+      const made = await importFile(file, (p) => { if (!stop.signal.aborted) setNow({ ...p, name: file.name }); }, { signal: stop.signal, key, encoding });
+      setLetters(made.encoding ? { file, encoding: made.encoding } : null);
       setStatus({ text: `Done: ${made.pages ? `${made.pages} page${made.pages === 1 ? "" : "s"}, ` : ""}about ${readingTime(made.result.words)} of reading.` });
       onDraft(draftOf(made, file));
     } catch (e) {
@@ -60,6 +66,7 @@ export function FilePanel({ folder, onDraft, onFiles }: { folder: string; onDraf
   function take(files: File[]) {
     if (!files.length || running.current) return; // one at a time: a second would race the first
     onFiles();
+    setLetters(null);
     if (files.length === 1 && !listed) return void one(files[0]);
     onDraft(null);
     setStatus(null);
@@ -97,6 +104,11 @@ export function FilePanel({ folder, onDraft, onFiles }: { folder: string; onDraf
         </div>
       )}
       <StatusLine status={status} />
+      {letters && (
+        <label className="field">Letters look wrong?
+          <select value={letters.encoding} onChange={(e) => void one(letters.file, e.target.value)}>{ENCODINGS.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}</select>
+        </label>
+      )}
       <ShopHelp />
     </>
   );

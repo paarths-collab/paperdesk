@@ -1,13 +1,13 @@
 // What kind of file is this? The content decides. The name only helps where content can't tell (Markdown is plain
 // text), and for a kind word about files Paperdesk can't open: what it is, and what to do instead.
 import { ReaderError } from "../types";
-import { decodeText, isText, namedEncoding } from "./decode";
+import { decodeText, isText, namedEncoding, readText } from "./decode";
 import { damaged, openZip, type Bytes, type Zip } from "./zip";
 
 export type Sniffed =
   | { kind: "pdf" }
   | { kind: "epub" | "docx"; zip: Zip }
-  | { kind: "markdown" | "text" | "html"; text: string };
+  | { kind: "markdown" | "text" | "html"; text: string; encoding?: string };
 
 /** The most text one file may hold (the whole Bible is about 5 MB). */
 const TEXT_MAX = 25 * 1024 * 1024;
@@ -81,7 +81,8 @@ function textKind(text: string, file: File, ext: string): Sniffed {
   return { kind: "text", text };
 }
 
-export async function sniff(file: File): Promise<Sniffed> {
+/** `encoding` is the one the person chose for a text whose letters looked wrong (encodings.ts). */
+export async function sniff(file: File, encoding = ""): Promise<Sniffed> {
   const ext = /\.([a-z\d]+)$/i.exec(file.name)?.[1].toLowerCase() ?? "";
   if (!file.size) throw refuse(WHY.empty);
   const head: Bytes = new Uint8Array(await file.slice(0, 4096).arrayBuffer());
@@ -97,9 +98,9 @@ export async function sniff(file: File): Promise<Sniffed> {
   if (/^(audio|video)\//.test(file.type)) throw refuse(WHY.media);
   if (!isText(head)) throw /^(epub|docx|pdf)$/.test(ext) ? damaged() : refuse(WHY.unknown);
   if (file.size > TEXT_MAX) throw new ReaderError("too-big", WHY.long);
-  const bytes: Bytes = new Uint8Array(await file.arrayBuffer()), text = decodeText(bytes, namedEncoding(bytes));
-  if (!text.trim()) throw refuse(WHY.empty);
-  return textKind(text, file, ext);
+  const bytes: Bytes = new Uint8Array(await file.arrayBuffer()), read = readText(bytes, namedEncoding(bytes), encoding);
+  if (!read.text.trim()) throw refuse(WHY.empty);
+  return { ...(textKind(read.text, file, ext) as Extract<Sniffed, { text: string }>), encoding: read.encoding };
 }
 
 /** The letters of two-byte text, wherever it is in the bytes. */
