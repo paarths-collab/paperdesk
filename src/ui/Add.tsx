@@ -13,6 +13,7 @@ import { forgetPaste, keepPaste, keptPaste } from "./paste-kept";
 import { DraftEditor, type Draft } from "./DraftEditor";
 import { fileLink } from "./draft-logic";
 import { FilePanel } from "./FilePanel";
+import { arxivId } from "../lib/feeds/arxiv-id";
 import { dropSeen, queueNow, useQueue } from "./file-queue";
 import { hrefFor, type Route } from "./router";
 import { StatusLine, type Status } from "./StatusLine";
@@ -145,7 +146,9 @@ export function Add({ route }: { route: Route }) {
     const typed = linkTyped(url);
     if (!typed || linkBusy) return;
     setUrl(typed);
-    const full = /^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : "https://" + typed, file = fileLink(typed);
+    // An arXiv paper has its own way in: its web version, else its PDF (so a ".pdf" link to one is fine too).
+    const paper = arxivId(typed);
+    const full = /^[a-z][a-z0-9+.-]*:/i.test(typed) ? typed : "https://" + typed, file = paper ? "" : fileLink(typed);
     setFailed("");
     setFileAt(file ? full : "");
     if (file) return setLinkStatus({ text: `This link is a file (${file}), not a web page. Download it first. Then use Upload a file.` });
@@ -153,8 +156,14 @@ export function Add({ route }: { route: Route }) {
     setLinkStatus({ text: "Fetching the page and pulling out the article…" });
     try {
       // Already saved? Say so (with a way to open it) instead of adding it twice.
-      const known = await twinFor(keyForLink(typed));
+      const known = await twinFor(keyForLink(paper ? `https://arxiv.org/abs/${paper}` : typed));
       if (known) return twin("link", setLinkStatus, known);
+      if (paper) {
+        const { getPaper } = await import("../lib/feeds/arxiv");
+        const result = await getPaper(paper, { onStep: (text) => setLinkStatus({ text }) });
+        setLinkStatus({ text: `Found “${result.title}”.` });
+        return show("link", { result, kind: "article", sourceKey: keyForLink(result.url), kick: "Paper · arXiv" });
+      }
       const page = await fetchPage(full);
       const result = await extractArticle(page.html, page.url);
       const finalUrl = result.url || page.url;

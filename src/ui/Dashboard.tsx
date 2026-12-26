@@ -76,6 +76,8 @@ function WelcomeCard() {
           <a href={hrefFor.add("paste")}>Paste text</a>
           <a href={hrefFor.add("file")}>Upload a file</a>
           <a href={hrefFor.bring()}>From Kindle, Kobo and others</a>
+          <a href={hrefFor.books()}>Find a free book</a>
+          <a href={hrefFor.following()}>Follow a blog or newsletter</a>
         </div>
       </div>
     </section>

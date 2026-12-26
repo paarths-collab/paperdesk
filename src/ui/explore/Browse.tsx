@@ -23,7 +23,7 @@ export function Browse({ onGone }: { onGone: () => void }) {
   }, []);
   const forget = (list: string[]) => { setRecent(list); onGone(); }; // the button that was pressed is gone
   if (failed && !all) return <p className="xp-wait" role="alert">Your library couldn’t be opened here. Reload the page to try again.</p>;
-  if (all && !all.items && !recent.length) return <div className="empty"><b>Nothing to search yet</b>What you save, highlight and note can be found here. <a href={hrefFor.add()}>Add something to read</a></div>;
+  if (all && !all.items && !recent.length) return <div className="empty"><b>Nothing to search yet</b>What you save, highlight and note can be found here. <a href={hrefFor.add()}>Add something to read</a> · <a href={hrefFor.books()}>Find a free book</a></div>;
   const reading = all?.reading.filter((d) => statusOf(d) === "reading").slice(0, READING) ?? [];
   return <>
     {recent.length > 0 && (
@@ -51,6 +51,7 @@ export function Browse({ onGone }: { onGone: () => void }) {
       <Marks title="Authors" marks={all.authors} to={(author) => ({ author })} />
       <p className="ask-do"><a className="btn" data-hit href={hrefFor.explore({ ask: "" })}><Icon name="sparkles" />Ask your library</a></p>
       <p><a className="btn" data-hit href={hrefFor.map()}><Icon name="map" />Your ideas as a map</a></p>
+      <p><a className="btn" data-hit href={hrefFor.books()}><Icon name="book" />Find a free book</a></p>
       <p className="xp-tip">Know its name? <button type="button" onClick={openJump}>Press {JUMP_KEY}</button> on any screen to jump straight to it.</p>
     </>}
   </>;

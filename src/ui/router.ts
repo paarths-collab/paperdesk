@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-export type RouteName = "home" | "library" | "add" | "read" | "item" | "notes" | "settings" | "login" | "capture" | "recovery" | "practice" | "explore" | "actions" | "insights" | "bring" | "setup" | "continue" | "map" | "letters" | "not-found";
+export type RouteName = "home" | "library" | "add" | "read" | "item" | "notes" | "settings" | "login" | "capture" | "recovery" | "practice" | "explore" | "actions" | "insights" | "bring" | "setup" | "continue" | "map" | "letters" | "following" | "books" | "not-found";
 
 export interface Route {
   name: RouteName;
@@ -29,6 +29,8 @@ const SIMPLE: Record<string, RouteName> = {
   continue: "continue",
   map: "map",
   letters: "letters",
+  following: "following",
+  books: "books",
 };
 
 /** "#/read/abc?x=1" → { name: "read", id: "abc", params }. Unknown paths are "not-found". */
@@ -91,6 +93,10 @@ export const hrefFor = {
   map: (params?: Record<string, string>) => "#/map" + (params && Object.keys(params).length ? "?" + new URLSearchParams(params) : ""),
   /** Newsletters that arrived, and who may send. */
   letters: () => "#/letters",
+  /** Blogs, newsletters and research that are followed. */
+  following: () => "#/following",
+  /** Free books and your own book server. */
+  books: () => "#/books",
   capture: () => "#/capture",
   recovery: () => "#/recovery",
 };

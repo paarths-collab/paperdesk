@@ -10,9 +10,11 @@ import { handleInbox } from "./inbox";
 import { handleMail, handleMailIn } from "./mail/inbound";
 import { handleConnect } from "./connect";
 import { handleBotIn } from "./connect/adapters";
-import { handleFeed } from "./connect/feed";
+import { handleFeed as handleOutFeed } from "./connect/feed";
 import { handleIn } from "./connect/incoming";
 import { handlePicture } from "./picture";
+import { handleFeed } from "./feed";
+import { handleCatalogue, handleCatalogueFile } from "./catalogue";
 import { handleTranscription } from "./transcribe";
 import { handleLookup } from "./lookup";
 import { handleSpeech } from "./speech";
@@ -59,6 +61,10 @@ export interface Env {
   MAIL_API_KEY?: string;
   /** Seals the tokens of other services (worker/connect). */
   READER_SECRETS_KEY?: string;
+  /** How the sources of books and feeds can reach the owner of this server. */
+  READER_CONTACT?: string;
+  /** Home book servers with private addresses that may be called (see DEPLOYMENT.md). */
+  CATALOGUE_PRIVATE_HOSTS?: string;
   ASSETS?: { fetch(request: Request): Promise<Response> };
 }
 
@@ -122,7 +128,7 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
     if (pathname === "/api/mail/in") return await handleMailIn(request, env);
     if (pathname === "/api/in") return await handleIn(request, env);
     if (pathname.startsWith("/api/in/")) return await handleBotIn(request, env);
-    if (pathname.startsWith("/api/out/")) return await handleFeed(request, env);
+    if (pathname.startsWith("/api/out/")) return await handleOutFeed(request, env);
     if (pathname.startsWith("/api/mail/")) return await handleMail(request, env);
     if (pathname === "/api/connect" || pathname.startsWith("/api/connect/")) return await handleConnect(request, env);
     if (pathname === "/api/library") {
@@ -140,6 +146,10 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
     if (pathname === "/api/picture") {
       if (request.method !== "GET") return methodNotAllowed("GET");
       return await handlePicture(request, env);
+    }
+    if (pathname === "/api/feed" || pathname === "/api/catalogue" || pathname === "/api/catalogue/file") {
+      if (request.method !== "GET") return methodNotAllowed("GET");
+      return await (pathname === "/api/feed" ? handleFeed : pathname === "/api/catalogue" ? handleCatalogue : handleCatalogueFile)(request, env);
     }
     if (pathname === "/api/lookup") {
       if (request.method !== "GET") return methodNotAllowed("GET");

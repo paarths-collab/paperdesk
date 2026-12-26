@@ -26,7 +26,7 @@ const SETTINGS: Tab = { name: "settings", href: hrefFor.settings(), label: "Sett
 const RECOVERY: Tab = { name: "recovery", href: hrefFor.recovery(), label: "Recovery", icon: "history" };
 
 /** Which tab a screen belongs to: Capture is a way to add, and an item's page is part of the library. */
-const HOME: Partial<Record<RouteName, RouteName>> = { capture: "add", bring: "add", item: "library", login: "library", setup: "settings" };
+const HOME: Partial<Record<RouteName, RouteName>> = { capture: "add", bring: "add", books: "add", following: "home", item: "library", login: "library", setup: "settings" };
 
 const wideQuery = typeof matchMedia === "function" ? matchMedia("(min-width: 1000px)") : null;
 const watchWide = (on: () => void) => { wideQuery?.addEventListener("change", on); return () => wideQuery?.removeEventListener("change", on); };
@@ -100,6 +100,8 @@ function CreateMenu() {
       <a href={hrefFor.add("paste")}><Icon name="clipboard" />Paste text</a>
       <a href={hrefFor.add("file")}><Icon name="upload" />Upload a file</a>
       <a href={hrefFor.bring()}><Icon name="bookmark" />From Kindle, Kobo and others</a>
+      <a href={hrefFor.books()}><Icon name="search" />Find a free book</a>
+      <a href={hrefFor.following()}><Icon name="refresh" />Follow a blog or newsletter</a>
     </div>}
   </div>;
 }

@@ -687,9 +687,23 @@ async function check() {
       await page.getByText('Pictures tell the sender that you opened it.').waitFor();
       assert.equal(await page.locator('article img[src]').count(), 0, 'no picture before being asked');
     });
+    await step('a followed blog is read without filling the library, until it is saved (the feed is a stand-in)', async () => {
+      const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true });
+      const text = '<rss version="2.0"><channel><title>A blog</title><link>https://blog.example/</link><item><title>On reading slowly</title><link>https://blog.example/slowly</link><description>Some words about reading slowly, and why it helps.</description></item></channel></rss>';
+      await page.route(/\/api\/feed\?/, (r) => r.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ status: 200, url: 'https://blog.example/feed', moved: false, etag: '', modified: '', maxAge: 0, retryAfter: 0, type: 'application/rss+xml', text }) }));
+      await go('#/following');
+      await page.getByRole('textbox', { name: /address/i }).fill('blog.example/feed');
+      await press('Follow');
+      await press(/^Read/);
+      await page.locator('article').getByText('why it helps').waitFor();
+      assert.equal((await table(page, 'docs')).filter((d) => d.title === 'On reading slowly').length, 0);
+      await press('Save', page.locator('.rx-offer, .rx-notice').first());
+      await until(async () => assert.equal((await table(page, 'docs')).filter((d) => d.title === 'On reading slowly').length, 1));
+      await context.close();
+    });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
-      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/explore?ask=street', `#/explore?compare=${item}`, '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/map', '#/map?c=attention', '#/bring', '#/letters', '#/recovery', '#/setup', `${read}?do=overview`, `${read}?do=podcast`, read];
+      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/explore?ask=street', `#/explore?compare=${item}`, '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/map', '#/map?c=attention', '#/bring', '#/letters', '#/following', '#/books', '#/recovery', '#/setup', `${read}?do=overview`, `${read}?do=podcast`, read];
       const over = { w: 'Ways to read', r: 'Reading help', c: 'Contents', t: 'Reading settings', o: 'One sentence at a time', q: 'Quick check', p: 'Main points', '?': 'Keyboard shortcuts', '\\': 'Side panel', l: 'Listening' };
       const wrong = new Map();
       let looked = 0;

@@ -70,12 +70,22 @@ function LettersRoute() {
   const Letters = lettersScreen.get();
   return <Suspense fallback={<main className="wrap page" aria-busy="true"><h1>Letters</h1></main>}><Letters /></Suspense>;
 }
+const followingScreen = retryableLazy(() => import("./ui/Following"));
+function FollowingRoute() {
+  const Following = followingScreen.get();
+  return <Suspense fallback={<main className="wrap page" aria-busy="true"><h1>Following</h1></main>}><Following /></Suspense>;
+}
+const booksScreen = retryableLazy(() => import("./ui/books/Books"));
+function BooksRoute() {
+  const Books = booksScreen.get();
+  return <Suspense fallback={<main className="wrap page" aria-busy="true"><h1>Free books</h1></main>}><Books /></Suspense>;
+}
 function ReadRoute({ docId }: { docId: string }) {
   const ReaderScreen = readerScreen.get();
   return <Suspense fallback={<div className="rd rd-loading" aria-busy="true"><p>Opening your reading…</p></div>}><ReaderScreen key={docId} docId={docId} /></Suspense>;
 }
 /** Loads a screen that couldn't be loaded once more. */
-const RESET: Partial<Record<RouteName, () => void>> = { notes: notesScreen.reset, practice: practiceScreen.reset, explore: exploreScreen.reset, actions: actionsScreen.reset, insights: insightsScreen.reset, bring: bringScreen.reset, setup: setupScreen.reset, map: mapScreen.reset, library: doublesScreen.reset, letters: lettersScreen.reset };
+const RESET: Partial<Record<RouteName, () => void>> = { notes: notesScreen.reset, practice: practiceScreen.reset, explore: exploreScreen.reset, actions: actionsScreen.reset, insights: insightsScreen.reset, bring: bringScreen.reset, setup: setupScreen.reset, map: mapScreen.reset, library: doublesScreen.reset, letters: lettersScreen.reset, following: followingScreen.reset, books: booksScreen.reset };
 const NotesLoading = (
   <main className="wrap page" aria-busy="true">
     <h1>Notes</h1>
@@ -84,7 +94,7 @@ const NotesLoading = (
 );
 
 const TITLES: Partial<Record<RouteName, string>> = {
-  home: "Home", library: "Library", item: "Details", add: "Add", notes: "Notes", settings: "Settings", capture: "Capture", recovery: "Recovery", practice: "Practice", explore: "Explore", actions: "Actions", insights: "Insights", bring: "From another reader", setup: "Set up", map: "Your ideas", letters: "Letters", "not-found": "Not found",
+  home: "Home", library: "Library", item: "Details", add: "Add", notes: "Notes", settings: "Settings", capture: "Capture", recovery: "Recovery", practice: "Practice", explore: "Explore", actions: "Actions", insights: "Insights", bring: "From another reader", setup: "Set up", map: "Your ideas", letters: "Letters", following: "Following", books: "Free books", "not-found": "Not found",
 };
 
 export function App() {
@@ -152,6 +162,8 @@ export function App() {
       case "setup": screen = <SetupRoute />; break;
       case "letters": screen = <LettersRoute />; break;
       case "map": screen = <MapRoute route={route} />; break;
+      case "following": screen = <FollowingRoute />; break;
+      case "books": screen = <BooksRoute />; break;
       case "continue": screen = <Continue />; break;
       default: screen = <NotFound />;
     }
