@@ -10,7 +10,7 @@ import type { Doc, Highlight } from "../../lib/types";
 import { HighlightsView } from "../NotesHighlights";
 import { byText, cleanup, click, flush, makeDoc, render, submit, type } from "../test-utils";
 import { make } from "../../reader/after/made";
-import { cardsFrom, changeMeaning, makeOne } from "./changes";
+import { cardsFrom, changeMeaning, editHighlights, makeOne, removeHighlights } from "./changes";
 import { toCsv, toMarkdown } from "./export";
 import { passageFrom } from "./passage";
 import { filterHighlights, grouped, kindOf, kindsIn, rowsOf } from "./model";
@@ -174,6 +174,38 @@ describe("what can be done with a highlight", () => {
     await cardsFrom([hl("b")], meanings);
     await changeMeaning([hl("a"), hl("b")], "blue", meanings);
     expect(await listCards()).toHaveLength(2);
+  });
+
+  it("changes many in one transaction, says how far it is, and one Undo puts all back", async () => {
+    const list = Array.from({ length: 1000 }, (_, i) => hl(`m${i}`, { color: "coral" }));
+    await seed(list);
+    const meanings = { yellow: { does: "new" as const, label: "" }, coral: { does: "confusing" as const, label: "" } };
+    const transactions = vi.spyOn(db(), "transaction"), told: number[] = [];
+    const undo = await editHighlights(list, () => ({ tags: ["exam"] }), (done) => told.push(done));
+    expect(transactions).toHaveBeenCalledTimes(1);
+    expect(told).toEqual([250, 500, 750, 1000]);
+    expect((await allHighlights()).filter((h) => h.tags?.includes("exam"))).toHaveLength(1000);
+    await undo();
+    expect((await allHighlights()).filter((h) => h.tags?.length)).toHaveLength(0);
+    transactions.mockRestore();
+
+    const changed = await changeMeaning(await allHighlights(), "yellow", meanings);
+    expect(changed.cards).toBe(1000);
+    await changed.undo();
+    expect(await listCards()).toHaveLength(0);
+    expect((await allHighlights()).every((h) => h.color === "coral")).toBe(true);
+    const putBack = await removeHighlights(await allHighlights());
+    expect(await allHighlights()).toHaveLength(0);
+    await putBack();
+    expect(await allHighlights()).toHaveLength(1000);
+  }, 120_000);
+
+  it("changes nothing when it can’t save them all", async () => {
+    await seed([hl("a", { color: "coral" }), hl("b", { color: "coral" })]);
+    const full = vi.spyOn(db().cards, "put").mockRejectedValue(new Error("no room"));
+    await expect(changeMeaning([hl("a", { color: "coral" }), hl("b", { color: "coral" })], "yellow", { yellow: { does: "new", label: "" }, coral: { does: "confusing", label: "" } })).rejects.toThrow();
+    full.mockRestore();
+    expect((await allHighlights()).map((h) => h.color)).toEqual(["coral", "coral"]);
   });
 
   it("does several at once: tag, flashcards, change what they are", async () => {

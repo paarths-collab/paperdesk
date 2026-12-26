@@ -1,7 +1,7 @@
 // Everything for learning and habits: flashcards, actions, reading sessions, bookmarks, followed sources,
 // reading presets, results worth keeping, and the original files. Local-first like repo.ts: each write is
 // stamped and queued for sync, and deletes are soft.
-import { db, type ReaderDB, type StudyTable } from "./db";
+import { db, outboxVersion, type ReaderDB, type StudyTable } from "./db";
 import { docPlaces, queue, stamp, write } from "./repo";
 import { firstReview, isDue, nextReview } from "./recall";
 import { normalizeStudy, type StudyRows } from "./studyRows";
@@ -22,14 +22,19 @@ async function live<T extends StudyTable>(name: T, docId?: string): Promise<Stud
   return gone.size ? kept.filter((r) => !gone.has((r as { docId?: string }).docId ?? "")) : kept;
 }
 
+/** A patch laid over what is stored under its id, stamped as written now. */
+function laidOver<T extends StudyTable>(name: T, stored: StudyRows[T] | undefined, patch: Partial<StudyRows[T]>): StudyRows[T] {
+  const old = stored as (StudyRows[T] & Base & { created?: number }) | undefined;
+  return normalizeStudy(name, { ...old, deleted: false, ...patch, created: (patch as { created?: number }).created || old?.created || Date.now(), updatedAt: stamp(old?.updatedAt) });
+}
+
 /** Adds or changes rows by id: each is laid over what is stored, so a patch with an id is enough. */
 function save<T extends StudyTable>(name: T, patches: (Partial<StudyRows[T]> & { id: string })[]): Promise<StudyRows[T][]> {
   return write((d) =>
     d.transaction("rw", d[name], d.outbox, async () => {
       const out: StudyRows[T][] = [];
       for (const patch of patches) {
-        const old = await table(d, name).get(patch.id) as (StudyRows[T] & Base & { created?: number }) | undefined;
-        const row = normalizeStudy(name, { ...old, deleted: false, ...patch, created: (patch as { created?: number }).created || old?.created || Date.now(), updatedAt: stamp(old?.updatedAt) });
+        const row = laidOver(name, await table(d, name).get(patch.id), patch);
         await table(d, name).put(row);
         await queue(d, name, patch.id);
         out.push(row);
@@ -57,6 +62,20 @@ export const addCards = (cards: NewCard[], now = Date.now()): Promise<Card[]> =>
 export const addCard = async (card: NewCard): Promise<Card> => (await addCards([card]))[0];
 export const updateCard = async (id: string, patch: Partial<Card>): Promise<Card> => (await save("cards", [{ ...patch, id }]))[0];
 export const removeCard = remove("cards");
+export const cardsOfAll = async (highlightIds: string[]): Promise<Card[]> => (await db().cards.where("highlightId").anyOf(highlightIds).toArray()).filter((c) => !c.deleted);
+/** `save` for thousands: one look and one write for them all, not three requests a row. No id twice. */
+function saveMany<T extends "cards" | "tasks">(name: T, patches: (Partial<StudyRows[T]> & { id: string })[]): Promise<void> {
+  return write((d) =>
+    d.transaction("rw", d[name], d.outbox, async () => {
+      const t = d[name] as unknown as { bulkGet(ids: string[]): Promise<(StudyRows[T] | undefined)[]>; bulkPut(rows: StudyRows[T][]): Promise<unknown> };
+      const old = await t.bulkGet(patches.map((p) => p.id));
+      await t.bulkPut(patches.map((p, i) => laidOver(name, old[i], p)));
+      await d.outbox.bulkPut(patches.map(({ id }) => ({ key: `${name}:${id}`, table: name, id, v: outboxVersion() })));
+    }),
+  );
+}
+export const saveCards = (patches: (Partial<Card> & { id: string })[]) => saveMany("cards", patches);
+export const saveTasks = (patches: (Partial<Task> & { id: string })[]) => saveMany("tasks", patches);
 /** Saves an answer and works out when to ask again. Returns the card before and after, so it can be undone. */
 export async function gradeCard(id: string, grade: Grade, now = Date.now(), plan: "fixed" | "adaptive" = "fixed"): Promise<{ before: Card; after: Card } | undefined> {
   const before = await db().cards.get(id);

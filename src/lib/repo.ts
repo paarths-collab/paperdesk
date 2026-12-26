@@ -535,15 +535,20 @@ export async function listHighlights(docId: string): Promise<Highlight[]> {
   return rows.filter((h) => !h.deleted).sort((a, b) => a.start - b.start || a.created - b.created);
 }
 
+/** A highlight as it is stored, over what is there under its id. */
+function stored(h: Highlight, old: Highlight | undefined): Highlight {
+  // A new highlight has a list of tags. One stored without stays without, unless this change names them:
+  // named but empty takes them off (Undo of a first tag); not named leaves what is there.
+  const row = normalizeHighlight({ ...h, tags: "tags" in h ? h.tags ?? [] : old ? old.tags : [], created: h.created || (old ? old.created : Date.now()), updatedAt: stamp(old?.updatedAt), deleted: false });
+  if (!row.id || !row.docId) throw new Error("A highlight needs an id and a docId.");
+  return row;
+}
+
 /** `spare`: a try in the background, which gives up nothing kept back when the disk is full. */
 export function putHighlight(h: Highlight, opts: { spare?: boolean } = {}): Promise<void> {
   return write((d) =>
     d.transaction("rw", d.highlights, d.outbox, async () => {
-      const old = await d.highlights.get(h.id);
-      // A new highlight has a list of tags. One stored without stays without, unless this change names them:
-      // named but empty takes them off (Undo of a first tag); not named leaves what is there.
-      const row = normalizeHighlight({ ...h, tags: "tags" in h ? h.tags ?? [] : old ? old.tags : [], created: h.created || (old ? old.created : Date.now()), updatedAt: stamp(old?.updatedAt), deleted: false });
-      if (!row.id || !row.docId) throw new Error("A highlight needs an id and a docId.");
+      const row = stored(h, await d.highlights.get(h.id));
       await d.highlights.put(row);
       await queue(d, "highlights", row.id);
     }),
@@ -552,15 +557,44 @@ export function putHighlight(h: Highlight, opts: { spare?: boolean } = {}): Prom
 }
 
 export function removeHighlight(id: string): Promise<void> {
+  return removeHighlights([id]);
+}
+
+/** So many rows are written in one request, after which whoever counts is told. */
+export const AT_ONCE = 250;
+const queueAll = (d: ReaderDB, ids: string[]) => d.outbox.bulkPut(ids.map((id) => ({ key: `highlights:${id}`, table: "highlights" as const, id, v: outboxVersion() })));
+
+/** Saves many highlights in one transaction: all of them or none, and everything that watches looks only once. */
+export function putHighlights(list: Highlight[], wrote?: (n: number) => void): Promise<void> {
   return write((d) =>
     d.transaction("rw", d.highlights, d.outbox, async () => {
-      const old = await d.highlights.get(id);
-      if (!old || old.deleted) return;
-      await d.highlights.put({ ...old, deleted: true, updatedAt: stamp(old.updatedAt) });
-      await queue(d, "highlights", id);
+      for (let i = 0; i < list.length; i += AT_ONCE) {
+        const some = list.slice(i, i + AT_ONCE), old = await d.highlights.bulkGet(some.map((h) => h.id));
+        const rows = some.map((h, k) => stored(h, old[k]));
+        await d.highlights.bulkPut(rows);
+        await queueAll(d, rows.map((r) => r.id));
+        wrote?.(some.length);
+      }
     }),
   );
 }
+
+export function removeHighlights(ids: string[], wrote?: (n: number) => void): Promise<void> {
+  return write((d) =>
+    d.transaction("rw", d.highlights, d.outbox, async () => {
+      for (let i = 0; i < ids.length; i += AT_ONCE) {
+        const some = ids.slice(i, i + AT_ONCE);
+        const rows = (await d.highlights.bulkGet(some)).flatMap((old) => (old && !old.deleted ? [{ ...old, deleted: true, updatedAt: stamp(old.updatedAt) }] : []));
+        await d.highlights.bulkPut(rows);
+        await queueAll(d, rows.map((r) => r.id));
+        wrote?.(some.length);
+      }
+    }),
+  );
+}
+
+/** Highlights, cards and actions changed together: what `work` writes is all saved or none of it is. */
+export const inOneGo = (work: () => Promise<void>): Promise<void> => write((d) => d.transaction("rw", d.highlights, d.cards, d.tasks, d.outbox, work));
 
 /** Every live highlight, newest first. */
 export async function allHighlights(): Promise<Highlight[]> {

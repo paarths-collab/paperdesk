@@ -2,7 +2,8 @@
 // joins them. Every change comes with the way back.
 import { fold } from "../../lib/search";
 import type { Doc, Highlight } from "../../lib/types";
-import { allHighlights, listDocs, putHighlight, updateDoc } from "../notesDeps";
+import { allHighlights, listDocs, putHighlights, updateDoc } from "../notesDeps";
+import type { Told, Undo } from "./changes";
 
 export const TAG_MAX = 40;
 /** "#deep  work " as it is kept: "deep work". */
@@ -40,15 +41,16 @@ export function countTags(highlights: readonly Pick<Highlight, "tags">[], items:
 const has = (tags: readonly string[] | undefined, tag: string) => !!tags?.some((t) => fold(t) === fold(tag));
 
 /** Renames a tag everywhere, or removes it (`to` = ""). Items keep their own tags from being sorted over again. */
-export async function retag(from: string, to: string): Promise<{ changed: number; undo: () => Promise<void> }> {
+export async function retag(from: string, to: string, told?: Told): Promise<{ changed: number; undo: Undo }> {
   const next = cleanTag(to);
   const highlights = (await allHighlights()).filter((h) => has(h.tags, from)), items = (await listDocs()).filter((d) => has(d.tags, from));
-  for (const h of highlights) await putHighlight({ ...h, tags: renamed(h.tags!, from, next) });
+  const counting = (tell?: Told) => { let done = 0; return (n: number) => tell?.((done += n), highlights.length); };
+  await putHighlights(highlights.map((h) => ({ ...h, tags: renamed(h.tags!, from, next) })), counting(told));
   for (const d of items) await updateDoc(d.id, { tags: renamed(d.tags, from, next), userSet: { ...d.userSet, tags: true } });
   return {
     changed: highlights.length + items.length,
-    undo: async () => {
-      for (const h of highlights) await putHighlight(h);
+    undo: async (back) => {
+      await putHighlights(highlights, counting(back));
       for (const d of items) await updateDoc(d.id, { tags: d.tags, userSet: d.userSet });
     },
   };
