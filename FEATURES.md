@@ -12,9 +12,9 @@ This is the honest list. Every feature that was asked for is here, with where it
 
 | Milestone | What it is about | Where it stands |
 |---|---|---|
-| 1 · Core reading | read anything, read your way, remember, keep going, offline | built, reviewed, being repaired |
-| 2 · Remember and act | explain it back, actions and habits, insights, ideas, main points, highlights from other readers | built, being reviewed |
-| 3 · AI help and knowledge map | ask the book, ask your library, people, languages, map of ideas, podcast, dictionary, voice | ⏭️ |
+| 1 · Core reading | read anything, read your way, remember, keep going, offline | built, reviewed and repaired; finishing points open |
+| 2 · Remember and act | explain it back, actions and habits, insights, ideas, main points, highlights from other readers | built, reviewed and repaired; a second look to come |
+| 3 · AI help and knowledge map | ask the book, ask your library, people, languages, map of ideas, podcast, dictionary, voice | built, reviewed and repaired; not yet tried with a real AI |
 | 4 · Imports, exports, integrations | newsletters, feeds, free books, Drive and Dropbox, scans, exports, other apps | ⏭️ |
 | 5 · Advanced features | what makes daily reading better still, such as PDF pages as they were printed | ⏭️ to be planned after 4 |
 | 6 · Production | accounts for many people, limits per person, payments, scale | ⏭️ on the owner's word: features come first |
@@ -60,7 +60,7 @@ Every way to read has its own switch and can be combined with the others.
 | Reading help button with six answers | ✅ | all six work | I lost focus, I'm confused, I'm bored, I'm tired, I forgot, I can't picture this. |
 | Explain a passage: simpler, simpler still, an example, like I'm 10, key words | ✅ | one idea to a line, key words marked, read slowly | Every answer is kept with the item, also offline. |
 | Show it as a picture: steps, cycle, map, comparison, timeline | ✅ | a drawing from the text's own headings and lists | Drawn by Paperdesk; the AI only says what belongs in it. |
-| Ask about what you're reading | 🟡 | no | Works for a passage, a part or the whole text. Links from the answer to the page, and conversations that stay, come in milestone 3. |
+| Ask about what you're reading | ✅ | search | For a passage, a part or the whole text. Links to the page and kept conversations are under milestone 3. |
 | Keyboard shortcuts you can change, touch gestures | ✅ | all of it | |
 
 ### Remember
@@ -74,7 +74,7 @@ Every way to read has its own switch and can be combined with the others.
 | “Quick check”: your own words, the main points, a few questions | ✅ | all but written questions | What you missed comes back tomorrow as a flashcard. With AI there are written questions, each tied to a passage. |
 | One small question after a section | ✅ | all of it | Switched off until you want it. |
 | "The story so far" when coming back | ✅ | what you marked and the sentences that said the most | AI can write a recap on request, only from what was read. |
-| Look up a word, with its sentence | ✅ | you write the meaning | A dictionary is planned (milestone 3). |
+| Look up a word, with its sentence | ✅ | dictionary and your own meaning | See also milestone 3. |
 | Bookmarks, the way back after a jump | ✅ | all of it | |
 
 ### Keep going
@@ -122,20 +122,22 @@ All of this is built and passes its tests. It stays 🟡 until a second look at 
 
 ## Milestone 3 · AI help and knowledge map
 
+All of it is built. 🟡 here mostly means: tried only with stand-ins, never with a real AI model, dictionary, voice or microphone.
+
 | Feature | Status | Without AI | Notes |
 |---|---|---|---|
-| Chat with the book, with links to the passage | ⏭️ | search | For long books only the passages that matter are sent. "Only what I've read so far" for no spoilers. |
-| Ask everything you've read ("What have I read about procrastination?") | ⏭️ | the matching passages, by item | Answers name their sources. |
-| Connections between books | ⏭️ | shared terms and tags | |
-| Knowledge map of books, articles, highlights, ideas and notes | ⏭️ | from tags and shared terms | With the same thing as a list for small screens and screen readers. |
-| Links between notes | ⏭️ | all of it | |
-| Who is who, without spoilers | ⏭️ | names, first mentions and passages up to where you are | |
-| Translation beside the text, Hinglish, simpler words | ⏭️ | the browser's own translation | Kept with the item, so it works offline the second time. |
-| Difficulty and pace that adapt | ⏭️ | slower on hard passages | It proposes, you decide. |
-| Podcast from a chapter: two voices | ⏭️ | no | The device's voices; 🔑 better ones use the owner's paid key. |
-| Dictionary and Wikipedia for a word | ⏭️ | all of it | Only the word is sent. |
-| Voice commands | ⏭️ | all of it | Tap, speak, done; the microphone is never on by itself. |
-| AI from a model on your own computer, or another service | ⏭️ | – | Free, and nothing leaves the house (Ollama, LM Studio and others). Today the server speaks to OpenAI only. |
+| Chat with the book, with links to the passage | 🟡 | search | Conversations stay with the item, with your own saved questions. For long books only the passages that matter are sent. "Only what I've read so far" for no spoilers. |
+| Ask everything you've read ("What have I read about procrastination?") | 🟡 | the matching passages, by item | Answers name their sources. Two items can be compared. Kept-away items are found on the device but never sent. |
+| Connections between books | ✅ | shared terms and tags | "Also in your library" on the page of an item. |
+| Knowledge map of books, articles, highlights, ideas and notes | 🟡 | from tags and shared terms | A list, with a picture as a second way to see it. Ideas can be renamed, joined, hidden. AI can find more, when asked. |
+| Links between notes | ✅ | all of it | Type `[[`. |
+| Who is who, without spoilers | 🟡 | names, first mentions and passages up to where you are | AI descriptions are kept only when a quoted line from what you have read goes with them. A model that ignores its instructions could still hint at what comes later; the quote lets you judge. |
+| Translation beside the text, Hinglish, simpler words | 🟡 | the browser's own translation, where there is one | Kept with the item, so it works offline the second time. |
+| Pace that adapts | 🟡 | all of it | "Take more time over hard passages" when reading aloud or following. |
+| Podcast from a chapter: two voices | 🟡 | no | The device's voices; 🔑 a more natural voice uses the owner's paid key, and is off when you share only selected words. A list of items can play one after another. |
+| Dictionary and Wikipedia for a word | 🟡 | all of it | Only the word and its language are sent. |
+| Voice commands | 🟡 | the device's speech recognition, where there is one | Tap, speak, done; the microphone is never on by itself. English and Hindi phrases. |
+| AI from a model on your own computer, or another service | 🟡 🔑 | – | Set on the server: see DEPLOYMENT.md (Ollama, LM Studio and others). |
 
 ## Milestone 4 · Imports, exports and integrations
 
@@ -174,7 +176,7 @@ Everything not named here works without an account, a key or a payment. Checked 
 
 | What | Who has to get it | What to get | Cost | What works without it |
 |---|---|---|---|---|
-| All AI help (explain, questions, recap, translation, chat, pictures, teach-back …) | the owner of this Paperdesk | an OpenAI API key (`OPENAI_API_KEY`) on the server | paid by use; daily limits are built in | the whole core: reading modes, read-aloud, highlights, flashcards, sessions, search, offline |
+| All AI help (explain, questions, recap, translation, chat, pictures, teach-back …) | the owner of this Paperdesk | an OpenAI API key (`OPENAI_API_KEY`) on the server, or another AI service or a model on your own computer (see DEPLOYMENT.md) | paid by use; daily limits are built in | the whole core: reading modes, read-aloud, highlights, flashcards, sessions, search, offline |
 | Voice dictation | the same key | — | paid by use | typing; the device's own dictation; the recording itself, kept on the device |
 | Sync between devices | the owner | the server and database this repository describes (Railway, Neon, Vercel; free or small plans) | see DEPLOYMENT.md | everything on one device, backup files |
 | A personal e-mail address for newsletters | the owner | a mail receiver: Cloudflare Email Routing with a domain of its own, or Resend's ready-made address | about $10 a year for a domain; or free up to 100 letters a day | forwarding by copy and paste; saved `.eml` letters and the newsletter's feed (milestone 4) |
@@ -199,14 +201,14 @@ The links lead to 78 projects (GitHub's lists for note-taking, PDF highlighters 
 | Bringing things in | links, pasted text, PDF with columns in the right order, EPUB, Word, Markdown, web pages, many files at once, browser button, share menu | Kindle and other book files without a lock, scans, feeds, book catalogues, Drive and Dropbox, lists from other apps, Zotero (4) | Comics and rare formats such as DjVu or CHM: calibre turns them into EPUB. Whole web novels at once: most sites don't allow it. Videos as a source. |
 | Reading | the exact place on every device, one sentence at a time, contents, bookmarks, the way back, comfort settings, ruler, speed reading, focus mode, right-to-left texts | main points of each part (2); original PDF pages, turning pages, scrolling by itself, footnotes in place, large pictures, two things side by side (4) | Page-turn effects and coloured dialogue: they distract. Vertical writing, own font files and coloured program code: not now. |
 | Highlighting | colours that mean something, own colours, notes, tags, undo, anchors that survive new fonts and layouts, a list of marks whose words are gone from the text | all marks in one place, a few a day, a quote as a picture, highlight at once without a menu (2) | Drawing, handwriting and underline styles: this is a reader for text. Marking live web pages: the browser button brings the passage to Paperdesk instead. |
-| Understanding | explain in five ways, pictures of ideas, look up a word, the story so far | explain it back, overview before reading (2); dictionary, Wikipedia, people without spoilers, translation, map of ideas, ideas across books (3) | Comparing two versions of a document. Own dictionary files: not now. |
+| Understanding | explain in five ways, pictures of ideas, look up a word, dictionary and Wikipedia, the story so far, explain it back, overview before reading, people without spoilers, translation, map of ideas, ideas across books | | Comparing two versions of a document. Own dictionary files: not now. |
 | Remembering | flashcards, gaps, word cards, fixed or adaptive repetition, Quick check, questions after a section | what slips away, old highlights that come back (2); Anki (4) | |
-| Listening | words marked as they are said, any starting point, choice of voice, half to triple speed, sentence by sentence, "Stop after", buttons on the lock screen where the browser allows it | podcast, natural voices (3); recorded audiobooks (4) | Saving speech as MP3: browsers don't hand over the sound of the device's voices. A different voice for every character: not now. |
-| AI | choice of what it may see, items kept away from it, daily limits, answers that are kept, sorting, help with notes | answers with links to the page, conversations that stay, own questions, ask the whole library, a model on one's own computer instead of OpenAI (3) | Agents that work through a folder. Tables of facts from many documents. |
-| Library and notes | folders, tags, reading status, sorting and filters, trash, doubles, notes beside the text with earlier versions | the page of an item as the book's summary (2); links between notes (3) | Canvas, outliner and boards: other apps do that well, and exports lead there. |
+| Listening | words marked as they are said, any starting point, choice of voice, half to triple speed, sentence by sentence, "Stop after", buttons on the lock screen where the browser allows it, two-voice podcast, a natural voice with a key | recorded audiobooks (4) | Saving speech as MP3: browsers don't hand over the sound of the device's voices. A different voice for every character: not now. |
+| AI | choice of what it may see, items kept away from it, daily limits, answers that are kept, sorting, help with notes, answers with links to the page, conversations that stay, own questions, ask the whole library, a model on one's own computer | | Agents that work through a folder. Tables of facts from many documents. |
+| Library and notes | folders, tags, reading status, sorting and filters, trash, doubles, notes beside the text with earlier versions | the page of an item as the book's summary (2) | Canvas, outliner and boards: other apps do that well, and exports lead there. |
 | Habit | short sessions, a daily goal without guilt, time left at one's own pace, what you could finish tonight | insights, reminders through the calendar, habits (2) | Points, levels and rankings: they reward the wrong thing. |
 | Taking it with you | your library in one file (without the original files), Markdown for highlights and notes, one's own sync server, works offline, no tracking | Obsidian, Notion, Logseq, Anki, Zotero, tables, calendars, EPUB, Shortcuts, Zapier, n8n (4) | Publishing and editing together: Paperdesk belongs to one person. Editing PDF pages. Plugins. Encryption that even one's own server can't read: a decision for the owner, because a lost key would then mean a lost library. |
-| For everyone | keys that can be changed, full keyboard use, names for screen readers, large text, reduced motion, typefaces for easier reading | voice commands (3) | The app's own words in other languages: a wish worth its own step, not started. |
+| For everyone | keys that can be changed, full keyboard use, names for screen readers, large text, reduced motion, typefaces for easier reading, voice commands | | The app's own words in other languages: a wish worth its own step, not started. |
 
 The number in brackets is the milestone.
 
