@@ -1,6 +1,6 @@
 /* How an answer from the AI looks, wherever it is shown: read at the reader's own text size. */
 .rp-answer { font-family: var(--read-font); font-size: max(16px, calc(var(--fs, 17.8px) * .9)); line-height: var(--lh, 1.6); letter-spacing: var(--letter, normal); word-spacing: var(--word, normal); overflow-wrap: break-word; }
-.rp-answer :is(p, ul, ol, blockquote, pre, .tableWrapper) { margin: 0 0 .7em; }
+.rp-answer :is(p, ul, ol, blockquote, pre) { margin: 0 0 .7em; }
 .rp-answer :is(ul, ol) { padding-inline-start: 1.4em; }
 .rp-answer ul { list-style: disc; }
 .rp-answer ol { list-style: decimal; }
@@ -13,7 +13,8 @@
 .rp-answer a { color: inherit; text-decoration: underline; text-underline-offset: 2px; overflow-wrap: anywhere; }
 .rp-answer code { font-family: var(--mono, ui-monospace, monospace); font-size: .88em; }
 .rp-answer pre { overflow-x: auto; padding: 10px; border: 1px solid var(--rule); border-radius: 8px; }
-.rp-answer .tableWrapper { overflow-x: auto; }
+/* On its own: a class inside the :is() above would outweigh the rules for lists and cells. */
+.rp-answer .tableWrapper { margin: 0 0 .7em; overflow-x: auto; }
 .rp-answer table { border-collapse: collapse; font-size: .9em; }
 .rp-answer :is(th, td) { border: 1px solid var(--rule); padding: 4px 8px; text-align: start; vertical-align: top; }
 .rp-answer :is(th, td) p { margin: 0; }
