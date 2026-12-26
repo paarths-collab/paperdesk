@@ -5,10 +5,9 @@ import { wholeDoc } from "../content";
 import type { ReaderDB } from "../db";
 import { renderBook } from "./book";
 import { PAGE_TABLES, rewritePage } from "./page";
-import { BRING, summaryOf, type Brought } from "./save";
-import { SOURCE_NAMES } from "./types";
+import { BRING, importWrote, summaryOf, type Brought } from "./save";
 
-const words = (html: string) => new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
+export const words = (html: string) => new DOMParser().parseFromString(html, "text/html").body.textContent ?? "";
 
 export async function mendPages(d: ReaderDB, docIds: string[]): Promise<void> {
   await d.transaction("rw", [...PAGE_TABLES(d), d.kept], async () => {
@@ -21,8 +20,7 @@ export async function mendPages(d: ReaderDB, docIds: string[]): Promise<void> {
       const was = await wholeDoc(d, row), page = renderBook(marks, source, url);
       if (words(was.html) === words(page.html)) continue;
       // The summary is brought up to date only while it is still one that an import wrote.
-      const ours = /^(?:Nothing marked|[\d,]+ (?:highlight|note)s?(?: and [\d,]+ notes?)?) from /.test(row.summary) && row.summary.endsWith(` from ${SOURCE_NAMES[source]}.`);
-      await rewritePage(d, row, page.html, page.text, ours ? { summary: summaryOf(marks, source) } : {});
+      await rewritePage(d, row, page.html, page.text, importWrote(row.summary, source) ? { summary: summaryOf(marks, source) } : {});
     }
   });
 }

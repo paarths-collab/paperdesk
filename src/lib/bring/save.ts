@@ -139,6 +139,8 @@ export interface UndoStep {
   docId: string;
   /** Highlights made by this import. */
   added: string[];
+  /** The marks as this import left them, to tell its own from what another device brings later. */
+  made?: Stored[];
   wrote?: Record<string, Wrote>;
   changed?: Changed[];
   /** For an item that was there before: how it was. `highlights` is how older versions noted the changes. */
@@ -183,6 +185,13 @@ async function name(docId: string, marks: Stored[]): Promise<void> {
 
 export const summaryOf = (marks: Stored[], source: Source) => `${counted(marks)} from ${SOURCE_NAMES[source]}.`;
 
+/**
+ * Whether a summary is still one that an import wrote. Its numbers may be behind what is remembered, when another
+ * device has added to that since.
+ */
+export const importWrote = (summary: string, source: Source): boolean =>
+  /^(?:Nothing marked|[\d,]+ (?:highlight|note)s?(?: and [\d,]+ notes?)?) from /.test(summary) && summary.endsWith(` from ${SOURCE_NAMES[source]}.`);
+
 /** A turn for the page between the heavier steps of a book with thousands of marks. */
 const breathe = () => new Promise<void>((done) => setTimeout(done));
 
@@ -205,7 +214,7 @@ async function addItem(p: Plan, plain: string): Promise<UndoStep> {
   await breathe();
   await putHighlights(rows);
   await keep(id, BRING, "", { source, url, keys: p.keys, marks } satisfies Brought);
-  return { docId: id, added: rows.map((h) => h.id), wrote: wroteOf(rows), after: page.html };
+  return { docId: id, added: rows.map((h) => h.id), made: marks, wrote: wroteOf(rows), after: page.html };
 }
 
 /** Highlights that left with the item when its import was undone come back with it. */
@@ -232,14 +241,14 @@ async function updateItem(p: Plan, plain: string): Promise<UndoStep> {
   const page = renderBook(marks, record.source, url);
   const fresh = page.anchors.filter((a) => added.has(a.mark)).map((a) => highlightRow(doc.id, a, plain, now));
   const changed: Changed[] = [];
-  const step: UndoStep = { docId: doc.id, added: [...back, ...fresh].map((h) => h.id), wrote: wroteOf([...back, ...fresh]), changed, after: page.html };
+  const step: UndoStep = { docId: doc.id, added: [...back, ...fresh].map((h) => h.id), made: marks, wrote: wroteOf([...back, ...fresh]), changed, after: page.html };
 
   await write((d) => d.transaction("rw", [...PAGE_TABLES(d), d.kept], async () => {
     const row = (await d.docs.get(doc.id))!;
     const was = await wholeDoc(d, row);
     step.before = { html: was.html, text: was.text, title: row.title, record: kept, removed };
     const old = new Map((await d.highlights.where("docId").equals(doc.id).toArray()).map((h) => [h.id, h]));
-    const patch: Partial<Doc> = was.summary === summaryOf(record.marks, record.source) ? { summary: summaryOf(marks, record.source) } : {};
+    const patch: Partial<Doc> = importWrote(was.summary, record.source) ? { summary: summaryOf(marks, record.source) } : {};
     step.title = p.title.trim() || row.title;
     await rewritePage(d, row, page.html, page.text, { ...patch, title: step.title });
     // Longer words reach only highlights the person has left as they were; a new note never replaces their own.

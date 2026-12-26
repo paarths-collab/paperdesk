@@ -12,6 +12,8 @@ import { keyOf, mergeMarks } from "./match";
 import { broughtOf, planBooks, saveBooks, saveWords, changes, type Brought } from "./save";
 import { lastImportSaid, undoImport } from "./undo";
 import { detectAll } from "./testing";
+import { mendPages } from "./mend";
+import type { Stored } from "./match";
 import { synchronize } from "../syncEngine";
 import { COLLECTIONS, type SyncRequest } from "../syncProtocol";
 import { packRow } from "../wire";
@@ -110,6 +112,15 @@ describe("saving a book’s highlights", () => {
     await anchored(id);
   });
 
+  it("brings a removed item’s summary up to date, also when another device had added to what is remembered", async () => {
+    const { docIds: [id] } = await bring(entry(10, FIRST));
+    await removeDoc(id);
+    const record = (await broughtOf(id))!;
+    await keep(id, "bring", "", { ...record, marks: mergeMarks(record.marks, books(entry(30, SECOND))[0].marks).marks });
+    await bring(entry(10, FIRST) + entry(30, SECOND) + entry(50, THIRD));
+    expect((await getDoc(id))!.summary).toBe("3 highlights from Kindle.");
+  });
+
   it("makes cards from the book’s own words, and word cards without doubles", async () => {
     const { docIds: [id] } = await bring(entry(10, FIRST) + entry(30, SECOND));
     const made = await cardsFromHighlights([id]);
@@ -184,6 +195,66 @@ describe("undo takes back only what the import made", () => {
   it("says what it would take away", async () => {
     await bring(entry(10, FIRST) + entry(30, SECOND));
     expect(await lastImportSaid()).toMatchObject({ titles: ["Emma"], highlights: 2, words: 0 });
+  });
+});
+
+describe("undo after another device’s version was joined in", () => {
+  /** What sync brings of the other device's import: its marks in the memory, its highlights, and the page made again. */
+  async function arrives(id: string, ...theirs: Partial<Stored>[]) {
+    const record = (await broughtOf(id))!;
+    const more = theirs.map((m, i): Stored => ({ ...record.marks[0], place: `Location ${70 + i}`, range: [70 + i, 70 + i], order: 70 + i, note: "", hl: `bh-their-${i}`, ...m }));
+    const marks = mergeMarks(record.marks, []).marks;
+    for (const m of more) {
+      const at = marks.findIndex((k) => k.hl === m.hl);
+      if (at < 0) marks.push(m); else marks[at] = m;
+      if (m.text) await putHighlight({ id: m.hl!, docId: id, color: "yellow", note: m.note ?? "", start: 0, end: m.text.length, text: m.text, prefix: "", suffix: "", section: "", created: 0, updatedAt: Date.now(), deleted: false });
+    }
+    await keep(id, "bring", "", { ...record, marks });
+    await mendPages(db(), [id]);
+  }
+  const words = async (id: string) => (await broughtOf(id))!.marks.map((m) => m.text || m.note);
+
+  it("forgets only what it took back, and the same file brings that once", async () => {
+    const file = entry(10, FIRST) + entry(30, SECOND);
+    const { docIds: [id] } = await bring(file);
+    await arrives(id, { text: THIRD });
+    await undoImport();
+    expect(await words(id)).toEqual([THIRD]);
+    expect(await body(id)).not.toContain(FIRST);
+    expect((await getDoc(id))!.summary).toBe("1 highlight from Kindle.");
+    await anchored(id);
+    await bring(file);
+    expect((await listHighlights(id)).map((h) => h.text).sort()).toEqual([FIRST, SECOND, THIRD].sort());
+    expect(await words(id)).toHaveLength(3);
+    await anchored(id);
+  });
+
+  it("keeps what the other device brought to an item that was there, and takes back its own", async () => {
+    const { docIds: [id] } = await bring(entry(10, FIRST));
+    const own = entry(10, FIRST) + entry(30, SECOND) + entry(31, "my thought", "Note").replace("Location 31-32", "Location 200");
+    await bring(own);
+    await arrives(id, { text: THIRD });
+    await undoImport();
+    expect(await words(id)).toEqual([FIRST, THIRD]);
+    expect(await body(id)).not.toContain("my thought");
+    expect((await listHighlights(id)).map((h) => h.text).sort()).toEqual([FIRST, THIRD].sort());
+    await anchored(id);
+    await bring(own);
+    expect(await listHighlights(id)).toHaveLength(3);
+    expect(await words(id)).toHaveLength(4);
+  });
+
+  it("gives words that had been kept back their place again, and leaves what the other device made longer", async () => {
+    const limit = "<You have reached the clipping limit for this item>";
+    const { docIds: [id] } = await bring(entry(10, FIRST) + entry(30, limit));
+    await bring(entry(30, SECOND));
+    const first = (await broughtOf(id))!.marks[0];
+    await arrives(id, { ...first, text: `${FIRST} And longer.` });
+    await undoImport();
+    expect(await words(id)).toEqual([`${FIRST} And longer.`, ""]);
+    expect(await body(id)).toContain("limit kept these words back");
+    expect((await listHighlights(id)).map((h) => h.text)).toEqual([`${FIRST} And longer.`]);
+    await anchored(id);
   });
 });
 

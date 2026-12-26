@@ -7,6 +7,7 @@ import { allTasks, keep, listCards, removeCard } from "../study";
 import type { Card, Doc, Highlight } from "../types";
 import { renderBook } from "./book";
 import type { Stored } from "./match";
+import { words } from "./mend";
 import { moveHighlights, MOVE_TABLES, spotsIn } from "./move";
 import { PAGE_TABLES, rewritePage } from "./page";
 import { BRING, broughtOf, lastImport, summaryOf, UNDO, WENT, type Brought, type UndoStep, type Wrote } from "./save";
@@ -52,12 +53,34 @@ function changedBefore(step: UndoStep, record: Brought | undefined) {
   });
 }
 
+/**
+ * What is remembered of an item once this import is taken back: all that another device has brought since stays, and
+ * what this import added or changed is as it was before, unless its highlight stays.
+ */
+function remembered(now: Stored[], step: UndoStep, stays: Set<string>, gone: Set<string>): Stored[] {
+  const then = step.before?.record.marks ?? [];
+  const name = (m: Stored) => m.hl ?? JSON.stringify([m.kind, m.text, m.note, m.place, m.range]);
+  // What the import left begins with what was there before, in the same order.
+  const made = new Map((step.made ?? []).map((m, i) => [name(m), { left: m, before: then[i] }]));
+  return now.flatMap((m) => {
+    const known = made.get(name(m));
+    if (!known) return gone.has(m.hl!) ? [] : [m];
+    const { left, before } = known;
+    if (!before) return stays.has(m.hl!) ? [m] : [];
+    // Words that had been kept back, and have a highlight now that something was done with.
+    if (!before.hl && stays.has(m.hl!)) return [m];
+    const asLeft = m.text === left.text && m.note === left.note;
+    return [asLeft || (!before.hl && gone.has(m.hl!)) ? before : m];
+  });
+}
+
 async function undoStep(step: UndoStep, mine: Set<string>, out: Undone): Promise<void> {
   const [cards, tasks, quoted, record] = [await listCards(), await allTasks(), await quotedHighlightIds(), await broughtOf(step.docId)];
   const wrote = written(step, record), changed = changedBefore(step, record);
   const then = step.before?.record;
   const gone = new Set<string>();
-  let kept: Stored[] = [], remove = false, inTrash = false;
+  let marks = record?.marks ?? [], remove = false, inTrash = false;
+  const asBefore = () => !!then && JSON.stringify(marks) === JSON.stringify(then.marks);
 
   await write((d) => d.transaction("rw", [...new Set([...PAGE_TABLES(d), ...MOVE_TABLES(d), d.kept, d.notes])], async () => {
     const row = await d.docs.get(step.docId);
@@ -77,7 +100,7 @@ async function undoStep(step: UndoStep, mine: Set<string>, out: Undone): Promise
     out.highlights += stays.size;
     const goes = rows.filter((h) => !stays.has(h.id));
     for (const h of goes) gone.add(h.id);
-    kept = (record?.marks ?? []).filter((m) => m.hl && stays.has(m.hl) && !earlier.has(m.hl));
+    marks = remembered(marks, step, stays, gone);
     inTrash = !!row?.deleted;
 
     // A new item goes to Trash whole when nothing of the person's is on it. One brought back from Trash goes back.
@@ -119,9 +142,11 @@ async function undoStep(step: UndoStep, mine: Set<string>, out: Undone): Promise
     out.notes += notes.size;
 
     // The page and what is remembered about it: as before, with what stayed.
-    if (!record || (remove && !step.before) || (await wholeDoc(d, row)).html !== step.after) return;
-    const marks = [...(then?.marks ?? []), ...kept];
-    const page = step.before && !kept.length ? step.before : renderBook(marks, record.source, record.url);
+    if (!record || (remove && !step.before)) return;
+    const was = (await wholeDoc(d, row)).html;
+    // A page that sync has made again from all that is remembered is still the import's to take back.
+    if (was !== step.after && words(was) !== words(renderBook(record.marks, record.source, record.url).html)) return;
+    const page = step.before && asBefore() ? step.before : renderBook(marks, record.source, record.url);
     const now = await d.docs.get(step.docId) as Doc;
     const patch: Partial<Doc> = {
       ...(now.summary === summaryOf(record.marks, record.source) ? { summary: summaryOf(marks, record.source) } : {}),
@@ -132,8 +157,7 @@ async function undoStep(step: UndoStep, mine: Set<string>, out: Undone): Promise
 
   if (record) {
     const next: Brought = remove && !step.before ? { ...record, undone: true }
-      : then ? (kept.length ? { ...record, marks: [...then.marks, ...kept] } : then)
-      : { ...record, marks: kept };
+      : asBefore() ? then! : { ...record, marks };
     await keep(step.docId, BRING, "", next);
   }
   // Writing on a page takes it out of Trash: what was there, or is to go there, goes (back).
