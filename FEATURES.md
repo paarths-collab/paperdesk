@@ -13,7 +13,7 @@ This is the honest list. Every feature that was asked for is here, with where it
 | Milestone | What it is about | Where it stands |
 |---|---|---|
 | 1 · Core reading | read anything, read your way, remember, keep going, offline | built, reviewed, being repaired |
-| 2 · Remember and act | explain it back, actions and habits, insights, ideas, main points, highlights from other readers | being built |
+| 2 · Remember and act | explain it back, actions and habits, insights, ideas, main points, highlights from other readers | built, being reviewed |
 | 3 · AI help and knowledge map | ask the book, ask your library, people, languages, map of ideas, podcast, dictionary, voice | ⏭️ |
 | 4 · Imports, exports, integrations | newsletters, feeds, free books, Drive and Dropbox, scans, exports, other apps | ⏭️ |
 | 5 · Advanced features | what makes daily reading better still, such as PDF pages as they were printed | ⏭️ to be planned after 4 |
@@ -26,14 +26,14 @@ This is the honest list. Every feature that was asked for is here, with where it
 |---|---|---|
 | Web articles by link (blogs, Medium, Substack, Wikipedia, news) | ✅ | Text, pictures and language are kept, with a link to the original. A page that needs a sign-in, or a site that turns the server away: save it from the browser instead. |
 | Pasted text, captured pages | ✅ | |
-| PDF, as text that can be resized | ✅ | Read on the device. A scan without text needs text recognition, and the original pages beside the text need a viewer: both come in milestone 4. |
+| PDF, as text that can be resized | ✅ | Read on the device, and the file itself can be opened beside it. A scan without text needs text recognition, and the original pages beside the text need a viewer: both come in milestone 4. |
 | EPUB books | ✅ | Chapters, footnotes, links, pictures, cover and language. 🚫 Copy-protected books are recognised and explained; Paperdesk doesn’t get around the protection. |
 | Books from Leanpub and other shops without copy protection | ✅ | Download the EPUB or PDF there and drop it here. |
 | Word (DOCX), Markdown, plain text, saved web pages | ✅ | Headings, lists, tables, pictures and footnotes. Read on the device; nothing is sent to an AI unless you ask. |
-| Choose how to read right after saving | 🟡 | Read now, listen, one sentence at a time, or save for later: the same choice in the browser button and in the share menu. After a link on the Add page the choice is still Save & read or Save to library. A quick overview joins them in milestone 2. |
+| Choose how to read right after saving | 🟡 | Read now, listen, one sentence at a time, or save for later: the same choice in the browser button and in the share menu. After a link on the Add page the choice is still Save & read or Save to library. A quick overview is offered once it is saved. |
 | Several files at once, drag and drop | ✅ | Drop them anywhere in the window. A list says how each one went. |
 | Doubles are noticed | ✅ | When you add a link, a text or a file, and for the whole library under Settings → Backup and storage. |
-| Kindle, Kobo and Google Play books | 🟡 | "Add" explains for each shop what can come in and how: books without a lock, and highlights by copy and paste. The full guide, with highlight files read by Paperdesk, comes in milestone 2. |
+| Kindle, Kobo and Google Play books | 🟡 | "Add" explains for each shop what can come in and how: books without a lock, and highlights by copy and paste. Highlight files are read too (milestone 2). |
 | Browser extension: save the page, the link or the selected words | 🟡 | Works in Chrome, Edge, Brave and Firefox when loaded by hand (Settings → Capture shows how). 🔑 The stores need the owner's developer accounts; Safari needs an Apple developer membership and a Mac. |
 | Share menu on Android, Shortcut on iPhone, a bookmarklet | 🟡 | Built and explained in Settings → Capture. Not yet tried on a real phone. |
 
@@ -98,25 +98,27 @@ Every way to read has its own switch and can be combined with the others.
 | Highlights stay in place when fonts and layout change | ✅ | Checked in a browser with every typeface, size and both looks. |
 | Old libraries upgrade without loss | ✅ | Checked with a library made by the version before this work. |
 | Complete data export | ✅ | One file with your library (in parts if it is too large for one), and Markdown for highlights and notes. The original files you added (EPUB, PDF, Word) aren’t in it: keep your own copies. More formats come in milestone 4. |
-| Control over what AI may see | ✅ | Off, only what I select, the part I'm in, or the whole text; single items can be kept away from AI altogether. AI never runs without being asked, except in libraries that already sorted new articles with AI: they keep doing so. |
+| Control over what AI may see | ✅ | Off, only what I select, the part I'm in, or the whole text; of a story you haven't finished only what you have read; single items can be kept away from AI altogether. AI never runs without being asked, except in libraries that already sorted new articles with AI: they keep doing so. |
 | Right-to-left texts and other languages | ✅ | Hindi and Arabic were tried. The app's own words are English. |
 | Works with the keyboard, a screen reader's names, large text, reduced motion | ✅ | Checked by tools and in Chromium; real screen readers and iPhones still need a person. |
 | The browser's own text-size setting | ⏭️ | Not yet: the app's buttons and lists don't grow with it. The browser's zoom works, and the text of an item has its own size in Paperdesk. |
 
 ## Milestone 2 · Remember and act
 
+All of this is built and passes its tests. It stays 🟡 until a second look at the whole is finished.
+
 | Feature | Status | Without AI | Notes |
 |---|---|---|---|
-| Teach-back: explain it in your own words, by voice or text | ⏭️ | you tick off the main points yourself | With AI: what you got, what was missing, what the text says differently, each with its place. A part of the Quick check, not a second window. |
-| Voice notes on a passage | ⏭️ | the device's own speech recognition, where there is one | |
-| Read-to-action: tasks, habits and reminders from advice in a text | 🟡 | finds sentences that read like advice | Single actions from a highlight work today. Their own page, habits, and reminders through your calendar are to come. |
-| Insights: how much you understood and remember, beside minutes read | ⏭️ | all of it | The knowledge dashboard and the reading heatmap from the request: ideas remembered, concepts learned, actions done, and a calm calendar of the year instead of a streak. |
-| What helps you ("Reading DNA") | ⏭️ | all of it | Compares sittings with and without each aid, on the device, and only speaks up when there is enough to go by. |
-| Ideas that are slipping away | ⏭️ | all of it | "Memory tracking": what you knew and missed again lately. |
-| Everything you marked in one place, with filters, tags and "a few a day" | 🟡 | all of it | A list with a colour filter exists today. |
-| A quote as a picture to share | ⏭️ | all of it | Made on the device. |
-| Overview before reading, main points after a chapter, what the book gave you | ⏭️ | the key sentences, each with its place | |
-| Guided import of highlights from Kindle, Kobo, Google Play Books, Apple Books, Readwise | ⏭️ | all of it | From the files these apps write (`My Clippings.txt` and others), read on the device; also into the book's own text when you have it, and into flashcards. 🔑 Automatic sync isn't possible, see below. |
+| Teach-back: explain it in your own words, by voice or text | 🟡 | you tick off the main points yourself | With AI: what you got, what was missing, what the text says differently, each with its place. A part of the Quick check, not a second window. |
+| Voice notes on a passage | 🟡 | the device's own speech recognition, where there is one; else only the recording is kept | Tried with a stand-in for the microphone, not yet on a real phone. |
+| Read-to-action: tasks, habits and reminders from advice in a text | 🟡 | finds sentences that read like advice | With their own page. Reminders come while Paperdesk is open; for others there is a calendar file. |
+| Insights: how much you understood and remember, beside minutes read | 🟡 | all of it | Ideas remembered, concepts learned, actions done, and a calm calendar of the year instead of a streak. |
+| What helps you ("Reading DNA") | 🟡 | all of it | Compares sittings with and without each aid, on the device, and only speaks up when there is enough to go by. |
+| Ideas that are slipping away | 🟡 | all of it | What you knew and missed again lately. |
+| Everything you marked in one place, with filters, tags and "a few a day" | 🟡 | all of it | |
+| A quote as a picture to share | 🟡 | all of it | Made on the device. |
+| Overview before reading, main points after a chapter, what the book gave you | 🟡 | the key sentences, each with its place | |
+| Highlights from Kindle, Kobo, Google Play Books, Apple Books, Readwise, Hypothesis and Zotero | 🟡 | all of it | From the files these apps write, read on the device; also into the book's own text when you have it. Tried with files made after their formats, not yet with real ones. 🔑 Automatic sync isn't possible, see below. Amazon's own notebook page is recognised but not taken in: whether its terms allow that is for the owner to decide. |
 
 ## Milestone 3 · AI help and knowledge map
 
@@ -178,7 +180,7 @@ Everything not named here works without an account, a key or a payment. Checked 
 | A personal e-mail address for newsletters | the owner | a mail receiver: Cloudflare Email Routing with a domain of its own, or Resend's ready-made address | about $10 a year for a domain; or free up to 100 letters a day | forwarding by copy and paste; saved `.eml` letters and the newsletter's feed (milestone 4) |
 | "Choose from Dropbox" button | the owner | a free Dropbox app key (`DROPBOX_APP_KEY`) | none stated | the device's own file window (shows Dropbox when its app is installed); Dropbox share links (milestone 4) |
 | "Choose from Google Drive" button | the owner | a free Google Cloud project with a client id and secret; Google checks the brand before it is open to everyone | none stated | the device's own file window; public Google Docs links (milestone 4) |
-| Automatic Kindle sync | Amazon | written permission: there is no public way to a reader's own highlights | — | copy and paste; importing the files a Kindle or its app exports (milestone 2) |
+| Automatic Kindle sync | Amazon | written permission: there is no public way to a reader's own highlights | — | copy and paste; importing the files a Kindle or its app exports |
 | Opening books bought from Kindle, Kobo or Google Play | the shops | a partnership; most of these books are copy-protected | — | highlights by copy and paste, files without protection; a link back to the shop's reader (milestone 2) |
 | The list of books bought on Google Play | the owner | a Google Cloud project with access to Google Books, and Google's written permission as soon as the app charges money. It gives titles only, never the books' text | none stated | the books' own files where the shop offers them, their highlights by copy and paste |
 | Extension in the Chrome, Edge, Firefox and Safari stores | the owner | a developer account for each store and their review | Chrome: 5 US dollars once. Safari: Apple's developer membership, 99 US dollars a year. Edge and Firefox: free | loading the extension by hand, the bookmarklet, the share menu |
