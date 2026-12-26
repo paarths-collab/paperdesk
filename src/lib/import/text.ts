@@ -9,11 +9,11 @@ import { guessLanguage } from "./language";
 import type { Work } from "./steps";
 import { isTitleLine, outline, type Part } from "./text-headings";
 import { columnsIn, countLines, groupsOf, isProse, isVerse, joinLines, layoutOf, listIn, type Group } from "./text-lines";
+import { nameAfterBy } from "./title";
 import { titleFromName } from "./xml";
 
 // ── Title and author ─────────────────────────────────────────────────
 
-const BY = /^\W*(?:by|written by|von|par|por|di|door|av)\s+(\p{Lu}.{2,60})$/iu;
 /** "Dear Sam" belongs to the letter, also when it becomes its title. */
 const GREETING = /^(dear|hi|hello|hey|good (morning|afternoon|evening)|liebe[rs]?|hallo|sehr geehrte[rs]?|chère?s?|bonjour|querid[oa]s?|hola|car[oai]|ciao|प्रिय|नमस्ते|नमस्कार)(?![\p{L}\p{M}])/iu;
 
@@ -23,9 +23,9 @@ function nameOf(parts: Part[], file: File): { title: string; author: string; par
   const title = said("title"), author = said("author");
   if (title) return { title: title.value, author: author?.value ?? "", parts: parts.filter((p) => !(p === title.part && p.group.lines.every((l) => /^\w+:/.test(l.trim())))) };
   const [first, second] = parts, line = flat(first?.group.lines[0]), fromName = titleFromName(file.name), single = first?.group.lines.length === 1, sure = first?.kind === "h" && (first.found.sure || first.found.n > 0) && !/^={3,}$/.test(first.group.lines[1]?.trim() ?? "");
-  const by = BY.exec(first?.group.lines[1]?.trim() ?? "") ?? (single && second?.group.lines.length === 1 ? BY.exec(second.group.lines[0].trim()) : null);
+  const by = nameAfterBy(first?.group.lines[1] ?? "") || (single && second?.group.lines.length === 1 ? nameAfterBy(second.group.lines[0]) : "");
   if (!line || sure || !isTitleLine(line) || (!single && !by && first.kind !== "h")) return { title: fromName, author: "", parts };
-  return { title: line, author: by ? flat(by[1]) : "", parts: GREETING.test(line) ? parts : parts.slice(by && single ? 2 : 1) };
+  return { title: line, author: flat(by), parts: GREETING.test(line) ? parts : parts.slice(by && single ? 2 : 1) };
 }
 
 /** What stands above a Gutenberg text besides the text: its title and author once more, and who typed it. */

@@ -21,9 +21,23 @@ export function firstTitle(blocks: Block[]): Block | undefined {
 export const firstHeading = (blocks: Block[]): string => blocks.find((b) => b.kind === "h" && !namesChapter(b.text))?.text ?? "";
 
 export const sameWords = (a: string, b: string): boolean => titleWords(a).join(" ") === titleWords(b).join(" ");
+/** The small words within a name: "Vincent van Gogh", "Ada Brook and Sam Lee". */
+const IN_NAMES = /^(and|&|und|et|y|e|og|och|of|de|da|di|du|des|del|della|van|von|der|den|ter|la|le|el|al|bin|ibn|ben)$/i;
+/** "By Ann Writer", on a line of its own, says who wrote it. "By now it was dark." doesn't. */
+export function nameAfterBy(line: string): string {
+  const name = /^\W*(?:by|written by|von|par|por|di|door|av)\s+(.{3,70}?)\W*$/iu.exec(line.trim())?.[1] ?? "";
+  return /^\p{L}/u.test(name) && name.split(/\s+/).every((word, i) => /^[("'“‘]?\p{Lu}/u.test(word) || (i > 0 && IN_NAMES.test(word))) ? name : "";
+}
+/** Who wrote it, when that stands right under the title. */
+export function authorUnder(blocks: Block[], title?: Block): string {
+  const real = blocks.filter((b) => b.kind !== "gap"), next = real[title ? real.indexOf(title) + 1 : 0];
+  return next?.kind === "p" ? nameAfterBy(next.text) : "";
+}
+
 /** What stands above the text while reading isn't repeated in it: the title, and who it is by. */
 export function dropRepeats(blocks: Block[], title: string, author: string): Block[] {
-  const isRepeat = (b: Block) => b.text.length < 200 && (sameWords(b.text, title) || (!!author && (/^by\s/i.test(b.text) ? b.text.length < 80 : b.kind === "p" && sameWords(b.text, author))));
+  const names = new Set(titleWords(author)), isAuthor = (b: Block) => b.kind === "p" && (sameWords(b.text, author) || titleWords(nameAfterBy(b.text)).some((w) => w.length > 1 && names.has(w)));
+  const isRepeat = (b: Block) => b.text.length < 200 && (sameWords(b.text, title) || (!!author && isAuthor(b)));
   const repeats = blocks.filter((b) => b.kind !== "gap").slice(0, 5).filter(isRepeat);
   return blocks.filter((b) => !repeats.includes(b));
 }

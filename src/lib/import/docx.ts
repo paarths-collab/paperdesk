@@ -7,7 +7,7 @@ import { collector, type Converted } from "./collect";
 import { languageOf } from "./language";
 import { picturesIn, type Pictures } from "./pictures";
 import type { Work } from "./steps";
-import { dropRepeats, firstHeading, firstTitle, saidName, saidTitle } from "./title";
+import { authorUnder, dropRepeats, firstHeading, firstTitle, saidName, saidTitle } from "./title";
 import { isOn, kid, kids, listHtml, listType, Lists, readStyles, val, type Item, type Style } from "./wordstyles";
 import { all, attr, parseXml, plainName, resolve, textIn, titleFromName } from "./xml";
 import { damaged, type Zip } from "./zip";
@@ -226,7 +226,7 @@ export async function docxToResult(zip: Zip, file: File, work: Work): Promise<Co
     await work.step();
   }
 
-  const own = blocks.find((b) => b.title) ?? firstTitle(blocks), named = saidTitle(about("title")), author = saidName(about("creator"));
+  const own = blocks.find((b) => b.title) ?? firstTitle(blocks), named = saidTitle(about("title")), author = saidName(about("creator")) || authorUnder(blocks, own);
   boldHeadings(blocks);
   const title = named || own?.text || firstHeading(blocks) || titleFromName(file.name);
   if (named || own) blocks = dropRepeats(blocks, title, author);

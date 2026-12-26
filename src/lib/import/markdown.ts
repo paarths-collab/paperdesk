@@ -7,7 +7,7 @@ import { collector, type Converted } from "./collect";
 import { languageOf } from "./language";
 import { inline, nameOf, type Around } from "./markdown-inline";
 import type { Work } from "./steps";
-import { firstTitle, sameWords } from "./title";
+import { authorUnder, dropRepeats, firstTitle } from "./title";
 import { parsePage, titleFromName } from "./xml";
 
 // ── The facts at the top ─────────────────────────────────────────────
@@ -224,14 +224,15 @@ export async function markdownToResult(raw: string, file: File, work: Work): Pro
   let blocks: Block[] = [];
   for (const b of md.each(lines)) { blocks.push(b); await work.step(); }
   const own = firstTitle(blocks), title = said("title")[0] || own?.text || titleFromName(file.name);
-  if (own && sameWords(own.text, title)) blocks = blocks.filter((b) => b !== own);
+  const author = said("author", "authors").join(", ") || authorUnder(blocks, own);
+  if (said("title")[0] || own) blocks = dropRepeats(blocks, title, author);
   const out = collector(work);
   for (const b of loose(scenes(blocks), 0, true).blocks) await out.add(blockHtml(b, SAME_IDS));
   await out.add(md.notesHtml());
   const { html, text, words } = await out.finish(), lost = md.lostPictures;
   return {
     result: {
-      title, author: said("author", "authors").join(", "), siteName: file.name, published: normalizeDate(said("date", "published", "created")[0]), url: "", html, text, words, leadImage: "", previewOnly: false, extractor: "markdown",
+      title, author, siteName: file.name, published: normalizeDate(said("date", "published", "created")[0]), url: "", html, text, words, leadImage: "", previewOnly: false, extractor: "markdown",
       lang: languageOf(said("lang", "language")[0], text) || undefined,
       notes: lost ? [lost === 1 ? "One picture is in a file of its own, so it couldn’t come along." : `${lost} pictures are in files of their own, so they couldn’t come along.`] : [],
     },

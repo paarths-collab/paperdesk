@@ -15,7 +15,7 @@ import { languageOf, languageTag } from "./language";
 import { looksOf, preparePage } from "./page";
 import { coverOf, PICTURES, picturesIn, type Pictures, type Source } from "./pictures";
 import type { Work } from "./steps";
-import { dropRepeats, firstHeading, firstTitle, saidName, saidTitle } from "./title";
+import { authorUnder, dropRepeats, firstHeading, firstTitle, saidName, saidTitle } from "./title";
 import { asHtml, titleFromName } from "./xml";
 
 /** The extractor would take too long over pages longer than this. */
@@ -87,7 +87,7 @@ async function wholePage(html: string, page: Document, address: string, pics: Pi
   const heads = blocks.filter((b) => b.kind === "h");
   blocks = dropContents(blocks, new Set(heads.flatMap((b) => b.ids)), new Set(heads.map((b) => titleWords(b.text).join(" "))));
 
-  const top = firstTitle(blocks), author = known?.author || saidName(about(page, "author", "dc.creator", "dcterms.creator", "article:author").replace(/^https?:.*/, ""));
+  const top = firstTitle(blocks), author = known?.author || saidName(about(page, "author", "dc.creator", "dcterms.creator", "article:author").replace(/^https?:.*/, "")) || authorUnder(blocks, top);
   const title = known?.title || saidTitle(plainTitle(about(page, "dc.title", "dcterms.title", "og:title") || page.title)) || top?.text || firstHeading(blocks) || titleFromName(file.name);
   if (page.title.trim() || top) blocks = dropRepeats(blocks, title, author);
   // A cover is shown in the library.

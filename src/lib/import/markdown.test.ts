@@ -22,6 +22,12 @@ describe("markdownToResult", () => {
     expect((await open("Tides\n=====\n\nText\nover lines.\n\nLow\n---\n\nEnd.")).result).toMatchObject({ title: "Tides", html: "<p>Text over lines.</p>\n<h2>Low</h2>\n<p>End.</p>" });
   });
 
+  it("takes who wrote it from the line under the title, and keeps sentences that only begin like one", async () => {
+    expect((await open("# Tides\n\n*By Ada Brook and Sam Lee*\n\nThe sea moves.")).result).toMatchObject({ title: "Tides", author: "Ada Brook and Sam Lee", html: "<p>The sea moves.</p>" });
+    expect((await open("---\nauthor: Ada Brook\n---\n# Tides\n\nBy Ada Brook\n\nBy now it was dark.")).result).toMatchObject({ author: "Ada Brook", html: "<p>By now it was dark.</p>" });
+    expect((await open("# Tides\n\nBy the sea it was quiet.\n\nText.")).result).toMatchObject({ author: "", html: "<p>By the sea it was quiet.</p>\n<p>Text.</p>" });
+  });
+
   it.each([
     ["emphasis", "*a* _b_ **c** __d__ ***e*** ~~f~~ **bold *and* slanted**", "<em>a</em> <em>b</em> <strong>c</strong> <strong>d</strong> <em><strong>e</strong></em> <s>f</s> <strong>bold <em>and</em> slanted</strong>"],
     ["signs that are only signs", "2 * 3 * 4, snake_case_name, 5*4, a_ b, ~x~, a == b", "2 * 3 * 4, snake_case_name, 5*4, a_ b, ~x~, a == b"],
