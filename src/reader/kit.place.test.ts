@@ -76,6 +76,17 @@ describe("what moves the saved place", () => {
     expect(saved().offset).toBeGreaterThan(was);
   });
 
+  // ("Stay here" says it: the × of the way back.)
+  it("the spot Tab left the page on is their place once they say they stay, with its share", async () => {
+    const a = mount(), page = layOut(a);
+    page.scroll(600); await rest();
+    const was = saved();
+    key("Tab"); page.scroll(3000); await rest();
+    a.stay(); await rest();
+    expect(saved().offset).toBeGreaterThan(was.offset);
+    expect(saved().progress).toBeGreaterThan(was.progress);
+  });
+
   it("a sentence the person chose is saved even just after Tab", async () => {
     const a = mount(), page = layOut(a);
     page.scroll(600); await rest();

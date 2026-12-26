@@ -339,10 +339,11 @@ describe("the way back", () => {
   const pill = () => part.button("Back to where you were");
   it("tells the engine when someone stays where they jumped to, so that this becomes their place", async () => {
     await open({ html: `<p>A claim.<a href="#rd-f1">1</a></p>${chapters(4)}<p id="rd-f1">1. The source of the claim.</p>` });
-    const settled = vi.spyOn(part.api, "settled");
+    const settled = vi.spyOn(part.api, "settled"), stay = vi.spyOn(part.api, "stay");
     await part.act(() => followLink(part.api, "rd-f1"));
     expect(settled).not.toHaveBeenCalled();
     await part.press("Stay here");
+    expect(stay).toHaveBeenCalled();
     expect(settled).toHaveBeenCalled();
   });
 

@@ -577,6 +577,8 @@ export function create(opts) {
   };
   /** Someone has settled where they are now, or wants to stay: from here on this is their place. */
   api.settled = () => { if (!parked) return; parked = null; cancel(saveT); saveT = later(savePlace, 300); };
+  /** They said so ("Stay here"): also where Tab left the page is theirs now. (Waiting there says no such thing.) */
+  api.stay = () => { tabDone(); tabY = -1; onScroll(); api.settled(); };
   const goBack = (from, to) => {
     const p = from.pop();
     if (!p) return false;

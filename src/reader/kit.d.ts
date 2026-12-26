@@ -268,6 +268,8 @@ export interface KitApi {
   placed(offset: number): void;
   /** The person has settled where they are now (after a jump): from here on that is saved as their place. */
   settled(): void;
+  /** The person pressed "Stay here": as settled(), also where Tab took the page. */
+  stay(): void;
   /** Set by the reader: what a guide or a window marks as being read, else null. */
   markedPlace?(): number | null;
   /** Page y of a saved spot, or null. */

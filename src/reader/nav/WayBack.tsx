@@ -37,7 +37,7 @@ export function WayBack() {
     <InDock place="back">
       <div className="rx-bar nv-back">
         <button type="button" onClick={() => run("back")}><Icon name="back" />Back to where you were</button>
-        <button type="button" className="nv-x" aria-label="Stay here" title="Stay here" onClick={() => tell({ type: "dismissed" })}><Icon name="x" /></button>
+        <button type="button" className="nv-x" aria-label="Stay here" title="Stay here" onClick={() => { api?.stay(); tell({ type: "dismissed" }); }}><Icon name="x" /></button>
       </div>
     </InDock>
   );
