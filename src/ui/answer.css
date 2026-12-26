@@ -18,3 +18,17 @@
 .rp-answer table { border-collapse: collapse; font-size: .9em; }
 .rp-answer :is(th, td) { border: 1px solid var(--rule); padding: 4px 8px; text-align: start; vertical-align: top; }
 .rp-answer :is(th, td) p { margin: 0; }
+
+/* The marks that say where something is from, and the passage they open. */
+.cites{white-space:nowrap}
+.rp-answer .cite{position:relative;display:inline-block;box-sizing:border-box;min-width:20px;height:20px;margin:0 1px 0 3px;padding:0 5px;border:1px solid var(--line);border-radius:7px;background:var(--surface);color:var(--ink);font:600 12px/18px var(--ui-font);text-align:center;vertical-align:.12em;cursor:pointer}
+.rp-answer .cite::after{content:"";position:absolute;inset:-10px -3px} /* easier to hit than it looks */
+.rp-answer .cite:hover,.rp-answer .cite[aria-expanded=true]{border-color:var(--accent);color:var(--accent)}
+.cite:focus-visible,.cite-go:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cite-from{margin:.5em 0 1em;padding:10px 14px;border-inline-start:3px solid var(--accent);border-start-end-radius:10px;border-end-end-radius:10px;background:var(--chip)}
+.rp-answer .cite-from p{margin:0}
+.rp-answer .cite-from .cite-title{margin-bottom:4px;font:600 13px/1.4 var(--ui-font);color:var(--muted);overflow-wrap:anywhere}
+.rp-answer .cite-from blockquote{margin:0;padding:0;border:0;color:var(--ink);font-size:15px;line-height:1.55;white-space:pre-line;overflow-wrap:anywhere}
+.cite-from mark{background:var(--note-mark);color:inherit;border-radius:3px;padding:0 .1em}
+.rp-answer .cite-from .cite-do{display:flex;flex-wrap:wrap;gap:0 18px;margin-top:4px}
+.cite-from .cite-go{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:none;color:var(--accent);font:600 14px/1.2 var(--ui-font);text-decoration:underline;text-underline-offset:3px;cursor:pointer}

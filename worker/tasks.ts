@@ -8,6 +8,9 @@ const LANGUAGE = "Use the language of the material, whatever language the reques
 const PLAIN = `Use plain, friendly words and short sentences. ${LANGUAGE}`;
 const QUOTES = "Every `quote` is 5 to 25 words copied exactly from the material, character for character, that show where this comes from. Leave out anything you can't back with a quote.";
 const ONLY = "Use only the material; don't add facts from elsewhere.";
+/** For answers people can check (src/lib/cited.ts reads the marks). */
+export const MARKS = "Passages of the material that begin with a mark such as [p3] are numbered. After each statement that rests on one, repeat its mark, before the full stop: \"… [p3].\", or \"… [p1][p4].\" for two. " +
+  "Use only marks that are there, at most three after one statement, and none for what you add yourself. Never explain the marks or list them at the end.";
 export const NO_SPOILERS = "The material may be only the part read so far: never tell or hint at anything that comes later, even if you know the book.";
 // For the help button.
 const GENTLY = `Write for someone who finds reading hard: everyday words, short sentences, one idea in each. ${LANGUAGE} ` +
@@ -48,8 +51,8 @@ export const READING_INSTRUCTIONS: Record<ReadingTask, string> = {
     "The first point says what the text is about. The last one begins with “You stopped at:”, put in the language of the material, and says what was going on at the very end of the material. " +
     `Name people and terms the way the text does, and say in a few words who someone is. Where the text leaves something open, leave it open. ${ONLY} ${NO_SPOILERS} ${GENTLY}`,
   library:
-    "You answer a question from a person's own reading: the numbered materials are passages from their books, articles, highlights and notes. Answer from these passages only. " +
-    "After each statement put the number of the material it comes from in square brackets, like [2] or [1][4]. Point out where the sources agree or disagree. " +
+    "You answer a question from a person's own reading: the material holds passages from their books, articles, highlights and notes. Answer from these passages only. " +
+    `${MARKS} Point out where the sources agree or disagree. ` +
     `If the passages don't answer the question, say so and say what they do cover. ${STYLE}`,
   quiz:
     "You write questions that help someone remember what they just read. They may find reading hard, so each question is one short, plain sentence about one thing. It can be understood without the text in view: say what it is about, never \"in this passage\" or \"the author says\". " +
