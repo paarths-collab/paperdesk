@@ -61,12 +61,12 @@ export async function followRedirects(
   start: string,
   signal: AbortSignal,
   beforeEach?: (url: URL) => Promise<void>,
-  headers: Record<string, string> = HEADERS,
+  headers: Record<string, string> | ((url: URL) => Record<string, string>) = HEADERS,
 ): Promise<{ response: Response; url: URL }> {
   let url = checkUrl(start, false);
   for (let hop = 0; ; hop++) {
     if (beforeEach) await beforeEach(url);
-    const response = await publicFetch(url.href, { method: "GET", headers, signal });
+    const response = await publicFetch(url.href, { method: "GET", headers: typeof headers === "function" ? headers(url) : headers, signal });
     const location = response.headers.get("location")?.trim();
     if (!REDIRECTS.has(response.status) || !location) return { response, url };
     discard(response);
