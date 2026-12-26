@@ -10,7 +10,7 @@ import { picturesIn, type Pictures } from "./pictures";
 import type { Work } from "./steps";
 import { SIGN_FONTS, signs } from "./symbols";
 import { authorUnder, dropRepeats, firstHeading, firstTitle, saidName, saidTitle } from "./title";
-import { isOn, kid, kids, listHtml, listType, Lists, readStyles, val, type Item, type Style } from "./wordstyles";
+import { isOn, kid, listHtml, listType, Lists, readStyles, val, type Item, type Style } from "./wordstyles";
 import { all, attr, parseXml, plainName, resolve, textIn, titleFromName } from "./xml";
 import { damaged, type Zip } from "./zip";
 
@@ -18,6 +18,21 @@ interface Piece { html: string; text: string; tags: string }
 /** `raw` is the text with all its spaces, for code. */
 interface Paragraph { html: string; text: string; raw: string; ids: string[]; boxes: Element[]; pictures: boolean }
 const anchor = (ids: string[]) => ids.map((id) => `<a id="${escAttr(id)}"></a>`).join("");
+
+/** Every box of text in a drawing (a group has several). A box inside another one is read with it. */
+function boxesIn(el: Element): Element[] {
+  return [...el.children].flatMap((c) => {
+    const name = plainName(c);
+    // The older version of the same shape stands beside the newer one.
+    if (name === "fallback" && kid(el, "choice")) return [];
+    return name === "txbxcontent" ? [c] : boxesIn(c);
+  });
+}
+
+/** The rows of a table or the cells of a row, also those inside a content control, such as Word's repeating section. */
+function inTable(el: Element, name: "tr" | "tc"): Element[] {
+  return [...el.children].flatMap((c) => (plainName(c) === name ? [c] : /^(sdt|sdtcontent|ins|moveto|customxml|smarttag)$/.test(plainName(c)) ? inTable(c, name) : []));
+}
 
 class Reader {
   /** Fields that are open: "HYPERLINK …" gives a link, "TOC" is the document's own contents. They can go on for paragraphs. */
@@ -65,21 +80,22 @@ class Reader {
         else if ((name === "br" && !/page|column/.test(attr(c, "type"))) || name === "cr") put("\n", "", "<br>");
         else if (name === "footnotereference" || name === "endnotereference") {
           this.notes.push({ kind: name.replace("reference", ""), id: attr(c, "id") });
-          put(String(this.notes.length), "note", noteMark(this.notes.length));
+          // The mark is no word of the paragraph: a title must not end in its number.
+          put("", "note", noteMark(this.notes.length));
         } else if (name === "drawing" || name === "pict" || name === "object" || name === "alternatecontent") await drawing(c);
       }
     };
     const drawing = async (el: Element) => {
       // Newer and older versions of the same thing stand side by side: one is enough.
       const one = plainName(el) === "alternatecontent" ? kid(el, "choice") ?? kid(el, "fallback") : el;
-      const box = all(one, "txbxcontent")[0], blips = [...all(one, "blip"), ...all(one, "imagedata")];
-      if (box) boxes.push(box);
+      const boxed = boxesIn(one!), blips = [...all(one, "blip"), ...all(one, "imagedata")];
+      boxes.push(...boxed);
       for (const b of blips) {
         const target = this.links.get(attr(b, "embed") || attr(b, "id")), about = all(one, "docpr")[0], wide = Number(attr(all(one, "extent")[0], "cx")), high = Number(attr(all(one, "extent")[0], "cy"));
         const alt = flat(attr(about, "descr")).replace(/^(A |An )?.*?automatically generated.*$/is, ""), html = target && !target.outside ? await this.pics.tag(target.to, alt, Math.round(Math.max(wide, high) / 9525)) : "";
         if (html) { pictures = true; put("", "", html); }
       }
-      if (!box && !blips.length && all(one, "graphicdata").length) this.lost++; // a chart or a diagram, which has no picture in the file
+      if (!boxed.length && !blips.length && all(one, "graphicdata").length) this.lost++; // a chart or a diagram, which has no picture in the file
     };
     const walk = async (el: Element, link: string): Promise<void> => {
       for (const c of el.children) {
@@ -157,7 +173,7 @@ class Reader {
   }
 
   private async table(el: Element): Promise<Block[]> {
-    const rows = kids(el, "tr").filter((r) => !isOn(kid(r, "trpr"), "hidden")), cells = rows.map((r) => [...kids(r, "tc"), ...kids(r, "sdt").flatMap((s) => all(s, "tc"))]);
+    const rows = inTable(el, "tr").filter((r) => !isOn(kid(r, "trpr"), "hidden")), cells = rows.map((r) => inTable(r, "tc"));
     // A table of one cell is a box around some text.
     if (cells.every((r) => r.length < 2)) { const out: Block[] = []; for (const c of cells.flat()) out.push(...await this.blocks(c)); return out; }
     interface Cell { html: string; text: string; wide: number; high: number; bold: boolean }

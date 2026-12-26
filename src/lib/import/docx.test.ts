@@ -87,6 +87,19 @@ describe("docxToResult", () => {
     expect(await html(para(`<m:oMath>${math}</m:oMath>`))).toBe("<p><code>2(a+b)=∑(i=1…n) i+∛8</code></p>");
   });
 
+  it("reads every box of a group, the rows of a repeating section, and leaves a note's number out of the title", async () => {
+    const box = (t: string) => `<wp:wsp><wp:txbx><w:txbxContent>${para(run(t))}</w:txbxContent></wp:txbx></wp:wsp>`;
+    const group = `<w:r><mc:AlternateContent><mc:Choice Requires="wpg"><w:drawing>${box("First box")}${box("Second box")}</w:drawing></mc:Choice><mc:Fallback><w:pict><w:txbxContent>${para(run("First box"))}</w:txbxContent></w:pict></mc:Fallback></mc:AlternateContent></w:r>`;
+    const row = (a: string) => `<w:tr><w:tc>${para(run(a))}</w:tc><w:tc>${para(run("9:00"))}</w:tc></w:tr>`;
+    const boats = `<w:tbl>${row("Boat")}<w:sdt><w:sdtContent><w:sdt><w:sdtContent>${row("Ada")}</w:sdtContent></w:sdt>${row("Ben")}</w:sdtContent></w:sdt></w:tbl>`;
+    const c = await open(para(run("With Notes") + '<w:r><w:footnoteReference w:id="1"/></w:r>', "Title") + para(group) + boats, { footnotes: { "1": "A note." } });
+    expect(c.result.title).toBe("With Notes");
+    expect(c.result.text).toContain("First box\n\nSecond box");
+    expect(c.result.text.match(/First box/g)).toHaveLength(1);
+    expect(c.result.text).toContain("Ada 9:00");
+    expect(c.result.text).toContain("Ben 9:00");
+  });
+
   it("keeps the signs of Insert, Symbol, and says how many it couldn't read", async () => {
     const sym = (font: string, code: string) => `<w:r><w:sym w:font="${font}" w:char="${code}"/></w:r>`, symbol = '<w:rFonts w:ascii="Symbol" w:hAnsi="Symbol"/>';
     const c = await open(para(run("Take 250 ") + sym("Symbol", "F06D") + run("g at 37") + sym("Symbol", "f0b0") + run("C, never ") + sym("Symbol", "00A3") + run("200")) + para(sym("Wingdings", "F0FC") + run(" done ") + sym("Wingdings", "F0E0") + run(" next ") + sym("Wingdings", "F06F") + run(" open ") + sym("Wingdings 2", "F052") + run(" ticked ") + sym("Cambria Math", "2264") + run(" less"))
