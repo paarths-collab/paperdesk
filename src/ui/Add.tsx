@@ -80,7 +80,7 @@ export function Add({ route }: { route: Route }) {
   // "pdf" is the name of this tab in older links. A list of files that is still there is shown again.
   const asked = route.params.get("tab");
   const [kept] = useState(keptPaste);
-  const [tab, setTab] = useState<Tab>(asked === "paste" ? "paste" : asked === "file" || asked === "pdf" || (!asked && queueNow().rows.length) ? "file" : !asked && kept.raw && !route.params.get("url") ? "paste" : "link");
+  const [tab, setTab] = useState<Tab>(asked === "paste" ? "paste" : asked === "file" || asked === "pdf" || (!asked && (queueNow().rows.length || queueNow().one)) ? "file" : !asked && kept.raw && !route.params.get("url") ? "paste" : "link");
   const [draft, setDraft] = useState<Draft | null>(null);
   const [draftKey, setDraftKey] = useState(0);
   const online = useOnline();
@@ -305,7 +305,7 @@ export function Add({ route }: { route: Route }) {
         <FilePanel folder={route.params.get("folder") || ""} onDraft={(d) => (d ? show(d) : setDraft(null))} onFiles={() => setTab("file")} />
       </section>
 
-      {draft && <DraftEditor key={draftKey} draft={draft} onDiscard={() => setDraft(null)} folder={route.params.get("folder") || ""} />}
+      {draft && <DraftEditor key={draftKey} draft={draft} onDiscard={() => { if (draft.original) draft.forget?.(); setDraft(null); }} folder={route.params.get("folder") || ""} />}
     </main>
   );
 }

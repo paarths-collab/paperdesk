@@ -1,10 +1,13 @@
-// Several files at once. They are read one after the other and saved straight away. The list lives outside the screen,
-// so bringing in a shelf of books goes on while you read, and is still there when you come back.
+// Files on their way in. One by itself is shown before it is saved; several are read one after the other and saved
+// straight away. Both live outside the screen, so the reading goes on while you are elsewhere, and what isn't saved
+// yet is still there when you come back.
 import { useSyncExternalStore } from "react";
 import type { Doc } from "../lib/types";
 import { fileKey, findBySource, findDoubles, importFile, moveDocs, removeFile, saveDoc, wasStopped } from "./deps";
-import { bringOriginal, draftOf, keepFile, newDocOf, saidDouble, sortingOf } from "./draft-logic";
+import type { Progress } from "../lib/import";
+import { bringOriginal, draftOf, keepFile, newDocOf, readingTime, saidDouble, sortingOf, type Draft } from "./draft-logic";
 import { messageFor } from "./errors";
+import type { Status } from "./StatusLine";
 import { toast } from "./toast";
 
 export type RowState = "waiting" | "working" | "added" | "known" | "double" | "failed" | "stopped";
@@ -24,9 +27,11 @@ export interface Row {
   worth?: boolean;
   left?: number;
 }
-export interface Queue { rows: Row[]; folder: string; keep: boolean }
+/** The file that is shown before it is saved: being read (`progress`), ready (`draft`), or how it ended. */
+export interface One { file: File; progress: Progress | null; draft: Draft | null; status: Status }
+export interface Queue { rows: Row[]; folder: string; keep: boolean; one: One | null }
 
-let state: Queue = { rows: [], folder: "", keep: true };
+let state: Queue = { rows: [], folder: "", keep: true, one: null };
 let running = false, current: AbortController | null = null, seq = 0;
 const watchers = new Set<() => void>();
 const set = (change: Partial<Queue>) => { state = { ...state, ...change }; watchers.forEach((f) => f()); };
@@ -61,6 +66,8 @@ async function run() {
   running = true;
   window.addEventListener("beforeunload", holdOn);
   for (let row; (row = state.rows.find((r) => r.state === "waiting")); ) {
+    // One file at a time: two large ones at once are more than a phone can hold.
+    if (state.one?.progress) { await reading; continue; }
     current = new AbortController();
     edit(row.id, { state: "working", text: "Opening the file", part: 0 });
     let end: Partial<Row>;
@@ -68,18 +75,85 @@ async function run() {
     edit(row.id, { part: 0, ...end });
   }
   running = false;
-  window.removeEventListener("beforeunload", holdOn);
+  if (!state.one?.progress) window.removeEventListener("beforeunload", holdOn);
   // Nobody is looking at the list any more: say that it is done.
   const n = state.rows.filter((r) => r.state === "added").length, open = state.rows.some((r) => r.state === "double" || r.state === "failed");
   if (!watchers.size && n) toast(`${n} file${n === 1 ? "" : "s"} added.${open ? " Some need a look under Add." : ""}`);
 }
 
+const sameFile = (a: File, b: File) => a.name === b.name && a.size === b.size && a.lastModified === b.lastModified;
+
 export function addFiles(files: File[], folder: string): void {
   const busy = state.rows.some(isBusy), rows = files.map((file): Row => ({ id: ++seq, file, state: "waiting", text: "", part: 0 }));
-  // A new batch starts a new list; more files while one is being worked through join it.
-  set(busy ? { rows: [...state.rows, ...rows] } : { rows, folder });
+  // More files while one is being worked through join the list. A new batch starts afresh, but for those that still
+  // wait for an answer: nothing else would say that they aren't in the library.
+  const stay = busy ? state.rows : state.rows.filter((r) => (r.state === "double" || r.state === "failed") && !files.some((f) => sameFile(f, r.file)));
+  set({ rows: [...stay, ...rows], folder: busy ? state.folder : folder });
   void run();
 }
+
+// ── One file, shown before it is saved ──
+let reading: Promise<void> = Promise.resolve(), stopOne: AbortController | null = null;
+const editOne = (change: Partial<One>) => { if (state.one) set({ one: { ...state.one, ...change } }); };
+
+async function read(file: File, signal: AbortSignal): Promise<Partial<One>> {
+  const key = await fileKey(file), known = await findBySource(key).catch(() => undefined);
+  if (known) {
+    const more = (await bringOriginal(known, file)) ? " Its original file is now on this device too." : undefined;
+    return { status: { text: "", twin: known, more } };
+  }
+  const made = await importFile(file, (p) => { if (!signal.aborted) editOne({ progress: p }); }, { signal, key });
+  const status = { text: `Ready to save: ${made.pages ? `${made.pages} page${made.pages === 1 ? "" : "s"}, ` : ""}about ${readingTime(made.result.words)} of reading.` };
+  return { status, draft: { ...draftOf(made, file), forget: dropOne } };
+}
+
+export function readOne(file: File): void {
+  const stop = (stopOne = new AbortController());
+  window.addEventListener("beforeunload", holdOn);
+  set({ one: { file, progress: { text: "Opening the file", done: 0, total: 0 }, draft: null, status: null } });
+  reading = (async () => {
+    let end: Partial<One>;
+    try { end = await read(file, stop.signal); } catch (e) { end = { status: wasStopped(e) ? null : { text: messageFor(e), err: true } }; }
+    if (stopOne !== stop || stop.signal.aborted) return;
+    stopOne = null;
+    if (!running) window.removeEventListener("beforeunload", holdOn);
+    editOne({ ...end, progress: null });
+    if (!watchers.size && end.draft) toast(`“${end.draft.result.title}” is ready, but not saved yet. You’ll find it under Add.`, true);
+  })();
+}
+
+export function cancelOne(): void {
+  stopOne?.abort();
+  stopOne = null;
+  reading = Promise.resolve();
+  if (!running) window.removeEventListener("beforeunload", holdOn);
+  editOne({ progress: null, draft: null, status: { text: "Stopped. Nothing was added." } });
+}
+
+/** It was saved, or thrown away. */
+export function dropOne(): void {
+  stopOne?.abort();
+  stopOne = null;
+  reading = Promise.resolve();
+  if (!running) window.removeEventListener("beforeunload", holdOn);
+  set({ one: null });
+}
+
+/** Files that were chosen or dropped: one by itself is shown first, unless something is still on its way. */
+export function takeIn(files: File[], folder: string): "one" | "list" | null {
+  const { one, rows } = state;
+  // The same file again while it is on its way would only come in twice.
+  const fresh = one && (one.progress || one.draft) ? files.filter((f) => !sameFile(f, one.file)) : files;
+  if (!fresh.length) return null;
+  if (fresh.length === 1 && !rows.some(isBusy) && !one?.progress && !one?.draft) { readOne(fresh[0]); return "one"; }
+  if (one && !one.progress && !one.draft) set({ one: null });
+  addFiles(fresh, folder);
+  return "list";
+}
+
+/** A dropped folder with nothing in it that can be read. */
+export const NOTHING_THERE = "Nothing in this folder can be opened here. Paperdesk reads EPUB, PDF, Word, Markdown, text and web pages.";
+
 /** Stops the one being read and leaves out those that are waiting. What was added stays. */
 export function stopFiles(): void {
   set({ rows: state.rows.map((r) => (r.state === "waiting" ? { ...r, state: "stopped" } : r)) });

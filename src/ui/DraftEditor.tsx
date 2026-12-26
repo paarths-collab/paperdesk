@@ -46,8 +46,9 @@ export function DraftEditor({ draft, onDiscard, folder: startFolder = NO_FOLDER 
   // person changed). It is asked by itself only when Settings → Privacy says so, and never about a file: that is the person's own.
   const { enabled, available, share, sort } = useAiSettings(), mayAsk = enabled && available && share !== "passage";
   const [ai, setAi] = useState<{ genre: string; tags: string[]; summary: string; level: string; by: "ai" | "rules" | "asking" | "failed" }>({ ...rules, by: "rules" });
-  const [title, setTitle] = useState(r.title);
-  const [author, setAuthor] = useState(r.author);
+  const [title, setTitle] = useState(draft.edited?.title ?? r.title);
+  const [author, setAuthor] = useState(draft.edited?.author ?? r.author);
+  useEffect(() => { draft.edited = { title, author }; }, [draft, title, author]);
   const [kind, setKind] = useState<DocKind>(draft.kind);
   const [genre, setGenre] = useState(rules.genre);
   const [tags, setTags] = useState(rules.tags.join(", "));

@@ -1,69 +1,47 @@
 // "Upload a file" on the Add screen. One file is shown before it is saved, like a link. Several go into a list and are
-// saved straight away.
+// saved straight away. The work itself is in file-queue.ts, so it goes on when this screen is left.
 import { useEffect, useRef, useState } from "react";
-import type { Progress } from "../lib/import";
-import { ACCEPT, fileKey, findBySource, importFile, wasStopped } from "./deps";
-import { bringOriginal, draftOf, readingTime, type Draft } from "./draft-logic";
-import { messageFor } from "./errors";
+import { ACCEPT } from "./deps";
+import type { Draft } from "./draft-logic";
 import { FileList } from "./FileList";
-import { addFiles, clearFiles, filesIn, isBusy, onHanded, takeFiles, useQueue } from "./file-queue";
+import { cancelOne, clearFiles, filesIn, NOTHING_THERE, onHanded, takeFiles, takeIn, useQueue } from "./file-queue";
 import { Icon } from "./icons";
 import { ShopHelp } from "./ShopHelp";
-import { StatusLine, type Status } from "./StatusLine";
+import { StatusLine } from "./StatusLine";
+import { toast } from "./toast";
 import "./files.css";
 
 export function FilePanel({ folder, onDraft, onFiles }: { folder: string; onDraft: (d: Draft | null) => void; onFiles: () => void }) {
-  const [now, setNow] = useState<Progress & { name: string } | null>(null), [status, setStatus] = useState<Status>(null), [over, setOver] = useState(false);
-  const running = useRef<AbortController | null>(null), picker = useRef<HTMLInputElement>(null), panel = useRef<HTMLLabelElement>(null);
-  const { rows } = useQueue(), listed = rows.some(isBusy);
-  const busy = !!now, hadKeys = useRef(false);
-  // While a file is read the picker can't be used, and Cancel and the list go away when they are done with. The browser lets
-  // go of the keyboard then: the picker gets it back.
+  const [over, setOver] = useState(false);
+  const picker = useRef<HTMLInputElement>(null), panel = useRef<HTMLLabelElement>(null);
+  const { rows, one } = useQueue(), now = one?.progress ? { ...one.progress, name: one.file.name } : null;
+  const busy = !!now, draft = one?.draft ?? null, hadKeys = useRef(false);
+  // Cancel and the list go away when they are done with, and the browser lets go of the keyboard then: the picker gets it back.
   useEffect(() => {
     if (busy || !hadKeys.current) return;
     hadKeys.current = false;
     if (document.activeElement === document.body) picker.current?.focus({ preventScroll: true });
   }, [busy, rows.length]);
+  // The preview comes when the file is read, also to somebody who comes back to it, and goes with it.
+  const shown = useRef<Draft | null>(null);
+  useEffect(() => {
+    if (draft !== shown.current) onDraft((shown.current = draft));
+  }, [draft]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function one(file: File) {
-    const stop = (running.current = new AbortController());
-    hadKeys.current = document.activeElement === picker.current;
-    // Dropped while an earlier file was looked at further down: go where it is told how this one is getting on.
-    if ((panel.current?.getBoundingClientRect().top ?? 0) < 0) panel.current!.scrollIntoView({ block: "center" });
-    setStatus(null);
-    setNow({ name: file.name, text: "Opening the file", done: 0, total: 0 });
-    try {
-      const key = await fileKey(file), known = await findBySource(key).catch(() => undefined);
-      if (known) {
-        const more = (await bringOriginal(known, file)) ? " Its original file is now on this device too." : undefined;
-        onDraft(null);
-        return setStatus({ text: "", twin: known, more });
-      }
-      const made = await importFile(file, (p) => { if (!stop.signal.aborted) setNow({ ...p, name: file.name }); }, { signal: stop.signal, key });
-      setStatus({ text: `Done: ${made.pages ? `${made.pages} page${made.pages === 1 ? "" : "s"}, ` : ""}about ${readingTime(made.result.words)} of reading.` });
-      onDraft(draftOf(made, file));
-    } catch (e) {
-      if (!wasStopped(e)) setStatus({ text: messageFor(e), err: true });
-    } finally {
-      if (running.current === stop) { running.current = null; setNow(null); }
-    }
-  }
   function cancel() {
-    running.current?.abort();
-    running.current = null;
     hadKeys.current = true;
-    setNow(null);
-    setStatus({ text: "Stopped. Nothing was added." });
+    cancelOne();
   }
-  useEffect(() => () => running.current?.abort(), []);
 
   function take(files: File[]) {
-    if (!files.length || running.current) return; // one at a time: a second would race the first
+    if (!files.length) return;
     onFiles();
-    if (files.length === 1 && !listed) return void one(files[0]);
+    const where = takeIn(files, folder);
+    if (where !== "one") return;
+    hadKeys.current = document.activeElement === picker.current;
     onDraft(null);
-    setStatus(null);
-    addFiles(files, folder);
+    // Dropped while an earlier file was looked at further down: go where it is told how this one is getting on.
+    if ((panel.current?.getBoundingClientRect().top ?? 0) < 0) panel.current!.scrollIntoView({ block: "center" });
   }
   // Files dropped somewhere else in the app come here.
   const latest = useRef(take);
@@ -74,18 +52,18 @@ export function FilePanel({ folder, onDraft, onFiles }: { folder: string; onDraf
     return () => { clearTimeout(t); off(); };
   }, []);
 
-  const pct = now?.total ? Math.round((now.done / now.total) * 100) : 0;
+  const pct = now?.total ? Math.round((now.done / now.total) * 100) : 0, more = rows.length > 0 || busy || !!draft;
   return (
     <>
       {rows.length > 0 && <FileList onClear={() => { hadKeys.current = true; clearFiles(); }} />}
-      <label ref={panel} className={`drop${over && !busy ? " over" : ""}${rows.length ? " small" : ""}`} aria-disabled={busy}
-        onDragOver={(e) => { e.preventDefault(); if (!busy) setOver(true); }}
+      <label ref={panel} className={`drop${over ? " over" : ""}${rows.length ? " small" : ""}`}
+        onDragOver={(e) => { e.preventDefault(); setOver(true); }}
         onDragLeave={() => setOver(false)}
-        onDrop={(e) => { e.preventDefault(); setOver(false); if (!busy) void filesIn(e.dataTransfer).then(take); }}>
+        onDrop={(e) => { e.preventDefault(); setOver(false); void filesIn(e.dataTransfer).then((list) => (list.length ? take(list) : toast(NOTHING_THERE, true))); }}>
         <Icon name="upload" />
-        <b>{rows.length ? "Add more files" : <>Choose a file<span className="by-mouse"> or drop it here</span></>}</b>
+        <b>{more ? "Add more files" : <>Choose a file<span className="by-mouse"> or drop it here</span></>}</b>
         <span className="muted">EPUB, PDF, Word, Markdown, text or web page. You can choose several.</span>
-        <input ref={picker} className="sr" type="file" multiple accept={ACCEPT} disabled={busy}
+        <input ref={picker} className="sr" type="file" multiple accept={ACCEPT}
           onChange={(e) => { const files = [...(e.target.files ?? [])]; e.target.value = ""; take(files); }} />
       </label>
       {/* Said once: the chapters go by too fast to be read out. The bar can be asked. */}
@@ -96,7 +74,7 @@ export function FilePanel({ folder, onDraft, onFiles }: { folder: string; onDraf
           <div className="progress-row"><span aria-hidden="true">{now.text}…</span><button type="button" className="btn" onClick={cancel}>Cancel</button></div>
         </div>
       )}
-      <StatusLine status={status} />
+      <StatusLine status={one?.status ?? null} />
       <ShopHelp />
     </>
   );
