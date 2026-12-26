@@ -44,14 +44,17 @@ export function Sheet({ id, title, lead, at = "middle", footer, className = "", 
   const { sheet, setSheet } = useReader();
   const open = sheet === id, box = useFocusInside(open), name = useId();
   const close = () => { if (mayClose && !mayClose()) return; onClose?.(); setSheet(null); };
-  // With words to lose, Esc is heard here even when the focus has slipped out of the sheet: the reader would close it unasked.
+  // With words to lose, keys are heard here even when the focus has slipped out of the sheet (a pressed button that goes
+  // away leaves it on the page): Esc still asks, and no other key reaches the reader, whose shortcuts would put another
+  // sheet in this one's place unasked. Tab is left to the browser, and so are its own shortcuts.
   const escape = useRef(close), guarded = open && !!mayClose;
   escape.current = close;
   useEffect(() => {
     if (!guarded) return;
     const on = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || box.current?.contains(e.target as Node)) return;
-      e.preventDefault(); e.stopPropagation(); escape.current();
+      if (e.key === "Tab" || box.current?.contains(e.target as Node)) return;
+      e.stopPropagation(); // without preventDefault the browser still does its part: reload, zoom, pressing a button
+      if (e.key === "Escape") { e.preventDefault(); escape.current(); }
     };
     window.addEventListener("keydown", on, true);
     return () => window.removeEventListener("keydown", on, true);

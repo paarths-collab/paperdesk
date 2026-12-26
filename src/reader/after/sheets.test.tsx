@@ -6,7 +6,7 @@ import { db } from "../../lib/db";
 import { dayStart, daysLater } from "../../lib/recall";
 import { addCard, addTask } from "../../lib/study";
 import type { Card, Task } from "../../lib/types";
-import { useCommand } from "../reader";
+import { useCommand, useReader } from "../reader";
 import { selectWords, showPart, typeInto, type ShowOptions, type Shown } from "../test-reader";
 import { AfterHighlight } from "./AfterHighlight";
 import { firstDay } from "./TaskSheet";
@@ -320,6 +320,19 @@ describe("typed words in a sheet", () => {
     expect([await cards(), await tasks()]).toEqual([[], []]);
     asked.mockRestore();
     location.hash = "";
+  });
+
+  it("keeps a sheet with typed words open against the reader’s keys when the focus has slipped out of it", async () => {
+    // A part whose key opens another sheet, as “Ways to read” does with W.
+    function Ways() { const r = useReader(); useCommand("ways", () => r.setSheet("ways")); return null; }
+    s = patient(await showPart(<><AfterHighlight /><Ways /></>));
+    await use("card", TESTING);
+    await s!.press("Question");
+    await s!.act(() => typeInto(fields()[0], "My own words"));
+    // As when a pressed button goes away (“Suggest with AI”): the keys then land on the page.
+    await s!.act(() => (document.activeElement as HTMLElement).blur());
+    await s!.act(() => document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "w", bubbles: true, cancelable: true })));
+    expect([s!.r.sheet, fields()[0]?.value]).toEqual(["card", "My own words"]);
   });
 
   it("asks before a meaning in one’s own words is dropped", async () => {
