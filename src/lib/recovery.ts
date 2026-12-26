@@ -81,21 +81,21 @@ async function takeSnapshot(force: boolean): Promise<SnapshotResult> {
   const d = db(); assertCurrentVersion(d);
   const last = await d.snapshots.orderBy("createdAt").last();
   if (!force && last && Date.now() - last.createdAt < 5 * 60_000) return { saved: false, skipped: "recent" };
-  const { exportAll } = await import("./exporter");
-  const blob = await exportAll({ light: true });
-  const json = await blob.text();
+  const { exportCopy } = await import("./exporter");
+  const { json, size } = await exportCopy();
+  await new Promise((r) => setTimeout(r)); // hashing the copy is a turn of its own too
   const hash = await contentHash(json);
   // Nothing changed since the latest snapshot (forced or not): another copy would only push an older one out.
   if (last && (last.hash ?? await contentHash(last.json)) === hash) return { saved: false, skipped: "unchanged" };
   const existing: { id: string; createdAt: number; size: number }[] = [];
   await d.snapshots.each((x) => { existing.push({ id: x.id, createdAt: x.createdAt, size: x.size ?? x.json.length }); });
   const now = Date.now();
-  const keep = pickSnapshots(existing, now, blob.size);
+  const keep = pickSnapshots(existing, now, size);
   const remove = existing.filter((x) => !keep.has(x.id)).map((x) => x.id);
   try {
     await d.transaction("rw", d.snapshots, async () => {
       await d.snapshots.bulkDelete(remove);
-      await d.snapshots.put({ id: crypto.randomUUID(), createdAt: now, json, hash, size: blob.size });
+      await d.snapshots.put({ id: crypto.randomUUID(), createdAt: now, json, hash, size });
     });
   } catch (e) { throw mapStorageError(e); }
   return { saved: true };

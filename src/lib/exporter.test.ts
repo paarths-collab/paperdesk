@@ -4,7 +4,7 @@ import { db, setCurrentUser, type Revision } from "./db";
 import {
   DEFAULT_SETTINGS, getDoc, getPosition, getSettings, listDocs, listHighlights, putHighlight, removeDoc, saveDoc, saveNote, setPosition, setSettings, takeLook, updateDoc, type NewDoc,
 } from "./repo";
-import { exportAll, exportFiles, exportNotesMarkdown, htmlToText, importAll, importPrototype, prototypeSettings } from "./exporter";
+import { checkBackup, exportAll, exportCopy, exportFiles, exportNotesMarkdown, htmlToText, importAll, importPrototype, prototypeSettings } from "./exporter";
 
 let n = 0;
 beforeEach(() => setCurrentUser(`exp-${Date.now()}-${n++}`));
@@ -420,5 +420,26 @@ describe("a library too large for one file", () => {
     expect((await listDocs()).map((d) => d.title).sort()).toEqual(["One", "Three", "Two"]);
     for (const id of ids) expect(await listHighlights(id)).toHaveLength(1);
     expect((await db().notes.get("note"))?.text).toBe("Loose");
+  });
+});
+
+describe("a backup of many rows", () => {
+  it("is made of a few pieces, not a Blob for every row, which stops the page in a large library", async () => {
+    for (let i = 0; i < 300; i++) await putHighlight({ id: `h${i}`, docId: `d${i % 7}`, color: "pink", note: "é", start: 0, end: 3, text: "abc", prefix: "", suffix: "", created: 1, updatedAt: 0, deleted: false });
+    // More than one piece holds, so that pieces have to be joined again.
+    for (let i = 0; i < 3; i++) await saveNote({ id: `n${i}`, title: `n${i}`, text: "x".repeat(600_000), doc: { type: "doc" } });
+    const Real = Blob;
+    let made = 0;
+    vi.stubGlobal("Blob", class extends Real { constructor(parts?: BlobPart[], options?: BlobPropertyBag) { super(parts, options); made++; } });
+    const file = await exportAll();
+    const copy = await exportCopy();
+    vi.unstubAllGlobals();
+    expect(made).toBeLessThan(10);
+    for (const json of [await file.text(), copy.json]) {
+      const data = JSON.parse(json);
+      await checkBackup(data);
+      expect([data.highlights.length, data.notes.length]).toEqual([300, 3]);
+    }
+    expect(copy.size).toBe(new Real([copy.json]).size);
   });
 });

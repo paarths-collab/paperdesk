@@ -74,6 +74,11 @@ async function collect(light: boolean): Promise<Backup> {
 /** A larger library comes out in several files: an import reads a file in one piece, and takes no more than 512 MB. */
 export const PART_BYTES = 400 * 1024 * 1024;
 const breathe = () => new Promise<void>((r) => setTimeout(r));
+/** Lets the page answer whenever the work has held it for a moment. */
+function turns() {
+  let since = performance.now();
+  return async () => { if (performance.now() - since < 30) return; await breathe(); since = performance.now(); };
+}
 
 /** The lists every part has in full: small, and the other rows lean on them. */
 const IN_EVERY_PART = ["folders", "feeds", "presets"];
@@ -82,53 +87,89 @@ const IN_EVERY_PART = ["folders", "feeds", "presets"];
 const itemOf = (list: string, row: any): string =>
   list === "docs" ? row.id : list === "positions" ? row.docId : list === "revisions" ? (row.table === "docs" || row.table === "positions" ? row.rowId : row.row?.docId || "") : row.docId || "";
 
+/** A file is put together from pieces of about this many characters: a Blob for every row takes far longer. */
+const PIECE = 1024 * 1024;
+type Row = { list: string; json: string };
+type Piece = Blob | string;
+/** The rows of one list in one file: the pieces made so far, and the rows waiting for the next one. */
+type Filling = { pieces: Piece[]; waiting: string[]; length: number };
+
 /**
- * A backup as files of at most `limit` bytes, each complete by itself: an item goes with its highlights, notes,
- * cards and history. Usually that is one file. It is put together row by row, never as one long string.
+ * A backup as the pieces of one or more files of at most `limit` bytes, each complete by itself: an item goes with
+ * its highlights, notes, cards and history. Usually that is one file. Each still needs its integrity section and
+ * closing brace. It is put together row by row, never as one long string, unless `piece` says so.
  * (An item that is larger than the limit on its own still gets a part to itself.)
  */
-async function filesOf(backup: Backup, limit = Infinity): Promise<Blob[]> {
-  type Row = { list: string; json: Blob };
+async function partsOf(backup: Backup, limit = Infinity, piece = PIECE): Promise<Piece[][]> {
   const lists = Object.entries(backup).filter(([, v]) => Array.isArray(v)) as [string, unknown[]][];
-  const every: Row[] = [], items = new Map<string, Row[]>();
-  let count = 0, everySize = 0;
+  const items = new Map<string, { list: string; row: unknown }[]>();
+  const every: Row[] = [];
   for (const [list, rows] of lists) {
     for (const [i, row] of rows.entries()) {
-      const one = { list, json: new Blob([JSON.stringify(row)]) };
-      if (IN_EVERY_PART.includes(list)) { every.push(one); everySize += one.json.size + 1; }
-      else {
-        const item = itemOf(list, row) || `${list}:${i}`;
-        const group = items.get(item);
-        if (group) group.push(one); else items.set(item, [one]);
-      }
-      if (++count % 500 === 0) await breathe();
+      if (IN_EVERY_PART.includes(list)) { every.push({ list, json: JSON.stringify(row) }); continue; }
+      const item = itemOf(list, row) || `${list}:${i}`;
+      const group = items.get(item);
+      if (group) group.push({ list, row }); else items.set(item, [{ list, row }]);
     }
   }
-  const parts: Row[][] = [[]];
-  let size = everySize + 1024;
+  const encoder = new TextEncoder();
+  // Only a limit needs sizes: encoding every row a second time would be work for nothing.
+  const sizeOf = (rows: Row[]) => (limit === Infinity ? 0 : rows.reduce((sum, r) => sum + encoder.encode(r.json).length + 1, 0));
+  const close = (f: Filling) => {
+    if (!f.waiting.length) return;
+    const text = `${f.pieces.length ? "," : ""}${f.waiting.join(",")}`;
+    f.pieces.push(piece === Infinity ? text : new Blob([text]));
+    f.waiting = []; f.length = 0;
+  };
+  const add = (part: Map<string, Filling>, rows: Row[]) => {
+    for (const r of rows) {
+      const f = part.get(r.list)!;
+      f.waiting.push(r.json);
+      if ((f.length += r.json.length) >= piece) close(f);
+    }
+  };
+  const start = () => {
+    const part = new Map<string, Filling>(lists.map(([list]) => [list, { pieces: [], waiting: [], length: 0 }]));
+    add(part, every);
+    return part;
+  };
+  const base = sizeOf(every) + 1024;
+  const parts = [start()];
+  let size = base, holds = false;
+  const turn = turns();
   for (const group of items.values()) {
-    const n = group.reduce((sum, r) => sum + r.json.size + 1, 0);
-    if (size + n > limit && parts.at(-1)!.length) { parts.push([]); size = everySize + 1024; }
-    for (const r of group) parts.at(-1)!.push(r);
-    size += n;
+    const rows: Row[] = [];
+    for (const { list, row } of group) { rows.push({ list, json: JSON.stringify(row) }); await turn(); }
+    const n = sizeOf(rows);
+    if (size + n > limit && holds) { parts.push(start()); size = base; }
+    add(parts.at(-1)!, rows);
+    size += n; holds = true;
   }
-  const files: Blob[] = [];
-  for (const part of parts) {
-    const byList = new Map<string, Blob[]>(lists.map(([list]) => [list, []]));
-    for (const r of [...every, ...part]) byList.get(r.list)!.push(r.json);
+  await breathe();
+  return parts.map((part) => {
     // The same characters as JSON.stringify of the whole backup, which is what the checksum is checked against.
-    const pieces: (Blob | string)[] = ["{"];
+    const pieces: Piece[] = ["{"];
     for (const [key, value] of Object.entries(backup)) {
       if (value === undefined) continue;
       pieces.push(`${pieces.length > 1 ? "," : ""}${JSON.stringify(key)}:`);
-      const rows = byList.get(key);
-      if (!rows) { pieces.push(JSON.stringify(value)); continue; }
+      const f = part.get(key);
+      if (!f) { pieces.push(JSON.stringify(value)); continue; }
+      close(f);
       pieces.push("[");
-      rows.forEach((json, i) => { if (i) pieces.push(","); pieces.push(json); });
+      for (const p of f.pieces) pieces.push(p);
       pieces.push("]");
     }
-    const sum = await hex(await new Blob([...pieces, "}"]).arrayBuffer());
-    files.push(new Blob([...pieces, `,"integrity":${JSON.stringify({ algorithm: "SHA-256", checksum: sum })}}`], { type: "application/json" }));
+    return pieces;
+  });
+}
+
+/** What ends a file, after the last list: the checksum of everything before it (with the brace it then lacks). */
+const seal = async (bytes: BufferSource) => `,"integrity":${JSON.stringify({ algorithm: "SHA-256", checksum: await hex(bytes) })}}`;
+
+async function filesOf(backup: Backup, limit = Infinity): Promise<Blob[]> {
+  const files: Blob[] = [];
+  for (const pieces of await partsOf(backup, limit)) {
+    files.push(new Blob([...pieces, await seal(await new Blob([...pieces, "}"]).arrayBuffer())], { type: "application/json" }));
   }
   return files;
 }
@@ -136,10 +177,24 @@ async function filesOf(backup: Backup, limit = Infinity): Promise<Blob[]> {
 /**
  * Library content, complete Trash rows and local history as a consistent JSON file.
  * Credentials, raw voice recordings and the original PDF and EPUB files are excluded.
- * `light` is for the copies kept on this device: the texts of items stay out, because they are still here.
  */
-export async function exportAll(opts: { light?: boolean } = {}): Promise<Blob> {
-  return (await filesOf(await collect(!!opts.light)))[0];
+export async function exportAll(): Promise<Blob> {
+  return (await filesOf(await collect(false)))[0];
+}
+
+/**
+ * The same for the copies kept on this device: without the texts of items, which are still here, and without
+ * the version history. That is small, so it is one string, which is far quicker than going through a file.
+ */
+export async function exportCopy(): Promise<{ json: string; size: number }> {
+  const [pieces] = await partsOf(await collect(true), Infinity, Infinity);
+  // Each step over the whole string has a turn to itself, so that together they never hold the page.
+  await breathe();
+  const body = pieces.join("");
+  await breathe();
+  const bytes = new TextEncoder().encode(`${body}}`);
+  const end = await seal(bytes);
+  return { json: body + end, size: bytes.length - 1 + end.length };
 }
 
 /** The same, to take elsewhere: one file, or several when the library is too large for one that could be brought back. */
