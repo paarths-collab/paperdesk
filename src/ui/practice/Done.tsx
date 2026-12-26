@@ -31,6 +31,7 @@ export function Done({ sitting: s, settings, onChange, onClose }: { sitting: Sit
           {shelf.goOn && <>
             <p className="pr-idea">You were reading {named(shelf.goOn.title, 90)}.</p>
             <a className="btn primary pr-go" href={hrefFor.read(shelf.goOn.id)}>Go on reading</a>
+            <a className="btn ghost pr-go" href={hrefFor.read(shelf.goOn.id, { do: "teach" })}>Explain it back</a>
           </>}
           <p className="btns">
             <button className="btn" type="button" onClick={onClose}>Back to Practice</button>

@@ -86,3 +86,4 @@
 .ck-quick .ck-foot .rx-btn{min-height:48px}
 .ck-quick .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 @media (prefers-reduced-motion:reduce){.ck-quick{animation:none}}
+.ck .ck-say{margin-top:-4px}

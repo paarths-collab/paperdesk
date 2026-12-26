@@ -121,7 +121,7 @@ export function useVoiceInput(noteId: string, onInsert: (text: string) => Promis
       }
     }} />
   </>;
-  return { phase, stream, preview, localOnly, cancelOpening, record: () => void record(), stop: () => recorder.current?.stop(), upload: () => file.current?.click(), extras };
+  return { phase, stream, preview, localOnly, cancelOpening, record: () => void record(), keep: () => void record(true), stop: () => recorder.current?.stop(), upload: () => file.current?.click(), extras };
 }
 type Voice = ReturnType<typeof useVoiceInput>;
 

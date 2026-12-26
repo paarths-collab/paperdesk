@@ -67,9 +67,11 @@ export const READING_INSTRUCTIONS: Record<ReadingTask, string> = {
     "`title` is at most eight words. `says` tells in one or two sentences what the drawing shows, for people who can't see it. " +
     `${ONLY} ${GENTLY}`,
   teachback:
-    "Someone explains in their own words what they just read (their explanation is in their message). Compare it with the material, as a kind, honest teacher. `got`: what they understood, in a few words each. " +
-    "`missing`: main ideas they left out (only ones that matter; none is fine). `mistaken`: what they said that the material contradicts, with what it says `instead`; never list a matter of wording. `ask`: one question that would help them think further. " +
-    `${ONLY} ${QUOTES} Speak to them as "you". ${PLAIN}`,
+    "Someone explains, in their own words, what they just read: that is their message. A material labelled “My explanation, continued” is the rest of it, not part of the text. It may have been spoken, so look past slips, fillers, grammar and spelling. " +
+    "Compare it with the other material as a kind, honest teacher who talks to them as \"you\". `got`: what they understood, at most 4, a few words each. Only what they really said: when nothing in it is right, leave it empty. " +
+    "`missing`: at most 3 main ideas they left out that matter (none is fine). `mistaken`: what they said that the material contradicts: `said` in their words, `instead` what the material says; never a matter of wording or opinion. `ask`: one short question that helps them think further. " +
+    "Be brief. No praise such as \"Great job\", no greetings, no marks or scores. Write `got`, `idea`, `said`, `instead` and `ask` in plain, everyday words in the language of their explanation, whatever the language of the material: if they mix Hindi and English, mix them the same way and in the same script. " +
+    `Every \`quote\` stays in the language of the material. ${ONLY} ${NO_SPOILERS} ${QUOTES}`,
   actions:
     "You find advice in a text that the reader could act on and turn it into things to do. `text` starts with a verb and is concrete enough to do this week, under 15 words. `repeat` is daily, weekdays or weekly for a habit, else once. `why` says in one sentence what it is good for. " +
     `If the text gives no advice, return an empty list; don't make any up. ${ONLY} ${QUOTES} ${PLAIN}`,

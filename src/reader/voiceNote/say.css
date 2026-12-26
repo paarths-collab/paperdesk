@@ -1,0 +1,20 @@
+/* “Say it” (useSay.tsx) and the sheet for a spoken note (VoiceNote.tsx). The dark recording card is the app's own
+   (ui/composer.css). */
+.say{display:flex;flex-direction:column;gap:8px}
+.say:empty{display:none}
+.say > p{margin:0}
+.say .voice-card{margin:0;min-height:112px}
+.say .voice-card button{min-width:44px;min-height:44px}
+.say .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.say-ask{display:flex;flex-wrap:wrap;gap:8px;padding:12px 14px;border:1px solid var(--line);border-radius:14px}
+.say-ask p{flex-basis:100%;margin:0;line-height:1.45}
+
+.say-note{display:flex;flex-direction:column;gap:12px}
+.say-note textarea{min-height:110px;background:var(--surface)}
+.say-note .say-again{all:unset;box-sizing:border-box;cursor:pointer;align-self:flex-start;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 14px;border:1px solid var(--line);border-radius:99px;font:600 14.5px/1.2 var(--ui-font);color:var(--ink)}
+.say-note .say-again:hover{background:var(--chip)}
+.say-note .say-again:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.say-note .say-again .i{width:18px;height:18px}
+/* The notepad's head: with two buttons in it the status has a line of its own, under them. */
+.rp-notepad .rp-say{min-height:44px}
+.rp-np-head:has(.rp-say) .rp-np-status{order:1;flex:1 0 100%}

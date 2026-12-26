@@ -4,7 +4,7 @@
 
 export type CommandId =
   // With words selected
-  | "highlight" | "note" | "ask" | "explain" | "card" | "task" | "define"
+  | "highlight" | "note" | "ask" | "explain" | "card" | "task" | "define" | "voice-note"
   // Marking without selecting, and going back on it
   | "mark" | "undo" | "redo"
   // Moving
@@ -59,6 +59,7 @@ export const COMMANDS: readonly Command[] = [
   { id: "card", label: "Make a flashcard of the selected words", group: "Marking", key: "", selection: true },
   { id: "task", label: "Make an action of the selected words", group: "Marking", key: "", selection: true },
   { id: "define", label: "Look up the selected word", group: "Marking", key: "d", selection: true },
+  { id: "voice-note", label: "Say a note", group: "Marking", key: "" },
   { id: "mark", label: "Highlight the sentence you’re on", group: "Marking", key: "m", touch: true },
   { id: "undo", label: "Undo the last highlight or note", group: "Marking", key: "mod+z", touch: true },
   { id: "redo", label: "Redo it", group: "Marking", key: "mod+shift+z" },

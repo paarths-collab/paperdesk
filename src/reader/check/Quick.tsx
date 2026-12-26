@@ -13,7 +13,8 @@ import { unitsOf } from "../units";
 import type { Ask } from "./asks";
 import { notToday, oneAsk, watchSections } from "./after";
 import { comeBack } from "./save";
-import { hasKeyboard, missing } from "./Steps";
+import { missing } from "./Steps";
+import { hasKeyboard } from "./turn";
 import type { Voice } from "./voice";
 
 const OFFER = "quick-question";

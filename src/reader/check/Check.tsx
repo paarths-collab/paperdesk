@@ -2,11 +2,13 @@
 // questions when they are wanted; or the flashcards of this item that are due. After a section it can ask one question
 // at the bottom of the page (Quick.tsx). Testing yourself is the strongest way to remember, so it is made short and
 // kind: try first, then look. With the text "due" the command asks those flashcards, with "questions" it begins there.
-import { useCallback, useRef, useState } from "react";
+// "teach" (explain it back) is the same window, begun at one's own words and worded for it.
+import { useCallback, useEffect, useRef, useState } from "react";
 import { sectionHere } from "../passage";
-import { useCommand, useReader } from "../reader";
+import { useCommand, useReader, type CommandArg } from "../reader";
 import { spotNow } from "./part";
 import { AfterSection } from "./Quick";
+import { keptDraft } from "./save";
 import type { Memory, Opening } from "./useCheck";
 import { useVoice } from "./voice";
 import { CheckWindow } from "./Window";
@@ -15,7 +17,7 @@ export function Check() {
   const r = useReader(), voice = useVoice(), [opening, setOpening] = useState<Opening | null>(null), asked = useRef(new Set<number>());
   const memory = useRef<Memory>({ visit: null, draft: null, back: null }), from = useRef<Element | null>(null);
 
-  useCommand("check", (arg) => {
+  const start = (arg: CommandArg, what: Opening["ask"]) => {
     const { api } = r;
     if (!api) return false;
     // Pressed while looking at a passage: back to the question that is still waiting.
@@ -25,10 +27,15 @@ export function Check() {
     voice.hold(); // (after looking where it is)
     if (section) asked.current.add(section.start);
     from.current = document.activeElement;
-    setOpening((o) => ({ n: (o?.n ?? 0) + 1, spot, ask: arg.text === "due" || arg.text === "questions" ? arg.text : "", open }));
+    setOpening((o) => ({ n: (o?.n ?? 0) + 1, spot, ask: what, open }));
     r.setSheet("check");
     return true;
-  });
+  };
+  // What was being written when the app was closed is there again.
+  useEffect(() => { keptDraft(r.doc.id).then((d) => { memory.current.draft ??= d; }, () => {}); }, [r.doc.id]);
+
+  useCommand("check", (arg) => start(arg, arg.text === "due" || arg.text === "questions" ? arg.text : ""));
+  useCommand("teach", (arg) => start(arg, "teach"));
   /** The window gives the focus back itself, but not after a trip to the text in between. */
   const end = useCallback(() => {
     setOpening(null);

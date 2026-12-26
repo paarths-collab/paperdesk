@@ -1,58 +1,30 @@
 // What the window of a check shows, one thing at a time: a place for one's own words, a main point, a question, a
 // flashcard, and how it went. They only show and report; what happens is in useCheck.ts.
-import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { useId, useMemo, type ReactNode } from "react";
 import { hideGap, nextLabel } from "../../lib/recall";
 import { AiBy, AiProblem, AiWait } from "../../ui/AiTask";
 import { CardFace, GradeButtons } from "../../ui/practice/CardFace";
 import { gapsOf, sentenceOf, suggested, verdictOf } from "../../ui/practice/grade";
+import { join, mentions, tongueOf } from "../../lib/teach";
 import { useReader } from "../reader";
 import { Icon } from "../shared";
+import { useSay } from "../voiceNote/useSay";
 import type { Ask } from "./asks";
 import { askNow, howItWent, missedIn, whatComesBack } from "./round";
+import { Explain, KeepMine, Progress } from "./teach/Teach";
+import { Foot, hasKeyboard, onDone, useTurn } from "./turn";
 import type { Check } from "./useCheck";
 
-/** With a mouse and a keyboard the cursor can be put in the field; on a phone the keyboard would jump up and cover half the screen. */
-export const hasKeyboard = () => !!window.matchMedia?.("(hover: hover) and (pointer: fine)").matches;
-/** Where the last button was, another one may stand now: the second tap of a double tap is not meant for it. */
-const DOUBLE_TAP_MS = 300;
-
-/** The buttons of a step. The main one (Space) says data-main; others name their key in aria-keyshortcuts. */
-const Foot = ({ children, both }: { children: ReactNode; both?: boolean }) => <div className={`ck-foot${both ? " is-both" : ""}`}>{children}</div>;
 const Key = ({ children }: { children: ReactNode }) => <kbd aria-hidden="true">{children}</kbd>;
-
-/** A new turn begins with its words: a screen reader reads them out, and the keys work without a click first. */
-function useTurn(turn: string, shown: boolean) {
-  const box = useRef<HTMLDivElement>(null), first = useRef(true), since = useRef(0);
-  useLayoutEffect(() => {
-    since.current = Date.now();
-    const go = () => {
-      // Choosing what it is about with the arrow keys goes on, one after the other.
-      if (document.activeElement instanceof HTMLSelectElement) return;
-      const find = (q: string) => box.current?.querySelector<HTMLElement>(q), to = shown ? find("[data-answer]") : (hasKeyboard() && find(".pc-gap, [data-write]")) || find("[data-ask]");
-      to?.focus({ preventScroll: true });
-      if (shown) to?.scrollIntoView?.({ block: "nearest" });
-    };
-    if (!shown) box.current?.closest(".ck-page")?.scrollTo?.(0, 0);
-    // The window itself has to see first where the focus was, so that it can bring it back there.
-    if (!first.current) return go();
-    first.current = false;
-    const t = setTimeout(go, 40);
-    return () => clearTimeout(t);
-  }, [turn, shown]);
-  return { box, tooSoon: () => Date.now() - since.current < DOUBLE_TAP_MS };
-}
 
 /** How many words are missing: one, or more than one. Nobody should look for a second word that isn't there. */
 export const missing = (front: string) => { const gaps = gapsOf(front); return gaps.length === 1 && !/\s/.test(gaps[0].trim()) ? "Which word is missing?" : "Which words are missing?"; };
-/** Ctrl or ⌘ with Enter leaves a field for longer words; Enter alone begins a new line there. */
-const onDone = (fn: () => unknown) => (e: KeyboardEvent) => { if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); void fn(); } };
-
 /** What a check is about, and a way to change it. */
 export function About({ c }: { c: Check }) {
   const { choices, part, round, step } = c, cards = round?.kind === "due" || step === "none-due";
   if (cards) return <p className="ck-about">Flashcards from this item</p>;
   if (!part || (step === "fresh" && choices.length < 2)) return null;
-  if (choices.length < 2 || step === "writing" || (step === "round" && !c.over)) return <p className="ck-about">About <b>{part.name}</b></p>;
+  if (choices.length < 2 || step === "writing" || step === "compared" || (step === "round" && !c.over)) return <p className="ck-about">About <b>{part.name}</b></p>;
   return (
     <label className="ck-about">
       <span>About</span>
@@ -71,15 +43,21 @@ export function Say({ title, children, foot }: { title: string; children?: React
 }
 
 export function Words({ c }: { c: Check }) {
-  const id = useId(), { box } = useTurn(c.part?.kind ?? "", false);
+  return c.teaching ? <Explain c={c} /> : <Remember c={c} />;
+}
+function Remember({ c }: { c: Check }) {
+  const { doc } = useReader(), id = useId(), { box } = useTurn(c.part?.kind ?? "", false);
+  const say = useSay((words) => c.write((t) => join(t, words)), { lang: tongueOf(c.lang, c.part?.text ?? ""), noAi: doc.noAi });
   return (
     <div className="ck-step" ref={box}>
       <h2 id={id} data-ask tabIndex={-1}>What do you remember?</h2>
       <p className="ck-lead" id={`${id}-more`}>A few words are enough. Try first, then look.</p>
       <textarea className="rx-field ck-own" data-write rows={5} aria-labelledby={id} aria-describedby={`${id}-more`} value={c.mine} lang={c.lang} dir="auto"
         onChange={(e) => c.write(e.target.value)} onKeyDown={onDone(c.points)} />
+      {say.ui}
+      {!say.busy && !say.asking && <button type="button" className="ck-link ck-say" onClick={say.start}><Icon name="mic" />Say it</button>}
       <Foot>
-        <button type="button" className="rx-btn is-main" data-main onClick={() => void c.points()}>Show me the main points</button>
+        <button type="button" className="rx-btn is-main" data-main aria-disabled={say.busy} onClick={() => { if (!say.busy) void c.points(); }}>Show me the main points</button>
         <button type="button" className="rx-btn is-quiet" onClick={() => void c.questions()}>{c.mayAsk && <Icon name="sparkles" />}Ask me questions instead</button>
       </Foot>
     </div>
@@ -96,9 +74,9 @@ export function Writing({ c }: { c: Check }) {
     <div className="ck-step" ref={box}>
       <div data-ask tabIndex={-1}>
         {task.state === "failed" ? <AiProblem error={task.error} onRetry={() => void c.retry()} />
-          : <AiWait onStop={c.goOn}>{wanted === "quiz" ? "Writing questions about" : "Summing up"} {named(part?.name)}…</AiWait>}
+          : <AiWait onStop={c.goOn}>{wanted === "quiz" ? "Writing questions about" : wanted === "digest" ? "Summing up" : "Comparing what you said with"} {named(part?.name)}…</AiWait>}
       </div>
-      {task.state === "failed" && <Foot><button type="button" className="rx-btn is-main" data-main onClick={wanted === "quiz" ? c.gaps : c.goOn}>Go on without AI</button></Foot>}
+      {task.state === "failed" && <Foot><button type="button" className="rx-btn is-main" data-main onClick={wanted === "quiz" ? c.gaps : wanted === "digest" ? c.goOn : () => void c.points()}>{wanted === "teachback" ? "Compare it myself" : "Go on without AI"}</button></Foot>}
     </div>
   );
 }
@@ -110,17 +88,19 @@ const See = ({ onClick }: { onClick(): void }) => <button type="button" classNam
 export function Point({ c, onLook }: TurnProps) {
   const round = c.round!, q = askNow(round)!, { box, tooSoon } = useTurn(String(round.answers.length), false);
   const say = (right: boolean) => () => { if (!tooSoon()) void c.answer(right); };
+  const wrote = c.mine.trim(), hit = !!wrote && [q.point!, q.card.context].some((p) => mentions(p, wrote, c.lang));
   return (
     <div className="ck-step" ref={box}>
-      <h2>Did you remember this?</h2>
+      <h2>{c.teaching && wrote ? "Was this in what you said?" : "Did you remember this?"}</h2>
       <div className="ck-point" data-ask tabIndex={-1} lang={c.lang} dir="auto">{q.lead && <span>{q.lead} </span>}{q.point}</div>
       {q.by !== undefined && <AiBy by={q.by} />}
+      {hit && <p className="tb-hit"><Icon name="check" />You mentioned this</p>}
       <See onClick={() => onLook(q)} />
-      {c.mine.trim() && <p className="ck-wrote"><b>You wrote</b> <span lang={c.lang} dir="auto">{c.mine.trim()}</span></p>}
+      {wrote && <p className="ck-wrote"><b>You {c.teaching ? "said" : "wrote"}</b> <span lang={c.lang} dir="auto">{wrote}</span></p>}
       {c.mayAsk && q.by === undefined && !round.answers.length && <button type="button" className="ck-link" onClick={() => void c.sumUp()}><Icon name="sparkles" />Let AI sum it up instead</button>}
       <Foot both>
         <button type="button" className="rx-btn" aria-keyshortcuts="1" onClick={say(false)}>Missed it<Key>1</Key></button>
-        <button type="button" className="rx-btn" aria-keyshortcuts="2" onClick={say(true)}>Had it<Key>2</Key></button>
+        <button type="button" className={`rx-btn${hit ? " is-main" : ""}`} data-main={hit || undefined} aria-keyshortcuts="2" onClick={say(true)}>Had it<Key>2</Key></button>
       </Foot>
     </div>
   );
@@ -164,22 +144,24 @@ export function Question({ c, onLook }: TurnProps) {
 
 /** How it went. The words are a fact, not a mark. */
 export function Done({ c, onRead, onLook }: { c: Check; onRead(): void; onLook(list: Ask[]): void }) {
-  const { panel, toast } = useReader(), round = c.round!, due = round.kind === "due", missed = missedIn(round), back = whatComesBack(round), { box } = useTurn("done", false);
-  const [added, setAdded] = useState(false), wrote = c.mine.trim();
+  const round = c.round!, due = round.kind === "due", missed = missedIn(round), back = whatComesBack(round), { box } = useTurn("done", false);
+  const wrote = c.mine.trim(), teaching = c.teaching && round.kind === "points";
   const ask = useMemo(() => (round.kind !== "questions" ? "Ask me questions" : c.mayAsk ? "New questions" : c.others() ? "More questions" : "Ask me again"), [round.kind, c.mayAsk]); // eslint-disable-line react-hooks/exhaustive-deps
-  // (In Markdown a single line break would only be a space.)
-  const add = () => { if (!added) void panel.clip(`**What I remember of ${named(c.part?.name)}**\n\n${wrote.replace(/\n+/g, "\n\n")}`).then(() => setAdded(true), () => toast("Couldn’t add it to the notepad", true)); };
   return (
     <div className="ck-step" ref={box}>
       <h2 data-ask tabIndex={-1}>{howItWent(round)}</h2>
       <p className="ck-lead" role="status">{back.says}{back.undo && <> <button type="button" className="ck-undo" aria-label={back.undo} onClick={() => void c.dontBring()}>Undo</button></>}</p>
+      {teaching && <Progress c={c} had={round.asks.length - missed.length} of={round.asks.length} />}
+      {!due && wrote && teaching && <KeepMine c={c} />}
+      {!due && !teaching && <button type="button" className="ck-link" onClick={c.teach}><Icon name="person" />Explain it back in your own words</button>}
       <Foot>
         <button type="button" className="rx-btn is-main" data-main onClick={onRead}>Go on reading</button>
         {!!missed.length && <button type="button" className="rx-btn" onClick={() => (due ? c.askMissed() : onLook(missed))}>{due ? `Ask me the missed one${missed.length > 1 ? "s" : ""} again` : `Look at ${missed.length > 1 ? "them" : "it"} again`}</button>}
-        {due ? c.more > 0 && <button type="button" className="rx-btn" onClick={() => void c.askCards()}>{c.more === 1 ? "One more is waiting" : `${c.more} more are waiting`}</button>
+        {teaching ? <button type="button" className="rx-btn" onClick={c.again}>Try again</button>
+          : due ? c.more > 0 && <button type="button" className="rx-btn" onClick={() => void c.askCards()}>{c.more === 1 ? "One more is waiting" : `${c.more} more are waiting`}</button>
           : <button type="button" className="rx-btn" onClick={() => void c.questions(round.kind === "questions")}>{c.mayAsk && <Icon name="sparkles" />}{ask}</button>}
-        {!due && wrote && <button type="button" className="rx-btn is-quiet" aria-disabled={added} onClick={add}>{added ? "It’s in your notepad" : "Add what you wrote to your notepad"}</button>}
-        <span className="sr" role="status">{added && "It’s in your notepad"}</span>
+        {!due && wrote && !teaching && <button type="button" className="rx-btn is-quiet" aria-disabled={c.noted} onClick={c.keepInNotepad}>{c.noted ? "It’s in your notepad" : "Add what you wrote to your notepad"}</button>}
+        {!teaching && <span className="sr" role="status">{c.noted && "It’s in your notepad"}</span>}
       </Foot>
     </div>
   );

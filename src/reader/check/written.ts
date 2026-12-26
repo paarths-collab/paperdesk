@@ -24,7 +24,8 @@ function sentenceAround(text: string, [a, b]: Place, lang: string): Place {
   const its = sentences(text.slice(from, to), lang).filter(([x, y]) => from + y > a && from + x < b);
   return its.length ? [from + its[0][0], from + its[its.length - 1][1]] : [a, b];
 }
-const placeOf = (part: Part, quote: string, lang: string) => { const p = findQuote(part.text, quote); return p && sentenceAround(part.text, p, lang); };
+/** Where the sentence a quote is from lies in the part, or null when the words aren’t there. */
+export const placeOf = (part: Part, quote: string, lang: string) => { const p = findQuote(part.text, quote); return p && sentenceAround(part.text, p, lang); };
 
 function questions(part: Part, docId: string, lang: string, data: DataOf<"quiz">, by: string): Ask[] {
   return data.questions.map((q): Ask | null => {
@@ -67,7 +68,7 @@ export async function keptAsks(kind: Kind, part: Part, docId: string, lang: stri
 const chosen = (part: Part) => part.kind === "marks" || part.kind === "picked";
 /** May the AI be asked about this part? When only picked words may be sent, that is the person's highlights or selection. */
 export const mayAsk = (ai: AiHelp, part: Part) => ai.ready && (ai.mayReadAlong || chosen(part));
-const material = (ai: AiHelp, part: Part): AiContext[] => chosen(part) ? ai.context({ text: "", passage: { text: part.text, section: part.title } })
+export const material = (ai: AiHelp, part: Part): AiContext[] => chosen(part) ? ai.context({ text: "", passage: { text: part.text, section: part.title } })
   : ai.context({ text: part.text, at: part.text.length, upTo: part.text.length });
 
 /** Asks the AI, and keeps what it said with the item. `before`: questions it shouldn't ask once more. */

@@ -12,6 +12,7 @@ import type { SaveStatus } from "../lib/notesAutosave";
 import { quoteCards } from "../ui/quoteCard";
 import { SaveFailed } from "../ui/SaveFailed";
 import { Icon } from "./shared";
+import { SayNoteButton } from "./voiceNote/SayNoteButton";
 import "../ui/notes.css";
 
 export interface NotepadApi {
@@ -114,6 +115,7 @@ export const NotepadTab = forwardRef<NotepadApi, Props>(function NotepadTab({ do
     <div className="rp-notepad">
       <div className="rp-np-head">
         <span className="rp-np-status" aria-live="polite">{open ? `${STATUS[status] || (stored.current ? "Saved" : "Starts when you type")}${words ? ` · ${words} ${words === 1 ? "word" : "words"}` : ""}` : part === "missing" ? "" : "Opening your notepad…"}</span>
+        <SayNoteButton />
         <button
           type="button"
           className="kit-btn"

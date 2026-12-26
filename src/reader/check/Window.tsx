@@ -11,6 +11,7 @@ import { Icon } from "../shared";
 import { Full } from "../sheet";
 import type { Ask } from "./asks";
 import { About, Done, Point, Question, Say, Words, Writing } from "./Steps";
+import { Result } from "./teach/Teach";
 import { useCheck, type Memory, type Opening } from "./useCheck";
 import type { Voice } from "./voice";
 import "./check.css";
@@ -19,7 +20,7 @@ import "./check.css";
 const OVER = "[role=dialog]:not([inert]), [role=menu], .kit-pop, .kit-toolbar.is-open", FIELD = "input, textarea, select, [contenteditable=true]";
 
 /** Looking at passages: which ones, and where the page was before. */
-interface Look { places: Place[]; i: number; y: number; offset: number; then: "ask" | "read" }
+interface Look { places: Place[]; i: number; y: number; offset: number; then: "ask" | "read"; from: string }
 
 interface Props {
   opening: Opening;
@@ -48,7 +49,7 @@ export function CheckWindow({ opening, memory, voice, onEnd }: Props) {
   const lookAt = (list: Ask[], then: Look["then"]) => {
     const places = list.map(placeOf).filter((p): p is Place => !!p);
     if (!places.length) { toast("That passage isn’t in this text any more."); return; }
-    setLook({ places, i: 0, y: window.scrollY, offset: api.position().offset, then });
+    setLook({ places, i: 0, y: window.scrollY, offset: api.position().offset, then, from: c.step });
     setSheet(null);
     show(places[0]);
   };
@@ -100,7 +101,7 @@ export function CheckWindow({ opening, memory, voice, onEnd }: Props) {
   const goOn = <button type="button" className="rx-btn" onClick={read}>Go on reading</button>;
   return (
     <>
-      <Full id="check" title="Quick check" className="ck" onKey={onKey} onClose={voice.goOn} tools={inRound && <>
+      <Full id="check" title={c.teaching ? "Explain it back" : "Quick check"} className="ck" onKey={onKey} onClose={voice.goOn} tools={inRound && <>
         {!over && <span className="ck-at">{round.answers.length + 1} of {round.asks.length}</span>}
         {round.answers.length > 0 && <button type="button" className="rx-x" aria-label="Undo the last answer" title="Undo (U)" aria-keyshortcuts="u" onClick={() => void c.undo()}><Icon name="undo" /></button>}
       </>}>
@@ -109,6 +110,7 @@ export function CheckWindow({ opening, memory, voice, onEnd }: Props) {
           {c.note && !over && <p className="ck-note" role="status">{c.note}</p>}
           {step === "words" && <Words c={c} />}
           {step === "writing" && <Writing c={c} />}
+          {step === "compared" && <Result c={c} onRead={read} onLook={(q) => lookAt([q], "ask")} />}
           {asking && (round.kind === "points" ? <Point c={c} onLook={(q) => lookAt([q], "ask")} /> : <Question c={c} onLook={(q) => lookAt([q], "ask")} />)}
           {step === "round" && over && <Done c={c} onRead={read} onLook={(list) => lookAt(list, "read")} />}
           {step === "fresh" && <Say title="You’ve only just opened this." foot={<button type="button" className="rx-btn is-main" data-main onClick={read}>Start reading</button>}><p className="ck-lead">Read a little first. Then come back and see what stayed with you.</p></Say>}
@@ -119,7 +121,7 @@ export function CheckWindow({ opening, memory, voice, onEnd }: Props) {
       {look && !here && (
         <InDock place="back">
           <div className="rx-bar ck-bar">
-            {look.then === "ask" ? <button type="button" autoFocus onClick={back}><Icon name="back" />Back to the question</button> : <>
+            {look.then === "ask" ? <button type="button" autoFocus onClick={back}><Icon name="back" />Back to {look.from === "compared" ? "what you got" : "the question"}</button> : <>
               {look.places.length > 1 && <span className="rx-say">{look.i + 1} of {look.places.length}</span>}
               {look.i + 1 < look.places.length ? <button type="button" autoFocus onClick={next}>Next one<Icon name="forward" /></button> : <button type="button" autoFocus onClick={back}><Icon name="back" />Go on reading</button>}
             </>}

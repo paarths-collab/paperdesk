@@ -17,7 +17,7 @@ export type CommandHandler = (arg: CommandArg) => boolean | void;
 /** Views over the whole window. */
 export type WindowId = "sentence" | "speed" | "check";
 /** Everything that opens over the page. One sheet at a time, which can lie over a window; Esc closes the top one. */
-export type SheetId = WindowId | "ways" | "rescue" | "shortcuts" | "contents" | "session" | "explain" | "recap" | "visual" | "voices" | "define" | "card" | "task" | "digest" | "overview" | "act";
+export type SheetId = WindowId | "ways" | "rescue" | "shortcuts" | "contents" | "session" | "explain" | "recap" | "visual" | "voices" | "define" | "card" | "task" | "digest" | "overview" | "act" | "saynote";
 const WINDOWS: readonly SheetId[] = ["sentence", "speed", "check"] satisfies WindowId[];
 
 export interface Reader {
@@ -91,6 +91,9 @@ export function useReader(): Reader {
   if (!r) throw new Error("useReader outside the reader");
   return r;
 }
+
+/** The same where there may be no reader around (the notepad on its own). */
+export const useReaderIfAny = (): Reader | null => useContext(Context);
 
 /** Takes on a command while this part is on screen. Return false to leave it to another part (the last one mounted is asked first). */
 export function useCommand(id: CommandId, fn: CommandHandler): void {

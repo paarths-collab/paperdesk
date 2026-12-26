@@ -30,11 +30,11 @@ function useOutlook({ left }: Ending, own: number): string {
 export function EndCard({ ending, sitting }: { ending: Ending; sitting: Sitting }) {
   const r = useReader(), { api, doc } = r, ask = useId(), [level, setLevel] = useState(0), outlook = useOutlook(ending, sitting.own);
   const next = api && ending.next && short(unitsOf(api).text(ending.next), 90), finished = !ending.next && !doc.done;
-  const questions = r.can("check"), simpler = r.can("sentence");
+  const questions = r.can("check"), simpler = r.can("sentence"), telling = r.can("teach");
   const done = () => { sitting.close(); r.setSheet(null); };
   const answer = (n: number) => { setLevel(n); r.emit("understood", { level: n }); };
   /** Leaves for another part of the reader, or says so when that isn't there. */
-  const go = (id: "sentence" | "check", offset?: number) => { if (!r.run(id, { offset })) r.toast("That can’t be opened for this item."); };
+  const go = (id: "sentence" | "check" | "teach", offset?: number) => { if (!r.run(id, { offset })) r.toast("That can’t be opened for this item."); };
   return (
     <Sheet
       id="session" title={ending.next ? "That’s it for now" : "You’ve reached the end"} lead={sumUp(ending)}
@@ -50,6 +50,7 @@ export function EndCard({ ending, sitting }: { ending: Ending; sitting: Sitting 
       <div className="sn-reply" role="status">
         {level > 0 && <p>{replyTo(level, simpler, questions)}</p>}
         {simpler && (level === 1 || level === 2) && <button type="button" className="rx-btn" onClick={() => go("sentence", ending.clear)}>One sentence at a time</button>}
+        {telling && level >= 3 && <button type="button" className="rx-btn" onClick={() => go("teach")}>Explain it back</button>}
       </div>
       {next && <p className="sn-next">Next time you start at <span>{quoted(next)}</span></p>}
       {outlook && <p className="rx-note">{outlook}</p>}

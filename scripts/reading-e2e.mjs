@@ -261,6 +261,21 @@ async function check() {
       await page.getByRole('heading', { name: /^Done\./ }).waitFor();
       assert.equal((await table(page, 'cards'))[0].reviews, 1);
     });
+    await step('it can be explained back in one’s own words, without AI', async () => {
+      const { page, go, press } = phone.other;
+      await go(`#/read/${item}`);
+      await page.locator('article p').first().waitFor();
+      await page.evaluate(() => scrollTo(0, document.body.scrollHeight));
+      await page.waitForTimeout(600);
+      await press('Reading help');
+      await press(/I’m bored/);
+      await press(/Explain it back/);
+      await page.getByRole('textbox', { name: 'Your explanation' }).fill('It was about reading and keeping your place.');
+      await press('How did I do?');
+      await page.getByRole('heading', { name: 'Was this in what you said?' }).waitFor();
+      await until(async () => assert.ok((await table(page, 'kept')).some((k) => k.kind === 'recall-note' && k.data.text.startsWith('It was about'))));
+      await press('Close explain it back');
+    });
     await step('a book of 250,000 words doesn’t hold up a slow phone', async () => {
       const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true });
       await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });
@@ -312,6 +327,13 @@ async function check() {
         await page.reload();
         for (const hash of screens) { await go(hash); await page.waitForTimeout(500); await look(page, `${hash.replace(item, '…')} (${size})`); }
         for (const [key, name] of Object.entries(over)) { await page.keyboard.press(key); await page.waitForTimeout(500); await look(page, `${name} (${size})`); await page.keyboard.press('Escape'); await page.waitForTimeout(350); }
+        // Explaining it back has no key: by way of reading help.
+        await page.keyboard.press('r');
+        for (const name of [/I’m bored/, /Explain it back/]) await page.getByRole('button', { name }).click();
+        await page.waitForTimeout(500);
+        await look(page, `Explain it back (${size})`);
+        await page.keyboard.press('Escape');
+        await page.waitForTimeout(350);
       }));
       assert.deepEqual([...wrong].map(([fault, names]) => `${fault} · ${names.slice(0, 3).join(', ')}${names.length > 3 ? ` and ${names.length - 3} more` : ''}`), []);
       return `${looked} looked at`;
