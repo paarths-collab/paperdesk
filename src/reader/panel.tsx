@@ -99,6 +99,14 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
     openPanel("ask");
   }, [openPanel]);
 
+  // On a phone the half-high sheet shows little more than the field: asking takes it to full height, and puts the
+  // keyboard away so that the answer can be read.
+  const asked = useCallback(() => {
+    if (now.current.placement !== "sheet") return;
+    setFull(true);
+    if (window.matchMedia?.("(pointer: coarse)")?.matches) hostRef.current?.querySelector<HTMLElement>(".rp-composer textarea")?.blur();
+  }, []);
+
   const clip = useCallback((md: string) => notepadRef.current?.clip(md) ?? Promise.reject(new Error("The notepad isn’t ready yet.")), []);
 
   const handlers: Panel["handlers"] = {
@@ -175,7 +183,7 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
   // (Keys for the panel and for search are commands: see lib/commands.ts and the views.)
   const search = useCallback(() => { openPanel("search"); setTimeout(() => searchRef.current?.focus(), 60); }, [openPanel]);
 
-  // Phones: typing in the notepad takes the sheet to full height, kept above the keyboard.
+  // Phones: typing in the notepad or in Ask takes the sheet to full height, kept above the keyboard.
   useEffect(() => {
     if (placement !== "sheet") return;
     const vv = window.visualViewport;
@@ -204,7 +212,7 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
         className={`rp-host at-${placement}${open ? " is-open" : ""}${placement === "sheet" && full ? " is-full" : ""}`}
         aria-label="Side panel"
         inert={!open}
-        onFocus={(e) => { if (placement === "sheet" && (e.target as Element).closest?.(".rp-np-editor")) setFull(true); }}
+        onFocus={(e) => { if (placement === "sheet" && (e.target as Element).closest?.(".rp-np-editor, .rp-composer textarea")) setFull(true); }}
       >
         {placement === "sheet" && <SheetGrip full={full} onFull={setFull} onClose={close} />}
         {(placement === "right" || placement === "left" || placement === "below") && (
@@ -231,6 +239,7 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
           passage={passage}
           onClearPassage={() => setPassage(null)}
           askRequest={askRequest}
+          onAsked={asked}
           charts={charts}
           meta={{ title: props.doc.title, author: props.doc.author, source: props.doc.siteName || props.doc.url, goal: props.doc.goal }}
           notepadRef={notepadRef}

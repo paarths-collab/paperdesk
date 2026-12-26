@@ -472,6 +472,22 @@ async function check() {
       await page.getByText('Saved to your notes').waitFor();
       assert.match((await table(page, 'notes')).find((n) => n.id.startsWith('day:'))?.text ?? '', /\nRead by the window\.$/);
     });
+    await step('what is asked of the AI is answered where one can see it', async () => {
+      const answer = 'Read a little at a time, and stop to say what you have read. '.repeat(8), counts = { used: 0, limit: 80 };
+      await page.route('**/api/ai/usage', (r) => r.fulfill({ json: { available: true, day: '2026-01-01', quick: counts, deeper: counts, web: counts } }));
+      await page.route('**/api/ai', (r) => r.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify({ t: answer })}\n\ndata: ${JSON.stringify({ done: true, sources: [], model: 'Test' })}\n\n` }));
+      await go(`#/read/${item}`);
+      await press('Ask AI');
+      for (const [turn, words] of ['What helps most?', 'And after that?'].entries()) {
+        await page.getByRole('textbox', { name: 'Your question' }).fill(words);
+        await page.keyboard.press('Enter');
+        await page.locator('.rp-answer').nth(turn).waitFor();
+      }
+      // The question just asked and the start of its answer, with nothing lying over them.
+      await until(async () => assert.ok(await page.evaluate(() => [...document.querySelectorAll('.rp-turn:last-child :is(.rp-q, .rp-answer)')].every((e) => { const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.left + 20, b.top + 8)); }))));
+      await page.unroute('**/api/ai'); await page.unroute('**/api/ai/usage');
+      await press('Close panel');
+    });
     await step('everything marked is in one place, leads back to its words, and comes back a few at a time', async () => {
       const [mine] = await table(page, 'highlights'), created = Date.now() - 3 * 86_400_000;
       await table(page, 'highlights', [{ ...mine, created, updatedAt: Date.now() }]);

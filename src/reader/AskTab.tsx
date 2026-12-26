@@ -3,7 +3,7 @@
 // follow-ups and Stop. Errors are said in plain English with the way forward; an answer is only ever
 // what the AI really sent (nothing canned, nothing made up).
 import { useTyped } from "./typed";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import type { Doc } from "../lib/types";
 import { CHECKING, canSpoil, sharedNote } from "../lib/aiContext";
 import { updateDoc } from "../lib/repo";
@@ -40,6 +40,25 @@ interface Turn {
 
 const SETTINGS_HREF = "#/settings?section=ai";
 
+// A conversation lasts as long as its item is open: a view built again (a turned phone, a narrowed window) finds it,
+// an answer on its way goes on arriving, and nothing of it is saved.
+interface Talk { turns: Turn[]; running: AbortController | null; watch: Set<() => void> }
+const talks = new Map<string, Talk>();
+function talkOf(docId: string): Talk {
+  let talk = talks.get(docId);
+  if (!talk) talks.set(docId, (talk = { turns: [], running: null, watch: new Set() }));
+  return talk;
+}
+function change(talk: Talk, next: (turns: Turn[]) => Turn[]) {
+  talk.turns = next(talk.turns);
+  talk.watch.forEach((f) => f());
+}
+/** The item was left. */
+export function forgetAsk(docId: string) {
+  talks.get(docId)?.running?.abort();
+  talks.delete(docId);
+}
+
 interface Props {
   doc: Doc;
   articleText(): string;
@@ -50,54 +69,67 @@ interface Props {
   request: AskRequest | null;
   clip(md: string): Promise<void>;
   toast(m: string): void;
+  /** A question was asked: a panel that shows little of its answer makes room. */
+  onAsked?(): void;
   /** Builds the notepad Markdown for an answer. */
   clipText(input: { question: string; quote?: string; answer: string; sources: { title: string; url: string }[]; modelName: string }): string;
 }
 
-export function AskTab({ doc, articleText, place, passage, onClearPassage, request, clip, toast, clipText }: Props) {
+export function AskTab({ doc, articleText, place, passage, onClearPassage, request, clip, toast, clipText, onAsked }: Props) {
   const ai = useAiSettings();
   const help = useAiHelp();
   const hold = useAiHold(doc), away = hold === "away";
   const usage = useAiUsage();
   const online = useOnline();
-  const [turns, setTurns] = useState<Turn[]>([]);
+  const talk = talkOf(doc.id);
+  const turns = useSyncExternalStore((f) => { talk.watch.add(f); return () => { talk.watch.delete(f); }; }, () => talk.turns);
   const [draft, setDraft] = useTyped(`${doc.id}:ask`, "");
   const [options, setOptions] = useChatOptions(ai);
   const [web, setWeb] = useState(false);
-  const running = useRef<AbortController | null>(null);
-  const ids = useRef(0);
-  const endRef = useRef<HTMLDivElement>(null);
+  const [refused, setRefused] = useState(false);
+  const listRef = useRef<HTMLOListElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const turnsRef = useRef(turns);
-  turnsRef.current = turns;
   const busy = turns.some((t) => t.state === "asking");
   const lastTurn = turns[turns.length - 1];
 
-  useEffect(() => () => running.current?.abort(), []);
-  useEffect(() => { endRef.current?.scrollIntoView?.({ block: "nearest" }); }, [turns.length]);
+  // A new question goes to the top of the tab, once: its answer grows below it, in sight, and nothing moves while it is written.
+  const shown = useRef(0);
+  useLayoutEffect(() => {
+    const turn = turns.length > shown.current ? listRef.current?.lastElementChild : null;
+    const body = turn?.closest(".rp-body");
+    if (turn && body) body.scrollTop += turn.getBoundingClientRect().top - body.getBoundingClientRect().top - 8;
+    shown.current = turns.length;
+  }, [turns.length]);
 
-  const patch = (id: number, p: Partial<Turn>) => setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, ...p } : t)));
+  const patch = (id: number, p: Partial<Turn>) => change(talk, (ts) => ts.map((t) => (t.id === id ? { ...t, ...p } : t)));
+  /** Is there anything of the item to send along with a question? */
+  const hasText = /\S/.test(doc.text) || /\S/.test(articleText()), whole = help.share !== "passage" && hasText, material = whole || !!passage?.text.trim();
 
   async function ask(question: string, opts: { task?: AiTask; passage?: Passage | null; options?: ChatOptions; web?: boolean; engine?: "openai"; byButton?: boolean } = {}) {
     const q = question.trim();
     if (!q || hold) return;
-    if (busy) { toast("Wait for the current answer"); return; }
+    if (talk.turns.some((t) => t.state === "asking")) { toast("Wait for the current answer"); return; }
     const task = opts.task ?? "ask";
     const quote = opts.passage === undefined ? passage : opts.passage;
     const choice = opts.options ?? options;
     const w = opts.web ?? web;
-    const id = ++ids.current;
+    const id = (talk.turns[talk.turns.length - 1]?.id ?? 0) + 1;
     // Follow-ups carry the conversation so far (finished answers only).
-    const history = turnsRef.current.filter((t) => t.state === "done" && t.result).flatMap((t) => [
+    const history = talk.turns.filter((t) => t.state === "done" && t.result).flatMap((t) => [
       { role: "user" as const, text: t.passage ? `${t.question}\n\n(About this passage: “${short(t.passage.text, 400)}”)` : t.question },
       { role: "assistant" as const, text: t.result!.text },
     ]);
-    setTurns((ts) => [...ts, { id, question: q, task, byButton: opts.byButton, passage: quote, options: choice, web: w, engine: opts.engine, state: "asking", text: "" }]);
+    const context = help.context({ at: place(), passage: quote, ...(task === "goal" && doc.goal ? { goal: doc.goal } : {}) });
+    // With nothing of the item to go on (and no web, no earlier answer) an answer could only be made up, and would still count.
+    const nothing = ai.enabled && !w && (task === "ask" || task === "goal") && !history.length && !context.some((c) => c.label !== "My reading goal");
+    setRefused(nothing);
+    onAsked?.();
+    if (nothing) return;
+    change(talk, (ts) => [...ts, { id, question: q, task, byButton: opts.byButton, passage: quote, options: choice, web: w, engine: opts.engine, state: "asking", text: "" }]);
     setDraft("");
     if (quote && opts.passage === undefined) onClearPassage();
     const ctl = new AbortController();
-    running.current = ctl;
-    const context = help.context({ at: place(), passage: quote, ...(task === "goal" && doc.goal ? { goal: doc.goal } : {}) });
+    talk.running = ctl;
     // A button's words are English, whatever the item is in; a question typed by hand says for itself.
     const prompt = opts.byButton ? `${q}\n\nAnswer in the language of the material.` : q;
     try {
@@ -110,7 +142,7 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
       else if (e instanceof AiError) patch(id, { state: "error", text: "", error: { code: e.code, message: e.message } });
       else patch(id, { state: "error", text: "", error: { code: "server", message: e instanceof Error ? e.message : "" } });
     } finally {
-      if (running.current === ctl) running.current = null;
+      if (talk.running === ctl) talk.running = null;
     }
   }
 
@@ -133,14 +165,19 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
   };
 
   const keepAway = (on: boolean) => {
-    if (on) running.current?.abort();
+    if (on) talk.running?.abort();
     updateDoc(doc.id, { noAi: on || undefined }).then(() => toast(on ? "Kept away from AI. Nothing of it will be sent." : "AI can help with this item again"), () => toast("Couldn’t save that. Try again."));
   };
 
   const suggestions: [string, string, AiTask][] = [];
   if (passage) suggestions.push(["Explain this passage", "Explain this passage in plain words.", "ask"]);
-  suggestions.push(["Summarise", "Summarise this article in a few short paragraphs.", "ask"], ["Key points", "List the key points of this article.", "goal"]);
-  if (doc.goal) suggestions.push(["Am I on track?", `Am I on track for my goal: ${doc.goal}`, "goal"]);
+  // A newly picked passage can be asked about at any time; the article, for the first question and when it goes along.
+  if (!turns.length && whole) {
+    suggestions.push(["Summarise", "Summarise this article in a few short paragraphs.", "ask"], ["Key points", "List the key points of this article.", "goal"]);
+    if (doc.goal) suggestions.push(["Am I on track?", `Am I on track for my goal: ${doc.goal}`, "goal"]);
+  }
+
+  const copyButton = <button type="button" className="kit-btn" onClick={copyChatGpt} title="Copies the article (and your question) to paste into ChatGPT on your own plan"><Icon name="copy" />Copy for ChatGPT</button>;
 
   return (
     <div className="rp-ask">
@@ -159,28 +196,36 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
         </div>
       )}
       {ai.enabled && !hold && !online && !turns.length && <p className="rp-hint">{OFFLINE_MESSAGE}</p>}
-      {ai.enabled && !hold && online && !ai.available && ai.engine === "openai" && !turns.length && (
-        <p className="rp-hint">If AI isn’t set up on Paperdesk’s server yet, asking will say so. Copy for ChatGPT always works.</p>
+      {ai.enabled && !hold && online && !ai.available && !ai.unknown && !turns.length && (
+        <p className="rp-hint">AI isn’t set up here yet. Copy for ChatGPT always works.</p>
       )}
 
-      {turns.length === 0 && !hold && (
+      {turns.length === 0 && !hold && ai.enabled && (
         <>
           <p className="rp-label">Ask about this article</p>
-          <p className="rp-empty">{sharedNote(help.share, !!passage, canSpoil(doc))}{web ? " Web search is on." : ""} {help.share !== "all" && <a href="#/settings?section=privacy">Change this</a>}
-            {ai.enabled && <> Something private? <button type="button" className="rp-link" onClick={() => keepAway(true)}>Keep this item away from AI</button></>}</p>
+          <p className="rp-empty">{hasText ? sharedNote(help.share, !!passage, canSpoil(doc)) : NO_TEXT}{web ? " Web search is on." : ""} {help.share !== "all" && hasText && <a href="#/settings?section=privacy">Change this</a>}
+            {" "}Something private? <button type="button" className="rp-link" onClick={() => keepAway(true)}>Keep this item away from AI</button></p>
         </>
       )}
 
       {/* Only this short line is announced: the streaming answer itself is not a live region. */}
       <p className="sr-only" role="status" aria-live="polite">{lastTurn ? STATE_NOTE[lastTurn.state] : ""}</p>
-      <ol className="rp-turns">
+      <ol className="rp-turns" ref={listRef}>
         {turns.map((t) => (
           <li key={t.id} className={`rp-turn is-${t.state}`}>
             <p className="rp-q"><span className="sr-only">You asked: </span>{t.question}</p>
             {t.passage && <p className="rp-quote">“{short(help.words(t.passage).text, 240)}”</p>}
             {t.state === "asking" && !t.text && <p className="rp-wait" role="status">{t.web ? "Searching the web and thinking…" : "Thinking…"}</p>}
             {t.text && t.state !== "error" && <Answer text={t.text} />}
-            {t.state === "stopped" && <p className="rp-meta">Stopped{t.text ? ": this answer is unfinished" : ""}.</p>}
+            {t.state === "stopped" && (
+              <>
+                <p className="rp-meta">Stopped{t.text ? ": this answer is unfinished" : ""}.</p>
+                <div className="rp-actions">
+                  <button type="button" className="kit-btn" disabled={busy} onClick={() => retry(t)}>Ask again</button>
+                  {!t.byButton && !t.passage && <button type="button" className="kit-btn" onClick={() => { setDraft(t.question); inputRef.current?.focus(); }}>Edit question</button>}
+                </div>
+              </>
+            )}
             {t.state === "error" && t.error && <ErrorBox error={t.error} usage={usage} onRetry={() => retry(t)} />}
             {t.state === "done" && t.result && (
               <>
@@ -205,38 +250,48 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
                 </div>
               </>
             )}
+            {t === lastTurn && turns.some((x) => x.state === "done") && !busy && <p className="rp-meta rp-stays">This stays here until you leave this item. Clip what you want to keep.</p>}
           </li>
         ))}
       </ol>
-      <div ref={endRef} />
 
-      {!hold && <form className="rp-composer" onSubmit={(e) => { e.preventDefault(); void ask(draft); }}>
-        {passage && (
-          <div className="rp-passage">
-            <span>About: “{short(help.words(passage).text, 140)}”</span>
-            <button type="button" className="kit-btn" aria-label="Don’t use this passage" onClick={onClearPassage}><Icon name="x" /></button>
-          </div>
-        )}
-        {turns.length === 0 && ai.enabled && (
-          <div className="rp-chips">
-            {suggestions.map(([label, prompt, task]) => (
-              <button key={label} type="button" className="rp-chip" disabled={busy} onClick={() => void ask(prompt, { task, byButton: true })}>{label}</button>
-            ))}
-          </div>
-        )}
-        <ChatInput id="rp-ask-input" input={inputRef} options={options} onOptions={setOptions}
-          placeholder={turns.length ? "Ask a follow-up…" : "Ask about this article…"}
-          draft={draft} onDraft={setDraft} busy={busy} stop={() => running.current?.abort()}
-          web={web} toggleWeb={() => setWeb(w => !w)} voiceEnabled={ai.enabled} />
+      {!hold && !ai.enabled && <div className="rp-foot">{copyButton}</div>}
+      {!hold && ai.enabled && <form className="rp-composer" onSubmit={(e) => { e.preventDefault(); void ask(draft); }}>
+        <div className="rp-entry">
+          {passage && (
+            <div className="rp-passage">
+              <span>About: “{short(help.words(passage).text, 140)}”</span>
+              <button type="button" className="kit-btn" aria-label="Don’t use this passage" onClick={onClearPassage}><Icon name="x" /></button>
+            </div>
+          )}
+          {refused && !material && !web && (
+            <div className="rp-state" role="alert">
+              {hasText ? <><b>Select some words first</b>Your settings send only words you select. <a href="#/settings?section=privacy">Change this</a></> : <b>{NO_TEXT}</b>}
+            </div>
+          )}
+          {suggestions.length > 0 && (
+            <div className="rp-chips">
+              {suggestions.map(([label, prompt, task]) => (
+                <button key={label} type="button" className="rp-chip" disabled={busy} onClick={() => void ask(prompt, { task, byButton: true })}>{label}</button>
+              ))}
+            </div>
+          )}
+          <ChatInput id="rp-ask-input" input={inputRef} options={options} onOptions={setOptions}
+            placeholder={turns.length ? "Ask a follow-up…" : "Ask about this article…"}
+            draft={draft} onDraft={setDraft} busy={busy} stop={() => talk.running?.abort()}
+            web={web} toggleWeb={() => setWeb(w => !w)} />
+        </div>
         <div className="rp-foot">
-          {usage && <span className="rp-meta" title="Today's use">Today: Quick {usage.quick.used}/{usage.quick.limit} · Deeper {usage.deeper.used}/{usage.deeper.limit} · Web {usage.web.used}/{usage.web.limit}</span>}
+          {usage && ai.available && <span className="rp-meta" title="Today's use">Today: Quick {usage.quick.used}/{usage.quick.limit} · Deeper {usage.deeper.used}/{usage.deeper.limit} · Web {usage.web.used}/{usage.web.limit}</span>}
           <span className="kit-spacer" />
-          <button type="button" className="kit-btn" onClick={copyChatGpt} title="Copies the article (and your question) to paste into ChatGPT on your own plan"><Icon name="copy" />Copy for ChatGPT</button>
+          {copyButton}
         </div>
       </form>}
     </div>
   );
 }
+
+const NO_TEXT = "There’s no text here to ask about.";
 
 const STATE_NOTE: Record<Turn["state"], string> = { asking: "Answering…", done: "Answer ready.", stopped: "Stopped.", error: "That didn’t work." };
 
