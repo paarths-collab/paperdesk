@@ -1,6 +1,7 @@
 // How often flashcards come back and how many a day, a question after a section while reading, and the daily reading goal.
 import type { Settings } from "../../lib/types";
 import { saveSettings } from "../common";
+import { LearnSetting } from "../insights/LearnSetting";
 import { Choice, Row, Section, Switch } from "./parts";
 import "./learning.css";
 
@@ -24,6 +25,7 @@ export function LearningSection({ settings }: { settings: Settings }) {
       <Row name="Daily reading goal" about="Something to aim for on a good day. Missing it is fine.">
         <Amount name="Daily reading goal" value={goal.minutes} options={GOALS} text={(n) => (n ? `${n} ${n === 1 ? "minute" : "minutes"}` : "No goal")} onPick={(minutes) => void saveSettings({ goal: { minutes } })} />
       </Row>
+      <LearnSetting />
     </Section>
   );
 }

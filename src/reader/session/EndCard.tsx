@@ -9,6 +9,7 @@ import { useReader } from "../reader";
 import { Sheet } from "../sheet";
 import { unitsOf } from "../units";
 import type { Ending, Sitting } from "./makeSitting";
+import { Suggestion } from "./Suggestion";
 import { Today } from "./Today";
 import { dayNamed, LEVELS, many, quoted, replyTo, sumUp } from "./words";
 
@@ -55,6 +56,7 @@ export function EndCard({ ending, sitting }: { ending: Ending; sitting: Sitting 
       {next && <p className="sn-next">Next time you start at <span>{quoted(next)}</span></p>}
       {outlook && <p className="rx-note">{outlook}</p>}
       <Today />
+      <Suggestion sitting={sitting} />
     </Sheet>
   );
 }

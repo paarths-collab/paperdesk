@@ -51,3 +51,8 @@
 @keyframes sn-in{from{opacity:0;transform:translate(-50%,-8px)}}
 /* Something that is only said, with nothing to press but ×, fits on one line on a phone too. */
 .rx-offer:not(:has(.is-main)) .rx-offer-acts{flex:none}
+
+/* ── What was learned ── */
+.sn-learned{margin-top:22px;padding-top:14px;border-top:1px solid var(--rule)}
+.sn-learned p{margin:0 0 6px}
+.sn-learned .sn-acts{margin-top:10px}
