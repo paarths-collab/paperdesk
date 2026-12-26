@@ -160,6 +160,32 @@ describe("Library screen", () => {
     expect(byText(again, "button", /^Show more/)!.textContent).toBe("Show more (15)");
   });
 
+  it("says to a screen reader what a search or a filter leaves, and names each row's menu after its item", async () => {
+    vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "a", title: "Rockets" }), makeDoc({ id: "b", title: "Gardens" })]);
+    vi.mocked(deps.allHighlights).mockResolvedValue([]);
+    const el = await render(<Library route={parseHash("#/library")} />), said = () => el.querySelector('p.sr[role="status"]')!.textContent;
+    // The list filters a moment after the typing, and is told a moment after that.
+    const settle = async () => { for (const ms of [200, 800]) await act(async () => { await new Promise((r) => setTimeout(r, ms)); }); };
+    expect([...el.querySelectorAll(".more > button")].map((b) => b.getAttribute("aria-label")).sort()).toEqual(["More actions for “Gardens”", "More actions for “Rockets”"]);
+    await settle();
+    expect(said()).toBe("");
+    const box = el.querySelector('input[type="search"]');
+    await type(box, "rockets");
+    await settle();
+    expect(said()).toBe("1 item");
+    await type(box, "zzzz");
+    await settle();
+    expect(said()).toBe("Nothing matches");
+    expect(el.querySelector(".list .empty")!.textContent).toBe("Nothing matchesTry other words.");
+    await type(box, "");
+    await settle();
+    expect(said()).toBe("2 items");
+    await click(byText(el, ".inbox-tabs button", "Finished"));
+    await settle();
+    expect(said()).toBe("Nothing matches");
+    expect(el.querySelector(".list .empty")!.textContent).toContain("clear the filters");
+  }, 20_000);
+
   it("goes on at the first new row after “Show more”, doubles each time, and draws everything for paper", async () => {
     vi.mocked(deps.listDocs).mockResolvedValue(Array.from({ length: 400 }, (_, i) => makeDoc({ id: `m${i}`, title: `Item ${i}`, addedAt: 1000 - i })));
     vi.mocked(deps.allHighlights).mockResolvedValue([]);
@@ -229,7 +255,7 @@ describe("Library screen", () => {
 
   it("changes a genre from the ⋯ menu and marks it as the person's choice", async () => {
     const el = await show();
-    await click(el.querySelector('[data-id="a"] [aria-label="More actions"]'));
+    await click(el.querySelector('[data-id="a"] [aria-label^="More actions for"]'));
     const select = el.querySelector<HTMLSelectElement>('[data-id="a"] .menu select')!;
     select.value = "History";
     const { act } = await import("react");
@@ -252,7 +278,7 @@ describe("Library screen", () => {
   it("removes an item after confirming", async () => {
     window.confirm = vi.fn(() => true);
     const el = await show();
-    await click(el.querySelector('[data-id="a"] [aria-label="More actions"]'));
+    await click(el.querySelector('[data-id="a"] [aria-label^="More actions for"]'));
     await click(byText(el, ".menu button", "Remove from library"));
     expect(window.confirm).toHaveBeenCalledWith(expect.stringContaining("add the same link again"));
     expect(deps.removeDoc).toHaveBeenCalledWith("a");
@@ -364,7 +390,7 @@ describe("Library folders", () => {
 
   it("moves an item with “Move to folder…”", async () => {
     const el = await show();
-    await click(el.querySelector('[data-id="d3"] [aria-label="More actions"]'));
+    await click(el.querySelector('[data-id="d3"] [aria-label^="More actions for"]'));
     await click(byText(el, ".menu button", "Move to folder…"));
     const dlg = el.querySelector('[role="dialog"]')!;
     expect(dlg.getAttribute("aria-label")).toBe("Move to folder");
@@ -394,7 +420,7 @@ describe("Library folders", () => {
 
   it("makes a folder from the picker, inside the one chosen", async () => {
     const el = await show();
-    await click(el.querySelector('[data-id="d3"] [aria-label="More actions"]'));
+    await click(el.querySelector('[data-id="d3"] [aria-label^="More actions for"]'));
     await click(byText(el, ".menu button", "Move to folder…"));
     const dlg = el.querySelector<HTMLElement>('[role="dialog"]')!;
     await click(byText(dlg, ".prow", "Psychology"));

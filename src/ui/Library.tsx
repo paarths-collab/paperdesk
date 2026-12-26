@@ -175,6 +175,15 @@ export function Library({ route }: { route: Route }) {
   const upTo = Math.max(many, fresh ? rows.findIndex((r) => r.d.id === fresh) + 1 : 0);
   manyNow.current = upTo; // the way back needs as many rows as were drawn, or the place isn't there
 
+  // What a search or a filter leaves is also said, a moment after the typing. Opening the screen says nothing.
+  const [atFirst] = useState(filters), [said, setSaid] = useState("");
+  useEffect(() => {
+    setSaid("");
+    if (filters === atFirst || looking) return;
+    const t = setTimeout(() => setSaid(rows.length ? `${rows.length} ${rows.length === 1 ? "item" : "items"}` : "Nothing matches"), 700);
+    return () => clearTimeout(t);
+  }, [filters, rows.length, looking, atFirst]);
+
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
   const activeFilters = (filters.type !== "all" ? 1 : 0) + (filters.status !== "any" ? 1 : 0) + (filters.genre !== "all" ? 1 : 0);
   const panelOpen = showFilters;
@@ -396,6 +405,7 @@ export function Library({ route }: { route: Route }) {
         {!docs.length && <p className="no-readings">Articles, books and PDFs you add will appear here.</p>}
       </>}
       {items}
+      <p className="sr" role="status">{said}</p>
 
       {selecting && (
         <div className="bulk" role="region" aria-label="Selected items">
@@ -467,7 +477,7 @@ function Item(props: {
         )}
         <a className="btn ghost icon hide-sm" hidden={props.selecting} href={props.details} draggable={false} aria-label={`Details of “${d.title}”`} title="Details"><Icon name="info" /></a>
         <span className="more" hidden={props.selecting}>
-          <button className="btn ghost icon" type="button" aria-label="More actions" aria-expanded={props.menuOpen} onClick={props.onMenu}>
+          <button className="btn ghost icon" type="button" aria-label={`More actions for “${d.title}”`} aria-expanded={props.menuOpen} onClick={props.onMenu}>
             <Icon name="more" />
           </button>
           {props.menuOpen && (
