@@ -23,6 +23,8 @@ export const ICONS = {
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   play: '<path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/>',
   pause: '<rect x="6" y="4" width="4" height="16" rx="1.2"/><rect x="14" y="4" width="4" height="16" rx="1.2"/>',
+  "sentence-back": '<path d="M19 5.6v12.8a1 1 0 0 1-1.56.83L8 12.83a1 1 0 0 1 0-1.66l9.44-6.4A1 1 0 0 1 19 5.6z"/><rect x="4" y="4.8" width="2.4" height="14.4" rx="1"/>',
+  "sentence-on": '<path d="M5 5.6v12.8a1 1 0 0 0 1.56.83L16 12.83a1 1 0 0 0 0-1.66l-9.44-6.4A1 1 0 0 0 5 5.6z"/><rect x="17.6" y="4.8" width="2.4" height="14.4" rx="1"/>',
   sparkles: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/>',
   note: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   chart: '<path d="M3 3v18h18"/><path d="M8 17v-5M13 17V8M18 17v-3"/>',
@@ -87,7 +89,7 @@ export const ICONS = {
   history: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>',
   settings: '<path d="M4 7h10M18 7h2M4 17h2M10 17h10"/><circle cx="16" cy="7" r="2"/><circle cx="8" cy="17" r="2"/>',
 };
-export const FILLED_ICONS = new Set(["play", "pause"]);
+export const FILLED_ICONS = new Set(["play", "pause", "sentence-back", "sentence-on"]);
 export function icon(name, cls = "") {
   const paint = FILLED_ICONS.has(name)
     ? 'fill="currentColor" stroke="none"'
@@ -158,6 +160,7 @@ const BASE_CSS = `
 ::highlight(kit-innotes){text-decoration-line:underline;text-decoration-style:solid;text-decoration-thickness:2px;text-decoration-color:var(--accent);text-underline-offset:7px}
 ::highlight(kit-find){background-color:color-mix(in srgb,var(--accent) 22%,transparent)}
 ::highlight(kit-find-now){background-color:color-mix(in srgb,var(--accent) 48%,transparent)}
+::highlight(kit-said){background-color:color-mix(in srgb,var(--accent) 12%,transparent)}
 ::highlight(kit-word){background-color:color-mix(in srgb,var(--accent) 34%,transparent)}
 .rp{display:flex;flex-direction:column;height:100%;min-height:0;font:15px/1.5 var(--ui-font);color:var(--ink)}
 .rp-tabs{display:flex;align-items:center;gap:2px;padding:6px 10px 0;border-bottom:1px solid var(--rule);flex:none;overflow-x:auto}
@@ -251,7 +254,7 @@ export function barChart(d, { width = 380, height = 240 } = {}) {
 }
 
 // ── The reader: highlights, notes, toolbar, progress ─────────────────
-const HL_NAMES = ["note", "active", "flash", "word", "innotes", "find", "find-now", ...HL_COLORS.map((c) => c.id)].map((n) => "kit-" + n);
+const HL_NAMES = ["note", "active", "flash", "said", "word", "innotes", "find", "find-now", ...HL_COLORS.map((c) => c.id)].map((n) => "kit-" + n);
 
 export function create(opts) {
   const root = opts.root;
@@ -799,7 +802,7 @@ export function create(opts) {
     if (act === "ask") { clear(); opts.onAsk && opts.onAsk({ text: anchor.text, section: anchor.section, anchor }); }
     if (act === "search") { clear(); opts.onSearch && opts.onSearch({ text: anchor.text, anchor }); }
     if (act === "chart") { const t = (r.startContainer.parentElement || r.startContainer).closest("table"); clear(); if (t) opts.onChart && opts.onChart(tableData(t), t); }
-    if (act === "listen") { clear(); api.narrator.playAt(anchor.start); }
+    if (act === "listen") { clear(); if (!opts.onCommand || opts.onCommand("listen", { offset: anchor.start }) === false) api.narrator.playAt(anchor.start); }
     if (act === "copy") {
       const a = opts.article || {};
       const by = [a.author, a.title].filter(Boolean).join(", ");
@@ -945,7 +948,7 @@ export function create(opts) {
     const r = currentRange();
     if (r) {
       const act = id === "highlight" ? null : id;
-      if (act === null || ["note", "ask", "listen"].includes(act) || actions.some((a) => a.id === act)) {
+      if (act === null || ["note", "ask"].includes(act) || actions.some((a) => a.id === act)) {
         selRange = r.cloneRange();
         doAction(act, act === null ? (arg && arg.color) || chosen[0] : undefined);
         return true;
@@ -1039,13 +1042,20 @@ export function create(opts) {
   // Back to where you were, unless that's near the start. Images above the spot can finish loading
   // later and push the text down, so the spot is held in place until you scroll, tap or type.
   // (Scrolling there ourselves isn't reading, so it saves nothing: see placedY.)
-  let placedY = -1;
+  let placedY = -1, placedAt = -1, opening = true;
   const jumpTo = (y) => { win.scrollTo(0, y); placedY = win.scrollY; };
+  /** Where a saved spot is on the page, or null when it's so near the start that the page opens at the top. */
+  const farY = (p) => { const y = p && +p.offset > 0 ? spotY(p) : null; return y == null || y - LINE < win.innerHeight / 2 ? null : y; };
+  /** The place the page was opened at (or is about to be), for as long as nobody has scrolled. */
+  api.openedAt = () => {
+    if (opening) return farY(opts.position) == null ? null : spotOffset(opts.position);
+    return placedAt >= 0 && win.scrollY === placedY ? placedAt : null;
+  };
   function resume(p) {
-    if (!p || !(+p.offset > 0)) return false;
-    const y = spotY(p);
-    if (y == null || y - LINE < win.innerHeight / 2) return false;
+    const y = farY(p);
+    if (y == null) return false;
     jumpTo(y - LINE);
+    placedAt = spotOffset(p);
     toast(opts.positionNote || "Picked up where you left off");
     let hold = true, frames = 6; // a long book's parts settle over the first frames
     const settle = () => { pin(); if (hold && --frames > 0) frame(settle); };
@@ -1058,16 +1068,36 @@ export function create(opts) {
     return true;
   }
   api.restore = resume;
-  let lastY = win.scrollY, ticking = false, moved = false, saveT = 0;
+  // While someone listens, the sentence they hear is their place. After a pause it stays that until they scroll it off
+  // the screen. (still: nobody has scrolled since; waits: the voice is only paused, so the sentence can come back.)
+  let heard = -1, speaking = false, told = -1, still = true, waits = false;
+  function heardAt() {
+    if (heard < 0 || speaking || still || doc.hidden) return heard;
+    const y = api.yOf(heard), seen = y != null && y >= win.scrollY && y <= win.scrollY + win.innerHeight;
+    if (!seen && !waits) heard = -1;
+    return seen ? heard : -1;
+  }
+  let lastY = win.scrollY, ticking = false, moved = false, saveT = 0, savedAt = 0;
   function savePlace() {
-    cancel(saveT); saveT = 0;
-    const p = spotNow();
+    cancel(saveT); saveT = 0; savedAt = Date.now();
+    const o = heardAt(), p = o < 0 ? spotNow() : { offset: o, snippet: textIndex().text.slice(o, o + 40) };
     opts.onPosition && opts.onPosition({ ...p, progress: Math.round((api.progress || 0) * 1000) / 1000 });
   }
   api.savePosition = savePlace;
+  function tellProgress(pct) {
+    const left = speaking ? api.narrator.state().minutesLeft : Math.max(0, Math.ceil((totalWords * (1 - pct)) / pace));
+    api.progress = pct;
+    opts.onProgress && opts.onProgress(pct, left);
+    emit("move", { pct, left });
+  }
+  /** How far the sentence they hear is, measured like the line their eyes are on (see onScroll). Null: their eyes lead. */
+  function heardShare() {
+    const o = heardAt(), y = o < 0 ? null : api.yOf(o), r = root.getBoundingClientRect();
+    return y == null ? null : clamp((y - win.scrollY - r.top) / Math.max(1, r.height - win.innerHeight * 0.2), 0, 1);
+  }
   // Called with the scroll event, or with nothing to just update the progress (which saves nothing).
   function onScroll(e) {
-    if (e && win.scrollY !== placedY) moved = true;
+    if (e && win.scrollY !== placedY) { moved = true; placedAt = -1; still = false; }
     if (ticking) return;
     ticking = true;
     frame(() => {
@@ -1080,17 +1110,15 @@ export function create(opts) {
       // Only when it changes: writing it again would make the browser draw all highlighted text anew, in every frame.
       if (html.dataset.scroll !== way) html.dataset.scroll = way;
       lastY = y;
-      api.progress = pct;
-      const left = Math.max(0, Math.ceil((totalWords * (1 - pct)) / pace));
-      opts.onProgress && opts.onProgress(pct, left);
-      emit("move", { pct, left });
+      tellProgress(heardShare() ?? pct);
       if (moved) { moved = false; cancel(saveT); saveT = later(savePlace, 300); }
     });
   }
   on(win, "scroll", onScroll, { passive: true });
   // Leaving or switching away: save a position that's still waiting to be saved.
-  on(win, "pagehide", () => { if (saveT) savePlace(); });
-  on(doc, "visibilitychange", () => { if (doc.hidden && saveT) savePlace(); });
+  const unsaved = () => !!saveT || speaking;
+  on(win, "pagehide", () => { if (unsaved()) savePlace(); });
+  on(doc, "visibilitychange", () => { if (doc.hidden && unsaved()) savePlace(); });
 
   /** New settings (from this tab or another device): the toolbar's colours, then a repaint. */
   api.setSettings = (s) => {
@@ -1106,12 +1134,20 @@ export function create(opts) {
 
   // ── Wire up ──
   api.narrator = makeNarrator({
-    root, win, hasHighlights: hasHL, offsetOf: api.offsetOf, rangeAt: api.rangeAt, here: () => spotNow().offset, toast, later, cancel,
-    show(b) {
-      const r = b.getBoundingClientRect();
-      if (r.top < 90 || r.bottom > win.innerHeight - 150) win.scrollTo({ top: win.scrollY + r.top - win.innerHeight * 0.3, behavior: calm() ? "auto" : "smooth" });
+    root, win, hasHighlights: hasHL, offsetOf: api.offsetOf, rangeAt: api.rangeAt, toast, later, cancel,
+    text: () => textIndex().text, words: () => totalWords, here: () => api.openedAt() ?? spotNow().offset,
+    onState(state) {
+      const at = state.sentence ? state.sentence[0] : -1, was = speaking, follows = was || state.playing || (at >= 0 && at !== told);
+      speaking = state.playing; told = at; waits = state.active;
+      // The place and the progress go along with the voice (the page may stand still, or be in a tab nobody sees).
+      if (follows) { still = true; if (at >= 0) heard = at; }
+      opts.onNarration && opts.onNarration(state);
+      emit("narration", state);
+      if (!follows) return;
+      tellProgress(state.ended === "text" ? 1 : heardShare() ?? api.progress ?? 0);
+      // Saved when it starts and stops, and every few seconds in between.
+      if (!speaking || !was || Date.now() - savedAt > 8000) savePlace();
     },
-    onState(state) { opts.onNarration && opts.onNarration(state); emit("narration", state); },
     onWord(place) { emit("word", place); },
   });
   if (opts.settings && opts.settings.voice) { api.narrator.setVoice(opts.settings.voice.name || ""); api.narrator.setRate(opts.settings.voice.rate || 1); }
@@ -1127,6 +1163,7 @@ export function create(opts) {
     fitParts(root);
     paint();
     emitChange();
+    opening = false;
     resume(opts.position);
     onScroll();
   });
@@ -1136,7 +1173,7 @@ export function create(opts) {
   api.destroy = () => {
     if (dead) return;
     closePop(true);
-    if (saveT) savePlace();
+    if (unsaved()) savePlace();
     api.narrator.destroy();
     dead = true;
     subs.clear();

@@ -80,28 +80,17 @@
 [data-mode="dark"] .rd-pocket .article-body img{filter:brightness(.9)}
 [data-mode="eyesafe"] .rd-pocket .article-body img{filter:sepia(.3) brightness(.94)}
 .rd-pocket [contenteditable][data-placeholder]:empty::before{content:attr(data-placeholder);color:var(--muted)}
-.rd-pocket .kit-reading{background:color-mix(in srgb,var(--accent) 11%,transparent);box-shadow:0 0 0 6px color-mix(in srgb,var(--accent) 11%,transparent);border-radius:4px}
+/* The paragraph being read has a line beside it, as in Studio: the sentence inside it is what gets a colour. */
+.rd-pocket .kit-reading{position:relative}
+.rd-pocket .kit-reading::before{content:"";position:absolute;inset-inline-start:-13px;top:.35em;bottom:.35em;width:2px;border-radius:2px;background:var(--accent)}
 
 .rd-pocket .end{margin-top:40px;padding-top:24px;border-top:1px solid var(--rule);text-align:center;color:var(--muted);font-size:14px}
 .rd-pocket .end .done{all:unset;cursor:pointer;display:inline-flex;gap:8px;align-items:center;margin-top:14px;padding:12px 18px;border-radius:12px;background:var(--accent);color:var(--on-accent);font-weight:600}
 .rd-pocket .end .lib{display:block;margin-top:16px;color:var(--muted)}
 
-/* Dock: mini player + tab bar */
+/* Dock: the player (listen/listen.css) + tab bar */
 .rd-pocket .dock{position:fixed;left:var(--pl,0px);right:var(--pr,0px);bottom:var(--pb,0px);z-index:40;padding:0 12px calc(8px + env(safe-area-inset-bottom));pointer-events:none}
 .rd-pocket .dock > *{pointer-events:auto;max-width:600px;margin:0 auto}
-.rd-pocket .mini{display:none;position:relative;overflow:hidden;align-items:center;gap:12px;padding:10px 12px;margin-bottom:8px;border-radius:14px;background:var(--player-bg);color:var(--player-fg);box-shadow:var(--lift-2)}
-.rd-pocket .mini.is-on{display:flex}
-.rd-pocket .mini .x{all:unset;cursor:pointer;width:26px;height:26px;border-radius:50%;display:grid;place-items:center;background:color-mix(in srgb,var(--player-fg) 18%,transparent);color:var(--player-fg);flex:none}
-.rd-pocket .mini .x .i{width:14px;height:14px}
-.rd-pocket .mini .thumb{width:46px;height:46px;border-radius:8px;overflow:hidden;flex:none;background:var(--chrome)}
-.rd-pocket .mini .thumb svg{width:100%;height:100%;display:block}
-.rd-pocket .mini .txt{flex:1;min-width:0}
-.rd-pocket .mini .t{font-weight:600;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.rd-pocket .mini .s{font-size:13px;color:var(--player-dim);margin-top:2px}
-.rd-pocket .mini .ctl{all:unset;cursor:pointer;width:40px;height:40px;display:grid;place-items:center;border-radius:50%}
-.rd-pocket .mini .ctl .i{width:22px;height:22px}
-.rd-pocket .mini .rate{font-size:13px;font-weight:600;width:auto;padding:0 8px;color:var(--player-dim)}
-.rd-pocket .mini .track{position:absolute;left:0;bottom:0;height:2px;background:var(--accent)}
 .rd-pocket .tabbar{display:flex;justify-content:space-around;align-items:center;height:56px;border-radius:16px;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--rule);box-shadow:var(--lift-2)}
 .rd-pocket .bars{display:flex;align-items:center;gap:10px}
 .rd-pocket .bars .tabbar{flex:1;min-width:0}

@@ -48,7 +48,8 @@ export function mergeComfort(base: Comfort, patch: unknown): Comfort {
 }
 export function mergeVoice(base: VoiceSettings, patch: unknown): VoiceSettings {
   const p = obj(patch);
-  return { name: str(p.name, base.name).slice(0, 200), rate: between(p.rate, RATES[0], RATES[RATES.length - 1], base.rate) };
+  const mark = (["word", "sentence", "none"] as const).find((m) => m === p.mark) ?? base.mark;
+  return { name: str(p.name, base.name).slice(0, 200), rate: between(p.rate, RATES[0], RATES[RATES.length - 1], base.rate), ...(mark && { mark }) };
 }
 export function mergeGoal(base: ReadingGoal, patch: unknown): ReadingGoal {
   return { minutes: whole(obj(patch).minutes, 0, 600, base.minutes) };

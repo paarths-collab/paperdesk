@@ -1,5 +1,5 @@
 // Pocket: the quiet, phone-first reading view (prototypes/b-pocket.html).
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { Highlight, Settings } from "../lib/types";
 import type { NarrationState } from "./kit";
 import { Icon, docDate, docGoal, kindLabel, layoutOf, searchWeb, useEngine, useProgress, type ViewProps } from "./shared";
@@ -18,7 +18,7 @@ import { usualComfort } from "./ways/aids";
 import { FontChoice, Spacing, type Draw } from "./ways/Comfort";
 import { useGoTo } from "./ways/goTo";
 import { MODE_HINTS, VIEW_FONTS, VIEW_TONES, SIZE_MAX, SIZE_MIN, clampSize, fontFor, resolveMode, themeFor } from "./appearance";
-import { cover, hash } from "./cover";
+import { PhonePlayer } from "./listen/Player";
 import "./pocket.css";
 
 type Sheet = null | "settings";
@@ -104,7 +104,6 @@ export function PocketView(props: ViewProps) {
   const goal = docGoal(doc);
   useEffect(() => { const g = goalRef.current; if (g && document.activeElement !== g) g.textContent = goal; }, [goal]);
 
-  const thumb = useMemo(() => cover({ width: 300, height: 300, seed: (hash(doc.id) % 97) + 1 }), [doc.id]);
   const minutes = api?.totalMinutes ?? Math.max(1, Math.round((doc.words || 0) / 230));
   const p = progress.pct;
   const meta = [doc.author, docDate(doc), p > 0.02 && p < 0.98 ? `${progress.left} min left` : `${minutes} min`].filter(Boolean).join(" · ");
@@ -114,14 +113,12 @@ export function PocketView(props: ViewProps) {
   const font = fontFor(settings, "pocket"), fontName = (fonts.find((f) => f[0] === font) || fonts[0])[1];
   const spacing = usualComfort(settings.comfort) ? "Usual" : "Changed";
   const size = clampSize(settings.size);
-  const n = api?.narrator;
   useCommands(core.handle, {
     text: () => { if (sheetRef.current.sheet) closeSheets(); else openSheet("settings"); },
     panel: () => panel.toggle(),
     search: () => panel.search(),
     ask: () => panel.openPanel("ask"),
     note: () => panel.openPanel("notepad"),
-    listen: (arg) => { if (arg.offset !== undefined) n?.playAt(arg.offset); else n?.toggle(); },
     done: toggleDone,
   });
   const reader = useReaderValue(core, {
@@ -215,21 +212,11 @@ export function PocketView(props: ViewProps) {
       </main>
 
       <div className="dock">
-        <div className={`mini${narr?.active ? " is-on" : ""}`}>
-          <button className="x" aria-label="Stop narration" onClick={() => n?.stop()}><Icon name="x" /></button>
-          <div className="thumb" dangerouslySetInnerHTML={{ __html: thumb }} />
-          <div className="txt">
-            <div className="t">{doc.title}</div>
-            <div className="s">{narr ? (narr.mode === "sim" && narr.playing ? `Read-along · ${narr.minutesLeft} minutes left` : `${narr.minutesLeft} minutes left`) : ""}</div>
-          </div>
-          <button className="ctl rate" aria-label="Playback speed" onClick={() => n?.cycleRate()}>{(narr?.rate ?? 1) + "×"}</button>
-          <button className="ctl" aria-label={narr?.playing ? "Pause" : "Play"} onClick={() => n?.toggle()}><Icon name={narr?.playing ? "pause" : "play"} /></button>
-          <span className="track" style={{ width: narr && narr.total ? `${(narr.index / narr.total) * 100}%` : 0 }} />
-        </div>
+        <PhonePlayer />
         <div className="bars">
         <nav className="tabbar" aria-label="Paperdesk actions">
           {bar.map((b) => {
-            if (b === "listen") return <button key={b} className="ibtn" aria-label={narr?.playing ? "Pause listening" : "Listen"} onClick={() => n?.toggle()}><Icon name={narr?.playing ? "pause" : "headphones"} /></button>;
+            if (b === "listen") return <button key={b} className="ibtn" data-listen aria-label={narr?.playing ? "Pause listening" : "Listen"} onClick={() => reader.run("listen")}><Icon name={narr?.playing ? "pause" : "headphones"} /></button>;
             if (b === "ways") return <button key={b} className="ibtn" aria-label="Ways to read" aria-expanded={core.sheet === "ways"} onClick={() => reader.run("ways")}><Icon name="ways" /></button>;
             if (b === "ask") return <button key={b} className="ibtn" aria-label="Ask AI" onClick={() => panel.openPanel("ask")}><Icon name="sparkles" /></button>;
             if (b === "search") return <button key={b} className="ibtn" aria-label="Search" onClick={() => panel.openPanel("search")}><Icon name="search" /></button>;

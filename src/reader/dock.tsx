@@ -15,16 +15,17 @@ const ORDER: Record<DockPlace, number> = { offer: 1, back: 2, voice: 3, visit: 4
 export function Dock({ children }: { children: ReactNode }) {
   const [host, setHost] = useState<HTMLElement | null>(null);
   const { look } = useReader();
-  // On phones the column sits on top of the bar with Listen, Ask and the player, however tall that is now.
+  // On phones the column sits on top of the bar with Listen, Ask and the player, however tall that is now. (Noted on
+  // the column itself: a variable on the whole page makes a long book work out all its styles again.)
   useEffect(() => {
-    const bar = document.querySelector<HTMLElement>(".rd-pocket .dock"), style = document.documentElement.style;
-    if (!bar || typeof ResizeObserver === "undefined") return;
-    const measure = () => style.setProperty("--rx-dock", `${bar.offsetHeight}px`);
+    const bar = document.querySelector<HTMLElement>(".rd-pocket .dock");
+    if (!host || !bar || typeof ResizeObserver === "undefined") return;
+    const measure = () => host.style.setProperty("--rx-dock", `${bar.offsetHeight}px`);
     const ro = new ResizeObserver(measure);
     ro.observe(bar);
     measure();
-    return () => { ro.disconnect(); style.removeProperty("--rx-dock"); };
-  }, [look]);
+    return () => { ro.disconnect(); host.style.removeProperty("--rx-dock"); };
+  }, [look, host]);
   return (
     <Host.Provider value={host}>
       {children}

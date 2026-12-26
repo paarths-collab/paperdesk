@@ -46,13 +46,7 @@
 .rd-studio .chip:hover{border-color:var(--muted)}
 .rd-studio .chip .i{width:15px;height:15px}
 .rd-studio .chip.on{background:var(--accent-soft);color:var(--accent);border-color:var(--accent-line)}
-.rd-studio .chip.mono,.rd-studio .listen .mono{font:500 13px/20px var(--ui-font);text-transform:none;letter-spacing:normal}
-.rd-studio .listen{display:flex;align-items:center;gap:2px;border:1px solid var(--rule);border-radius:99px;padding:2px}
-.rd-studio .listen button{all:unset;cursor:pointer;height:28px;min-width:28px;padding:0 6px;display:grid;place-items:center;border-radius:99px;color:var(--ink)}
-.rd-studio .listen button:hover{background:color-mix(in srgb,var(--ink) 9%,transparent)}
-.rd-studio .listen .i{width:15px;height:15px}
-.rd-studio .listen .lbl{padding:0 10px 0 4px;color:var(--muted);white-space:nowrap}
-.rd-studio .listen[data-active="false"] .ctl{display:none}
+.rd-studio .chip.mono{font:500 13px/20px var(--ui-font);text-transform:none;letter-spacing:normal}
 .rd-studio .pct{color:var(--muted);white-space:nowrap}
 @media (max-width:760px){.rd-studio .crumbs,.rd-studio .pct{display:none}}
 
@@ -112,12 +106,14 @@
 [data-mode="dark"] .rd-studio .article-body img{filter:brightness(.88)}
 [data-mode="eyesafe"] .rd-studio .article-body img{filter:sepia(.3) brightness(.92)}
 .rd-studio [contenteditable][data-placeholder]:empty::before{content:attr(data-placeholder);color:var(--muted)}
-/* Narration: the paragraph being read stays bright, the rest steps back */
+/* Narration: the paragraph being read stays bright, the rest steps back. Its colour changes, not its opacity: that
+   leaves highlights as they are (and Chromium without a graphics card shows them in a wrong colour while they fade). */
 .rd-studio .kit-reading{position:relative}
 .rd-studio .kit-reading::before{content:"";position:absolute;inset-inline-start:-22px;top:.35em;bottom:.35em;width:2px;border-radius:2px;background:var(--accent)}
 .rd-studio .article-body h2.kit-reading::before{content:"";display:block}
-[data-narrating="on"] .rd-studio .article-body :is(p,h2,li,figure,aside):not(.kit-reading):not(.kit-reading *):not(:has(.kit-reading)){opacity:.42;transition:opacity .4s}
-.rd-studio .article-body :is(p,h2,li,figure,aside){transition:opacity .4s}
+[data-narrating="on"] .rd-studio .article-body{color:color-mix(in srgb,var(--ink) 62%,var(--bg))}
+[data-narrating="on"] .rd-studio .article-body .kit-reading{color:var(--ink)}
+@media (prefers-reduced-motion:no-preference){.rd-studio .article-body :is(p,h2,h3,h4,li):not(li *){transition:color .3s}}
 
 /* Minimap of highlights */
 .rd-studio .minimap{position:fixed;top:84px;bottom:calc(var(--pb,0px) + 40px);width:14px;z-index:20;right:calc(var(--pr,0px) + 16px);transition:right .28s}
@@ -209,7 +205,6 @@
   .rd-studio .toc{z-index:42}
   .rd-studio .strip{padding:0 14px;gap:8px}
   .rd-studio .phone-only{display:inline-flex!important}
-  .rd-studio .listen .lbl{display:none}
 }
 @media (max-width:639px){.rd-studio .rail .r-lay{display:none}} /* in the ⋯ menu there */
 /* Narrow phones, or large letters: the buttons at the top keep their names for screen readers only. */

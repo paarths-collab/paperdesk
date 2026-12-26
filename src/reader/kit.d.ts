@@ -26,12 +26,23 @@ export interface SavedSpot {
 
 export interface NarrationState {
   playing: boolean;
+  /** Something was started and not closed: playing, or paused. */
   active: boolean;
+  /** Which of the paragraphs, headings, pictures… it is at. */
   index: number;
-  total: number;
+  /** The sentence being read, or the one it was paused at, as text offsets. */
+  sentence: Place | null;
   minutesLeft: number;
   rate: number;
+  /** "sim": there is no voice, the words are only marked. */
   mode: "speech" | "sim";
+  /** Why there is no voice: this browser has none or it won't start, none for the language of the text, or only ones
+   *  that send the text away (they speak once one was picked). "" when there is one. */
+  silent: "" | "voice" | "language" | "online";
+  /** When it stops by itself: in so many minutes, or at the end of the section. */
+  stopsIn: number | "section" | null;
+  /** Why it has just stopped by itself: everything was read, the passage was, or it was asked to stop by then. */
+  ended: "text" | "passage" | "limit" | null;
 }
 
 export interface TableData {
@@ -48,27 +59,38 @@ export interface ArticleMeta {
 }
 
 export interface Narrator {
+  /** What is read, in order: paragraphs, headings, list items, pictures with words to them… (state().index is one of them). */
   readonly blocks: Element[];
+  /** The one that holds a node, else the first one after it. */
+  indexAt(node: Node): number;
+  /** Goes on from the sentence it was paused at, or starts at the line being read. */
   play(): void;
   pause(): void;
   toggle(): void;
   stop(): void;
+  /** One paragraph on or back. Back is first to the start of this one. */
   next(): void;
   prev(): void;
-  /** One sentence on or back (next and prev are paragraphs). */
+  /** One sentence on or back. */
   skip(by: 1 | -1): void;
-  playFrom(index: number): void;
-  /** Starts at the sentence holding this place in the text. */
-  playAt(offset: number): void;
+  /** Starts at the sentence holding this place in the text. With `end`, it reads up to there and stops. */
+  playAt(offset: number, end?: number): void;
   /** The word (or sentence) being read, as text offsets; null when nothing is. */
   at(): Place | null;
-  /** "" = the best voice for the text's language. */
-  setVoice(name: string): void;
-  /** The voices on this device for the text's language, best first. */
-  voices(): { name: string; lang: string; local: boolean }[];
+  /** The language of the text ("en"). */
+  lang(): string;
+  /** "" = the best voice for the text's language. One picked `byHand` for this text also reads it when it is made for another language. */
+  setVoice(name: string, byHand?: boolean): void;
+  /** The voices for the text's language, best first (or those for other languages). Those that aren't `local` send the
+   *  text to the company that makes them. */
+  voices(others?: boolean): { name: string; lang: string; local: boolean }[];
   setRate(rate: number): void;
-  cycleRate(): void;
-  indexAt(node: Node): number;
+  /** What is marked on the page meanwhile. */
+  setMarks(marks: { word: boolean; sentence: boolean }): void;
+  /** Stops by itself after some minutes of listening or before a place in the text (null: it doesn't). */
+  stopAfter(when: { minutes: number } | { offset: number } | null): void;
+  /** While it isn't reading: says the sentence it would start with, to try the voice and the speed. */
+  sample(): void;
   state(): NarrationState;
   destroy(): void;
 }
@@ -140,7 +162,7 @@ export interface KitEvents {
   /** Scrolling (at most once a frame), and once on opening. */
   move: { pct: number; left: number };
   narration: NarrationState;
-  /** The word being read aloud (null when it stops). */
+  /** The word being read aloud (null between sentences and when it stops). */
   word: Place | null;
   /** A highlight changed here. `by` says whether the person made the change, or took one back. */
   op: { type: HighlightOpType; highlight: Highlight; before: Highlight | null; by: "you" | "undo" | "redo" };
@@ -234,6 +256,8 @@ export interface KitApi {
   markdown(meta?: ArticleMeta, list?: Highlight[]): string;
   /** The spot being read now. */
   position(): SavedSpot;
+  /** The place the page was opened at ("where you left off"), for as long as nobody has scrolled; else null. */
+  openedAt(): number | null;
   /** Page y of a saved spot, or null. */
   positionY(p: SavedSpot | null): number | null;
   /** Scroll back to a saved spot (not when it's near the start). True if it scrolled. */

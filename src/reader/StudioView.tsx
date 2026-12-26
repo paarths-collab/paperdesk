@@ -18,6 +18,7 @@ import { useFocusInside } from "./sheet";
 import { usualComfort } from "./ways/aids";
 import { FontChoice, Spacing, type Draw } from "./ways/Comfort";
 import { MODE_HINTS, VIEW_FONTS, VIEW_TONES, SIZE_MAX, SIZE_MIN, clampSize, fontFor, resolveMode, themeFor } from "./appearance";
+import { StripPlayer } from "./listen/Player";
 import "./studio.css";
 
 
@@ -84,7 +85,7 @@ export function StudioView(props: ViewProps) {
     onChange: (l) => { setList(l); drawMap(); },
     onLayout: drawMap,
     onProgress: setProgress,
-    onNarration: (s) => { setNarr(s); htmlEl.dataset.narrating = s.playing ? "on" : "off"; },
+    onNarration: setNarr,
     onAsk: (s) => panelApi.current?.handlers.onAsk(s),
     onToNotepad: (h) => panelApi.current?.handlers.onToNotepad(h),
     onSendToNote: (h) => panelApi.current?.handlers.onSendToNote(h),
@@ -118,7 +119,7 @@ export function StudioView(props: ViewProps) {
     htmlEl.dataset.toc = tocDocked ? "docked" : "drawer";
     htmlEl.dataset.minimap = layout.minimap || screen !== "wide" ? "on" : "off";
   }, [tocDocked, layout.minimap, screen, htmlEl]);
-  useEffect(() => () => { delete htmlEl.dataset.narrating; delete htmlEl.dataset.focus; delete htmlEl.dataset.toc; delete htmlEl.dataset.minimap; }, [htmlEl]);
+  useEffect(() => () => { delete htmlEl.dataset.focus; delete htmlEl.dataset.toc; delete htmlEl.dataset.minimap; }, [htmlEl]);
 
   // A press anywhere else closes the contents drawer and the settings card.
   useEffect(() => {
@@ -143,7 +144,6 @@ export function StudioView(props: ViewProps) {
   useEffect(() => { const g = goalRef.current; if (g && document.activeElement !== g) g.textContent = goal; }, [goal]);
 
   const p = progress.pct;
-  const n = api?.narrator;
   const mode = resolveMode(settings.mode);
   const tones = VIEW_TONES.studio[mode];
   const tone = themeFor(settings, "studio", mode);
@@ -160,7 +160,6 @@ export function StudioView(props: ViewProps) {
     search: () => panel.search(),
     ask: () => panel.openPanel("ask"),
     note: () => panel.openPanel("notepad"),
-    listen: (arg) => { if (arg.offset !== undefined) n?.playAt(arg.offset); else n?.toggle(); },
     done: toggleDone,
   });
   const reader = useReaderValue(core, {
@@ -198,14 +197,7 @@ export function StudioView(props: ViewProps) {
         <header className="strip">
           <span className="crumbs mono"><a href={libraryHref}>Library</a> / Reading now / <b>{doc.title}</b></span>
           <span className="sp" />
-          {(bar("listen") || narr?.active) && <div className="listen" data-active={String(!!narr?.active)}>
-            <button className="ctl" aria-label="Previous paragraph" onClick={() => n?.prev()}><Icon name="rewind" /></button>
-            <button aria-label={narr?.playing ? "Pause" : "Listen"} onClick={() => n?.toggle()}><Icon name={narr?.playing ? "pause" : narr?.active ? "play" : "headphones"} /></button>
-            <button className="ctl" aria-label="Next paragraph" onClick={() => n?.next()}><Icon name="forward" /></button>
-            <span className="lbl mono">{narr?.active ? `¶ ${narr.index + 1}/${narr.total} · ${narr.minutesLeft} min` : "Listen"}</span>
-            <button className="ctl mono" aria-label="Playback speed" onClick={() => n?.cycleRate()}>{(narr?.rate ?? 1) + "×"}</button>
-            <button className="ctl" aria-label="Stop" onClick={() => n?.stop()}><Icon name="x" /></button>
-          </div>}
+          {(bar("listen") || narr?.active) && <StripPlayer />}
           {bar("progress") && <span className="pct mono">{Math.round(p * 100)}%</span>}
           {bar("ask") && <button className="chip mono" onClick={() => panel.openPanel("ask")}><Icon name="sparkles" /><span className="wd">Ask</span></button>}
           {bar("search") && <button className="chip mono" aria-label="Search" onClick={() => panel.openPanel("search")}><Icon name="search" /></button>}

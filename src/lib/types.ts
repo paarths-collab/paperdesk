@@ -361,6 +361,8 @@ export interface VoiceSettings {
   /** The browser voice's name ("" = the best one for the text's language). */
   name: string;
   rate: number;
+  /** What is marked on the page while it reads (left out: the word, and its sentence more softly). */
+  mark?: "word" | "sentence" | "none";
 }
 export interface ReadingGoal {
   /** Minutes of reading a day (0 = no goal). */

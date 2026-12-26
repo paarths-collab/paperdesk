@@ -1,9 +1,15 @@
-// Reading aloud with the browser's own voices: free, on this device, and offline when the voice is installed.
-// Marks the paragraph (class kit-reading) and the word (::highlight(kit-word)) being read. Used by kit.js,
-// which gives it timers that end with the reader.
-import { sentenceEnds } from "../lib/sentences";
+// Reading aloud with the browser's own voices: free, on this device, and without a connection. It says one sentence
+// at a time and marks it (::highlight(kit-said)), with the word (kit-word) and the paragraph (class kit-reading).
+// What is said for each part of the text is worked out in listen/spoken.ts. Without a voice the words are only
+// marked, at a steady pace. Used by kit.js, which gives it timers that end with the reader.
+import { sentenceEnds, words } from "../lib/sentences";
+import { firstWhere } from "../lib/values";
 import type { Place } from "../lib/search";
 import type { NarrationState, Narrator } from "./kit";
+import { guessLang, langHere } from "./listen/language";
+import { folded, piecesOf, placeOf, stopsIn, wordAt, type Piece, type Stop } from "./listen/spoken";
+import { voicesFor } from "./listen/voices";
+export { voicesFor };
 
 // What's read: paragraphs, h2–h4 headings, list items and quotes, each piece of text once. When one
 // holds others (li > p, blockquote > p) the inner ones are read, unless the outer one also has words
@@ -55,29 +61,27 @@ export function pieces(text: string, lang?: string): Place[] {
   return out.length ? out : [[0, text.length]];
 }
 
-const wordCount = (s: string) => (s.trim().match(/\S+/g) || []).length;
-/** Silent read-along pace, when there is no voice. */
-const SIM_WPM = 190;
-/** Spoken words a minute at normal speed. */
-const SPOKEN_WPM = 165;
-export const VOICE_RATES = [0.8, 1, 1.25, 1.5, 2];
+/** Words a minute of the silent read-along, and of the browsers' voices at their normal speed. */
+const SILENT_WPM = 190;
+export const SPOKEN_WPM = 165;
+/** A voice that hasn't begun by then isn't going to: one that isn't even listed, one on this device, one that comes over the network. */
+const START_MS = { unknown: 1300, here: 2500, online: 7000 };
+/** What is said right after a voice was cut off can get lost, so it gets a moment. */
+const BREATH_MS = 60;
+/** Browsers can list their voices late. */
+const LISTED_MS = 700;
+/** Longer sentences are said in parts (sooner at slow speeds): voices tend to stop when one thing takes too long. */
+const LONGEST = 180, LONGEST_SLOW = 120;
+/** From here on "back" first goes to the start of the sentence, like the button on any player. */
+const UNDER_WAY_MS = 2500;
+/** A voice that fell silent longer ago than this (the phone was locked) doesn't start again by itself. */
+const LATE_MS = 90_000;
+/** A new speed is heard once the slider rests. */
+const REST_MS = 250;
+const TRIES = 3;
 
-// macOS novelty voices (Albert, Bad News, …) come after every other voice on the device.
-const NOVELTY = /^(albert|bad news|bahh|bells|boing|bubbles|cellos|deranged|good news|hysterical|jester|organ|pipe organ|superstar|trinoids|whisper|wobble|zarvox)\b/i;
-
-/**
- * The voices for a language, best first. Voices on this device come first: network voices (such as Chrome's
- * "Google US English") often send no word positions, so the word highlight stops, and long text can cut off.
- * Then the better-sounding ones, your region's, the system default.
- */
-export function voicesFor(all: SpeechSynthesisVoice[], lang: string, region = ""): SpeechSynthesisVoice[] {
-  const want = lang.toLowerCase(), base = want.split("-")[0];
-  const near = want.includes("-") ? want : region.toLowerCase();
-  const tag = (v: SpeechSynthesisVoice) => String(v.lang || "").replace(/_/g, "-").toLowerCase();
-  const score = (v: SpeechSynthesisVoice) => (v.localService ? 0 : 100) + (NOVELTY.test(v.name) ? 50 : 0) + (/natural|premium|enhanced|neural/i.test(v.name) ? 0 : 8)
-    + (tag(v) === near ? 0 : 4) + (v.default ? 0 : 2) + (/samantha|daniel|karen|moira|serena/i.test(v.name) ? 0 : 1);
-  return all.filter((v) => tag(v).split("-")[0] === base).sort((a, b) => score(a) - score(b));
-}
+/** How long some words may take at normal speed, rather more than they need. Figures and Chinese characters are whole words. */
+const patience = (s: string) => 110 * (s.length + 3 * (s.match(/\d/g)?.length ?? 0) + 2.5 * (s.match(/[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af]/g)?.length ?? 0));
 
 /** What the narrator needs from the reader. */
 export interface NarratorHost {
@@ -86,166 +90,394 @@ export interface NarratorHost {
   hasHighlights: boolean;
   offsetOf(node: Node, offset: number): number;
   rangeAt(start: number, end: number): Range | null;
-  /** The place on the reading line now: where listening starts. */
+  /** The item's text, in which the offsets count, and how many words that is. */
+  text(): string;
+  words(): number;
+  /** The place on the reading line now: where listening starts when nobody says where. */
   here(): number;
   toast(msg: string): void;
   later(fn: () => void, ms: number): unknown;
   cancel(timer: unknown): void;
-  /** Bring a paragraph into view when it isn't. */
-  show(block: Element): void;
   onState(s: NarrationState): void;
   /** The word being read, as text offsets (null when none is). */
   onWord(place: Place | null): void;
 }
 
 export function makeNarrator(host: NarratorHost): Narrator {
-  const { root, win, later, cancel, toast } = host;
-  const synth = win.speechSynthesis;
-  let list: Element[] | null = null, wordsFrom: number[] | null = null;
+  const { root, win, later, cancel, toast } = host, doc = root.ownerDocument;
+  const synth = win.speechSynthesis && win.SpeechSynthesisUtterance ? win.speechSynthesis : null;
+  let playing = false, active = false, ended: NarrationState["ended"] = null, rate = 1;
+  /** Changes whenever it starts, stops or moves: what was on its way before that is out of date. */
+  let token = 0;
+
+  // ── Where it is: a stop (a paragraph, a heading…), one of its pieces, and the word it has come to ──
+  let list: Stop[] | null = null, i = 0, k = 0, word: Place | null = null, reached = 0, begunAt = 0;
   // Listed when they are first needed: a long book has thousands.
-  const blocks = () => (list ??= readingBlocks(root));
-  let i = 0, piece = 0, playing = false, started = false, rate = 1, voiceName = "", token = 0, timer: unknown = null, word: Place | null = null;
-  let live: SpeechSynthesisUtterance | null = null;
-  let mode: NarrationState["mode"] = synth && typeof SpeechSynthesisUtterance !== "undefined" ? "speech" : "sim";
-
-  // The article's language (the page's lang attribute, or an article's own), e.g. "en".
-  const lang = () => root.closest<HTMLElement>("[lang]")?.lang || win.navigator.language || "en";
-  const voices = () => (synth ? voicesFor(synth.getVoices(), lang(), String(win.navigator.language || "")) : []);
-  const voice = () => { const all = voices(); return all.find((v) => v.name === voiceName) || all[0] || null; };
-  const minutesLeft = () => {
-    // Words from each block to the end, counted once.
-    if (!wordsFrom) { wordsFrom = [0]; const b = blocks(); for (let k = b.length - 1; k >= 0; k--) wordsFrom.unshift(wordsFrom[0] + wordCount(b[k].textContent || "")); }
-    return Math.max(1, Math.round((wordsFrom[Math.min(i, wordsFrom.length - 1)] || 0) / (SPOKEN_WPM * rate)));
+  const stops = () => (list ??= stopsIn(root, host.offsetOf));
+  let cut: { i: number; max: number; lang: string; pieces: Piece[] } | null = null, max = LONGEST;
+  /** A stop's pieces, and the language it is in. */
+  const at = (n: number) => {
+    if (cut?.i === n && cut.max === max) return cut;
+    const s = stops()[n], want = langHere(s.el.textContent || "", ownLang(s.el) || lang());
+    return (cut = { i: n, max, lang: want, pieces: piecesOf(s, want, max) });
   };
-  const state = (): NarrationState => ({ playing, active: started, index: i, total: blocks().length, minutesLeft: minutesLeft(), rate, mode });
-  const emit = () => host.onState(state());
-  let marked: Element | null = null;
-  const mark = () => {
-    const now = started ? blocks()[i] ?? null : null;
-    if (marked && marked !== now) marked.classList.remove("kit-reading");
-    (marked = now)?.classList.add("kit-reading");
-  };
-  const clearWord = () => { if (host.hasHighlights) CSS.highlights.delete("kit-word"); if (word) { word = null; host.onWord(null); } };
-  const showWord = (b: Element, at: number, len: number) => {
-    const base = host.offsetOf(b, 0);
-    word = [base + at, base + at + len];
-    if (host.hasHighlights) { const r = host.rangeAt(word[0], word[1]); if (r) CSS.highlights.set("kit-word", new Highlight(r)); }
-    host.onWord(word);
-  };
-  const cutUp = (k: number) => pieces(blocks()[k].textContent || "", lang());
-
-  // Reads block i from its piece number `piece`, so pausing and playing again carries on from the same sentence.
-  function speakCurrent() {
-    const my = ++token, all = blocks();
-    cancel(timer);
-    clearWord();
-    if (synth) synth.cancel();
-    if (i >= all.length) { playing = false; started = false; i = 0; piece = 0; mark(); emit(); toast("Finished listening"); return; }
-    mark(); host.show(all[i]); emit();
-    const b = all[i], text = b.textContent || "", ps = cutUp(i);
-    if (piece >= ps.length) piece = 0;
-    const nextBlock = () => { piece = 0; i++; speakCurrent(); };
-    if (mode === "speech") {
-      const v = voice();
-      let began = false;
-      // One piece per utterance; the next starts when it ends. Word positions count from the piece's start.
-      const say = () => {
-        const [s, e] = ps[piece], u = new SpeechSynthesisUtterance(text.slice(s, e));
-        live = u; // held on to: some browsers drop an utterance nothing refers to, and its end event with it
-        if (v) u.voice = v; else u.lang = lang();
-        u.rate = rate;
-        u.onstart = () => { began = true; };
-        u.onboundary = (ev) => {
-          if (my !== token || (ev.name && ev.name !== "word")) return;
-          const at = s + ev.charIndex;
-          showWord(b, at, ev.charLength || ((text.slice(at, e).match(/^\S+/) || [""])[0].length));
-        };
-        u.onend = () => { if (my !== token || !playing) return; if (++piece < ps.length) say(); else nextBlock(); };
-        u.onerror = (ev) => {
-          if (my !== token || ev.error === "interrupted" || ev.error === "canceled") return;
-          // Browsers only let a page speak after a tap or a key press on it.
-          if (ev.error === "not-allowed") { n.pause(); toast("Press Listen to start reading aloud"); return; }
-          mode = "sim"; speakCurrent();
-        };
-        synth.speak(u);
-      };
-      say();
-      // No voice started (common in embedded browsers): fall back to a silent read-along.
-      timer = later(() => { if (my === token && playing && !began) { mode = "sim"; speakCurrent(); } }, 2500);
-    } else {
-      const ws = [...text.matchAll(/\S+/g)].filter((m) => m.index >= ps[piece][0]);
-      const per = 60000 / (SIM_WPM * rate);
-      let w = 0;
-      (function step() {
-        if (my !== token) return;
-        if (w < ws.length) {
-          const m = ws[w++];
-          while (piece < ps.length - 1 && m.index >= ps[piece][1]) piece++;
-          showWord(b, m.index, m[0].length);
-          timer = later(step, per);
-        } else if (playing) nextBlock();
-      })();
-    }
+  const here = (): Piece | null => (active && stops()[i] ? at(i).pieces[k] ?? null : null);
+  /** The next stop with something to hear, from n on. Footnotes are passed over, unless it is among them. */
+  function find(n: number, by: 1 | -1, notes = false): number {
+    for (; stops()[n]; n += by) if ((notes || !stops()[n].note) && !folded(stops()[n].el) && at(n).pieces.length) return n;
+    return -1;
   }
-  const go = (k: number, p = 0) => { i = k; piece = p; };
-  const again = () => { if (playing) speakCurrent(); else { mark(); emit(); } };
-  /** Moves to the sentence holding a text offset (or the first one after it). */
-  const goAt = (offset: number) => {
-    const b = blocks();
-    let k = b.findIndex((x) => host.offsetOf(x, 0) + (x.textContent || "").length > offset);
-    if (k < 0) k = b.length - 1;
-    const at = offset - host.offsetOf(b[k], 0);
-    go(k, at <= 0 ? 0 : Math.max(0, cutUp(k).findIndex(([, e]) => at < e)));
+  /** Moves to the sentence that holds a place in the text, or the first one after it. */
+  function seek(offset: number): boolean {
+    max = rate < 1 ? LONGEST_SLOW : LONGEST;
+    const all = stops(), n = firstWhere(0, all.length, (x) => all[x].end > offset);
+    let s = find(n, 1, true), p = s === n ? at(s).pieces.findIndex((x) => x.sentence[1] > offset) : 0;
+    if (p < 0) { s = find(n + 1, 1, true); p = 0; }
+    if (s < 0) { s = find(all.length - 1, -1, true); p = 0; }
+    if (s < 0) return false;
+    i = s; k = p;
+    return true;
+  }
+
+  // ── The voice ──
+  let voiceName = "", byHand = false;
+  /** It has spoken here; it never did (then a press gives it one more chance); its voices were waited for. */
+  let heard = false, mute = false, chance = true, listed = false;
+  /** Voices that turned out not to work. */
+  const useless = new Set<string>();
+  /** The voices for each language, sorted once: the state is asked for many times a second. */
+  const sorted = new Map<string, SpeechSynthesisVoice[]>();
+  let count = 0;
+  /** What names the language of an element: itself, or something around it. */
+  const named = (el: Element) => el.closest<HTMLElement>('[lang]:not([lang=""])');
+  /** The language the item itself gives for one of its parts, or for all of it. "": it doesn't tell. */
+  const ownLang = (el: Element) => { const by = named(el); return by && root.contains(by) ? by.lang : ""; };
+  let guess: string | null = null;
+  /** The item's language ("en"): what it says, else what its words look like, else that of the app around it. */
+  const lang = () => ownLang(root) || (guess ??= guessLang(host.text())) || named(root)?.lang || win.navigator.language || "en";
+  const installed = () => synth?.getVoices() ?? [];
+  function fitting(want: string): SpeechSynthesisVoice[] {
+    const all = installed();
+    if (all.length !== count) { count = all.length; sorted.clear(); }
+    const list = sorted.get(want) ?? voicesFor(all, want, String(win.navigator.language || "")).filter((v) => !useless.has(v.name));
+    sorted.set(want, list);
+    return list;
+  }
+  /** The one that was picked, when it speaks this language (or was picked for this very text); else the best on this device.
+   *  An online voice sends the words to the company that makes it, so it never speaks without having been picked. */
+  function voiceFor(want: string): SpeechSynthesisVoice | null {
+    const all = fitting(want);
+    return all.find((v) => v.name === voiceName) ?? (byHand && want === lang() ? installed().find((v) => v.name === voiceName) : null) ?? all.find((v) => v.localService) ?? null;
+  }
+  /** Why the words are only marked, or "" when they are spoken. (A browser that lists no voices at all may still have one.) */
+  const silence = (want: string): NarrationState["silent"] =>
+    !synth || mute ? "voice" : !installed().length || voiceFor(want) ? "" : fitting(want).length ? "online" : "language";
+
+  // ── When to stop: after a passage, some minutes or a section ──
+  let until = Infinity, limit: { ms: number } | { offset: number } | null = null, spent = 0, since = 0;
+  const clock = () => { if (playing) spent += Date.now() - since; since = Date.now(); };
+  const timeUp = (p: Piece) => !!limit && ("ms" in limit ? p.first && spent >= limit.ms : p.place[0] >= limit.offset);
+
+  function state(): NarrationState {
+    const p = here(), letters = host.text().length, silent = silence(p ? at(i).lang : lang());
+    const left = Math.max(0, Math.min(until, letters) - (p?.place[0] ?? 0)) / Math.max(1, letters);
+    return {
+      playing, active, index: i, sentence: p?.sentence ?? null, minutesLeft: Math.max(1, Math.round((host.words() * left) / ((silent ? SILENT_WPM : SPOKEN_WPM) * rate))),
+      rate, mode: silent ? "sim" : "speech", silent, ended, stopsIn: !limit ? null : "ms" in limit ? Math.max(1, Math.ceil((limit.ms - spent) / 60_000)) : "section",
+    };
+  }
+  const emit = () => host.onState(state());
+
+  // ── What is marked ──
+  let marks = { word: true, sentence: true }, marked: Element | null = null;
+  function draw(name: string, place: Place | null, priority: number) {
+    if (!host.hasHighlights) return;
+    const r = place && host.rangeAt(place[0], place[1]);
+    if (!r) { CSS.highlights.delete(name); return; }
+    const h = new Highlight(r);
+    h.priority = priority;
+    CSS.highlights.set(name, h);
+  }
+  function mark() {
+    const el = here() && (marks.word || marks.sentence) ? stops()[i].el : null;
+    if (marked !== el) marked?.classList.remove("kit-reading");
+    (marked = el)?.classList.add("kit-reading");
+    draw("kit-said", marks.sentence ? here()?.sentence ?? null : null, 1);
+    draw("kit-word", marks.word ? word : null, 2);
+  }
+  function tell(place: Place | null) {
+    if (!place && !word) return;
+    word = place;
+    draw("kit-word", marks.word ? word : null, 2);
+    host.onWord(place);
+  }
+
+  // ── Reading ──
+  let timer: unknown = null, alarm: unknown = null, fresh: unknown = null, deadline = 0, failures = 0, empty = 0;
+  let live: SpeechSynthesisUtterance | null = null; // held on to: some browsers drop an utterance nothing refers to, and its end with it
+  /** What waits for someone to look at the page again, or for the voices. */
+  let held: (() => void) | null = null;
+  const goOn = () => { const go = held; held = null; if (go) { cancel(timer); go(); } };
+  const halt = () => { token++; cancel(timer); cancel(alarm); cancel(fresh); deadline = 0; held = null; };
+
+  /** Says the piece it is at (from one of its characters on), after a moment's quiet. */
+  function begin(wait = 0, from = 0) {
+    halt();
+    const my = token, busy = !!synth && !!live && (synth.speaking || synth.pending);
+    if (busy) synth!.cancel();
+    if (synth?.paused) synth.resume();
+    live = null; reached = from; begunAt = Date.now();
+    if (!from) tell(null);
+    mark();
+    emit();
+    // Hearing of it, another part of the reader may have paused it or gone somewhere else.
+    if (my !== token) return;
+    const go = () => { if (my === token) say(my, from); }, quiet = doc.visibilityState === "hidden" ? 0 : wait, pause = Math.max(quiet, busy ? BREATH_MS : 0);
+    // Without a pause it speaks right away: phones only allow the first words during the tap itself.
+    if (pause) timer = later(go, pause); else go();
+  }
+
+  function say(my: number, from: number) {
+    const p = here()!, want = at(i).lang;
+    if (synth && !listed && !installed().length && "onvoiceschanged" in synth) { listed = true; held = () => say(my, from); timer = later(goOn, LISTED_MS); return; }
+    if (silence(want)) { walk(my, p, from, want); return; }
+    if (win.navigator.userActivation?.hasBeenActive === false) { refused(); return; }
+    const u = new win.SpeechSynthesisUtterance(p.say.slice(from)), v = voiceFor(want), asked = Date.now();
+    let started = false, signs = 0;
+    /** From now on it may be silent for so long. */
+    const expect = () => {
+      // Once it says which word it is at, the next word is all there is to wait for.
+      const rest = p.say.slice(reached), soon = signs > 1 ? rest.match(/^\S*\s*\S*/)![0] : rest;
+      const ms = started ? 4000 + patience(soon) / rate : START_MS[!v ? "unknown" : v.localService ? "here" : "online"];
+      deadline = Date.now() + ms;
+      cancel(alarm);
+      alarm = later(check, ms);
+    };
+    if (v) u.voice = v;
+    u.lang = v?.lang?.replace("_", "-") || want;
+    u.rate = rate;
+    u.onstart = () => { if (my !== token) return; started = heard = true; expect(); };
+    u.onboundary = (e) => {
+      if (my !== token || (e.name && e.name !== "word")) return;
+      started = heard = true; signs++; failures = 0;
+      reached = from + e.charIndex;
+      tell(wordAt(p, reached, e.charLength, want));
+      if (my === token) expect();
+    };
+    u.onend = () => {
+      if (my !== token) return;
+      // One that says it is done before it can have begun, again and again, isn't speaking at all.
+      empty = started || Date.now() - asked > 50 ? 0 : empty + 1;
+      if (empty > 5) { mute = true; begin(); return; }
+      failures = 0;
+      next();
+    };
+    u.onerror = (e) => { if (my === token) failed(e.error, v); };
+    live = u;
+    synth!.speak(u);
+    if (my === token) expect();
+  }
+
+  /** Without a voice the words are marked one by one, so there is still something to follow. */
+  function walk(my: number, p: Piece, from: number, want: string) {
+    const ws = words(p.say, want).filter(([, b]) => b > from);
+    let n = 0;
+    const step = () => {
+      if (my !== token) return;
+      if (doc.visibilityState === "hidden") { held = step; return; } // nobody is looking
+      if (n === ws.length) { next(); return; }
+      const [a, b] = ws[n++];
+      reached = a;
+      tell(placeOf(p, a, b));
+      // A steady pace, with more time for a long word than for a short one.
+      if (my === token) timer = later(step, (60_000 / (SILENT_WPM * rate)) * Math.min(1.8, 0.6 + (b - a) / 13));
+    };
+    step();
+  }
+
+  function next() {
+    clock();
+    const last = stops()[i];
+    if (k + 1 < at(i).pieces.length) k++;
+    else {
+      const n = find(i + 1, 1, last.note);
+      if (n < 0) { finish("text"); return; }
+      i = n; k = 0;
+    }
+    const p = here()!;
+    if (p.place[0] >= until) finish("passage");
+    else if (timeUp(p)) finish("limit");
+    else begin(quietBefore(last, stops()[i], p));
+  }
+  /** How long it is quiet before something, so a listener hears where a paragraph, a list or a chapter begins. */
+  function quietBefore(last: Stop, stop: Stop, p: Piece): number {
+    const between = last === stop ? (p.first ? Math.max(0, 1 / rate - 1) * 400 + (silence(at(i).lang) ? 250 : 0) : 0)
+      : stop.rule ? 1000 : stop.kind === "heading" ? 700 : last.kind === "heading" ? 500 : stop.kind === "item" && last.kind === "item" ? 250 : 350;
+    return last === stop ? between : between / Math.max(0.75, rate);
+  }
+
+  function finish(how: "text" | "passage" | "limit") {
+    halt();
+    playing = false; ended = how; until = Infinity;
+    // After some minutes or a section it only pauses, at the sentence that would have come next.
+    if (how === "limit") limit = null; else { active = false; i = k = 0; }
+    tell(null); mark(); emit();
+  }
+
+  // ── Trouble ──
+  const refused = () => { narrator.pause(); toast("Press Listen to start reading aloud"); };
+  function failed(why: string, v: SpeechSynthesisVoice | null) {
+    // Browsers only let a page speak after a tap or a key press on it.
+    if (why === "not-allowed") refused();
+    // It isn't there after all, or can't be reached: the next best one.
+    else if (v && ["voice-unavailable", "language-unavailable", "network"].includes(why)) { useless.add(v.name); sorted.clear(); begin(0, reached); }
+    // Something else on the page wants to be heard.
+    else if (["interrupted", "canceled"].includes(why) && synth!.speaking) narrator.pause();
+    else stuck();
+  }
+  /** Voices fall silent without a word: after a pause, in a tab in the background, when a phone was locked. */
+  function check() {
+    const late = Date.now() - deadline;
+    if (!playing || !deadline || late < -50) return; // (timers can be a little early)
+    if (late > LATE_MS) narrator.pause(); else stuck();
+  }
+  function stuck() {
+    // No voice ever started (common in browsers inside other apps).
+    if (!heard) { mute = true; begin(); return; }
+    if (++failures > TRIES) { failures = 0; narrator.pause(); toast("The voice stopped. Press Listen to go on from here."); return; }
+    // Once more from the word it was at. If that is what it stumbles over, on with the next sentence.
+    if (failures < TRIES) begin(0, reached); else next();
+  }
+  const seen = () => { if (doc.visibilityState !== "hidden") { goOn(); check(); } };
+  const changed = () => {
+    // They came after all.
+    if (mute && !heard && !count && installed().length) mute = false;
+    sorted.clear();
+    if (held) goOn(); else emit();
   };
-  const n: Narrator = {
-    get blocks() { return blocks(); },
-    // The first time, it starts from the line being read, not from the top.
-    play() { if (!blocks().length) return; if (!started) goAt(host.here()); playing = true; started = true; speakCurrent(); },
-    pause() { playing = false; token++; cancel(timer); if (synth) synth.cancel(); emit(); },
-    toggle() { if (playing) n.pause(); else n.play(); },
-    stop() { n.pause(); started = false; go(0); clearWord(); mark(); emit(); },
-    next() { go(Math.min(blocks().length - 1, i + 1)); again(); },
-    prev() { go(Math.max(0, i - 1)); again(); },
-    skip(by) {
-      if (!blocks().length) return;
-      if (by > 0) { if (piece + 1 < cutUp(i).length) piece++; else if (i + 1 < blocks().length) go(i + 1); }
-      else if (piece > 0) piece--;
-      else if (i > 0) go(i - 1, cutUp(i - 1).length - 1);
-      again();
-    },
-    playFrom(k) { go(Math.max(0, Math.min(blocks().length - 1, k))); started = true; n.play(); },
-    playAt(offset) { if (!blocks().length) return; goAt(offset); started = true; n.play(); },
-    at() {
-      if (!started || !blocks()[i]) return null;
-      if (word) return word;
-      const base = host.offsetOf(blocks()[i], 0), p = cutUp(i)[piece];
-      return p ? [base + p[0], base + p[1]] : null;
-    },
-    setRate(r) { if (r === rate) return; rate = r; if (playing) speakCurrent(); else emit(); },
-    cycleRate() { n.setRate(VOICE_RATES[(VOICE_RATES.indexOf(rate) + 1) % VOICE_RATES.length]); },
-    setVoice(name) { if (name === voiceName) return; voiceName = name; if (playing) speakCurrent(); },
-    voices: () => voices().map((v) => ({ name: v.name, lang: v.lang, local: v.localService })),
-    // The block holding a node (blocks never overlap), else the first block after it.
+  doc.addEventListener("visibilitychange", seen);
+  // (Not every browser tells when its voices are ready.)
+  synth?.addEventListener?.("voiceschanged", changed);
+  // Asking for them once makes some browsers start loading them.
+  installed();
+
+  // ── The buttons ──
+  function start() {
+    if (mute && chance && !playing && installed().length) { mute = false; chance = false; }
+    clock();
+    playing = active = true; ended = null; failures = empty = 0;
+    begin();
+  }
+  /** Says it from there. While it is paused it only shows where that is, and whatever goes along with the words goes there too. */
+  function again() {
+    if (playing) { begin(); return; }
+    const p = here()!, first = p.from.findIndex((x, n) => p.to[n] > x); // (what comes before that isn't on the page, like "Picture:")
+    reached = 0;
+    mark(); tell(wordAt(p, first, undefined, at(i).lang)); emit();
+  }
+  /** Goes on from the word it is at, with a new speed or voice. */
+  function afresh() {
+    cancel(fresh);
+    if (!playing) return;
+    fresh = later(() => {
+      const p = here();
+      if (!p) return;
+      const from = p.from[reached] ?? p.place[0];
+      max = rate < 1 ? LONGEST_SLOW : LONGEST;
+      k = Math.max(0, at(i).pieces.findIndex((x) => x.place[1] > from));
+      begin(0, Math.max(0, here()!.from.findIndex((x) => x >= from)));
+    }, REST_MS);
+  }
+  /** To another sentence. Past the end of a passage or a section, that end doesn't count any more. */
+  function go(n: number, p: number) {
+    i = n; k = p; ended = null;
+    const place = here()!.place[0];
+    if (place >= until) until = Infinity;
+    if (limit && "offset" in limit && place >= limit.offset) limit = null;
+    again();
+  }
+  const underWay = () => k > 0 || (playing && Date.now() - begunAt > UNDER_WAY_MS);
+
+  const narrator: Narrator = {
+    get blocks() { return stops().map((s) => s.el); },
     indexAt(node) {
-      const b = blocks(), k = b.findIndex((x) => x.contains(node));
-      if (k >= 0) return k;
-      const next = b.findIndex((x) => node.compareDocumentPosition(x) & Node.DOCUMENT_POSITION_FOLLOWING);
-      return next >= 0 ? next : Math.max(0, b.length - 1);
+      const all = stops(), n = all.findIndex((s) => s.el.contains(node));
+      if (n >= 0) return n;
+      const after = all.findIndex((s) => node.compareDocumentPosition(s.el) & Node.DOCUMENT_POSITION_FOLLOWING);
+      return after >= 0 ? after : Math.max(0, all.length - 1);
+    },
+    play() {
+      if (!active && !seek(host.here())) return;
+      start();
+    },
+    pause() { if (!playing) return; clock(); halt(); playing = false; synth?.cancel(); emit(); },
+    toggle() { if (playing) narrator.pause(); else narrator.play(); },
+    stop() {
+      if (!active) return;
+      clock(); halt();
+      if (playing) synth?.cancel();
+      playing = active = false; ended = null; until = Infinity; i = k = 0;
+      tell(null); mark(); emit();
+    },
+    playAt(offset, end = Infinity) {
+      if (!seek(offset)) return;
+      until = end > offset ? end : Infinity;
+      if (limit && "offset" in limit && offset >= limit.offset) limit = null;
+      start();
+    },
+    next() { const n = active ? find(i + 1, 1, stops()[i].note) : -1; if (n >= 0) go(n, 0); },
+    prev() {
+      if (!active) return;
+      const n = underWay() ? i : find(i - 1, -1, stops()[i].note);
+      go(n < 0 ? i : n, 0);
+    },
+    skip(by) {
+      if (!active) return;
+      const ps = at(i).pieces, first = ps.findLastIndex((x, n) => n <= k && x.first), on = ps.findIndex((x, n) => n > k && x.first);
+      if (by > 0) { if (on >= 0) go(i, on); else narrator.next(); return; }
+      if (k > first || (playing && Date.now() - begunAt > UNDER_WAY_MS)) { go(i, first); return; }
+      if (first > 0) { go(i, ps.findLastIndex((x, n) => n < first && x.first)); return; }
+      const n = find(i - 1, -1, stops()[i].note);
+      if (n < 0) go(i, 0); else go(n, at(n).pieces.findLastIndex((x) => x.first));
+    },
+    at: () => (active ? word ?? here()?.place ?? null : null),
+    lang,
+    setRate(r) { if (r === rate) return; rate = r; emit(); if (state().mode === "speech") afresh(); },
+    setVoice(name, hand = false) {
+      if (name === voiceName && !hand) return;
+      voiceName = name; byHand = hand && !!name;
+      if (useless.delete(name)) sorted.clear();
+      emit(); afresh();
+    },
+    voices(others = false) {
+      const own = fitting(lang());
+      return (others ? installed().filter((v) => !own.includes(v)) : own).map((v) => ({ name: v.name, lang: v.lang, local: v.localService }));
+    },
+    setMarks(m) { if (m.word === marks.word && m.sentence === marks.sentence) return; marks = m; mark(); },
+    stopAfter(when) { limit = when && ("minutes" in when ? { ms: when.minutes * 60_000 } : when); spent = 0; since = Date.now(); emit(); },
+    sample() {
+      if (!synth || playing || (!active && !seek(host.here()))) return;
+      const { lang: want, pieces } = at(i), v = voiceFor(want), busy = synth.speaking || synth.pending;
+      if (silence(want)) return;
+      const u = live = new win.SpeechSynthesisUtterance(pieces[k].say);
+      if (v) u.voice = v;
+      u.lang = v?.lang?.replace("_", "-") || want;
+      u.rate = rate;
+      cancel(timer);
+      synth.cancel();
+      if (busy) timer = later(() => synth.speak(u), BREATH_MS); else synth.speak(u);
     },
     state,
-    // Silences and forgets everything (the engine is going away). Speaks nothing.
+    // Silences and forgets everything (the engine is going away).
     destroy() {
-      const wasOn = playing || started;
-      playing = false; started = false; token++; cancel(timer); live = null;
-      if (synth && wasOn) synth.cancel();
-      if (synth && setVoices) synth.onvoiceschanged = null;
+      halt();
+      if (live) synth?.cancel();
+      playing = active = false; live = null;
+      doc.removeEventListener("visibilitychange", seen);
+      synth?.removeEventListener?.("voiceschanged", changed);
       marked?.classList.remove("kit-reading");
-      if (host.hasHighlights) CSS.highlights.delete("kit-word");
+      if (host.hasHighlights) { CSS.highlights.delete("kit-said"); CSS.highlights.delete("kit-word"); }
     },
   };
-  void live;
-  // Asking for the voices once makes some browsers start loading them.
-  let setVoices = false;
-  if (synth && synth.getVoices().length === 0 && "onvoiceschanged" in synth && !synth.onvoiceschanged) { synth.onvoiceschanged = () => {}; setVoices = true; }
-  return n;
+  return narrator;
 }

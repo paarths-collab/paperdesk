@@ -1,0 +1,72 @@
+/* Listening: the players, the way back to the voice and the voice sheet (Player.tsx, Listening.tsx, VoiceSheet.tsx).
+   Colours come from ../../palette.css, so they follow every page colour. */
+
+/* ── The players: the same buttons in three places ── */
+.ln-phone button,.ln-strip button{all:unset;box-sizing:border-box;cursor:pointer;display:grid;place-items:center;flex:none;color:inherit}
+:is(.ln-phone,.ln-strip,.ln-low) .i{width:19px;height:19px}
+:is(.ln-phone,.ln-strip,.ln-low) .ln-play .i{width:22px;height:22px}
+:is(.ln-phone,.ln-strip,.ln-low) .ln-x .i{width:17px;height:17px}
+:is(.ln-phone,.ln-strip) button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+:is(.ln-phone,.ln-strip,.ln-low) .ln-about{font:500 13px/18px var(--ui-font);font-variant-numeric:tabular-nums;white-space:nowrap}
+
+/* On phones */
+.ln-phone{box-sizing:border-box;display:flex;align-items:center;padding:4px;margin-bottom:8px!important;border-radius:18px;background:var(--player-bg);color:var(--player-fg);box-shadow:var(--lift-2)}
+.ln-phone button{width:44px;height:48px;border-radius:14px}
+.ln-phone button:active{background:color-mix(in srgb,var(--player-fg) 14%,transparent)}
+.ln-phone .ln-play{width:52px;margin:0 2px;background:color-mix(in srgb,var(--player-fg) 13%,transparent)}
+.ln-phone .ln-x{color:var(--player-dim)}
+.ln-phone .ln-about{flex:1;min-width:0;width:auto;padding:0 6px;display:flex;flex-direction:column;align-items:flex-start;justify-content:center;font-size:14px;overflow:hidden}
+.ln-phone .ln-about span{max-width:100%;overflow:hidden;text-overflow:ellipsis}
+.ln-phone .ln-about span + span{font-size:13px;color:var(--player-dim)}
+.ln-phone .ln-about b{font-weight:600}
+/* In focus mode the bar below it is gone, but help and notes are in the corners there. */
+[data-focus="on"] .rd-pocket .dock:has(.ln-phone){padding-bottom:calc(60px + env(safe-area-inset-bottom,0px))}
+
+/* In the strip */
+.ln-strip{display:flex;align-items:center;height:40px;border:1px solid var(--rule);border-radius:99px;color:var(--ink)}
+.ln-strip.is-off{height:34px}
+.ln-strip.is-off:hover{border-color:var(--muted)}
+.ln-strip.is-off .ln-play{display:flex;align-items:center;gap:8px;width:auto;height:32px;padding:0 12px;background:none;font:500 13px/20px var(--ui-font)}
+.ln-strip.is-off .ln-play .i{width:15px;height:15px}
+.ln-strip button{width:38px;height:38px;border-radius:99px}
+.ln-strip button:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.ln-strip .ln-x{color:var(--muted)}
+.ln-strip .ln-about,.ln-low .ln-about{display:flex;align-items:center;gap:8px;width:auto;padding:0 10px}
+:is(.ln-strip,.ln-low) .ln-about span + span{color:var(--muted)}
+:is(.ln-strip,.ln-low) .ln-about b{font-weight:650;color:var(--ink)}
+@media (pointer:coarse){.ln-strip,.ln-strip.is-off{height:46px}.ln-strip button,.ln-strip.is-off .ln-play{min-width:44px;height:44px}}
+
+/* At the bottom: in focus mode, which has no strip, and in a small window, where the strip has room for one button. */
+@media (max-width:700px){
+  .ln-strip{margin:0 -6px}
+  .ln-strip button:not(.ln-play),.ln-strip.is-off span{display:none}
+  .ln-low .ln-about{flex-direction:column;align-items:flex-start;gap:0;line-height:17px}
+}
+@media (min-width:701px){
+  html:not([data-focus="on"]) .rx-dock-item:has(> .ln-low){display:none}
+  /* The voice moves the page. The strip doesn't hide from that, so the buttons stay where they were pressed. */
+  [data-autohide="on"][data-scroll="down"] .rd-studio .strip:has(.ln-strip:not(.is-off)){transform:none}
+}
+
+/* The offer at the end has two long buttons, and may be wider for them. */
+@media (min-width:640px){.rx-offer:has(.ln-end){width:auto}.ln-end{white-space:nowrap}}
+/* One thing at a time on a phone: the way back to the voice waits until an offer is answered. */
+@media (max-width:639px){.rx-dock:has(.rx-offer) .rx-dock-item:has(.ln-back){display:none}}
+
+/* ── The voice sheet ── */
+/* It opens below the button in the strip that leads to it. */
+@media (min-width:640px){html:not([data-focus="on"]) .rd-studio .at-side:has(> .ln-sheet){align-items:flex-start;justify-content:flex-end;padding:62px 24px 16px}}
+.ln-why{display:flex;gap:11px;margin:4px 0 12px;padding:12px 14px;border-radius:13px;background:var(--chip);font-size:14px}
+.ln-why .i{color:var(--muted);margin-top:1px}
+.ln-why b{font-weight:600}
+.ln-voice{padding:8px 0}
+.ln-voice > label{display:block;margin-bottom:6px;font-weight:600}
+.ln-voice > div{display:flex;gap:8px}
+.ln-voice select{flex:1;min-width:0;text-overflow:ellipsis}
+.ln-voice .rx-btn .i{width:14px;height:14px}
+.rx-field.ln-short{width:auto;max-width:60%}
+.ln-marks{padding:10px 0 4px}
+.ln-marks > span{display:block;margin-bottom:8px;font-weight:600}
+@media (pointer:coarse){.ln-marks .rx-seg button{min-height:44px}}
+.ln-sheet .rx-note{text-wrap:pretty}
+@media print{.ln-phone{display:none!important}}
