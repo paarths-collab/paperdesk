@@ -77,21 +77,27 @@ export const changeItem = async (id: string, change: Change): Promise<ItemPictur
 /** An item there is nothing more to do for. */
 export const done = ({ at, here, not }: ItemPictures): ItemPictures => ({ at, here, not });
 
-/** `todo`: items whose pictures are still to come, `asked`: those of them that the person asked for. */
-export interface Kept { items: number; pictures: number; bytes: number; todo: number; asked: number }
+/** `todo`: items whose pictures are still to come, `asked`: those of them that the person asked for. `later` and
+ *  `laterAsked`: how many of each aren't looked at before a while, because a site didn't answer. */
+export interface Kept { items: number; pictures: number; bytes: number; todo: number; asked: number; later: number; laterAsked: number }
+
+/** Not to be looked at before a while: a site didn't answer. */
+const waits = (r?: ItemPictures) => (r?.wait ?? 0) > Date.now();
 
 /** What is here in all. A picture that several items show is counted once. */
 export function sumUp(all: Iterable<ItemPictures>): Kept {
   const sizes = new Map<string, number>();
-  let items = 0, todo = 0, asked = 0, bytes = 0;
+  let items = 0, todo = 0, asked = 0, later = 0, laterAsked = 0, bytes = 0;
   for (const r of all) {
     if (r.here.length) items++;
     if (r.todo) todo++;
     if (r.todo === "asked") asked++;
+    if (r.todo && waits(r)) later++;
+    if (r.todo === "asked" && waits(r)) laterAsked++;
     for (const [url, size] of r.here) sizes.set(url, size);
   }
   for (const size of sizes.values()) bytes += size;
-  return { items, pictures: sizes.size, bytes, todo, asked };
+  return { items, pictures: sizes.size, bytes, todo, asked, later, laterAsked };
 }
 export const keptPictures = async (): Promise<Kept> => sumUp((await itemPictures()).values());
 
@@ -99,7 +105,7 @@ export const keptPictures = async (): Promise<Kept> => sumUp((await itemPictures
 export async function itemOffline(id: string, all: string[]): Promise<{ here: number; not: number; todo?: "auto" | "asked"; later?: boolean }> {
   const r = (await db().meta.get(KEY + id))?.value as ItemPictures | undefined;
   const here = new Set(r?.here.map(([url]) => url)), not = new Set(r?.not);
-  return { here: all.filter((url) => here.has(url)).length, not: all.filter((url) => not.has(url)).length, todo: r?.todo, ...((r?.wait ?? 0) > Date.now() && { later: true }) };
+  return { here: all.filter((url) => here.has(url)).length, not: all.filter((url) => not.has(url)).length, todo: r?.todo, ...(waits(r) && { later: true }) };
 }
 
 // ── Telling the service worker and other tabs ──

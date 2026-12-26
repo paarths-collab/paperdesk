@@ -113,7 +113,7 @@ describe("keeping pictures", () => {
     const copy = store.get(pic("one"))!;
     expect(copy.headers.get("content-type")).toBe("image/jpeg");
     expect((await copy.blob()).size).toBe(10);
-    expect(await pictures.keptPictures()).toEqual({ items: 1, pictures: 2, bytes: 20, todo: 0, asked: 0 });
+    expect(await pictures.keptPictures()).toEqual({ items: 1, pictures: 2, bytes: 20, todo: 0, asked: 0, later: 0, laterAsked: 0 });
     expect(await offline("a")).toEqual({ here: 2, not: 0 });
     expect([await base.db().docs.get("a"), await base.db().outbox.toArray()]).toEqual(before);
     expect(told).toContainEqual({ kept: pic("one") });
@@ -204,6 +204,8 @@ describe("when it doesn't", () => {
     server.one = 502;
     await open("a");
     expect(await offline("a")).toEqual({ here: 0, not: 0, todo: "auto", later: true });
+    // Settings counts it as to come, and not as being fetched.
+    expect(await pictures.keptPictures()).toMatchObject({ todo: 1, later: 1, laterAsked: 0 });
     delete server.one;
     await later(HOUR);
     expect(await offline("a")).toEqual({ here: 1, not: 0 });
@@ -295,7 +297,7 @@ describe("removing them", () => {
     await repo.saveDoc(article("a", "shared", "own")); await repo.saveDoc(article("b", "shared"));
     await keeper.keepOffline("a"); await keeper.keepOffline("b");
     expect(asked).toEqual(["shared", "own"]);
-    expect(await pictures.keptPictures()).toEqual({ items: 2, pictures: 2, bytes: 20, todo: 0, asked: 0 });
+    expect(await pictures.keptPictures()).toEqual({ items: 2, pictures: 2, bytes: 20, todo: 0, asked: 0, later: 0, laterAsked: 0 });
     await repo.removeDoc("a");
     await pictures.tidyPictures();
     expect(store.addresses()).toHaveLength(2); // in the Trash: it can come back
@@ -318,7 +320,7 @@ describe("removing them", () => {
     answer();
     await settle(); await later(HOUR);
     expect(store.addresses()).toEqual([]);
-    expect(await pictures.keptPictures()).toEqual({ items: 0, pictures: 0, bytes: 0, todo: 0, asked: 0 });
+    expect(await pictures.keptPictures()).toEqual({ items: 0, pictures: 0, bytes: 0, todo: 0, asked: 0, later: 0, laterAsked: 0 });
     expect(asked).toEqual(["one", "two", "three"]);
     await open("a");
     expect(store.addresses()).toEqual([pic("one"), pic("two")]);
@@ -347,7 +349,7 @@ describe("removing them", () => {
     await start(); await open("a"); await later(HOUR);
     expect(asked.length).toBeLessThan(8);
     expect(store.addresses()).toEqual([]);
-    expect(await pictures.keptPictures()).toEqual({ items: 0, pictures: 0, bytes: 0, todo: 0, asked: 0 });
+    expect(await pictures.keptPictures()).toEqual({ items: 0, pictures: 0, bytes: 0, todo: 0, asked: 0, later: 0, laterAsked: 0 });
   });
 
   it("looks again at what the person asks for while it is at it", async () => {

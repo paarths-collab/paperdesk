@@ -19,7 +19,7 @@ afterEach(() => { cleanup(); vi.unstubAllGlobals(); vi.clearAllMocks(); });
 
 describe("Pictures in Settings → Backup and storage", () => {
   async function show(kept: Partial<pictures.Kept> = {}, pause: keeper.Pause = "") {
-    vi.mocked(pictures.keptPictures).mockResolvedValue({ items: 0, pictures: 0, bytes: 0, todo: 0, asked: 0, ...kept });
+    vi.mocked(pictures.keptPictures).mockResolvedValue({ items: 0, pictures: 0, bytes: 0, todo: 0, asked: 0, later: 0, laterAsked: 0, ...kept });
     vi.mocked(keeper.usePicturePause).mockReturnValue(pause);
     const el = await render(<StorageSection />), row = byText(el, ".set-row", "Pictures on this device")!;
     return { el, says: () => row.querySelector("p")!.textContent!.trim(), buttons: () => [...row.querySelectorAll("button")].map((b) => b.textContent), press: (name: string) => click(byText(row, "button", name)) };
@@ -53,6 +53,18 @@ describe("Pictures in Settings → Backup and storage", () => {
     expect((await show({ todo: 1 }, "saving")).says()).toContain("the connection is very slow, or this device is saving data");
     expect((await show({ todo: 1 }, "off")).says()).toBe("None yet.");
     expect((await show({}, "offline")).says()).toBe("None yet.");
+  });
+
+  it("says it is getting only what it is getting now", async () => {
+    // Its site didn't answer: the next try is some while away. Stop still has something to stop.
+    const waiting = await show({ items: 1, pictures: 2, bytes: MB, todo: 1, asked: 1, later: 1, laterAsked: 1 });
+    expect(waiting.says()).not.toContain("Getting");
+    expect(waiting.buttons()).toEqual(["Stop", "Remove them"]);
+    expect((await show({ todo: 3, later: 1 })).says()).toBe("None yet. Getting the pictures of 2 items.");
+    // Data saving holds what nobody asked for, also while something asked for is on its way.
+    vi.mocked(pictures.keptPictures).mockResolvedValue({ items: 0, pictures: 0, bytes: 0, todo: 3, asked: 1, later: 0, laterAsked: 0 });
+    vi.mocked(keeper.usePicturePause).mockImplementation((asked) => (asked ? "" : "saving"));
+    expect((await render(<StorageSection />)).textContent).toContain("Getting the pictures of 1 item.");
   });
 
   it("offers nothing that can't work here", async () => {
