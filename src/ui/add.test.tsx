@@ -133,6 +133,7 @@ describe("Add by pasting", () => {
     await act(async () => { box.dispatchEvent(ev); });
     expect([...box.querySelectorAll("li")].map((li) => li.textContent)).toEqual(["bread", "milk"]);
     expect(box.querySelector("h2")?.textContent).toBe("Shopping");
+    expect(box.querySelector("h2")?.id).toContain("plain-line"); // marked, so that it is not taken for a page's own heading
     expect(box.querySelector("p br")).not.toBeNull();
   });
 

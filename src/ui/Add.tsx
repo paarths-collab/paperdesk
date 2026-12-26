@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ClipboardEvent as ReactClipboardEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import type { Doc } from "../lib/types";
 import { useOnline } from "../lib/online";
-import { tidyPasted } from "../lib/extract/paste";
-import { countWords, textOfHtml, textToHTML } from "../lib/extract/text";
+import { linesToPaste, tidyPasted } from "../lib/extract/paste";
+import { countWords, textOfHtml } from "../lib/extract/text";
 import { languageOf } from "../lib/import/language";
 import { extractArticle, extractPasted, fetchPage, findBySource, findFreeCopy, sanitizeArticle, sourceKeyForUrl } from "./deps";
 import { Icon } from "./icons";
@@ -223,7 +223,7 @@ export function Add({ route }: { route: Route }) {
     const text = e.clipboardData.getData("text/plain");
     e.preventDefault();
     const box = pasteBox.current!;
-    const raw = html || textToHTML(text);
+    const raw = html || linesToPaste(text);
     box.innerHTML = sanitizeArticle(tidyPasted(raw));
     rawPaste.current = { raw, shown: box.innerHTML };
     keepBox(raw);

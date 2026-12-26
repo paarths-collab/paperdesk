@@ -68,11 +68,12 @@ export function textOfHtml(html: string): string {
 // Plain text → HTML, for what is pasted, shared or written by a model. There are only lines, and they can mean two
 // things: a program broke them to fit a width (then they are joined), or somebody did (verse, an address, a list).
 
-/** Ends a sentence or leads on: a line that does is no heading. Hindi and Chinese marks count too. */
-const CLOSING = /[.!?:,;”"’)…।॥。！？：，；、」』）]$/;
-const ENDS_SENTENCE = /[.!?…।॥。！？][”"’)\]」』）]*$/;
+/** Ends a sentence or leads on: a line that does is no heading. Hindi, Arabic, Urdu and Chinese marks count
+ *  too. */
+const CLOSING = /[.!?:,;”"’)…।॥؟۔。！？：，；、」』）]$/;
+const ENDS_SENTENCE = /[.!?…।॥؟۔。！？][”"’)\]」』）]*$/;
 /** The end of a sentence with more after it, also inside a line. Not the stop of "Mr." or of an initial. */
-const SENTENCE_END = /(?:(?<!(?<![\p{L}\p{M}])(?:Mr|Mrs|Ms|Dr|Prof|St|\p{Lu})(?=\.))[.!?…।॥][”"’)\]]*(?=\s+(?!\p{Ll})|$)|[。！？][”"’)\]」』）]*)/gu;
+const SENTENCE_END = /(?:(?<!(?<![\p{L}\p{M}])(?:Mr|Mrs|Ms|Dr|Prof|St|\p{Lu})(?=\.))[.!?…।॥؟۔][”"’)\]]*(?=\s+(?!\p{Ll})|$)|[。！？][”"’)\]」』）]*)/gu;
 const BULLET = /^([-*•·–—])\s+(?=\S)/, NUMBER = /^(\d{1,3})[.)]\s+(?=\S)/;
 const CJK = /[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7af\uff00-\uffef]/g;
 /** How wide a line looks: Chinese signs take twice the room, marks on letters none. */

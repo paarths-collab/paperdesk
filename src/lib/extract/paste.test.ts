@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { extractPasted, textToResult } from "./paste";
+import { extractPasted, linesToPaste, textToResult, tidyPasted } from "./paste";
+import { sanitizeArticle } from "./sanitize";
 import { textToHTML } from "./text";
 
 const LONG = "The harbour was quiet that morning and the boats lay still beside the old wall while the men waited for the tide.";
@@ -118,12 +119,19 @@ describe("a longer footer and a byline", () => {
       ["Yes, that works.", ["Thanks", "Sam", "Sent from my phone, so please forgive the spelling."]],
     ] as const) {
       const text = [first, ...rest].join("\n\n");
-      // Add → Paste makes HTML of plain text first; sharing doesn't.
-      for (const r of [textToResult(text), await extractPasted(textToHTML(text))]) {
+      // Add → Paste makes HTML of plain text first, with its short lines marked; sharing doesn't.
+      for (const r of [textToResult(text), await extractPasted(linesToPaste(text))]) {
         expect(r.title).toBe(first);
         for (const line of [first, ...rest]) expect(r.text).toContain(line);
       }
     }
+  });
+  it("is still known for plain text after the box has been cleaned and edited, and the mark is not saved", async () => {
+    const box = sanitizeArticle(tidyPasted(linesToPaste("See you on Friday at nine.\n\nThanks\n\nSam"))).replace("nine.", "ten.");
+    const r = await extractPasted(box);
+    expect(r.title).toBe("See you on Friday at ten.");
+    expect(r.text).toContain("Thanks");
+    expect(r.html).not.toContain("plain-line");
   });
   it("don't take the place of a real heading with little under it", async () => {
     const r = await extractPasted("<p>By Ann Writer, 12 May 2024, Travel section</p><h1>The Road</h1><p>It goes down.</p>");
@@ -180,5 +188,45 @@ describe("very long plain text", () => {
     const poem = textToHTML(Array.from({ length: 200 }, () => "The road goes down to the water,").join("\n"));
     expect(poem.match(/<br>/g)!.length).toBeGreaterThan(190);
     expect(Math.max(...paragraphs(poem))).toBeLessThan(500);
+  });
+});
+
+describe("the page's own headings", () => {
+  it("is the title under a line that ends like a sentence", async () => {
+    for (const lead of ["Updated 12 May 2024, 3:15 p.m.", "Long read?", "Our reporter walked the coast for a week."]) {
+      for (const h of ["h2", "h3", "h4"]) {
+        const r = await extractPasted(`<p>${lead}</p><${h}>The Road</${h}><p>${LONG} ${LONG}</p>`);
+        expect(r.title).toBe("The Road");
+        expect(r.text).toContain(lead);
+      }
+    }
+  });
+});
+
+describe("Arabic and Urdu", () => {
+  const ask = "هل يمكن أن نلتقي يوم الجمعة القادم في الساعة التاسعة صباحا أمام مكتب الميناء القديم؟";
+  const say = "ہم جمعہ کو صبح نو بجے بندرگاہ کے پرانے دفتر کے سامنے آپ سے ضرور ملیں گے۔";
+  it("end a sentence where the title is chosen", async () => {
+    for (const first of [ask, say, "کیا آپ آئیں گے؟"]) {
+      const text = [first, "شکریہ", "سام", LONG].join("\n\n");
+      for (const r of [textToResult(text), await extractPasted(linesToPaste(text))]) {
+        expect(first.startsWith(r.title)).toBe(true);
+        expect(r.text).toContain("شکریہ");
+        expect(r.text).toContain(first);
+      }
+    }
+    expect((await extractPasted(`<p>${say} ${say}</p>`)).title).toBe(say);
+    expect((await extractPasted("<p>کیا آپ آئیں گے؟ ہم انتظار کریں گے۔</p>")).title).toBe("کیا آپ آئیں گے؟");
+  });
+  it("end a sentence where a long text is cut into paragraphs", () => {
+    for (const some of [["اس صبح بندرگاہ خاموش تھی اور کشتیاں لمبی دیوار کے پاس کھڑی تھیں۔", say], [ask, "هل رأيت القوارب بجانب الجدار الطويل في ذلك الصباح الهادئ؟"]]) {
+      const text = Array.from({ length: 200 }, (_, i) => some[(i * i + i / 3 | 0) % 2]).join(" ");
+      for (const width of [36, 60, 72]) {
+        const got = [...bodyOf(textToHTML(wrap(text, width))).querySelectorAll("p")].map((p) => p.textContent!);
+        expect(got.length).toBeGreaterThan(5);
+        expect(got.filter((p) => !/[؟۔]$/.test(p))).toEqual([]);
+        expect(got.join(" ")).toBe(text);
+      }
+    }
   });
 });

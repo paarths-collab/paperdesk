@@ -91,6 +91,12 @@ export function cleanPasted(html: string, base = ""): string {
   return sanitizeArticle(doc.body.innerHTML, base);
 }
 
+/** The id that says a heading was only a short line of plain text. An id stays on it through cleaning and editing. */
+const LINE = "plain-line";
+
+/** Plain text as it goes into the Paste box: its headings are marked, so that they don't pass for a page's own. */
+export const linesToPaste = (text: string): string => textToHTML(text).replace(/<h2>/g, `<h2 id="${LINE}">`);
+
 const LEAVES = "h1,h2,h3,h4,h5,h6,p,li,pre,blockquote,div,section,article,td,th,dt,dd,figcaption";
 /** Words before a heading that still let it open the text: a section's name, who wrote it. */
 const BEFORE_HEADING = 120;
@@ -104,36 +110,36 @@ function firstLine(el: Element): string {
 
 /** The first sentence, not more than 80 signs of it and never half a word. */
 function firstSentence(line: string): string {
-  const one = line.split(/(?<=[.!?…।॥])\s+|(?<=[。！？])/u)[0];
+  const one = line.split(/(?<=[.!?…।॥؟۔])\s+|(?<=[。！？])/u)[0];
   if (one.length <= 80) return one;
   const space = one.lastIndexOf(" ", 80);
   return one.slice(0, space > 20 ? space : 80).trim();
 }
 
 /** A sentence or a greeting: what stands before a title, a section's name or a byline, ends like neither. */
-const SAYS = /[.!?,…।॥。！？，、][”"’)\]」』）]*$/;
+const SAYS = /[.!?,…।॥؟۔。！？，、][”"’)\]」』）]*$/;
 
 /** A heading further down is the title only with little before it. A short line of plain text also comes as a heading
- *  (h2) and may be a sign-off ("Thanks", "Sam"), which would be taken out of a short message. So unless it was the
- *  page's main heading (`main`, its h1), nothing before it may be a sentence, and more has to follow it than leads
- *  up to it. */
-function opens(blocks: Element[], at: number, main: string): boolean {
+ *  (h2) and may be a sign-off ("Thanks", "Sam"), which would be taken out of a short message. So unless it is one of
+ *  the page's own headings (`own`), nothing before it may be a sentence, and more has to follow it than leads up to
+ *  it. */
+function opens(blocks: Element[], at: number, own: Set<string>): boolean {
   const length = (some: Element[]) => flat(some.map((el) => el.textContent).join(" ")).length;
   const lead = blocks.slice(0, at), before = length(lead);
   if (!before) return true;
   if (before > BEFORE_HEADING) return false;
-  return flat(blocks[at].textContent) === main || (!lead.some((el) => SAYS.test(flat(el.textContent))) && length(blocks.slice(at + 1)) > before);
+  return own.has(flat(blocks[at].textContent)) || (!lead.some((el) => SAYS.test(flat(el.textContent))) && length(blocks.slice(at + 1)) > before);
 }
 
 /** Title of a pasted text: its first heading; else a short first line (both are taken out); else its first sentence. */
-function takeTitle(html: string, given?: string, main = ""): { title: string; html: string } {
+function takeTitle(html: string, given?: string, own = new Set<string>()): { title: string; html: string } {
   const doc = new DOMParser().parseFromString(`<!doctype html><body>${html}`, "text/html");
   let title = flat(given);
   if (!title) {
     const found = Array.from(doc.body.querySelectorAll(LEAVES)).filter((el) => !el.querySelector(LEAVES) && flat(el.textContent));
     const blocks = found.length ? found : [doc.body];
     const at = blocks.findIndex((el) => /^H[1-4]$/.test(el.tagName) && flat(el.textContent).length <= 200);
-    if (at >= 0 && opens(blocks, at, main)) {
+    if (at >= 0 && opens(blocks, at, own)) {
       title = flat(blocks[at].textContent);
       // A text of one line stays: without it there would be nothing to save.
       if (flat(doc.body.textContent) !== title) blocks[at].remove();
@@ -172,11 +178,11 @@ export async function extractPasted(html: string, link?: string): Promise<Extrac
     try { base = parseWebUrl(link).href; } catch { base = ""; }
   }
   const clean = cleanPasted(html, base);
-  // Cleaning makes every h1 an h2.
-  const main = flat(new DOMParser().parseFromString(html, "text/html").querySelector("h1")?.textContent);
-  const t = takeTitle(clean, undefined, main);
+  // Read before cleaning, which makes every h1 an h2 and renames the mark of plain text.
+  const headings = new DOMParser().parseFromString(html, "text/html").querySelectorAll(`h1, h2:not([id$="${LINE}"]), h3, h4`);
+  const t = takeTitle(clean, undefined, new Set(Array.from(headings, (h) => flat(h.textContent))));
   const said = /<(?:html|body)\b[^>]*\slang=["']?([\w-]+)/i.exec(html)?.[1];
-  return build(t.html, t.title, link || "", "paste", said);
+  return build(t.html.replace(new RegExp(` id="rd-${LINE}"`, "g"), ""), t.title, link || "", "paste", said);
 }
 
 /** Plain text (typed or pasted) → a result. */
