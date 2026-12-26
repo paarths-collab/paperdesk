@@ -7,6 +7,7 @@ import { AiBy, AiProblem, AiWait, useAiTask } from "../../ui/AiTask";
 import { useAiHelp } from "../aiHelp";
 import { lookingAt } from "../passage";
 import { useReader } from "../reader";
+import { useTyped } from "../typed";
 import { Icon } from "../shared";
 import { Sheet } from "../sheet";
 import { mayLose, useAsksToLeave } from "../../ui/leave";
@@ -24,10 +25,10 @@ export function DefineSheet({ about, onEdit }: { about: Subject; onEdit(card: Ca
 
 /** Look up was pressed without a word selected. */
 function WhichWord({ onWord }: { onWord(p: Passage): void }) {
-  const r = useReader(), [typed, setTyped] = useState(""), field = useId(), word = typed.trim();
+  const r = useReader(), [typed, setTyped, forget] = useTyped(`${r.doc.id}:word`, ""), field = useId(), word = typed.trim();
   return (
     <Sheet id="define" title="Look up a word">
-      <form className="af-fields" onSubmit={(e) => { e.preventDefault(); if (word && r.api) onWord(findWord(r.api, word, lookingAt(r))); }}>
+      <form className="af-fields" onSubmit={(e) => { e.preventDefault(); if (word && r.api) { forget(); onWord(findWord(r.api, word, lookingAt(r))); } }}>
         <label htmlFor={field}>Which word?</label>
         <input id={field} className="rx-field" value={typed} data-first autoComplete="off" autoCapitalize="none" onChange={(e) => setTyped(e.target.value)} />
         <button type="submit" className="rx-btn is-main af-extra" disabled={!word}>Look up</button>
@@ -38,7 +39,7 @@ function WhichWord({ onWord }: { onWord(p: Passage): void }) {
 
 function Meaning({ about, p, onEdit }: { about: Subject; p: Passage; onEdit(card: Card): void }) {
   const { api, doc, setSheet, toast } = useReader(), ai = useAiHelp(), field = useId(), task = useAiTask<Definition>(), word = wordOf(p);
-  const [card, setCard] = useState<Card | undefined>(about.card), [own, setOwn] = useState("");
+  const [card, setCard] = useState<Card | undefined>(about.card), [own, setOwn, forget] = useTyped(`${doc.id}:meaning:${word}`, "");
   const [checked, setChecked] = useState(false), [busy, setBusy] = useState(false), [error, setError] = useState("");
 
   const ask = () => { void task.run((signal) => lookUp(doc.id, p, ai.context({ text: sentenceOf(p), passage: { text: word, section: p.section } }), signal)); };
@@ -59,7 +60,7 @@ function Meaning({ about, p, onEdit }: { about: Subject; p: Passage; onEdit(card
   const found = task.state === "done" ? task.data : null, meaning = found ? meaningText(found) : own.trim();
   // A meaning in one's own words isn't dropped without asking.
   const typed = () => own.trim() !== "";
-  useAsksToLeave(typed, (hash) => { const to = parseHash(hash); return to.name === "read" && to.id === doc.id; });
+  useAsksToLeave(typed, (hash) => { const to = parseHash(hash); return to.name === "read" && to.id === doc.id; }, forget);
   // A word that was waiting for its meaning gets it as soon as it is known.
   const waiting = found && card && !card.back ? card.id : null;
   useEffect(() => { if (waiting) updateCard(waiting, { back: meaning, source: "ai" }).then(setCard, () => {}); }, [waiting]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -69,6 +70,7 @@ function Meaning({ about, p, onEdit }: { about: Subject; p: Passage; onEdit(card
     const row = { back: meaning, source: found ? "ai" as const : "me" as const };
     try {
       if (card) await updateCard(card.id, row); else await addCard({ ...wordCardFor(p), ...row, docId: doc.id, highlightId: about.h?.id ?? "" });
+      forget();
       setSheet(null);
       toast(card ? "Meaning saved" : "Added to your words");
     } catch (e) { setError(`That couldn’t be saved. ${(e as Error).message}`); setBusy(false); }
@@ -78,7 +80,7 @@ function Meaning({ about, p, onEdit }: { about: Subject; p: Passage; onEdit(card
   const asking = task.state === "asking", idle = checked && !found && !asking;
   return (
     <Sheet
-      id="define" title="Look up" mayClose={() => mayLose(typed())}
+      id="define" title="Look up" mayClose={() => { const yes = mayLose(typed()); if (yes) forget(); return yes; }}
       footer={card?.back
         ? <>
           <span className="af-in"><Icon name="check" />In your words</span>

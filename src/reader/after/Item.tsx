@@ -1,5 +1,6 @@
 // One highlight in the list: what it is, its words, the note and tags on it, and what came of it. Writing a note is in
 // sight, the rest is behind ⋯.
+import { forgetTyped, keepTyped, typedFor } from "../typed";
 import { memo, useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { canonColor } from "../../lib/palette";
 import type { Highlight } from "../../lib/types";
@@ -36,14 +37,19 @@ interface Props {
 
 /** Not drawn again with every word that is read aloud: only when something about it, or the list, changes. */
 export const Item = memo(function Item({ h, label, bare, section, lost, inNotes, came, tags, on }: Props) {
-  const [editing, setEditing] = useState<"" | "note" | "tag">(""), [draft, setDraft] = useState(""), [more, setMore] = useState(false);
-  const edit = (what: "note" | "tag") => { setEditing(what); setDraft(what === "note" ? h.note : ""); };
+  const [editing, setEditing] = useState<"" | "note" | "tag">(""), [more, setMore] = useState(false);
+  const [draft, setDraft] = useState("");
+  // A remark being written stays until it is saved or cancelled, also when a phone ends the app meanwhile.
+  const field = `${h.docId}:remark:${h.id}`;
+  const edit = (what: "note" | "tag") => { setEditing(what); setDraft(what === "note" ? typedFor(field, h.note) : ""); };
+  const write = (words: string) => { setDraft(words); if (editing === "note") keepTyped(field, words, h.note); };
+  const cancel = () => { if (editing === "note") forgetTyped(field); setEditing(""); };
   const note = draft.trim(), saveNote = () => on.change(h, { note }, note ? "Note saved" : "Note removed");
   const saveTags = (typed: string) => { const all = addTags(h.tags, typed); return all.length === (h.tags?.length ?? 0) || on.change(h, { tags: all }, "Tag added"); };
-  const save = () => { if (editing === "note" ? saveNote() : saveTags(draft)) setEditing(""); };
+  const save = () => { if (editing === "note" ? saveNote() : saveTags(draft)) { if (editing === "note") forgetTyped(field); setEditing(""); } };
   // Another filter was picked, or the item closed: a note that was being written is kept.
   const unsaved = useRef<(() => void) | null>(null);
-  unsaved.current = editing === "note" && note !== h.note ? saveNote : null;
+  unsaved.current = editing === "note" ? () => { if (note !== h.note) saveNote(); forgetTyped(field); } : null;
   useEffect(() => () => unsaved.current?.(), []);
   // When the field closes, the button that opened it has the focus again.
   const box = useRef<HTMLDivElement>(null), was = useRef(editing);
@@ -54,7 +60,7 @@ export const Item = memo(function Item({ h, label, bare, section, lost, inNotes,
 
   const keys = (e: React.KeyboardEvent) => {
     if (e.key === "Enter" && e.target instanceof HTMLElement && (editing === "tag" ? e.target.tagName === "INPUT" : e.metaKey || e.ctrlKey)) { e.preventDefault(); save(); }
-    if (e.key === "Escape") { e.stopPropagation(); setEditing(""); }
+    if (e.key === "Escape") { e.stopPropagation(); cancel(); }
   };
   const words = (
     <>
@@ -75,7 +81,7 @@ export const Item = memo(function Item({ h, label, bare, section, lost, inNotes,
       )}
       {editing ? (
         <div className="hl-edit" onKeyDown={keys}>
-          {editing === "note" ? <textarea aria-label="Note" value={draft} autoFocus placeholder="Add a note…" onChange={(e) => setDraft(e.target.value)} /> : (
+          {editing === "note" ? <textarea aria-label="Note" value={draft} autoFocus placeholder="Add a note…" onChange={(e) => write(e.target.value)} /> : (
             <>
               <input aria-label="New tag" value={draft} autoFocus autoCapitalize="none" placeholder="A word to find it by" maxLength={80} onChange={(e) => setDraft(e.target.value)} />
               <div className="hl-chips">{tags.filter((t) => !hasTag(h, t)).slice(0, 8).map((t) => <button key={t} type="button" onClick={() => { if (saveTags(t)) setEditing(""); }}>#{t}</button>)}</div>
@@ -83,7 +89,7 @@ export const Item = memo(function Item({ h, label, bare, section, lost, inNotes,
           )}
           <div className="rp-actions">
             <button type="button" className="kit-btn primary" onClick={save}>{editing === "note" ? "Save note" : draft.trim() ? "Add tag" : "Done"}</button>
-            {(editing === "note" || draft.trim()) && <button type="button" className="kit-btn" onClick={() => setEditing("")}>Cancel</button>}
+            {(editing === "note" || draft.trim()) && <button type="button" className="kit-btn" onClick={cancel}>Cancel</button>}
           </div>
         </div>
       ) : (

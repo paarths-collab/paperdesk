@@ -1,6 +1,7 @@
 // A voice note: say something about a passage and it becomes the note on that highlight (one is made if there is
 // none), or with nothing selected a few lines in the item's notepad. The words can be corrected before they are
 // saved, and closing the sheet saves them too: nothing that was said is thrown away unless that is asked for.
+import { useTyped } from "../typed";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { asWritten, join } from "../../lib/teach";
 import type { Anchor } from "../kit";
@@ -31,7 +32,8 @@ export function VoiceNote() {
 }
 
 function Note({ about: { anchor, id } }: { about: About }) {
-  const r = useReader(), { doc, toast, panel, setSheet } = r, api = r.api!, [text, setText] = useState(""), [typing, setTyping] = useState(false);
+  const r = useReader(), { doc, toast, panel, setSheet } = r, api = r.api!, [typing, setTyping] = useState(false);
+  const [text, setText, forget] = useTyped(`${doc.id}:said:${anchor ? anchor.start : ""}`, "");
   const say = useSay((words) => setText((t) => join(t, words)), { lang: unitsOf(api).lang, noAi: doc.noAi });
   const done = useRef(false), now = useRef(text);
   now.current = text;
@@ -40,6 +42,7 @@ function Note({ about: { anchor, id } }: { about: About }) {
     const said = now.current.trim();
     if (done.current || !said || api.isDestroyed()) return;
     done.current = true;
+    forget();
     if (anchor) {
       const h = (id ? api.get(id) : undefined) ?? api.highlights.find((x) => x._pos?.[0] === anchor.start && x._pos[1] === anchor.end);
       if (h) api.update(h.id, { note: h.note ? `${h.note}\n${said}` : said });
@@ -65,7 +68,7 @@ function Note({ about: { anchor, id } }: { about: About }) {
       id="saynote" title="Say a note" className="say-sheet"
       lead={anchor ? <span className="say-about">“{anchor.text.length > 160 ? `${anchor.text.slice(0, 160)}…` : anchor.text}”</span> : where}
       footer={<>
-        <button type="button" className="rx-btn is-quiet" onClick={() => { done.current = true; setSheet(null); }}>Throw away</button>
+        <button type="button" className="rx-btn is-quiet" onClick={() => { done.current = true; forget(); setSheet(null); }}>Throw away</button>
         <button type="button" className="rx-btn is-main" aria-disabled={say.busy || !text.trim()} onClick={() => { if (!say.busy && text.trim()) { save(); setSheet(null); } }}>Save note</button>
       </>}
     >

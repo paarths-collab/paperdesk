@@ -6,6 +6,7 @@ import { addTask, removeTask, updateTask } from "../../lib/study";
 import { firstDay } from "../../lib/tasks";
 import type { Task } from "../../lib/types";
 import { useReader } from "../reader";
+import { useTyped } from "../typed";
 import { Icon } from "../shared";
 import { Sheet } from "../sheet";
 import { mayLose, useAsksToLeave } from "../../ui/leave";
@@ -34,14 +35,16 @@ function Picks<T extends string>({ name, value, options, onPick }: { name: strin
 
 export function TaskSheet({ about }: { about: Subject }) {
   const r = useReader(), { p, h, task } = about, field = useId(), [now] = useState(Date.now);
-  const [text, setText] = useState(() => task?.text ?? actionFor(p));
-  const [when, setWhen] = useState<When>(() => whenOf(task?.due ?? 0, now)), [date, setDate] = useState(() => dayKey(task?.due || daysLater(now, 7)));
-  const [repeat, setRepeat] = useState<Task["repeat"]>(task?.repeat ?? ""), [remind, setRemind] = useState(task?.remind ?? "");
+  // What it opened with: only what was changed from that is asked about, and kept.
+  const [was] = useState(() => ({ text: task?.text ?? actionFor(p), when: whenOf(task?.due ?? 0, now) as When, date: dayKey(task?.due || daysLater(now, 7)), repeat: (task?.repeat ?? "") as Task["repeat"], remind: task?.remind ?? "" }));
+  const [made, setMade, forget] = useTyped(`${r.doc.id}:task:${task?.id || h?.id || p.start}`, was);
+  const { text, when, date, repeat, remind } = made;
+  const change = (part: Partial<typeof was>) => setMade((m) => ({ ...m, ...part }));
+  const setText = (text: string) => change({ text }), setWhen = (when: When) => change({ when }), setDate = (date: string) => change({ date });
+  const setRepeat = (repeat: Task["repeat"]) => change({ repeat }), setRemind = (remind: string) => change({ remind });
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
-  // What it opened with: only what was changed from that is asked about.
-  const [was] = useState(() => ({ text, when, date, repeat, remind }));
   const typed = () => text !== was.text || when !== was.when || (when === "date" && date !== was.date) || repeat !== was.repeat || remind !== was.remind;
-  useAsksToLeave(typed, (hash) => { const to = parseHash(hash); return to.name === "read" && to.id === r.doc.id; });
+  useAsksToLeave(typed, (hash) => { const to = parseHash(hash); return to.name === "read" && to.id === r.doc.id; }, forget);
 
   const planned = when !== "someday";
   const due = when === "today" ? dayStart(now) : when === "tomorrow" ? daysLater(now, 1) : when === "date" ? dayOf(date) : 0;
@@ -51,6 +54,7 @@ export function TaskSheet({ about }: { about: Subject }) {
     setBusy(true); setError("");
     try {
       if (task) await updateTask(task.id, { ...row, ...theirs(task) }); else await addTask({ ...row, docId: r.doc.id, highlightId: h?.id ?? "" });
+      forget();
       r.setSheet(null);
       r.toast(task ? "Action saved" : "Added to your actions");
     } catch (e) { setError(`That couldn’t be saved. ${(e as Error).message}`); setBusy(false); }
@@ -58,6 +62,7 @@ export function TaskSheet({ about }: { about: Subject }) {
   const remove = async () => {
     try {
       await removeTask(task!.id);
+      forget();
       r.setSheet(null);
       r.toast("Action removed", false, { label: "Undo", run: () => { void updateTask(task!.id, {}).then(() => r.toast("The action is back"), () => {}); } });
     } catch (e) { setError(`That couldn’t be removed. ${(e as Error).message}`); }
@@ -65,7 +70,7 @@ export function TaskSheet({ about }: { about: Subject }) {
 
   return (
     <Sheet
-      id="task" mayClose={() => mayLose(typed())} title="Action" lead={task ? undefined : "Something to do from what you read."}
+      id="task" mayClose={() => { const yes = mayLose(typed()); if (yes) forget(); return yes; }} title="Action" lead={task ? undefined : "Something to do from what you read."}
       footer={<>
         {task && <button type="button" className="rx-btn is-quiet" onClick={remove}>Remove</button>}
         <button type="button" className="rx-btn is-main" disabled={!ready} onClick={save}>Save</button>

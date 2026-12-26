@@ -10,6 +10,7 @@ import type { Card } from "../../lib/types";
 import { AiBy, AiProblem, AiWait, useAiTask } from "../../ui/AiTask";
 import { useAiHelp } from "../aiHelp";
 import { useReader } from "../reader";
+import { useTyped } from "../typed";
 import { Icon } from "../shared";
 import { Seg, Sheet } from "../sheet";
 import { mayLose, useAsksToLeave } from "../../ui/leave";
@@ -41,17 +42,23 @@ export function CardSheet({ about, onLookUp }: { about: Subject; onLookUp(): voi
   const r = useReader(), { p, h, card } = about, title = r.doc.title, field = useId(), ideas = useIdeas(about);
   // Each side keeps what was typed while the other one is looked at.
   const [first] = useState(() => card ?? cardFor(p, title));
-  const [kind, setKind] = useState(first.kind);
-  const [asked, setAsked] = useState<Sides>(() => (first.kind === "cloze" ? questionFor(p, title) : first));
-  const [gap, setGap] = useState(() => (first.kind === "cloze" ? first.front : gapFor(p)?.front ?? sentenceOf(p)));
-  /** Written by the AI: the idea that was picked, or the card as it was. */
-  const [byAi, setByAi] = useState<Sides | null>(card?.source === "ai" ? card : null);
+  // What it opened with: only what was changed from that is asked about, and kept.
+  const [was] = useState(() => {
+    const { front, back } = first.kind === "cloze" ? questionFor(p, title) : first;
+    return { kind: first.kind, front, back, gap: first.kind === "cloze" ? first.front : gapFor(p)?.front ?? sentenceOf(p),
+      /** Written by the AI: the idea that was picked, or the card as it was. */
+      byAi: (card?.source === "ai" ? { front: card.front, back: card.back } : null) as Sides | null };
+  });
+  const [made, setMade, forget] = useTyped(`${r.doc.id}:card:${card?.id || h?.id || p.start}`, was);
+  const { kind, gap, byAi } = made, asked: Sides = made;
+  const setKind = (kind: Card["kind"]) => setMade((m) => ({ ...m, kind }));
+  const setGap = (gap: string) => setMade((m) => ({ ...m, gap }));
+  const setAsked = ({ front, back }: Sides) => setMade((m) => ({ ...m, front, back }));
+  const setByAi = (byAi: Sides) => setMade((m) => ({ ...m, byAi }));
   const [busy, setBusy] = useState(false), [error, setError] = useState("");
-  // What it opened with: only what was changed from that is asked about.
-  const [was] = useState(() => ({ ...asked, gap }));
   const typed = () => asked.front !== was.front || asked.back !== was.back || gap !== was.gap;
-  const mayClose = () => mayLose(typed());
-  useAsksToLeave(typed, (hash) => { const to = parseHash(hash); return to.name === "read" && to.id === r.doc.id; });
+  const mayClose = () => { const yes = mayLose(typed()); if (yes) forget(); return yes; };
+  useAsksToLeave(typed, (hash) => { const to = parseHash(hash); return to.name === "read" && to.id === r.doc.id; }, forget);
 
   const word = kind === "word", hiding = kind === "cloze";
   const ready = !busy && (hiding ? gapReady(gap, p.lang) : asked.front.trim() !== "" && (word || asked.back.trim() !== ""));
@@ -63,6 +70,7 @@ export function CardSheet({ about, onLookUp }: { about: Subject; onLookUp(): voi
     setBusy(true); setError("");
     try {
       if (card) await updateCard(card.id, row); else await addCard({ ...row, docId: r.doc.id, highlightId: h?.id ?? "" });
+      forget();
       r.setSheet(null);
       r.toast(card ? "Flashcard saved" : "Flashcard made");
     } catch (e) { setError(`That couldn’t be saved. ${(e as Error).message}`); setBusy(false); }
@@ -70,6 +78,7 @@ export function CardSheet({ about, onLookUp }: { about: Subject; onLookUp(): voi
   const remove = async () => {
     try {
       await removeCard(card!.id);
+      forget();
       r.setSheet(null);
       r.toast("Flashcard removed", false, { label: "Undo", run: () => { void updateCard(card!.id, {}).then(() => r.toast("The flashcard is back"), () => {}); } });
     } catch (e) { setError(`That couldn’t be removed. ${(e as Error).message}`); }
@@ -105,7 +114,7 @@ export function CardSheet({ about, onLookUp }: { about: Subject; onLookUp(): voi
         <div className="af-ideas">
           <h3>Pick one, then change what you like</h3>
           {ideas.data.map((c) => (
-            <button key={c.front} type="button" className="rx-tile" aria-pressed={byAi === c} onClick={() => { setByAi(c); setAsked({ front: c.front, back: c.back }); setKind("basic"); }}>
+            <button key={c.front} type="button" className="rx-tile" aria-pressed={byAi?.front === c.front && byAi.back === c.back} onClick={() => { setByAi(c); setAsked({ front: c.front, back: c.back }); setKind("basic"); }}>
               <span className="rx-words"><b>{c.front}</b><small>{c.back}</small></span>
             </button>
           ))}
