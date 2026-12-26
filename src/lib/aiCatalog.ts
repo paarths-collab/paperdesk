@@ -38,4 +38,8 @@ export type AiOverview = {
   defaultVoice: string;
   month: string;
   spend: ModelSpend[];
+  /** Who answers, when the server is set up for another service than OpenAI (left out: OpenAI). */
+  service?: { name: string; openAi: boolean; webSearch: boolean; priced: boolean };
+  /** The server can make speech with the paid voice. */
+  speech?: boolean;
 };

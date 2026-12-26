@@ -20,6 +20,10 @@ import { Check } from "./check/Check";
 import { Digest } from "./digest/Digest";
 import { ReaderActions } from "./actions/ReaderActions";
 import { VoiceNote } from "./voiceNote/VoiceNote";
+import { Language } from "./language/Language";
+import { People } from "./people/People";
+import { Podcast } from "./podcast/Podcast";
+import { Talk } from "./talk/Talk";
 
 export function Extras() {
   return (
@@ -36,6 +40,10 @@ export function Extras() {
       <Digest />
       <ReaderActions />
       <VoiceNote />
+      <Language />
+      <People />
+      <Podcast />
+      <Talk />
       <OnOpen />
       {/* Focus mode hides the bars, but help stays in reach. */}
       <HelpButton className="focus-help" />

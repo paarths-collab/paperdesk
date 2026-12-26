@@ -9,7 +9,7 @@ import { bool, num, obj, str } from "./values";
 import { putDoc, wholeDoc } from "./content";
 import { keepUnsaid, PLACE_APART } from "./joinRows";
 import { fold, searchWords } from "./search";
-import type { Doc, Folder, Highlight, Note, Position, Settings } from "./types";
+import type { Doc, Folder, Highlight, Note, Position, SavedQuestion, Settings } from "./types";
 import { buildTree, checkFolderName, compareNames, subtree } from "./folders";
 import { defaultLayouts, presetLayout, BAR_CHOICES, PANEL_CHOICES, SIZES, TAB_IDS, PHONE_BAR_MAX } from "../reader/layouts";
 import { assertCurrentVersion, db, mapStorageError, notifyLocalWrite, outboxVersion, withRoom, STUDY_TABLES, type ReaderDB, type StudyTable, type SyncTable, type Revision } from "./db";
@@ -189,6 +189,7 @@ export function mergeSettings(base: Settings, patch: unknown): Settings {
     ai: mergeAi(base.ai, p.ai),
     layouts: mergeLayouts(base.layouts ?? defaultLayouts(), p.layouts),
     ...highlightSettings(base, p),
+    ...chosenSettings(base, p),
     updatedAt: pick(p.updatedAt, (v) => typeof v === "number" && Number.isFinite(v), base.updatedAt),
   };
 }
@@ -196,6 +197,23 @@ export function mergeSettings(base: Settings, patch: unknown): Settings {
 function highlightSettings(base: Settings, p: Record<string, unknown>): Pick<Settings, "atOnce" | "daily"> {
   const atOnce = typeof p.atOnce === "boolean" ? p.atOnce : base.atOnce, daily = typeof p.daily === "number" && p.daily >= 0 && p.daily <= 10 ? Math.round(p.daily) : base.daily;
   return { ...(atOnce !== undefined && { atOnce }), ...(daily !== undefined && { daily }) };
+}
+
+/** Saved questions, cleaned: the first 12 that say something, each id once. */
+function validQuestions(v: unknown): SavedQuestion[] | null {
+  if (!Array.isArray(v)) return null;
+  const out = new Map<string, SavedQuestion>();
+  for (const q of v.map(obj)) {
+    const id = str(q.id).slice(0, 80), name = str(q.name).trim().slice(0, 60), ask = str(q.ask).trim().slice(0, 500);
+    if (id && name && ask && !out.has(id) && out.size < 12) out.set(id, { id, name, ask, ...(q.inToolbar === true && { inToolbar: true }) });
+  }
+  return [...out.values()];
+}
+/** The choices that are left out until the person makes them. */
+function chosenSettings(base: Settings, p: Record<string, unknown>): Pick<Settings, "questions" | "translateTo" | "lookUp" | "paidVoice"> {
+  const questions = validQuestions(p.questions) ?? base.questions, translateTo = typeof p.translateTo === "string" ? p.translateTo.trim().slice(0, 40) : base.translateTo;
+  const lookUp = typeof p.lookUp === "boolean" ? p.lookUp : base.lookUp, paidVoice = typeof p.paidVoice === "boolean" ? p.paidVoice : base.paidVoice;
+  return { ...(questions && { questions }), ...(translateTo !== undefined && { translateTo }), ...(lookUp !== undefined && { lookUp }), ...(paidVoice !== undefined && { paidVoice }) };
 }
 
 /** Saved layouts over the base, one screen size and one field at a time; anything unknown or out of range is dropped. */
@@ -699,13 +717,13 @@ export function markOpened(docId: string, at = Date.now()): Promise<void> {
 // Most settings belong to one device. What you decided about your reading (what the colours mean, your goal, how you
 // revise, how many passages come back each day, what you find hard) and about what the AI may see goes with the library instead. Each of them has its own row
 // in the `kept` table, so a choice made on one device never takes back another one made elsewhere.
-export const SHARED = ["meanings", "goal", "recall", "needs", "setupAt", "privacy", "daily"] as const;
-const sharedOf = (s: Settings) => ({ meanings: s.meanings, goal: s.goal, recall: s.recall, needs: s.needs, setupAt: s.setupAt, privacy: { share: s.ai.share, sort: s.ai.sort }, daily: s.daily });
+export const SHARED = ["meanings", "goal", "recall", "needs", "setupAt", "privacy", "daily", "questions", "translateTo", "lookUp", "paidVoice"] as const;
+const sharedOf = (s: Settings) => ({ meanings: s.meanings, goal: s.goal, recall: s.recall, needs: s.needs, setupAt: s.setupAt, privacy: { share: s.ai.share, sort: s.ai.sort }, daily: s.daily, questions: s.questions, translateTo: s.translateTo, lookUp: s.lookUp, paidVoice: s.paidVoice });
 const sharedId = (key: string) => `library:settings:${key}`;
 /** What a shared setting is before anybody changes it. */
 export const usualShared = (key: string): unknown => (sharedOf(DEFAULT_SETTINGS) as Record<string, unknown>)[key];
 /** The part of the settings that is this device's own. What goes with the library, and the time of the row, are left out. */
-const ownOf = ({ meanings: _m, goal: _g, recall: _r, needs: _n, setupAt: _s, daily: _d, updatedAt: _u, ai: { share: _a, sort: _o, ...ai }, ...own }: Settings) => ({ ...own, ai });
+const ownOf = ({ meanings: _m, goal: _g, recall: _r, needs: _n, setupAt: _s, daily: _d, questions: _q, translateTo: _t, lookUp: _l, paidVoice: _p, updatedAt: _u, ai: { share: _a, sort: _o, ...ai }, ...own }: Settings) => ({ ...own, ai });
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 const plain = (x: unknown): x is Record<string, unknown> => !!x && typeof x === "object" && !Array.isArray(x);
 

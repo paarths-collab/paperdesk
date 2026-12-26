@@ -10,13 +10,13 @@ export type CommandId =
   // Moving
   | "next" | "previous" | "next-section" | "previous-section" | "back" | "forward" | "contents" | "search" | "bookmark"
   // Ways to read
-  | "ways" | "guide" | "spotlight" | "bionic" | "ruler" | "finger" | "sentence" | "speed"
+  | "ways" | "guide" | "spotlight" | "bionic" | "ruler" | "finger" | "sentence" | "speed" | "translate" | "simpler"
   // Listening
-  | "listen" | "faster" | "slower"
+  | "listen" | "faster" | "slower" | "podcast"
   // Help and memory
-  | "rescue" | "check" | "teach" | "session" | "recap" | "digest" | "overview" | "actions" | "visual"
+  | "rescue" | "check" | "teach" | "session" | "recap" | "digest" | "overview" | "actions" | "visual" | "who"
   // The page
-  | "focus" | "text" | "panel" | "shortcuts" | "done";
+  | "focus" | "text" | "panel" | "shortcuts" | "done" | "talk";
 
 /** What can come with a command: a colour for `mark` and `highlight`, a place, words, or a number of minutes. */
 export interface CommandArg {
@@ -75,9 +75,13 @@ export const COMMANDS: readonly Command[] = [
   { id: "sentence", label: "One sentence at a time", group: "Ways to read", key: "o", touch: true },
   { id: "speed", label: "Speed reading", group: "Ways to read", key: "", touch: true },
 
+  { id: "translate", label: "Show a translation", group: "Ways to read", key: "" },
+  { id: "simpler", label: "Show it in simpler words", group: "Ways to read", key: "" },
+
   { id: "listen", label: "Listen or pause", group: "Listening", key: "l", touch: true },
   { id: "faster", label: "Faster", group: "Listening", key: "]" },
   { id: "slower", label: "Slower", group: "Listening", key: "[" },
+  { id: "podcast", label: "Two people talk about it", group: "Listening", key: "" },
 
   { id: "rescue", label: "Reading help", group: "Help and memory", key: "r", touch: true },
   { id: "recap", label: "What happened so far", group: "Help and memory", key: "", touch: true },
@@ -89,6 +93,9 @@ export const COMMANDS: readonly Command[] = [
   { id: "visual", label: "Show this part as a picture", group: "Help and memory", key: "" },
   { id: "session", label: "Start a short session", group: "Help and memory", key: "" },
 
+  { id: "who", label: "Who is who", group: "Help and memory", key: "" },
+
+  { id: "talk", label: "Tell it what to do", group: "Page", key: ".", touch: true },
   { id: "focus", label: "Focus mode", group: "Page", key: "f", touch: true },
   { id: "text", label: "Text size and colours", group: "Page", key: "t", touch: true },
   { id: "panel", label: "Side panel", group: "Page", key: "\\" },

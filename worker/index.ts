@@ -8,6 +8,8 @@ import { fetchPage } from "./fetchPage";
 import { handleFreeCopy } from "./freeCopy";
 import { handlePicture } from "./picture";
 import { handleTranscription } from "./transcribe";
+import { handleLookup } from "./lookup";
+import { handleSpeech } from "./speech";
 
 export const VERSION = "0.1.0";
 
@@ -29,6 +31,21 @@ export interface Env {
   UNPAYWALL_EMAIL?: string;
   /** Daily limits per person, "quick,deeper,web" (default "80,5,4"). */
   AI_LIMITS?: string;
+  /** Another service than OpenAI, set by the owner of the server only (empty = OpenAI). */
+  AI_BASE_URL?: string;
+  AI_API_KEY?: string;
+  AI_MODEL_QUICK?: string;
+  AI_MODEL_DEEPER?: string;
+  AI_NAME?: string;
+  AI_FORM?: string;
+  AI_CONTEXT_CHARS?: string;
+  AI_VOICE_URL?: string;
+  AI_VOICE_MODEL?: string;
+  /** How Wikimedia can reach the owner of this server about word look-ups. */
+  LOOKUP_CONTACT?: string;
+  /** The speech model for the paid voice (unset = none) and its requests a day per person. */
+  SPEECH_MODEL?: string;
+  SPEECH_LIMIT?: string;
   ASSETS?: { fetch(request: Request): Promise<Response> };
 }
 
@@ -102,6 +119,14 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
     if (pathname === "/api/picture") {
       if (request.method !== "GET") return methodNotAllowed("GET");
       return await handlePicture(request, env);
+    }
+    if (pathname === "/api/lookup") {
+      if (request.method !== "GET") return methodNotAllowed("GET");
+      return await handleLookup(request, env);
+    }
+    if (pathname === "/api/speech") {
+      if (request.method !== "POST") return methodNotAllowed("POST");
+      return await handleSpeech(request, env);
     }
     if (pathname === "/api/ai") {
       if (request.method !== "POST") return methodNotAllowed("POST");

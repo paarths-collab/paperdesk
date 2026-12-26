@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 
-export type RouteName = "home" | "library" | "add" | "read" | "item" | "notes" | "settings" | "login" | "capture" | "recovery" | "practice" | "explore" | "actions" | "insights" | "bring" | "setup" | "continue" | "not-found";
+export type RouteName = "home" | "library" | "add" | "read" | "item" | "notes" | "settings" | "login" | "capture" | "recovery" | "practice" | "explore" | "actions" | "insights" | "bring" | "setup" | "continue" | "map" | "not-found";
 
 export interface Route {
   name: RouteName;
@@ -27,6 +27,7 @@ const SIMPLE: Record<string, RouteName> = {
   bring: "bring",
   setup: "setup",
   continue: "continue",
+  map: "map",
 };
 
 /** "#/read/abc?x=1" → { name: "read", id: "abc", params }. Unknown paths are "not-found". */
@@ -85,6 +86,8 @@ export const hrefFor = {
   setup: () => "#/setup",
   /** The item being read, wherever that is now (a shortcut on the phone's home screen). */
   continue: () => "#/continue",
+  /** Ideas and how they hang together; with `c`, one idea's page. */
+  map: (params?: Record<string, string>) => "#/map" + (params && Object.keys(params).length ? "?" + new URLSearchParams(params) : ""),
   capture: () => "#/capture",
   recovery: () => "#/recovery",
 };
@@ -107,7 +110,7 @@ function noteAddress(hash: string): void {
   before.screen = hash;
   if (name === "library") before.library = hash;
 }
-const BACK_TO: Partial<Record<RouteName, string>> = { home: "Home", practice: "Practice", explore: "search", notes: "your notes", item: "its page", actions: "your actions", insights: "your reading" };
+const BACK_TO: Partial<Record<RouteName, string>> = { home: "Home", practice: "Practice", explore: "search", notes: "your notes", item: "its page", actions: "your actions", insights: "your reading", map: "your ideas" };
 /** The last list of the library (with its folder), and where Back leads and what it is called. */
 export function wayBack(): { library: string; href: string; label: string } {
   const library = before.library || hrefFor.library(), to = BACK_TO[parseHash(before.screen ?? "").name];

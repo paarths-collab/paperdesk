@@ -269,7 +269,7 @@ function Backup() {
 }
 
 /** What goes with the library and what stays. A test holds it against the settings that are shared. */
-export const SYNCED = "Your goal, practice plan, passages to see again, what you find hard, colour names and how much the AI may see sync too. The look, the AI switch, backups, original files, voice recordings and version history stay on this device.";
+export const SYNCED = "Your goal, practice plan, passages to see again, what you find hard, colour names, your saved questions, the language you translate into, looking up words, the paid voice and how much the AI may see sync too. The look, the AI switch, backups, original files, voice recordings and version history stay on this device.";
 
 function SyncSettings() {
   const local = isLocalReader();

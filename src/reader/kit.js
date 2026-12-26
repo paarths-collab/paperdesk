@@ -22,6 +22,8 @@ export { pieces, readingBlocks };
 
 // ── Small helpers ─────────────────────────────────────────────────────
 export const ICONS = {
+  people: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20a6.5 6.5 0 0 1 13 0M16 4.8a3.5 3.5 0 0 1 0 6.4M18 14.6a6.5 6.5 0 0 1 3.5 5.4"/>',
+  podcast: '<path d="M3 4h12v9H8l-4 3v-3H3z"/><path d="M18 9h3v8h-1v3l-4-3h-5"/>',
   search: '<circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/>',
   x: '<path d="M18 6 6 18M6 6l12 12"/>',
   play: '<path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/>',

@@ -141,7 +141,14 @@ export const putFile = (f: Omit<LocalFile, "size" | "addedAt">): Promise<void> =
   write(async (d) => { await d.files.put({ ...f, size: f.blob.size, addedAt: Date.now() }); });
 export const getFile = (docId: string): Promise<LocalFile | undefined> => db().files.get(docId);
 export const removeFile = (docId: string): Promise<void> => write((d) => d.files.delete(docId));
-/** How much room the original files take. */
+// Sound made from an item (a talk about it, a paid voice) lies beside the original files under names of its own,
+// so that it never takes the place of an original.
+const soundsOf = (docId: string) => `sound:${docId}:`;
+export const putSound = (docId: string, key: string, blob: Blob): Promise<void> => putFile({ docId: soundsOf(docId) + key, name: key, type: blob.type, blob });
+export const getSound = (docId: string, key: string): Promise<LocalFile | undefined> => getFile(soundsOf(docId) + key);
+export const removeSounds = (docId: string): Promise<void> => write(async (d) => { await d.files.where("docId").startsWith(soundsOf(docId)).delete(); });
+
+/** How much room the files kept here take: originals and sound. */
 export async function filesSize(): Promise<{ files: number; bytes: number }> {
   let files = 0, bytes = 0;
   await db().files.each((f) => { files++; bytes += f.size; });

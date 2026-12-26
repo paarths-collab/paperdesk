@@ -68,6 +68,7 @@ function Choices({ stopAfter, onStopAfter }: { stopAfter: StopAfter; onStopAfter
         <span id={`${id}m`}>Mark while it reads</span>
         <Seg name="Mark while it reads" value={markFor(voice.mark, !!state.silent)} options={MARKS.filter(([m]) => m !== "none" || !state.silent)} onPick={(mark) => save({ mark })} />
       </div>
+      {r.can("podcast") && <button type="button" className="rx-btn" onClick={() => { r.setSheet(null); r.run("podcast"); }}><Icon name="podcast" />Two people talk about it</button>}
       {canStayOn() && <p className="rx-note">{onApplePhone() && !state.silent ? "The voice stops when the screen locks, so the screen stays on while it reads." : "The screen stays on while it reads."}</p>}
     </>
   );

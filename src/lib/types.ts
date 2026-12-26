@@ -295,6 +295,17 @@ export interface Position {
 
 export type Mode = "light" | "dark" | "eyesafe" | "auto";
 
+/** A question the person asks often and saved: a button in the Ask tab (src/reader/ask). */
+export interface SavedQuestion {
+  id: string;
+  /** What the button says. */
+  name: string;
+  /** What is asked. */
+  ask: string;
+  /** Also offered for selected words. */
+  inToolbar?: boolean;
+}
+
 /** One appearance profile per person (synced). Per-view page colours live in `tones`. */
 export interface Settings {
   mode: Mode;
@@ -343,6 +354,14 @@ export interface Settings {
   atOnce?: boolean;
   /** How many marked passages to show again each day (0 = none; left out: five). */
   daily?: number;
+  /** Saved questions, in the person's order (at most 12). */
+  questions?: SavedQuestion[];
+  /** The language to translate into, named in English ("Hindi", "Hinglish"); left out or "" = not chosen yet. */
+  translateTo?: string;
+  /** Look up words in Wiktionary and Wikipedia (left out: yes). */
+  lookUp?: boolean;
+  /** Use the paid voice of the server (left out: no). */
+  paidVoice?: boolean;
   updatedAt: number;
 }
 
@@ -364,6 +383,8 @@ export interface ReadingModes {
   wpm: number;
   /** Speed reading's own speed, once it was changed there; until then it is `wpm`. */
   speedWpm?: number;
+  /** What moves by itself takes more time over hard passages (left out: no). */
+  slowHard?: boolean;
   /** Speed reading: words shown at a time (1 to 3). */
   chunk: number;
 }

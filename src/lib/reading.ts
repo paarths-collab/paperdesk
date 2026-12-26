@@ -32,6 +32,7 @@ const whole = (v: unknown, lo: number, hi: number, d: number) => Math.round(betw
 export function mergeModes(base: ReadingModes, patch: unknown): ReadingModes {
   const p = obj(patch), speed = between(p.speedWpm, WPM_MIN, WPM_MAX, base.speedWpm ?? 0);
   return {
+    ...(bool(p.slowHard, base.slowHard ?? false) && { slowHard: true }),
     // (Left out until it has one of its own: speed reading goes by `wpm` meanwhile.)
     ...(speed > 0 && { speedWpm: Math.round(speed) }),
     guide: oneOf(p.guide, ["off", "sentence", "phrase", "paragraph"] as const, base.guide),

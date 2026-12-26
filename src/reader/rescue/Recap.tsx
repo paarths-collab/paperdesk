@@ -23,7 +23,7 @@ import { WithoutAi } from "./bits";
 import { lastPagesOnly, recapKey, recapNear, storySoFar, whereWords } from "./story";
 
 export function Recap({ id, choice, moment, ai, onLeave, onGo }: { id: "recap" | "digest"; choice: React.ReactNode; moment: Moment; ai: AiHelp; onLeave(): void; onGo(place: Place): void }) {
-  const { api, doc, settings, setSheet } = useReader(), { upTo } = moment, text = api!.text();
+  const { api, doc, settings, setSheet, can, run } = useReader(), { upTo } = moment, text = api!.text();
   const story = useMemo(() => storySoFar(api!, upTo, settings.meanings), [api, upTo, settings.meanings]);
   const task = useAiTask<string>(), [looked, setLooked] = useState(false);
   /** The recap that was there before “Write it again”: it comes back when that fails or is stopped. */
@@ -74,6 +74,7 @@ export function Recap({ id, choice, moment, ai, onLeave, onGo }: { id: "recap" |
       footer={<button type="button" className="rx-btn is-main" onClick={() => { onLeave(); setSheet(null); }}>Go on reading</button>}
     >
       {choice}
+      {can("who") && <button type="button" className="rescue-link" onClick={() => { onLeave(); setSheet(null); run("who"); }}><Icon name="person" />Who is who</button>}
       {!story.enough ? <p className="rescue-say">{upTo < text.trimEnd().length ? "There isn’t much to look back on yet. Read on, and come back here whenever you lose the thread." : "This is a short text, so there isn’t much to look back on."}</p> : (
         <>
           {(ai.ready || task.state !== "idle") && <div className="rescue-answer" aria-busy={task.state === "asking"}>

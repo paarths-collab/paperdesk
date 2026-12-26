@@ -31,6 +31,14 @@ const WAYS: readonly { id: "sentence" | "speed" | "listen"; icon: string; name: 
   { id: "listen", icon: "headphones", name: "Listen", about: "Read to you, with the words marked." },
 ];
 
+/** Ways that are listed only where a part of the reader takes them on. */
+const MORE: readonly { id: CommandId; icon: string; name: string; about: string }[] = [
+  { id: "translate", icon: "globe", name: "Show a translation", about: "Each paragraph in another language too." },
+  { id: "simpler", icon: "bulb", name: "Show it in simpler words", about: "Each paragraph said more plainly." },
+  { id: "podcast", icon: "podcast", name: "Two people talk about it", about: "A short conversation to listen to." },
+  { id: "talk", icon: "mic", name: "Tell it what to do", about: "Say it instead of pressing." },
+];
+
 function WaysSheet() {
   const r = useReader(), form = useId(), body = useRef<HTMLDivElement>(null);
   // The moods and switches work even when the saved ones can't be read.
@@ -106,6 +114,7 @@ function WaysSheet() {
             <AidSwitches onSave={() => edit(null)} />
             <Group title="Another way in">
               {WAYS.map((w) => <Go key={w.id} {...w} name={w.id === "listen" && r.narr?.playing ? "Pause listening" : w.name} onGo={() => go(w.id)} />)}
+              {MORE.filter((w) => r.can(w.id)).map((w) => <Go key={w.id} {...w} onGo={() => go(w.id)} />)}
             </Group>
             <Group title="Comfort">
               <Go icon="type" name="Text, spacing and colours" about="Larger letters, more room, another typeface." onGo={text} />
