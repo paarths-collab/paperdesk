@@ -577,10 +577,16 @@ function stored(h: Highlight, old: Highlight | undefined): Highlight {
   return row;
 }
 
+/** Nothing more is written on an item that was deleted for good: a tab that still shows it says so instead. */
+async function refuseErased(d: ReaderDB, docIds: string[]): Promise<void> {
+  if ((await d.docs.bulkGet([...new Set(docIds)])).some(isGone)) throw new Error("That item isn’t in your library any more.");
+}
+
 /** `spare`: a try in the background, which gives up nothing kept back when the disk is full. */
 export function putHighlight(h: Highlight, opts: { spare?: boolean } = {}): Promise<void> {
   return write((d) =>
-    d.transaction("rw", d.highlights, d.outbox, async () => {
+    d.transaction("rw", d.highlights, d.docs, d.outbox, async () => {
+      await refuseErased(d, [h.docId]);
       const row = stored(h, await d.highlights.get(h.id));
       await d.highlights.put(row);
       await queue(d, "highlights", row.id);
@@ -600,7 +606,8 @@ const queueAll = (d: ReaderDB, ids: string[]) => d.outbox.bulkPut(ids.map((id) =
 /** Saves many highlights in one transaction: all of them or none, and everything that watches looks only once. */
 export function putHighlights(list: Highlight[], wrote?: (n: number) => void): Promise<void> {
   return write((d) =>
-    d.transaction("rw", d.highlights, d.outbox, async () => {
+    d.transaction("rw", d.highlights, d.docs, d.outbox, async () => {
+      await refuseErased(d, list.map((h) => h.docId));
       for (let i = 0; i < list.length; i += AT_ONCE) {
         const some = list.slice(i, i + AT_ONCE), old = await d.highlights.bulkGet(some.map((h) => h.id));
         const rows = some.map((h, k) => stored(h, old[k]));
@@ -627,7 +634,7 @@ export function removeHighlights(ids: string[], wrote?: (n: number) => void): Pr
 }
 
 /** Highlights, cards and actions changed together: what `work` writes is all saved or none of it is. */
-export const inOneGo = (work: () => Promise<void>): Promise<void> => write((d) => d.transaction("rw", d.highlights, d.cards, d.tasks, d.outbox, work));
+export const inOneGo = (work: () => Promise<void>): Promise<void> => write((d) => d.transaction("rw", d.highlights, d.docs, d.cards, d.tasks, d.outbox, work));
 
 /** Every live highlight, newest first. */
 export async function allHighlights(): Promise<Highlight[]> {
@@ -671,6 +678,13 @@ export function deviceName(): string {
   } catch { return ""; }
 }
 
+/** A stored place without what a marker left on it: an item brought back is being read again. */
+function here(old: Position | undefined): Position | undefined {
+  if (!old) return old;
+  const { gone: _, deleted: __, of: ___, ...place } = old as Position & { gone?: unknown; deleted?: unknown; of?: unknown };
+  return place;
+}
+
 /** Saves where the person is, and with `progress` how far that is. */
 export function setPosition(p: Position): Promise<void> {
   return write((d) =>
@@ -678,7 +692,7 @@ export function setPosition(p: Position): Promise<void> {
       if (isGone(await d.docs.get(p.docId))) return;
       const old = await d.positions.get(p.docId);
       const moved = p.progress !== undefined && movedOn(old?.progress, p.progress);
-      const row = normalizePosition({ ...old, ...p, openedAt: p.openedAt ?? old?.openedAt, progress: moved ? p.progress : old?.progress, by: p.by ?? deviceName(), updatedAt: stamp(old?.updatedAt) });
+      const row = normalizePosition({ ...here(old), ...p, openedAt: p.openedAt ?? old?.openedAt, progress: moved ? p.progress : old?.progress, by: p.by ?? deviceName(), updatedAt: stamp(old?.updatedAt) });
       delete row.restart; // being read again: this is the place now
       // Read that far (or further): the place set aside has nothing more to say.
       if (row.other && row.offset >= row.other.offset - PLACE_APART) delete row.other;
@@ -709,7 +723,7 @@ export function dropOtherPlace(docId: string): Promise<void> {
 export function markOpened(docId: string, at = Date.now()): Promise<void> {
   return write((d) =>
     d.transaction("rw", [d.positions, d.docs, d.outbox, d.meta], async () => {
-      const row = normalizePosition({ docId, offset: 0, snippet: "", updatedAt: 0, ...(await d.positions.get(docId)), openedAt: at });
+      const row = normalizePosition({ docId, offset: 0, snippet: "", updatedAt: 0, ...here(await d.positions.get(docId)), openedAt: at });
       await d.positions.put(row);
       await queue(d, "positions", docId);
       await showReading(d, row);

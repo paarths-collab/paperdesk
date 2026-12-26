@@ -10,11 +10,14 @@ import { isGone } from "./gone";
 import { DEFAULT_MEANINGS } from "./meanings";
 import { gather, KINDS } from "./export/base";
 import { restoreSnapshot, snapshotLibrary, listRevisions } from "./recovery";
-import { listDocs, listNotes, newNote, putHighlight, removeDoc, removeHighlight, saveDoc, saveNote, setPosition, updateDoc, docPlaces, allHighlights, type NewDoc } from "./repo";
-import { addCard, saveSession, addTask, allCards, filesSize, getKept, keep, putFile } from "./study";
+import { listDocs, listNotes, newNote, putHighlight, removeDoc, removeHighlight, removeNote, write, saveDoc, saveNote, setPosition, updateDoc, docPlaces, allHighlights, type NewDoc } from "./repo";
+import { addCard, saveSession, addTask, allCards, filesSize, getKept, keep, putFile, removeFile } from "./study";
 import { synchronize, type Transport } from "./syncEngine";
+import { packRow, unpackRow } from "./wire";
 import { COLLECTIONS, type Change, type SyncRequest } from "./syncProtocol";
 import { listTrash, restoreFromTrash } from "./trash";
+import { moveHighlights, MOVE_TABLES } from "./bring/move";
+import { keepUnsaved, keptIds } from "./unsavedNotes";
 
 function server(): { send: Transport; rows: Map<string, Change> } {
   const rows = new Map<string, Change>();
@@ -29,7 +32,7 @@ function server(): { send: Transport; rows: Map<string, Change> } {
       }) };
     }
     const changes = [...rows.values()].filter((c) => c.rev > request.after).sort((a, b) => a.rev - b.rev);
-    return { library: "one", changes: changes.slice(0, 100), more: changes.length > 100, collections: [...COLLECTIONS] };
+    return { library: "one", changes: changes.slice(0, 64), more: changes.length > 64, collections: [...COLLECTIONS] };
   }) as Transport;
   return { send, rows };
 }
@@ -56,6 +59,9 @@ async function library() {
   return doc;
 }
 
+/** The item and, chosen with it, the note on it. */
+async function removeAll(docId: string) { await removeNote("pad"); await removeDoc(docId); }
+
 /** Everything a device still holds, as one string. */
 async function holds(d: ReaderDB): Promise<string> {
   const out: unknown[] = [];
@@ -68,13 +74,13 @@ const says = (row: object) => Object.entries(row).filter(([, v]) => v !== "" && 
 describe("delete for good", () => {
   it("names what goes, then leaves only markers", async () => {
     const doc = await library();
-    await removeDoc(doc.id);
+    await removeAll(doc.id);
     await snapshotLibrary(true);
-    expect(await whatGoes([{ table: "docs", id: doc.id }])).toEqual({ names: ["On rest"], items: 1, highlights: 1, notes: 1, cards: 1, actions: 1 });
+    expect(await whatGoes([{ table: "docs", id: doc.id }])).toEqual({ names: ["On rest"], items: 1, highlights: 1, notes: 1, cards: 1, actions: 1, stays: 0, files: true });
     await deleteForGood([{ table: "docs", id: doc.id }]);
     expect(await holds(db())).not.toContain("SECRETWORD");
     expect(says((await db().docs.get(doc.id))!)).toEqual(["deleted", "gone", "id", "kind", "updatedAt"]);
-    expect(says((await db().highlights.get("h1"))!)).toEqual(["color", "deleted", "gone", "id", "updatedAt"]);
+    expect(says((await db().highlights.get("h1"))!)).toEqual(["color", "deleted", "gone", "id", "of", "updatedAt"]);
     expect(await db().files.count()).toBe(0);
     expect(await db().sessions.get("s1")).toMatchObject({ docId: "", ms: 60_000, deleted: false });
     expect(await listTrash()).toEqual([]);
@@ -88,11 +94,12 @@ describe("delete for good", () => {
 
   it("leaves no trace in a copy, a file for another app or an older snapshot", async () => {
     const doc = await library();
-    await removeDoc(doc.id);
+    await removeAll(doc.id);
     await snapshotLibrary(true);
     await deleteForGood([{ table: "docs", id: doc.id }]);
     const backup = await (await exportAll()).text();
-    expect(backup).not.toContain(doc.id);
+    // Minutes read only remember which marker they went along with, so that a restore can give them back.
+    expect(JSON.stringify({ ...JSON.parse(backup), sessions: [] })).not.toContain(doc.id);
     expect(JSON.stringify(await gather({}, KINDS, DEFAULT_MEANINGS))).not.toContain("SECRETWORD");
     const [snapshot] = await db().snapshots.toArray();
     expect(snapshot.json).not.toContain("SECRETWORD");
@@ -130,7 +137,7 @@ describe("delete for good", () => {
 
   it("happens whole or not at all, and finishes the copies next time if it was cut off", async () => {
     const doc = await library();
-    await removeDoc(doc.id);
+    await removeAll(doc.id);
     await snapshotLibrary(true);
     const before = await holds(db());
     const broken = vi.spyOn(db().contents, "delete").mockImplementation(() => { throw new Error("tab closed"); });
@@ -159,6 +166,50 @@ describe("delete for good", () => {
     expect((await getKept(doc.id, "digest"))?.data).toEqual({ words: "SECRETWORD" });
   });
 
+  it("keeps the person's own notes on an item, says so, and keeps them out of its copies being cleared", async () => {
+    const doc = await library();
+    await saveNote({ ...newNote(), id: "own", title: "My essay", text: "essay", doc: { type: "doc", content: [] }, docId: doc.id });
+    await removeDoc(doc.id);
+    await snapshotLibrary(true);
+    expect(await whatGoes([{ table: "docs", id: doc.id }])).toMatchObject({ notes: 0, cards: 1, stays: 2 });
+    await deleteForGood([{ table: "docs", id: doc.id }]);
+    expect((await listNotes()).map((x) => x.title).sort()).toEqual(["My essay", "SECRETWORD pad"]);
+    const [snapshot] = await db().snapshots.toArray();
+    expect(snapshot.json).toContain("My essay");
+  });
+
+  it("forgets what this browser held for it, and takes nothing more about it", async () => {
+    const stored: Record<string, string> = {};
+    const storage = new Proxy(stored, { get: (t, k: string) => k === "getItem" ? (key: string) => t[key] ?? null : k === "setItem" ? (key: string, v: string) => { t[key] = v; } : k === "removeItem" ? (key: string) => { delete t[key]; } : t[k] });
+    vi.stubGlobal("localStorage", storage);
+    const doc = await library();
+    localStorage.setItem(`reader:goal:${doc.id}`, "a goal");
+    localStorage.setItem(`reader:typed:${doc.id}:ask`, JSON.stringify("half a question"));
+    keepUnsaved("lost", { doc: {}, text: "unsaved", quotes: [], docId: doc.id });
+    keepUnsaved("pad", { doc: {}, text: "unsaved on a note that stays", quotes: [], docId: doc.id });
+    await removeDoc(doc.id);
+    await deleteForGood([{ table: "docs", id: doc.id }]);
+    expect(Object.keys(localStorage).filter((k) => k.includes(doc.id))).toEqual([]);
+    expect(keptIds()).toEqual(["pad"]);
+    await expect(mark("late", doc.id, "typed")).rejects.toThrow("isn’t in your library");
+    await expect(keep(doc.id, "digest", "", {})).rejects.toThrow("isn’t in your library");
+    expect(await db().highlights.get("late")).toBeUndefined();
+    vi.unstubAllGlobals();
+  });
+
+  it("a place saved on an item brought back is a live place", async () => {
+    const doc = await library();
+    const file = new File([await (await exportAll()).text()], "backup.json");
+    await removeFile(doc.id);
+    await removeDoc(doc.id);
+    await deleteForGood([{ table: "docs", id: doc.id }]);
+    await db().docs.put({ ...(await db().docs.get(doc.id))!, deleted: false });
+    await setPosition({ docId: doc.id, offset: 9, snippet: "here", progress: 0.7, updatedAt: 1 });
+    const place = (await db().positions.get(doc.id)) as unknown as Record<string, unknown>;
+    expect([place.gone, place.deleted, place.of]).toEqual([undefined, undefined, undefined]);
+    await importAll(file);
+  });
+
   it("deletes one highlight and empties the Trash", async () => {
     const doc = await library();
     await mark("h2", doc.id);
@@ -173,55 +224,185 @@ describe("delete for good", () => {
 });
 
 describe("between devices", () => {
-  it("wins over what a device that was away wrote, and says so once", async () => {
-    const { send, rows } = server();
-    const here = `gone-mac-${n}`, away = `gone-phone-${n}`;
-    setCurrentUser(here);
+  /** A library on two devices, both up to date. Ends on the first. */
+  async function two(send: Transport) {
+    const A = `gone-a-${n}`, B = `gone-b-${n}`;
+    setCurrentUser(A);
     const doc = await library();
     await synchronize(db(), send);
-    const phone = openUserDB(away);
-    await synchronize(phone, send);
-    expect((await phone.docs.get(doc.id))?.title).toBe("On rest");
-
-    setCurrentUser(away);
-    await mark("late", doc.id, "SECRETWORD written while away");
-    await updateDoc(doc.id, { title: "SECRETWORD renamed while away" });
-
-    setCurrentUser(here);
-    await removeDoc(doc.id);
-    await deleteForGood([{ table: "docs", id: doc.id }]);
+    setCurrentUser(B);
     await synchronize(db(), send);
+    setCurrentUser(A);
+    return { doc, on: (who: "a" | "b") => setCurrentUser(who === "a" ? A : B), sync: () => synchronize(db(), send) };
+  }
+  const forGood = async (id: string) => { await removeAll(id); await deleteForGood([{ table: "docs", id }]); };
+  const recovered = async () => (await listNotes()).filter((x) => x.title.startsWith("Recovered:")).map((x) => x.text);
+
+  it("takes the item from a device that was away without changing it, and keeps the remarks written there", async () => {
+    const { send, rows } = server();
+    const { doc, on, sync } = await two(send);
+    on("b");
+    await mark("late", doc.id, "written while away");
+    await mark("bare", doc.id);
+    await mark("h1", doc.id, "a longer remark, offline");
+    on("a");
+    await forGood(doc.id);
+    await sync();
     for (const key of [`docs:${doc.id}`, "highlights:h1", "cards:c1"]) expect(rows.has(key)).toBe(true);
-
-    setCurrentUser(away);
-    const first = await synchronize(db(), send);
-    expect(first.lost).toEqual(["SECRETWORD renamed while away"]);
-    expect((await synchronize(db(), send)).lost).toBeUndefined();
-    expect(await holds(db())).not.toContain("SECRETWORD");
-    expect(isGone(await db().highlights.get("late"))).toBe(true);
-
-    setCurrentUser(here);
-    await synchronize(db(), send);
+    on("b");
+    const first = await sync();
+    expect(await recovered()).toHaveLength(2);
+    expect((await sync()).recovered).toBeUndefined();
     expect(isGone(await db().docs.get(doc.id))).toBe(true);
-    expect(await holds(db())).not.toContain("SECRETWORD");
+    for (const id of ["late", "bare", "h1"]) expect(isGone(await db().highlights.get(id))).toBe(true);
+    expect((await recovered()).join()).toContain("written while away");
+    expect((await recovered()).join()).toContain("a longer remark, offline");
+    on("a");
+    await sync();
+    expect((await recovered())).toHaveLength(2);
+    expect(isGone(await db().docs.get(doc.id))).toBe(true);
   });
 
-  it("takes along words a third device sent before it heard", async () => {
+  it("keeps a highlight moved into another item before its list was deleted, offline or not", async () => {
+    for (const synced of [true, false]) {
+      n++;
+      const { send } = server();
+      const { doc, on, sync } = await two(send);
+      const book = await saveDoc(newDoc({ title: "Book", sourceKey: "book" }));
+      await sync();
+      const h = (await db().highlights.get("h1"))!;
+      await write((d) => d.transaction("rw", MOVE_TABLES(d), async () => { await moveHighlights(d, [[h, { start: 0, end: 10, text: h.text, prefix: "", suffix: "", section: "" }]], book.id); }));
+      if (synced) await sync();
+      await forGood(doc.id);
+      await sync();
+      on("b");
+      await sync();
+      expect((await db().highlights.get("h1"))).toMatchObject({ docId: book.id, deleted: false, note: "SECRETWORD note" });
+      on("a");
+      await sync();
+      expect((await db().highlights.get("h1"))).toMatchObject({ docId: book.id, deleted: false });
+    }
+  });
+
+  it("keeps a move the deleting device never saw, whichever syncs first", async () => {
+    for (const first of ["a", "b"] as const) {
+      n++;
+      const { send } = server();
+      const { doc, on, sync } = await two(send);
+      const book = await saveDoc(newDoc({ title: "Book", sourceKey: "book" }));
+      await sync(); on("b"); await sync();
+      const h = (await db().highlights.get("h1"))!;
+      await write((d) => d.transaction("rw", MOVE_TABLES(d), async () => { await moveHighlights(d, [[h, { start: 0, end: 10, text: h.text, prefix: "", suffix: "", section: "" }]], book.id); }));
+      on("a");
+      await forGood(doc.id);
+      const other = first === "a" ? "b" as const : "a" as const;
+      for (const who of [first, other, first, other]) { on(who); await sync(); }
+      for (const who of ["a", "b"] as const) { on(who); expect((await db().highlights.get("h1")), `${first} first, on ${who}`).toMatchObject({ docId: book.id, deleted: false }); }
+    }
+  });
+
+  it("gives way to a restore it hadn't seen, whichever device syncs first", async () => {
+    for (const first of ["a", "b"] as const) {
+      n++;
+      const { send } = server();
+      const { doc, on, sync } = await two(send);
+      await removeDoc(doc.id);
+      await sync(); on("b"); await sync();
+      on("a");
+      await deleteForGood([{ table: "docs", id: doc.id }]);
+      await new Promise((r) => setTimeout(r, 5));
+      on("b");
+      await restoreFromTrash("docs", doc.id);
+      await mark("h2", doc.id, "a week of work");
+      const other = first === "a" ? "b" as const : "a" as const;
+      const told: string[] = [];
+      for (const who of [first, other, first, other]) { on(who); told.push(...(await sync()).kept ?? []); }
+      expect(told).toContain("On rest");
+      for (const who of ["a", "b"] as const) {
+        on(who);
+        expect(await db().docs.get(doc.id), `${first} first, on ${who}`).toMatchObject({ title: "On rest", deleted: false, text: "SECRETWORD rests." });
+        expect((await db().highlights.get("h1"))?.note).toBe("SECRETWORD note");
+        expect((await db().highlights.get("h2"))).toMatchObject({ note: "a week of work", deleted: false });
+        expect((await db().cards.get("c1"))).toMatchObject({ front: "SECRETWORD?", deleted: false, docId: doc.id });
+      }
+    }
+  });
+
+  it("keeps what was written offline on a note or a remark deleted for good elsewhere", async () => {
     const { send } = server();
-    setCurrentUser(`gone-a-${n}`);
-    const doc = await library();
-    await synchronize(db(), send);
-    const third = `gone-c-${n}`;
-    setCurrentUser(third);
-    await synchronize(db(), send);
-    await mark("late", doc.id, "SECRETWORD");
-    await synchronize(db(), send);
-    setCurrentUser(`gone-a-${n}`);
-    await removeDoc(doc.id);
-    await deleteForGood([{ table: "docs", id: doc.id }]);
-    await synchronize(db(), send);
+    const { on, sync } = await two(send);
+    on("b");
+    const pad = (await db().notes.get("pad"))!;
+    await saveNote({ ...pad, text: "three pages written offline" });
+    await mark("h1", pad.docId, "a long remark written offline");
+    on("a");
+    await removeNote("pad");
+    await removeHighlight("h1");
+    await deleteForGood([{ table: "notes", id: "pad" }, { table: "highlights", id: "h1" }]);
+    await sync();
+    on("b");
+    expect((await sync()).recovered).toHaveLength(2);
+    expect(isGone(await db().notes.get("pad"))).toBe(true);
+    expect((await recovered()).join()).toContain("three pages written offline");
+    expect((await recovered()).join()).toContain("a long remark written offline");
+  });
+
+  it("takes along a highlight a third device sent before it heard, without sending a marker for it", async () => {
+    const { send, rows } = server();
+    const { doc, on, sync } = await two(send);
+    on("b");
+    await mark("late", doc.id);
+    await sync();
+    on("a");
+    await forGood(doc.id);
+    await sync();
     expect(isGone(await db().highlights.get("late"))).toBe(true);
     expect(await holds(db())).not.toContain("SECRETWORD");
+    expect(rows.get("highlights:late")).toBeDefined();
+    expect((await db().outbox.get("highlights:late"))).toBeUndefined();
+  });
+
+  it("sends an item before what belongs to it, so a backup brought back arrives whole", async () => {
+    const { send } = server();
+    const { doc, on, sync } = await two(send);
+    for (let i = 0; i < 80; i++) await addCard({ id: `x${i}`, front: `q${i}`, back: "a", docId: doc.id });
+    const file = new File([await (await exportAll()).text()], "backup.json");
+    await sync(); on("b"); await sync();
+    on("a");
+    await forGood(doc.id);
+    await sync(); on("b"); await sync();
+    on("a");
+    await importAll(file);
+    const sent: string[] = [];
+    let pushes = 0;
+    await expect(synchronize(db(), (async (request: SyncRequest) => {
+      if (request.action === "push") { if (pushes++) throw new Error("connection lost"); sent.push(...request.writes.map((w) => w.table)); }
+      return send(request);
+    }) as Transport)).rejects.toThrow("connection lost");
+    expect(sent[0]).toBe("docs");
+    on("b");
+    await sync();
+    on("a");
+    await sync();
+    for (const who of ["a", "b"] as const) {
+      on(who); await sync();
+      expect((await db().docs.get(doc.id))?.title).toBe("On rest");
+      expect((await db().cards.where("docId").equals(doc.id).toArray()).filter((c) => !c.deleted)).toHaveLength(81);
+    }
+  });
+
+  it("keeps a marker that an older version made into an empty row", async () => {
+    const { send, rows } = server();
+    const { doc, sync } = await two(send);
+    await forGood(doc.id);
+    await sync();
+    for (const key of [`docs:${doc.id}`, "highlights:h1", "notes:pad"]) {
+      const { rev, table, id, ...sentRow } = rows.get(key)!, row = await unpackRow({ ...sentRow, ...({ table, id } as object) }) as Record<string, unknown>;
+      await send({ action: "push", library: "one", writes: [{ ...await packRow({ ...row, deleted: false, updatedAt: Date.now() + 10 } as never), table, id, v: crypto.randomUUID(), base: rev }] });
+    }
+    await sync();
+    for (const row of [await db().docs.get(doc.id), await db().highlights.get("h1"), await db().notes.get("pad")]) expect(isGone(row)).toBe(true);
+    expect(await unpackRow(rows.get(`docs:${doc.id}`)!)).toMatchObject({ deleted: true, gone: true });
   });
 
   it("brings a backup's copy back to the other devices too", async () => {

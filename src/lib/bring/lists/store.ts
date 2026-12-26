@@ -15,9 +15,12 @@ import { LIST_NAMES, type ListItem, type ListRead, type ReadBook } from "./types
 export const BOOK_KIND = "readbook", WAITING = "waiting", PAPER = "paper";
 const UNDO = "listsUndo", AT_ONCE = 200;
 
-export function keyOfItem(item: Pick<ListItem, "url" | "title" | "paper">): string {
+export function keyOfItem(item: Pick<ListItem, "url" | "title" | "paper" | "author">): string {
   if (item.url) { try { return sourceKeyForUrl(item.url); } catch { /* by its name, then */ } }
-  return `paper:${item.paper?.doi || fold(item.title)}`;
+  if (item.paper?.doi) return `paper:${item.paper.doi}`;
+  // Many papers share a title ("Introduction"): who wrote it and when tell them apart.
+  const who = item.author || item.paper?.year ? `|${fold(item.author)}|${item.paper?.year ?? ""}` : "";
+  return `paper:${fold(item.title)}${who}`;
 }
 export const bookKey = (b: Pick<ReadBook, "title" | "author">) => fold(`${b.title}|${b.author}`).slice(0, 300);
 
@@ -48,7 +51,7 @@ export async function planList(read: ListRead): Promise<Plan> {
     has.marks.push(...item.marks.filter((m) => !has.marks.some((o) => o.text === m.text)));
     has.read ||= item.read;
     has.favourite ||= item.favourite;
-    has.note ||= item.note;
+    if (item.note && !has.note.includes(item.note)) has.note = has.note ? `${has.note}\n${item.note}` : item.note;
     has.html ??= item.html;
   }
   // One pass over the library: asking for thousands of keys one by one is far slower.
@@ -76,7 +79,7 @@ export interface Choice {
   wanted: Set<string>;
 }
 
-interface Undo { docs: string[]; books: string[]; folders: string[]; hearts: string[]; highlights: string[]; notes: string[]; when: number; name: string }
+interface Undo { /** When each item was last written by the import: a later time means the person changed it. */ stamps?: Record<string, number>; docs: string[]; books: string[]; folders: string[]; hearts: string[]; highlights: string[]; notes: string[]; when: number; name: string }
 
 /** The folder of this path, made where it isn't there yet. A name that can't be used leaves the item one level up. */
 async function folderAt(path: string[], made: string[], cache: Map<string, string>): Promise<string> {
@@ -128,7 +131,7 @@ export async function saveList(plan: Plan, choice: Choice, onProgress?: (done: n
       some.push({ doc: await docFor(item, key, folderId, choice.mode === "one" ? item.folder.slice(-1) : []), item });
     }
     await write((d) => d.transaction("rw", [d.docs, d.contents, d.outbox, d.meta], async () => {
-      for (const { doc } of some) { await putDoc(d, doc); await queue(d, "docs", doc.id); }
+      for (const { doc } of some) { await putDoc(d, doc); await queue(d, "docs", doc.id); (undo.stamps ??= {})[doc.id] = doc.updatedAt; }
       await bumpDocsRev(d);
     }));
     const kept: { docId: string; kind: string; key: string; data: unknown }[] = [], highlights = [];
@@ -181,11 +184,13 @@ export async function undoListImport(): Promise<{ removed: number; stayed: numbe
     ...(await db().highlights.where("docId").anyOf(u.docs).toArray()).filter((h) => !h.deleted && !ours.has(h.id) && h.updatedAt > u.when + 1000).map((h) => h.docId),
     ...(await listNotes()).filter((n) => n.docId && !ours.has(n.id)).map((n) => n.docId),
   ]);
+  for (const table of ["cards", "tasks", "bookmarks"] as const) for (const row of await db()[table].where("docId").anyOf(u.docs).toArray()) if (!row.deleted) used.add(row.docId);
   let removed = 0, stayed = 0;
   await write((d) => d.transaction("rw", [d.docs, d.outbox, d.meta], async () => {
     for (const old of await d.docs.bulkGet(u.docs)) {
       if (!old || old.deleted) continue;
-      if (old.openedAt || old.progress || used.has(old.id)) { stayed++; continue; }
+      const changed = u.stamps?.[old.id] !== undefined && u.stamps[old.id] !== old.updatedAt;
+      if (old.openedAt || old.progress || changed || used.has(old.id)) { stayed++; continue; }
       await d.docs.put({ ...old, deleted: true, updatedAt: stamp(old.updatedAt) });
       await queue(d, "docs", old.id);
       removed++;

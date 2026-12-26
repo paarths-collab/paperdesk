@@ -2,9 +2,10 @@
 // added by hand, and what the person chose to send out (highlights for the feed, messages about what happened) is
 // handed to the server while the app is open. Nothing goes out unless it was switched on on this device.
 import { dayKey, dayStart } from "./recall";
-import { allHighlights, createFolder, findBySource, getDoc, getSettings, listFolders, listHighlights, listDocs, putHighlight, saveDoc } from "./repo";
+import { allHighlights, createFolder, docLocks, findBySource, getDoc, getSettings, listFolders, listHighlights, listDocs, putHighlight, saveDoc } from "./repo";
 import { allTasks, dueCards, listCards } from "./study";
 import { meaningOf } from "./meanings";
+import { sharedUrl } from "./shareable";
 import { apiFetch, canOpenWorkspace } from "./workspace";
 import type { TakeIn } from "./inbox";
 import type { Doc, ExtractResult, MeaningId } from "./types";
@@ -29,11 +30,13 @@ const NOTE = "reader:connect";
 export const readNote = (): Note => { try { return (JSON.parse(localStorage.getItem(NOTE) ?? "null") as Note) ?? {}; } catch { return {}; } };
 export const writeNote = (patch: Note): void => { try { localStorage.setItem(NOTE, JSON.stringify({ ...readNote(), ...patch })); } catch { /* storage is off: nothing is sent */ } };
 
-const plain = (d: Doc | undefined) => ({ title: d?.title ?? "", author: d?.author ?? "", url: d?.url ?? "" });
+const plain = (d: Doc | undefined) => ({ title: d?.title ?? "", author: d?.author ?? "", url: d ? sharedUrl(d) : "" });
+/** Items kept away from AI, those in Trash too: nothing of them goes out to other services either. */
+const keptAway = async () => new Set((await docLocks()).filter((d) => d.noAi).map((d) => d.id));
 
 export async function feedItems(choice: Choice) {
-  const [all, settings] = await Promise.all([allHighlights(), getSettings()]);
-  const chosen = all.filter((h) => choice.by === "all" || (choice.by === "tag" ? (h.tags ?? []).includes(choice.value) : meaningOf(h.color, settings.meanings) === (choice.value as MeaningId))).slice(0, 100);
+  const [all, settings, away] = await Promise.all([allHighlights(), getSettings(), keptAway()]);
+  const chosen = all.filter((h) => !away.has(h.docId)).filter((h) => choice.by === "all" || (choice.by === "tag" ? (h.tags ?? []).includes(choice.value) : meaningOf(h.color, settings.meanings) === (choice.value as MeaningId))).slice(0, 100);
   const docs = new Map<string, Doc | undefined>();
   for (const h of chosen) if (!docs.has(h.docId)) docs.set(h.docId, await getDoc(h.docId));
   return chosen.filter((h) => docs.get(h.docId) && !docs.get(h.docId)!.deleted).map((h) => ({ id: h.id, text: h.words ?? h.text, note: h.note, tags: h.tags ?? [], at: h.created, ...plain(docs.get(h.docId)) }));
@@ -43,7 +46,8 @@ export interface Happened { id: string; type: string; at: number; data: Record<s
 /** What happened on this device after `since`. Ids are the same however often it is asked. */
 export async function happened(since: number, now = Date.now()): Promise<Happened[]> {
   const out: Happened[] = [];
-  const [highlights, docs, tasks] = await Promise.all([allHighlights(), listDocs(), allTasks()]);
+  const [marked, listed, actions, away] = await Promise.all([allHighlights(), listDocs(), allTasks(), keptAway()]);
+  const highlights = marked.filter((h) => !away.has(h.docId)), docs = listed.filter((d) => !away.has(d.id)), tasks = actions.filter((t) => !away.has(t.docId));
   const byId = new Map(docs.map((d) => [d.id, d]));
   const add = (type: string, id: string, at: number, data: Record<string, unknown>) => out.push({ type, id: `${type}:${id}`, at, data: { id, ...data } });
   for (const h of highlights) if (h.created > since && byId.has(h.docId)) add("highlight.created", h.id, h.created, { text: (h.words ?? h.text).slice(0, 4000), note: h.note.slice(0, 2000), tags: h.tags ?? [], ...plain(byId.get(h.docId)) });

@@ -1,6 +1,6 @@
 // Rich Text (.rtf): a stream of words and commands. What means something for reading is kept: headings, bold,
 // italic, lists, table rows, footnotes and pictures, in whatever alphabet it was written.
-import { escText, noteMark, notesHtml } from "./blocks";
+import { beforeBlanks, escText, noteMark, notesHtml } from "./blocks";
 import type { Converted } from "./collect";
 import { madeItem, tooLong } from "./made";
 import type { Work } from "./steps";
@@ -108,7 +108,7 @@ export async function readRtf(file: File, work: Work): Promise<Converted> {
       case "par": case "sect": case "page": endPara(); break;
       case "line": closeRun(); if (s.to === "body" && !s.skip) { para.html += "<br>"; para.text += " "; } break;
       case "intbl": inTable = true; break;
-      case "cell": case "nestcell": closeRun(); row.push(`<td>${para.html.replace(/(<br>)+$/, "")}</td>`); para = blank(); break;
+      case "cell": case "nestcell": closeRun(); row.push(`<td>${para.html.slice(0, beforeBlanks(para.html, para.html.length, ["<br>"]))}</td>`); para = blank(); break;
       case "row": case "nestrow": listOut(); if (row.length) rows.push(`<tr>${row.join("")}</tr>`); row = []; inTable = false; break;
       case "ls": para.list = true; break;
       case "listtext": s.skip = true; para.list = true; break;

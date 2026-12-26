@@ -11,6 +11,7 @@ import type { StudyRows } from "./studyRows";
 import { buildTree, pathLabel } from "./folders";
 import { DEFAULT_SETTINGS, mergeRows, mergeSettings, safeColor, type Merged } from "./repo";
 import { mdQuote, mdRemark } from "./mdLines";
+import { sharedUrl } from "./shareable";
 import { docToMarkdown, withNames } from "./notesMarkdown";
 
 /** Learning and habits, each a list of its own; older backups don't have them. */
@@ -241,7 +242,7 @@ export async function exportNotesMarkdown(): Promise<Blob> {
   for (const [docId, hs] of order) {
     const doc = byId.get(docId);
     out.push(`## ${doc?.title?.trim() || "Untitled"}${doc?.deleted ? " (removed from the library)" : ""}`, "");
-    const meta = [doc?.author, doc?.siteName, doc?.url ? `<${doc.url}>` : ""].filter(Boolean).join(" · ");
+    const meta = [doc?.author, doc?.siteName, doc && sharedUrl(doc) ? `<${doc.url}>` : ""].filter(Boolean).join(" · ");
     if (meta) out.push(meta, "");
     const where = doc?.folderId ? pathLabel(tree, doc.folderId) : "";
     if (where) out.push(`Folder: ${where}`, "");

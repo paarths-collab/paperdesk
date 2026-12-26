@@ -2,7 +2,7 @@
 // looks: fonts, colours, headers and footers stay behind.
 import { formulaText } from "../extract/formula";
 import { flat } from "../extract/text";
-import { blockHtml, escAttr, escText, GAP, inner, noteMark, notesHtml, SAME_IDS, whole, type Block } from "./blocks";
+import { beforeBlanks, blockHtml, escAttr, escText, GAP, inner, noteMark, notesHtml, SAME_IDS, whole, type Block } from "./blocks";
 import { boldHeadings, loose, scenes } from "./chapters";
 import { collector, type Converted } from "./collect";
 import { languageOf } from "./language";
@@ -115,9 +115,9 @@ class Reader {
       if (!tags || tags === "note") return html;
       const list = tags.split("|"), [, before, words, after] = /^(\s*)([\s\S]*?)(\s*)$/.exec(html)!;
       return words ? `${before}${list.map((t) => `<${t}>`).join("")}${words}${[...list].reverse().map((t) => `</${t.split(" ")[0]}>`).join("")}${after}` : html;
-    }).join("").replace(/ {2,}/g, " ").replace(/^(?: |<br>)+|(?: |<br>)+$/g, "");
+    }).join("").replace(/ {2,}/g, " ").replace(/^(?: |<br>)+/, "");
     const raw = pieces.map((x) => x.text).join("");
-    return { html, text: raw.replace(/ {2,}/g, " ").trim(), raw, ids, boxes, pictures };
+    return { html: html.slice(0, beforeBlanks(html, html.length, [" ", "<br>"])), text: raw.replace(/ {2,}/g, " ").trim(), raw, ids, boxes, pictures };
   }
 
   async blocks(el: Element, top = false): Promise<Block[]> {

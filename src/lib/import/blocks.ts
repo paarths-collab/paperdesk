@@ -6,6 +6,15 @@ import { formulaText } from "../extract/formula";
 import { flat } from "../extract/text";
 import { guessLanguage } from "./language";
 
+/**
+ * Where the run of `blanks` that ends at `end` begins. Counted from the end: a pattern such as /(<br>)+$/ is tried
+ * again at every break in the text, and takes for ever on a file made of them.
+ */
+export function beforeBlanks(html: string, end: number, blanks: string[]): number {
+  for (let blank; (blank = blanks.find((b) => end >= b.length && html.startsWith(b, end - b.length))); ) end -= blank.length;
+  return end;
+}
+
 export interface Block {
   /** For "h" and "p", `html` goes between their tags. Anything else is "whole". A "gap" is an empty line. */
   kind: "h" | "p" | "whole" | "gap";
@@ -153,7 +162,11 @@ function runOf(nodes: Iterable<Node>, how: How, heading = false): Run {
     wrap(`${raise ? "<sup>" : ""}<a href="${escAttr(to)}">`, a, `</a>${raise ? "</sup>" : ""}`);
   }
   for (const n of nodes) visit(n);
-  const html = out.join("").replace(/(?:[ \u00a0]|<br>)+((?:<\/\w+>)*)$/, "$1").replace(/[ \u00a0]+<br>/g, "<br>");
+  // Spaces and breaks before the closing tags at the end go, and spaces before any break.
+  const all = out.join("");
+  let tags = all.length;
+  for (let open; tags && (open = all.lastIndexOf("</", tags - 1)) >= 0 && /^<\/\w+>$/.test(all.slice(open, tags)); ) tags = open;
+  const html = (all.slice(0, beforeBlanks(all, tags, [" ", "\u00a0", "<br>"])) + all.slice(tags)).replace(/[ \u00a0]+(<br>)?/g, (run, br?: string) => br ?? run);
   return { html, text: text.join("").replace(/[ \u00a0]+\n/g, "\n").trim(), ids };
 }
 

@@ -71,7 +71,9 @@ export async function syncNow() {
       ? await navigator.locks.request("reader-library-sync", { signal: controller.signal }, run)
       : await run();
     if (controller.signal.aborted) return;
-    const warning = result.lost ? `${result.lost.map((t) => `“${t}”`).join(", ")} ${result.lost.length === 1 ? "was" : "were"} deleted for good on another device, so your changes here went too.`
+    const named = (names: string[]) => names.map((t) => `“${t}”`).join(", ");
+    const warning = result.kept ? `${named(result.kept)} ${result.kept.length === 1 ? "was" : "were"} deleted for good on one device but restored or changed on another, so ${result.kept.length === 1 ? "it was" : "they were"} kept.`
+      : result.recovered ? `What you wrote on something deleted for good was kept in Notes: ${named(result.recovered)}.`
       : result.conflicts ? "Concurrent edits were kept in Recovery on this device." : state.warning;
     if (result.skipped) {
       update({ warning });
@@ -93,6 +95,17 @@ export async function syncNow() {
     if (pending || visible()) schedule(pending ? 500 : Math.min(120_000, POLL * 2 ** Math.min(failures, 3)));
     pending = false;
   }
+}
+
+/** Brings in what the other devices did before something is decided that can't be undone. Gives up after a while. */
+export async function syncFirst(wait = 8000): Promise<void> {
+  if (!started || !state.enabled || !isOnline()) return;
+  const done = (async () => {
+    // A sync already on its way may have asked before the other device sent.
+    while (active) await new Promise((r) => setTimeout(r, 100));
+    await syncNow();
+  })();
+  await Promise.race([done, new Promise((r) => setTimeout(r, wait))]);
 }
 
 export function startAutoSync() {

@@ -4,6 +4,7 @@ import { db } from "../db";
 import { passageWords } from "../highlightWords";
 import { labelOf, meaningOf, type Meanings } from "../meanings";
 import { docToMarkdown, withNames } from "../notesMarkdown";
+import { sharedUrl } from "../shareable";
 import type { Card, Doc, Highlight, Note, Session, Task } from "../types";
 
 export type Kind = "highlights" | "notes" | "cards" | "actions";
@@ -34,7 +35,7 @@ export type Link = (docId: string, highlightId?: string) => string;
 export const titleOf = (s: Source | null): string => s?.title.trim() || (s ? "Untitled" : "Without an item");
 
 const sourceOf = (d: Doc): Source => ({
-  id: d.id, title: d.title, author: d.author, site: d.siteName, url: d.url, published: d.published,
+  id: d.id, title: d.title, author: d.author, site: d.siteName, url: sharedUrl(d), published: d.published,
   added: d.addedAt, lang: d.lang ?? "", tags: d.tags, kind: d.kind, previewOnly: d.previewOnly,
 });
 
