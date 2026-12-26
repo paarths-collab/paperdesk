@@ -5,15 +5,15 @@
 :is(.rx-scrim,.rx-full,.rx-dock) .i{width:20px;height:20px;flex:none}
 
 /* ── Sheets ── */
-.rx-scrim{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.28);font:15px/1.45 var(--ui-font);color:var(--ink)}
+.rx-scrim{position:fixed;inset:0;z-index:90;display:flex;align-items:center;justify-content:center;padding:24px;background:rgba(0,0,0,.28);font:.9375rem/1.45 var(--ui-font);color:var(--ink)}
 .rx-scrim.at-side{align-items:flex-end;justify-content:flex-start;background:none;padding:16px 16px 16px calc(var(--rd-rail,0px) + var(--toc,0px) + 12px)}
 .rx-sheet{display:flex;flex-direction:column;width:min(520px,100%);max-height:min(760px,100%);outline:0;border:1px solid var(--rule);border-radius:16px;background:var(--surface);box-shadow:var(--lift-2);animation:rx-in .18s ease-out}
 .at-side > .rx-sheet{width:min(380px,100%)}
 @keyframes rx-in{from{opacity:0;transform:translateY(10px)}}
 .rx-top{display:flex;align-items:flex-start;gap:12px;padding:18px 12px 12px 22px}
 .rx-top > div{flex:1;min-width:0}
-.rx-top h2{margin:0;font:650 19px/1.25 var(--ui-font);letter-spacing:-.01em}
-.rx-top p{margin:4px 0 0;color:var(--muted);font-size:14px}
+.rx-top h2{margin:0;font:650 1.1875rem/1.25 var(--ui-font);letter-spacing:-.01em}
+.rx-top p{margin:4px 0 0;color:var(--muted);font-size:.875rem}
 .rx-x{all:unset;cursor:pointer;flex:none;width:44px;height:44px;margin:-10px 0 -8px;display:grid;place-items:center;border-radius:12px;color:var(--muted)!important}
 .rx-x:hover{background:var(--chip);color:var(--ink)!important}
 .rx-body{flex:1;min-height:0;overflow:auto;padding:4px 22px 22px;overscroll-behavior:contain;-webkit-overflow-scrolling:touch}
@@ -27,7 +27,7 @@
 }
 
 /* ── Over the whole window ── */
-.rx-full{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;outline:0;background:var(--bg);color:var(--ink);font:15px/1.45 var(--ui-font);padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
+.rx-full{position:fixed;inset:0;z-index:80;display:flex;flex-direction:column;outline:0;background:var(--bg);color:var(--ink);font:.9375rem/1.45 var(--ui-font);padding:env(safe-area-inset-top,0px) env(safe-area-inset-right,0px) env(safe-area-inset-bottom,0px) env(safe-area-inset-left,0px)}
 .rx-full-top{display:flex;align-items:center;gap:8px;min-height:56px;padding:6px 10px 6px 20px}
 .rx-full-title{flex:1;min-width:0;color:var(--muted);font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .rx-full .rx-x{margin:0}
@@ -35,11 +35,11 @@
 /* ── Controls ── */
 .rx-group{padding:14px 0 6px}
 .rx-group + .rx-group{border-top:1px solid var(--rule);margin-top:8px}
-.rx-group h3{margin:0 0 8px;font:600 13px/1.3 var(--ui-font);color:var(--muted)}
-.rx-about{margin:-2px 0 10px;color:var(--muted);font-size:13.5px}
+.rx-group h3{margin:0 0 8px;font:600 .8125rem/1.3 var(--ui-font);color:var(--muted)}
+.rx-about{margin:-2px 0 10px;color:var(--muted);font-size:.84375rem}
 .rx-words{display:flex;flex-direction:column;gap:2px;flex:1;min-width:0;text-align:left}
-.rx-words b{font-weight:600;font-size:15px;line-height:1.3}
-.rx-words small{color:var(--muted);font-size:13px;line-height:1.4}
+.rx-words b{font-weight:600;font-size:.9375rem;line-height:1.3}
+.rx-words small{color:var(--muted);font-size:.8125rem;line-height:1.4}
 .rx-row{display:flex;align-items:center;gap:12px;min-height:52px;padding:6px 0;width:100%}
 .rx-row > .i{color:var(--muted)}
 button.rx-row{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 10px;margin:0 -10px;width:calc(100% + 20px);border-radius:12px;cursor:pointer}
@@ -49,12 +49,12 @@ button.rx-row:hover{background:var(--chip)}
 [aria-checked="true"] > .rx-switch{background:var(--accent)}
 [aria-checked="true"] > .rx-switch::after{left:20px;background:var(--on-accent)}
 .rx-seg{display:flex;gap:3px;padding:3px;border:1px solid var(--line);border-radius:11px}
-.rx-seg button{all:unset;box-sizing:border-box;cursor:pointer;flex:1 1 auto;min-height:38px;padding:0 11px;display:grid;place-items:center;border-radius:8px;color:var(--muted);font-weight:500;font-size:14px;white-space:nowrap}
+.rx-seg button{all:unset;box-sizing:border-box;cursor:pointer;flex:1 1 auto;min-height:38px;padding:0 11px;display:grid;place-items:center;border-radius:8px;color:var(--muted);font-weight:500;font-size:.875rem;white-space:nowrap}
 .rx-seg button:hover{color:var(--ink)}
 .rx-seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);font-weight:600;box-shadow:inset 0 0 0 1px var(--accent-line)}
 .rx-row > .rx-seg{flex:none;max-width:100%}
 .rx-slide{display:block;padding:8px 0}
-.rx-slide label{display:flex;justify-content:space-between;gap:12px;font-size:15px}
+.rx-slide label{display:flex;justify-content:space-between;gap:12px;font-size:.9375rem}
 .rx-slide label b{font-weight:600}
 .rx-slide label span{color:var(--muted);font-variant-numeric:tabular-nums}
 :is(.rx-scrim,.rx-full,.rx-dock) .rx-slide input[type="range"]{display:block;width:100%;height:32px;margin:0;accent-color:var(--accent)}
@@ -64,8 +64,8 @@ button.rx-row:hover{background:var(--chip)}
 .rx-tile:hover{border-color:var(--muted)}
 .rx-tile[aria-pressed="true"]{border-color:var(--accent-line);background:var(--accent-soft)}
 .rx-tile .i{color:var(--accent);margin-top:1px}
-.rx-emoji{font-size:20px;line-height:1.1}
-.rx-btn{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:12px;font-weight:600;font-size:15px;text-align:center}
+.rx-emoji{font-size:1.25rem;line-height:1.1}
+.rx-btn{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border:1px solid var(--line);border-radius:12px;font-weight:600;font-size:.9375rem;text-align:center}
 .rx-btn:hover{border-color:var(--muted)}
 .rx-btn.is-main{background:var(--accent)!important;color:var(--on-accent)!important;border-color:transparent}
 .rx-btn.is-quiet{border-color:transparent;color:var(--muted);font-weight:500}
@@ -73,30 +73,30 @@ button.rx-row:hover{background:var(--chip)}
 .rx-btn[disabled]{opacity:.5;cursor:default;pointer-events:none}
 .rx-btn .i{width:18px;height:18px}
 .rx-foot .rx-btn{flex:1}
-.rx-field{box-sizing:border-box;width:100%;min-height:44px;padding:10px 13px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:16px/1.45 var(--ui-font)}
+.rx-field{box-sizing:border-box;width:100%;min-height:44px;padding:10px 13px;border:1px solid var(--line);border-radius:12px;background:var(--bg);color:var(--ink);font:1rem/1.45 var(--ui-font)}
 textarea.rx-field{min-height:110px;resize:vertical}
-.rx-error{margin:10px 0 0;color:var(--danger);font-size:14px}
-.rx-note{margin:10px 0 0;color:var(--muted);font-size:13.5px}
+.rx-error{margin:10px 0 0;color:var(--danger);font-size:.875rem}
+.rx-note{margin:10px 0 0;color:var(--muted);font-size:.84375rem}
 /* A sheet or window that has the focus as a whole needs no frame; what is inside it does. */
 :is(.rd-studio,.rd-pocket) :is(.rx-sheet,.rx-full):focus-visible{outline:0}
 :is(.rx-scrim,.rx-full,.rx-dock) :is(button,a,input,textarea,select,summary):focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 /* ── Bars at the bottom ── */
-.rx-dock{position:fixed;z-index:41;left:calc(var(--rd-rail,0px) + var(--toc,0px) + var(--pl,0px));right:var(--pr,0px);bottom:calc(var(--pb,0px) + var(--rx-dock,16px));display:flex;flex-direction:column;align-items:center;gap:8px;padding:0 12px;pointer-events:none;font:15px/1.4 var(--ui-font)}
+.rx-dock{position:fixed;z-index:41;left:calc(var(--rd-rail,0px) + var(--toc,0px) + var(--pl,0px));right:var(--pr,0px);bottom:calc(var(--pb,0px) + var(--rx-dock,16px));display:flex;flex-direction:column;align-items:center;gap:8px;padding:0 12px;pointer-events:none;font:.9375rem/1.4 var(--ui-font)}
 .rx-dock-item{pointer-events:auto;max-width:100%}
 [data-focus="on"] .rx-dock{left:var(--pl,0px)}
 /* In focus mode, help and notes sit in the bottom corners. Where there is no room beside them, bars and offers stay above them, or their × can't be pressed. */
 @media (max-width:700px){[data-focus="on"] .rx-dock{bottom:max(var(--rx-dock,16px),64px + env(safe-area-inset-bottom,0px))}}
 /* A bar of small round buttons and a word or two. */
 .rx-bar{display:flex;align-items:center;gap:2px;min-height:48px;padding:2px 6px;border:1px solid var(--rule);border-radius:99px;background:color-mix(in srgb,var(--surface) 94%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:var(--lift-2);color:var(--ink)}
-.rx-bar button{all:unset;box-sizing:border-box;cursor:pointer;min-width:44px;height:44px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:99px;font-weight:600;font-size:14px}
+.rx-bar button{all:unset;box-sizing:border-box;cursor:pointer;min-width:44px;height:44px;padding:0 10px;display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:99px;font-weight:600;font-size:.875rem}
 .rx-bar button:hover{background:var(--chip)}
 .rx-bar button[aria-pressed="true"]{color:var(--accent)}
-.rx-bar .rx-say{padding:0 8px;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
+.rx-bar .rx-say{padding:0 8px;font-size:.875rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-variant-numeric:tabular-nums}
 .rx-offer{display:flex;align-items:center;gap:12px;width:min(560px,100%);margin:0 auto;text-wrap:balance;padding:12px 8px 12px 18px;border:1px solid var(--rule);border-radius:16px;background:var(--surface);box-shadow:var(--lift-2);animation:rx-in .2s ease-out}
 .rx-offer > .i{color:var(--accent)}
 .rx-offer-acts{display:flex;align-items:center;gap:2px;flex:none}
-.rx-offer-acts button{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;padding:0 13px;display:inline-grid;place-items:center;border-radius:11px;font-weight:600;font-size:14px;white-space:nowrap}
+.rx-offer-acts button{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;padding:0 13px;display:inline-grid;place-items:center;border-radius:11px;font-weight:600;font-size:.875rem;white-space:nowrap}
 .rx-offer-acts button:hover{background:var(--chip)}
 .rx-offer-acts .is-main{color:var(--accent)}
 .rx-offer-acts .rx-offer-x{width:40px;padding:0;color:var(--muted)}
@@ -144,3 +144,5 @@ body:has(.lay-scrim) .rx-dock-item:not(:has(.rx-offer)){display:none}
 @media (prefers-reduced-motion:reduce){.rx-sheet,.rx-offer{animation:none}.rx-switch,.rx-switch::after{transition:none}}
 @media (max-width:700px){.rd-studio .rx-dock{--rx-dock:calc(78px + env(safe-area-inset-bottom,0px))}[data-focus="on"] .rd-studio .rx-dock{--rx-dock:16px}}
 @media print{.rx-dock,.rx-scrim,.focus-help{display:none!important}}
+/* A narrow screen with the browser’s text set large (rem in a media query follows that setting; at the usual 16 px this is under 304 px). */
+@media (max-width:19rem){.rx-seg{flex-wrap:wrap}}

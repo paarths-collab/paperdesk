@@ -1,7 +1,7 @@
 .chat-input {
   --chat-ease: cubic-bezier(.2,.85,.32,1.12);
   position: relative; min-width: 0; container-type: inline-size;
-  color: var(--ink); font: 14px/1.4 var(--ui-font);
+  color: var(--ink); font: .875rem/1.4 var(--ui-font);
 }
 .chat-shell {
   position: relative; box-sizing: border-box; width: 100%;
@@ -17,7 +17,7 @@
 .chat-shell textarea {
   box-sizing: border-box; width: 100%; display: block; outline: none; margin: 0;
   resize: none; border: 0; background: transparent; padding: 0; min-height: 23px; max-height: 134px;
-  color: inherit; font: 400 15px/23px var(--ui-font); transition: min-height .3s var(--chat-ease);
+  color: inherit; font: 400 .9375rem/1.4375rem var(--ui-font); transition: min-height .3s var(--chat-ease);
 }
 .chat-input[data-expanded=true] textarea { padding: 0 7px; min-height: 58px; }
 .chat-shell textarea::placeholder { color: var(--muted); opacity: .85; }
@@ -25,7 +25,7 @@
 .chat-input[data-expanded=false] .chat-tools { position: absolute; right: 7px; top: 7px; margin: 0; }
 .chat-space { flex: 1; }
 .chat-tools button, .voice-card button {
-  appearance: none; font: 500 12px/1.25 var(--ui-font); display: inline-flex; align-items: center;
+  appearance: none; font: 500 .75rem/1.25 var(--ui-font); display: inline-flex; align-items: center;
   justify-content: center; gap: 5px; flex: none; margin: 0; padding: 0 6px; border: 0; cursor: pointer;
   height: 34px; border-radius: 14px; background: transparent; color: var(--muted); white-space: nowrap;
   transition: background .17s, color .17s, transform .17s;
@@ -53,7 +53,7 @@
 }
 .chat-menu button { width: 100%; justify-content: flex-start; border-radius: 11px; padding: 0 10px; color: inherit; }
 .chat-menu button[aria-pressed=true]::after { content: "✓"; margin-left: auto; }
-.chat-menu small { display: block; margin: 4px 7px; font-size: 11px; color: var(--muted); }
+.chat-menu small { display: block; margin: 4px 7px; font-size: .6875rem; color: var(--muted); }
 @keyframes chat-label { from { opacity: 0; transform: translateY(3px) scale(.97); filter: blur(2px); } }
 @container (max-width: 335px) {
   .chat-tools { gap: 0; }
@@ -62,7 +62,7 @@
   .chat-model > button .i { display: none; }
 }
 @media (pointer: coarse) {
-  .chat-shell textarea { font-size: 16px; }
+  .chat-shell textarea { font-size: 1rem; }
   .chat-tools button { min-height: 38px; }
   .chat-tools .chat-round { width: 38px; }
   .chat-input[data-expanded=false] .chat-tools { right: 5px; top: 5px; }
@@ -70,12 +70,12 @@
 .voice-card {
   position: relative; isolation: isolate; overflow: hidden; box-sizing: border-box; width: 100%;
   background: #181818; color: #fafafa; min-height: 136px; border-radius: 22px; padding: 15px 18px;
-  font: 400 14px/1.45 var(--ui-font); box-shadow: 0 9px 24px rgba(0,0,0,.16);
+  font: 400 .875rem/1.45 var(--ui-font); box-shadow: 0 9px 24px rgba(0,0,0,.16);
   transition: min-height .28s ease;
 }
-.voice-card[data-phase=idle] { min-height: 76px; line-height: 46px; color: #c4c4c4; }
+.voice-card[data-phase=idle] { min-height: 76px; line-height: 2.875rem; color: #c4c4c4; }
 .voice-card canvas { z-index: -1; position: absolute; inset: 0; height: 100%; width: 100%; }
-.voice-card time { float: right; font: 12px/20px var(--mono); color: #ccc; }
+.voice-card time { float: right; font: .75rem/1.25rem var(--mono); color: #ccc; }
 .voice-card button {
   position: absolute; bottom: 17px; right: 15px; width: 42px; height: 42px; border-radius: 50%;
   background: #292929; color: white;
@@ -83,7 +83,7 @@
 .voice-card button:hover { background: #404040; }
 .voice-card[data-phase=idle] button { background: #fafafa; color: #171717; }
 .voice-square { display: block; width: 11px; height: 11px; background: currentColor; border-radius: 2px; }
-.voice-error { font: 13px/1.45 var(--ui-font); color: var(--danger); margin-top: 6px; }
+.voice-error { font: .8125rem/1.45 var(--ui-font); color: var(--danger); margin-top: 6px; }
 .voice-error a { text-decoration: underline; }
 .dictation-bar .voice-card { margin: 3px auto 10px; max-width: 480px; }
 @media (prefers-reduced-motion: reduce) {
@@ -97,6 +97,6 @@
 .ui .compose-dialog .voice-card { margin: 12px auto; }
 @media (prefers-reduced-motion: reduce) { .voice-words span { animation: none; } }
 
-.voice-setup { margin: 9px 0; padding: 12px; border-radius: 12px; background: var(--chip); color: var(--ink); font: 13px/1.45 var(--ui-font); overflow-wrap: anywhere; }
+.voice-setup { margin: 9px 0; padding: 12px; border-radius: 12px; background: var(--chip); color: var(--ink); font: .8125rem/1.45 var(--ui-font); overflow-wrap: anywhere; }
 .voice-setup p { margin: 4px 0; }
 .voice-setup button, .ui .voice-setup a { display: inline-block; cursor: pointer; margin: 5px 12px 0 0; font-weight: 500; text-decoration: underline; text-underline-offset: 3px; }

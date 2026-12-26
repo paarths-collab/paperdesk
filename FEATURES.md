@@ -101,7 +101,7 @@ Every way to read has its own switch and can be combined with the others.
 | Control over what AI may see | ✅ | Off, only what I select, the part I'm in, or the whole text; of a story you haven't finished only what you have read; single items can be kept away from AI altogether, also their quotes and titles in your notes. With words selected in a note, only those are sent. Summaries and notes that AI wrote say so. With AI off, a voice recording never leaves the device. AI never runs without being asked, except in libraries that already sorted new articles with AI: they keep doing so. |
 | Right-to-left texts and other languages | ✅ | Hindi and Arabic were tried. The app's own words are English. |
 | Works with the keyboard, a screen reader's names, large text, reduced motion | ✅ | Checked by tools and in Chromium; real screen readers and iPhones still need a person. |
-| The browser's own text-size setting | ⏭️ | Not yet: the app's buttons and lists don't grow with it. The browser's zoom works, and the text of an item has its own size in Paperdesk. |
+| The browser's own text-size setting | ✅ | Buttons, lists and menus grow with it, checked in Chromium at 20 and 24 px on a 360 px phone. The text of an item keeps its own size, set in Paperdesk. |
 
 ## Milestone 2 · Remember and act
 
@@ -148,7 +148,7 @@ All of it is built. 🟡 mostly means: tried only with stand-ins or made-up file
 |---|---|---|
 | Your own e-mail address for newsletters | 🟡 🔑 | Saved letters (`.eml`) need nothing; the address needs a mail service, see below. A new sender waits until you let them in. |
 | Feeds: Substack, Medium, blogs, news, arXiv | 🟡 | Under “Following”. Needs the server, no key. Nothing fills your library until you save it. |
-| Research papers from arXiv | 🟡 | By link or number. Formulas show as plain TeX for now. |
+| Research papers from arXiv | 🟡 | By link or number. Formulas are drawn. Speed reading still shows only a formula's letters, and papers saved before this keep their TeX. |
 | Zotero: papers and references | 🟡 | From RIS, BibTeX, CSL JSON and Zotero’s CSV, under “From another reader”. Papers come without their text: an open copy is tried when one is opened (arXiv, the DOI page), else you add the PDF. Tried with files made after these formats, not yet with real exports. |
 | Reading lists from Pocket, Instapaper, Raindrop, Omnivore, Readwise Reader, Goodreads, browser bookmarks | 🟡 | From the files these services give you. Links come without their text and get it when opened, or slowly in the background while the app is open. The last import can be undone. Tried with files made after their formats, not yet with real exports. |
 | Google Drive and Dropbox | 🟡 🔑 | The device’s own file window shows them when their app is installed, and share links to Dropbox files and Google Docs can be pasted. The “Choose from …” buttons need a free registration by the owner (DEPLOYMENT.md); they have only been tried against stand-ins. |

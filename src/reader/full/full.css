@@ -8,7 +8,7 @@
 .fw-where{flex:1;min-width:0;margin:0;display:flex;flex-direction:column}
 .fw-where > *{overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .fw-where b{font-weight:600}
-.fw-where span{color:var(--muted);font-size:13px}
+.fw-where span{color:var(--muted);font-size:.8125rem}
 .fw-line{flex:none;height:2px;background:var(--rule)}
 .fw-line i{display:block;height:100%;background:var(--accent);transform-origin:0 50%;transition:transform .2s}
 .is-rtl .fw-line i{transform-origin:100% 50%}
@@ -29,20 +29,20 @@
 .fw-bullet{flex:none;min-width:.9em;color:var(--muted)}
 .fw-piece.is-heading{font-weight:700;line-height:1.3;text-wrap:balance}
 .fw-piece.is-quote{font-style:italic;padding-inline-start:.8em;border-inline-start:3px solid var(--line)}
-.fw-piece.is-cite{font:normal max(16px,calc(var(--fw-size,var(--fs)) * .6))/1.5 var(--ui-font);color:var(--muted)}
+.fw-piece.is-cite{font:normal max(1rem,calc(var(--fw-size,var(--fs)) * .6))/1.5 var(--ui-font);color:var(--muted)}
 .fw-hl{color:inherit;background:var(--hl);border-radius:.12em;-webkit-box-decoration-break:clone;box-decoration-break:clone}
 .fw-hl.has-note{text-decoration:underline dotted;text-underline-offset:5px}
 ::highlight(full-now){background-color:rgba(110,150,210,.4);background-color:color-mix(in srgb,var(--accent) 34%,transparent)}
 .fw-copy img{display:inline-block;max-width:100%;height:auto;max-height:1.6em;vertical-align:middle;border-radius:4px}
 
 /* Pictures, tables and code, whole */
-.fw-piece:is(.is-picture,.is-table,.is-code){font:15px/1.45 var(--ui-font);letter-spacing:normal;word-spacing:normal}
+.fw-piece:is(.is-picture,.is-table,.is-code){font:.9375rem/1.45 var(--ui-font);letter-spacing:normal;word-spacing:normal}
 .fw-copy figure{margin:0}
 .is-picture .fw-copy img{display:block;margin:0 auto;max-height:58vh;max-height:58dvh;border-radius:8px}
 [data-mode="dark"] .fw-copy img{filter:brightness(.9)}
 [data-mode="eyesafe"] .fw-copy img{filter:sepia(.3) brightness(.94)}
-.fw-copy figcaption{margin-top:12px;font-size:16px;line-height:1.5;text-align:center}
-.is-table .fw-copy p{margin:0 0 14px;font-size:16px;font-weight:600;line-height:1.4;text-align:center}
+.fw-copy figcaption{margin-top:12px;font-size:1rem;line-height:1.5;text-align:center}
+.is-table .fw-copy p{margin:0 0 14px;font-size:1rem;font-weight:600;line-height:1.4;text-align:center}
 .fw-copy cite{font-style:normal}
 /* A shadow at the side where a wide table goes on. */
 .fw-wide{overflow-x:auto;overscroll-behavior:contain;touch-action:pan-x pan-y pinch-zoom;background:linear-gradient(90deg,var(--bg) 40%,transparent) 0 0/48px 100% no-repeat local,linear-gradient(270deg,var(--bg) 40%,transparent) 100% 0/48px 100% no-repeat local,linear-gradient(90deg,color-mix(in srgb,var(--ink) 14%,transparent),transparent) 0 0/12px 100% no-repeat,linear-gradient(270deg,color-mix(in srgb,var(--ink) 14%,transparent),transparent) 100% 0/12px 100% no-repeat}
@@ -50,7 +50,7 @@
 .fw-copy table{margin:0 auto;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .fw-copy :is(td,th){padding:9px 10px;border-bottom:1px solid var(--rule);text-align:start;vertical-align:top}
 .fw-copy th{font-weight:600}
-.fw-copy pre{margin:0;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.55 ui-monospace,monospace;background:var(--chrome);border-radius:10px}
+.fw-copy pre{margin:0;padding:14px;white-space:pre-wrap;overflow-wrap:anywhere;font:.9375rem/1.55 ui-monospace,monospace;background:var(--chrome);border-radius:10px}
 
 /* ── One sentence at a time ── */
 .fw-before{overflow:hidden;display:flex;flex-direction:column;justify-content:flex-end;padding-bottom:10px;-webkit-mask-image:linear-gradient(transparent,#000 90px);mask-image:linear-gradient(transparent,#000 90px)}
@@ -69,7 +69,7 @@
 :is(.is-whole,.is-end) .fw-room > *{margin:auto 0}
 
 .fw-foot{flex:none;position:relative;display:flex;flex-direction:column;align-items:center;gap:6px;padding:4px 12px 10px}
-.fw-hint{margin:0;min-height:21px;color:var(--muted);font-size:14px;line-height:1.5;text-align:center;text-wrap:balance}
+.fw-hint{margin:0;min-height:21px;color:var(--muted);font-size:.875rem;line-height:1.5;text-align:center;text-wrap:balance}
 .fw-acts{position:relative;display:flex;justify-content:center;gap:2px;min-height:48px;width:100%;max-width:560px}
 .fw-acts .rx-btn{flex:none;color:var(--ink);padding:0 14px}
 .fw-acts .rx-btn .i{color:var(--muted)}
@@ -89,7 +89,7 @@
 .fw-colours .fw-off .i{width:18px;height:18px;margin:0 2px}
 
 .fw-bar{display:flex;gap:4px;width:100%;max-width:600px}
-.fw-bar button{all:unset;box-sizing:border-box;cursor:pointer;flex:1 1 auto;min-width:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:64px;padding:0 2px;border-radius:16px;font:500 13px/1.2 var(--ui-font);white-space:nowrap;touch-action:manipulation}
+.fw-bar button{all:unset;box-sizing:border-box;cursor:pointer;flex:1 1 auto;min-width:58px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;min-height:64px;padding:0 2px;border-radius:16px;font:500 .8125rem/1.2 var(--ui-font);white-space:nowrap;touch-action:manipulation}
 /* Nothing before it. (Not really disabled: a button that is loses the keyboard's place.) */
 .fw-bar [aria-disabled="true"]{opacity:.35;cursor:default}
 /* The one to press most: always in the same corner, always as large. */
@@ -100,7 +100,7 @@
 .is-rtl .fw-bar{flex-direction:row-reverse}
 
 .fw-tempo{display:inline-flex;align-items:center;gap:4px}
-.fw-tempo button{all:unset;box-sizing:border-box;cursor:pointer;width:48px;height:48px;display:grid;place-items:center;border-radius:50%;font:400 26px/1 var(--ui-font)}
+.fw-tempo button{all:unset;box-sizing:border-box;cursor:pointer;width:48px;height:48px;display:grid;place-items:center;border-radius:50%;font:400 1.625rem/1 var(--ui-font)}
 .fw-tempo span{min-width:11em;text-align:center;color:var(--muted)}
 .fw-tempo b{color:var(--ink);font-weight:600;font-variant-numeric:tabular-nums}
 
@@ -108,7 +108,7 @@
 .fw-end{display:flex;flex-direction:column;align-items:center;gap:12px;padding:24px;outline:0;text-align:center}
 .fw-room > .fw-end{padding:0}
 :not(.fw-room) > .fw-end{flex:1;justify-content:center}
-.fw-end h2{margin:0 0 16px;font:600 26px/1.25 var(--read-font)}
+.fw-end h2{margin:0 0 16px;font:600 1.625rem/1.25 var(--read-font)}
 .fw-end .rx-btn{min-width:min(280px,100%);min-height:50px}
 .fw-done{margin:0;display:flex;align-items:center;gap:8px;min-height:50px;color:var(--muted)}
 .fw-done .i{color:var(--ok)}
@@ -129,7 +129,7 @@
 /* The sentence someone is in: a long one fades out where it goes on. */
 .fw-rapid .fw-room{padding:26px 0 30px;touch-action:pan-y pinch-zoom;-webkit-mask-image:linear-gradient(#000 calc(100% - 34px),transparent);mask-image:linear-gradient(#000 calc(100% - 34px),transparent)}
 .fw-rapid .is-end .fw-room{padding:14px 0;-webkit-mask-image:none;mask-image:none}
-.fw-rapid .fw-room .fw-piece{font-size:max(var(--fs),19px)}
+.fw-rapid .fw-room .fw-piece{font-size:max(var(--fs),1.1875rem)}
 .fw-rapid .fw-room .fw-copy{overflow-wrap:anywhere}
 .fw-rapid .rx-seg button{min-height:44px}
 /* A heading stands where the words come, a picture or a table has all the room. */
@@ -160,14 +160,14 @@
 }
 @media (hover:none){.fw .rx-btn.is-quiet:hover{background:none}}
 /* The note about very fast reading stays on one line, or has its two from the start. */
-@media (max-width:379px){.fw-rapid .fw-hint{font-size:13px}}
+@media (max-width:379px){.fw-rapid .fw-hint{font-size:.8125rem}}
 @media (max-width:350px){.fw-bar button{white-space:normal;text-align:center}.fw-rapid{--foot:235px}.fw-rapid .fw-hint{min-height:39px}}
 @media (min-width:640px){
   .fw{--offer:72px}
   .fw-rapid{--foot:223px}
   .rx-full.fw .rx-full-top{padding:8px 16px 8px 28px}
   .fw-foot{padding-bottom:22px;gap:8px}
-  .fw-bar button{flex-direction:row;gap:9px;min-height:52px;font-size:15px}
+  .fw-bar button{flex-direction:row;gap:9px;min-height:52px;font-size:.9375rem}
   .fw-bar .is-go{flex-basis:27%}
   .fw .fw-bar .i{width:20px;height:20px}
 }
@@ -186,3 +186,5 @@
 }
 @media (prefers-reduced-motion:reduce){.fw-in{animation:none}.fw-line i,.fw-rapid *{transition:none!important}}
 @media print{.fw{display:none!important}}
+/* A narrow screen with the browser’s text set large (rem in a media query follows that setting; at the usual 16 px this is under 304 px). */
+@media (max-width:19rem){.fw-bar{flex-wrap:wrap;justify-content:center}.fw-bar button{min-width:min-content}}

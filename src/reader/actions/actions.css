@@ -5,21 +5,21 @@
 .rx-body .ra-list li:first-child{padding-top:8px}
 .rx-body .ra-list li:last-child{border-bottom:0}
 .rx-body .ra-list p{margin:0;overflow-wrap:break-word}
-.rx-body .ra-words{font:400 17px/1.55 var(--read-font)}
-.rx-body .ra-do{font-weight:600;font-size:16px;line-height:1.4}
+.rx-body .ra-words{font:400 1.0625rem/1.55 var(--read-font)}
+.rx-body .ra-do{font-weight:600;font-size:1rem;line-height:1.4}
 .rx-body .ra-words + .ra-do{margin-top:8px}
-.rx-body .ra-why{margin-top:4px;color:var(--muted);font-size:14px}
+.rx-body .ra-why{margin-top:4px;color:var(--muted);font-size:.875rem}
 .rx-body .ra-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:10px}
-.rx-body .ra-often{width:auto;min-width:0;flex:0 1 auto;padding:8px 10px;font-size:15px}
-.rx-body .ra-show{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;display:inline-flex;align-items:center;margin-left:auto;padding:0 4px;color:var(--accent);font-weight:600;font-size:14px}
+.rx-body .ra-often{width:auto;min-width:0;flex:0 1 auto;padding:8px 10px;font-size:.9375rem}
+.rx-body .ra-show{all:unset;box-sizing:border-box;cursor:pointer;min-height:44px;display:inline-flex;align-items:center;margin-left:auto;padding:0 4px;color:var(--accent);font-weight:600;font-size:.875rem}
 .rx-body .ra-show:hover{text-decoration:underline;text-underline-offset:3px}
-.rx-body .ra-in{display:inline-flex;align-items:center;gap:6px;margin-right:auto;color:var(--ok);font-weight:600;font-size:14px}
+.rx-body .ra-in{display:inline-flex;align-items:center;gap:6px;margin-right:auto;color:var(--ok);font-weight:600;font-size:.875rem}
 .rx-body .ra-form{display:flex;flex-direction:column;gap:12px;margin-top:12px}
-.rx-body .ra-form label span{display:block;margin-bottom:4px;font-weight:600;font-size:14px;color:var(--muted)}
+.rx-body .ra-form label span{display:block;margin-bottom:4px;font-weight:600;font-size:.875rem;color:var(--muted)}
 .rx-body .ra-form label small{font-weight:400}
 .rx-body .ra-form textarea.rx-field{min-height:44px;field-sizing:content;max-height:30dvh}
 .rx-body .ra-form .ra-acts{margin-top:0}
-.rx-body .ra-hint{margin:-6px 0 0;color:var(--muted);font-size:14px}
+.rx-body .ra-hint{margin:-6px 0 0;color:var(--muted);font-size:.875rem}
 .rx-body .ra-none{margin:14px 0 0;color:var(--muted);text-wrap:balance}
 .rx-body .ra-ask{margin-top:14px}
 .rx-body .ra-ask .rx-btn{width:100%}

@@ -926,6 +926,43 @@ async function check() {
       await until(async () => assert.equal((await table(page, 'docs')).filter((d) => d.title === 'On reading slowly').length, 1));
       await context.close();
     });
+    await step('the browser’s larger text reaches the buttons and lists, and a small phone stays whole', async () => {
+      const { context, page, go, press } = await visit({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+      const size = () => page.getByRole('button', { name: 'Save & read' }).evaluate((b) => parseFloat(getComputedStyle(b).fontSize));
+      const paste = async () => { await go('#/add?tab=paste'); await page.getByRole('textbox').last().fill('A few words to read. '.repeat(30)); await press(/^(Preview|Clean|Continue)/); };
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Page.enable');
+      await paste();
+      const usual = await size();
+      await cdp.send('Page.setFontSizes', { fontSizes: { standard: 24, fixed: 24 } });
+      await page.reload();
+      await paste();
+      assert.ok(Math.abs((await size()) - usual * 1.5) < 0.5, `${usual} px became ${await size()} px`);
+      for (const hash of ['#/', '#/inbox', '#/settings', '#/notes']) {
+        await go(hash);
+        await page.waitForTimeout(300);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${hash} is wider than the window`);
+      }
+      await context.close();
+    });
+    await step('a formula in a saved page is drawn, and a highlight behind it stays on its words', async () => {
+      const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true });
+      const half = '<math><mfrac><mn>1</mn><mn>2</mn></mfrac></math>', words = 'Half of anything is a fair place to start, and there is no hurry about the rest. '.repeat(8);
+      await go('#/add?tab=file');
+      await page.locator('main input[type=file]').first().setInputFiles({ name: 'halves.html', mimeType: 'text/html', buffer: Buffer.from(`<html><head><title>Halves</title></head><body><article><h1>Halves</h1><p>Take ${half} of it, then rest a while.</p><p>${words}</p></article></body></html>`) });
+      await page.locator('.result').waitFor();
+      await press('Save & read');
+      await page.waitForURL(/#\/read\//);
+      await page.locator('.article-body math mfrac').waitFor();
+      const [top, under] = await page.evaluate(() => [...document.querySelectorAll('article mfrac > mn')].map((e) => e.getBoundingClientRect().top));
+      assert.ok(under > top + 5, `one number stands over the other: ${top} and ${under}`);
+      await select(page, 'then rest a while');
+      await press(/^Highlight Important/);
+      await until(async () => assert.equal((await table(page, 'highlights')).length, 1));
+      await page.reload();
+      await expectMark(page, 'kit-yellow', /^then rest a while$/);
+      await context.close();
+    });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
       const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/explore?ask=street', `#/explore?compare=${item}`, '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/map', '#/map?c=attention', '#/bring', '#/letters', '#/following', '#/books', '#/bring?page=lists', '#/recovery', '#/setup', `${read}?do=overview`, `${read}?do=podcast`, `${read}?beside=i%3A${item}`, `${read}?beside=n%3A`, read];

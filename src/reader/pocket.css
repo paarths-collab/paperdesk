@@ -19,7 +19,7 @@
 .rd-pocket{background:var(--bg);color:var(--ink);font-family:var(--ui-font);min-height:100vh;min-height:100dvh;padding-left:var(--pl,0px);padding-right:var(--pr,0px)}
 [data-panel="below"] .rd-pocket .page{padding-bottom:calc(var(--pb,0px) + 160px)}
 [data-panel="sheet"] .rd-pocket .page{padding-bottom:62vh}
-.rd-pocket .goal-ask{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:36px;margin:8px 0 0;padding:0 12px;border:1px solid var(--rule);border-radius:99px;font-size:14px;color:var(--ink)}
+.rd-pocket .goal-ask{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;min-height:36px;margin:8px 0 0;padding:0 12px;border:1px solid var(--rule);border-radius:99px;font-size:.875rem;color:var(--ink)}
 .rd-pocket .goal-ask .i{width:15px;height:15px;color:var(--accent)}
 .rd-pocket .goal-ask:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .rd-pocket .end .goal-ask{margin:12px auto 0;display:flex;width:max-content}
@@ -39,14 +39,14 @@
 .rd-pocket .top .progress{position:absolute;left:0;bottom:0;height:2px;background:var(--accent);width:0;transition:width .15s}
 
 .rd-pocket .page{max-width:var(--measure);margin:0 auto;padding:18px 24px 220px;box-sizing:content-box}
-.rd-pocket .kicker{margin:0 0 14px;font:600 13px/1 var(--ui-font);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
-.rd-pocket h1{margin:0 0 14px;font:600 clamp(28px,6vw,32px)/1.125 "Lora Variable",Georgia,serif;letter-spacing:-.015em;text-wrap:balance}
-.rd-pocket .meta{margin:0;font-size:15px;color:var(--muted)}
-.rd-pocket .preview-note{margin:12px 0 0;font-size:14px;color:var(--muted)}
-.rd-pocket .pocket-goal summary{margin-top:16px;font:500 14px/20px var(--ui-font);color:var(--muted);cursor:pointer}
-.rd-pocket .goal{all:unset;cursor:text;display:flex;gap:10px;align-items:flex-start;margin:22px 0 0;padding:12px 14px;border-radius:12px;background:var(--chrome);font-size:14px;line-height:1.4;width:100%;box-sizing:border-box}
+.rd-pocket .kicker{margin:0 0 14px;font:600 .8125rem/1 var(--ui-font);letter-spacing:.14em;text-transform:uppercase;color:var(--muted)}
+.rd-pocket h1{margin:0 0 14px;font:600 clamp(1.75rem,6vw,2rem)/1.125 "Lora Variable",Georgia,serif;letter-spacing:-.015em;text-wrap:balance}
+.rd-pocket .meta{margin:0;font-size:.9375rem;color:var(--muted)}
+.rd-pocket .preview-note{margin:12px 0 0;font-size:.875rem;color:var(--muted)}
+.rd-pocket .pocket-goal summary{margin-top:16px;font:500 .875rem/1.25rem var(--ui-font);color:var(--muted);cursor:pointer}
+.rd-pocket .goal{all:unset;cursor:text;display:flex;gap:10px;align-items:flex-start;margin:22px 0 0;padding:12px 14px;border-radius:12px;background:var(--chrome);font-size:.875rem;line-height:1.4;width:100%;box-sizing:border-box}
 .rd-pocket .goal .i{width:18px;height:18px;color:var(--accent);flex:none;margin-top:1px}
-.rd-pocket .goal b{display:block;font-size:11px;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:3px;font-weight:600}
+.rd-pocket .goal b{display:block;font-size:.6875rem;letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin-bottom:3px;font-weight:600}
 .rd-pocket .goal [contenteditable]{outline:none;display:block;min-width:4em}
 .rd-pocket .goal [contenteditable]:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:4px}
 .rd-pocket hr.rule{border:0;border-top:1px solid var(--rule);margin:26px 0 28px}
@@ -57,28 +57,28 @@
 .rd-pocket .article-body h2{margin:1.8em 0 .5em;font:700 1.05em/1.3 var(--read-font)}
 .rd-pocket .article-body blockquote{margin:1.4em 0;padding-block:.2em;padding-inline:1em 0;border-inline-start:3px solid var(--rule)}
 .rd-pocket .article-body blockquote p{margin:0 0 .3em;font-style:italic}
-.rd-pocket .article-body cite{font:normal 13px/1.4 var(--ui-font);color:var(--muted)}
+.rd-pocket .article-body cite{font:normal .8125rem/1.4 var(--ui-font);color:var(--muted)}
 .rd-pocket .article-body ul{padding-inline-start:1.2em;margin:0 0 1em}
 .rd-pocket .article-body li{margin-bottom:.45em}
 .rd-pocket .article-body li::marker{color:var(--muted)}
 .rd-pocket .pullquote{margin:1.6em 0;padding-block:0;padding-inline:1em 0;border-inline-start:3px solid var(--accent)}
 .rd-pocket .pullquote p{margin:0!important;font-size:1.15em;font-weight:600;line-height:1.4}
 .rd-pocket .table-figure{margin:1.6em 0;font-family:var(--ui-font);overflow-x:auto}
-.rd-pocket .table-figure figcaption{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:13px;color:var(--muted);margin-bottom:8px}
+.rd-pocket .table-figure figcaption{display:flex;justify-content:space-between;gap:10px;align-items:baseline;font-size:.8125rem;color:var(--muted);margin-bottom:8px}
 .rd-pocket .chart-btn{all:unset;cursor:pointer;color:var(--accent);font-weight:500;white-space:nowrap}
-.rd-pocket .table-figure table{width:100%;border-collapse:collapse;font-size:15px;font-variant-numeric:tabular-nums}
-.rd-pocket .table-figure th{font-size:12px;font-weight:600;color:var(--muted);text-align:end;padding:8px 6px;border-bottom:1px solid var(--rule)}
+.rd-pocket .table-figure table{width:100%;border-collapse:collapse;font-size:.9375rem;font-variant-numeric:tabular-nums}
+.rd-pocket .table-figure th{font-size:.75rem;font-weight:600;color:var(--muted);text-align:end;padding:8px 6px;border-bottom:1px solid var(--rule)}
 .rd-pocket .table-figure td{text-align:end;padding:9px 6px;border-bottom:1px solid var(--rule)}
 .rd-pocket .table-figure th:first-child,.rd-pocket .table-figure td:first-child{text-align:start;padding-inline-start:0}
-.rd-pocket .article-body table{max-width:100%;border-collapse:collapse;font:15px/1.4 var(--ui-font);font-variant-numeric:tabular-nums;display:block;overflow-x:auto}
+.rd-pocket .article-body table{max-width:100%;border-collapse:collapse;font:.9375rem/1.4 var(--ui-font);font-variant-numeric:tabular-nums;display:block;overflow-x:auto}
 .rd-pocket .article-body td,.rd-pocket .article-body th{padding:8px 6px;border-bottom:1px solid var(--rule);text-align:start}
 .rd-pocket .article-body img{display:block;max-width:100%;height:auto;margin:1.2em auto;border-radius:8px}
 .rd-pocket .article-body figure:not(.table-figure){margin:1.5em 0}
-.rd-pocket .article-body figure:not(.table-figure) figcaption{font:13px/1.45 var(--ui-font);color:var(--muted);text-align:center;margin-top:8px}
+.rd-pocket .article-body figure:not(.table-figure) figcaption{font:.8125rem/1.45 var(--ui-font);color:var(--muted);text-align:center;margin-top:8px}
 .rd-pocket .article-body a{color:var(--accent)}
 .rd-pocket .article-body h3{margin:1.5em 0 .4em;font:700 1em/1.3 var(--read-font)}
 .rd-pocket .article-body ol{padding-inline-start:1.4em;margin:0 0 1em}
-.rd-pocket .article-body pre{white-space:pre-wrap;font:14px/1.5 ui-monospace,monospace;background:var(--chrome);padding:12px;border-radius:8px}
+.rd-pocket .article-body pre{white-space:pre-wrap;font:.875rem/1.5 ui-monospace,monospace;background:var(--chrome);padding:12px;border-radius:8px}
 [data-mode="dark"] .rd-pocket .article-body img{filter:brightness(.9)}
 [data-mode="eyesafe"] .rd-pocket .article-body img{filter:sepia(.3) brightness(.94)}
 .rd-pocket [contenteditable][data-placeholder]:empty::before{content:attr(data-placeholder);color:var(--muted)}
@@ -86,9 +86,9 @@
 .rd-pocket .kit-reading{position:relative}
 .rd-pocket .kit-reading::before{content:"";position:absolute;inset-inline-start:-13px;top:.35em;bottom:.35em;width:2px;border-radius:2px;background:var(--accent)}
 
-.rd-pocket .end{margin-top:40px;padding-top:24px;border-top:1px solid var(--rule);text-align:center;color:var(--muted);font-size:14px}
+.rd-pocket .end{margin-top:40px;padding-top:24px;border-top:1px solid var(--rule);text-align:center;color:var(--muted);font-size:.875rem}
 .rd-pocket .end .done{all:unset;cursor:pointer;display:inline-flex;gap:8px;align-items:center;margin-top:14px;padding:12px 18px;border-radius:12px;background:var(--accent);color:var(--on-accent);font-weight:600}
-.rd-pocket .end .finished{display:flex;justify-content:center;align-items:center;gap:6px;margin:14px 0 0;color:var(--ink);font-weight:600;font-size:16px}
+.rd-pocket .end .finished{display:flex;justify-content:center;align-items:center;gap:6px;margin:14px 0 0;color:var(--ink);font-weight:600;font-size:1rem}
 .rd-pocket .end .undone{all:unset;cursor:pointer;display:block;width:max-content;margin:0 auto;padding:12px 10px;text-decoration:underline;text-underline-offset:3px}
 .rd-pocket .end .lib{display:block;width:max-content;margin:4px auto 0;padding:12px 16px;color:var(--muted)}
 
@@ -101,7 +101,7 @@
 .rd-pocket .p-help{flex:none;width:56px;height:56px;border-radius:50%;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);border:1px solid var(--rule);box-shadow:var(--lift-2)}
 .rd-pocket .tabbar .ibtn{position:relative}
 .rd-pocket .tabbar .badge:empty{display:none}
-.rd-pocket .tabbar .badge{position:absolute;top:2px;right:0;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--accent);color:var(--on-accent);font:600 10px/16px var(--ui-font);text-align:center}
+.rd-pocket .tabbar .badge{position:absolute;top:2px;right:0;min-width:16px;height:16px;padding:0 4px;border-radius:99px;background:var(--accent);color:var(--on-accent);font:600 .625rem/1rem var(--ui-font);text-align:center}
 
 /* Bottom sheets */
 /* A press beside the settings closes them. Nothing is dimmed, so a new colour or more contrast shows as it is. */
@@ -116,39 +116,41 @@
 .rd-pocket .sheet .handle{display:block;width:120px;height:44px;margin:0 auto;border:0;padding:0;background:none;cursor:pointer}
 .rd-pocket .sheet .handle::after{content:"";display:block;width:40px;height:5px;border-radius:9px;background:var(--rule);margin:0 auto}
 .rd-pocket .parts{display:flex;gap:6px;margin:0 22px;border-bottom:1px solid var(--rule)}
-.rd-pocket .parts button{all:unset;box-sizing:border-box;cursor:pointer;flex:1;min-height:44px;text-align:center;border-bottom:2px solid transparent;font-size:15px;font-weight:500;color:var(--muted)}
+.rd-pocket .parts button{all:unset;box-sizing:border-box;cursor:pointer;flex:1;min-height:44px;text-align:center;border-bottom:2px solid transparent;font-size:.9375rem;font-weight:500;color:var(--muted)}
 .rd-pocket .parts button[aria-current]{border-bottom-color:var(--accent);color:var(--accent);font-weight:600}
 .rd-pocket .pages{display:flex;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none;scroll-behavior:smooth;padding-bottom:12px}
 @media (prefers-reduced-motion:reduce){.rd-pocket .pages{scroll-behavior:auto}}
 .rd-pocket .pages::-webkit-scrollbar{display:none}
 .rd-pocket .spage{flex:0 0 100%;scroll-snap-align:start;padding:14px 22px 6px}
-.rd-pocket .srow{display:flex;align-items:center;justify-content:space-between;min-height:54px;font-size:16px}
+.rd-pocket .srow{display:flex;align-items:center;justify-content:space-between;min-height:54px;font-size:1rem}
 .rd-pocket .srow:has(.tone-cards){padding:12px 4px 12px 0}
-.rd-pocket .sheet .srow small{display:block;font-size:13px;color:var(--muted)}
+.rd-pocket .sheet .srow small{display:block;font-size:.8125rem;color:var(--muted)}
 .rd-pocket .sheet .wy-spacing > .hint{margin:0 0 8px}
 .rd-pocket .sheet .pill{height:44px}
-.rd-pocket .spage > .back{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:6px;min-height:44px;margin:0 0 6px -8px;padding:0 14px 0 6px;border-radius:12px;font-size:16px;font-weight:600}
+.rd-pocket .spage > .back{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:6px;min-height:44px;margin:0 0 6px -8px;padding:0 14px 0 6px;border-radius:12px;font-size:1rem;font-weight:600}
 .rd-pocket .spage > .back .i{width:20px;height:20px;color:var(--muted)}
 .rd-pocket .pill[data-opens]::after{content:"";flex:none;width:7px;height:7px;margin:0 -2px 0 2px;border:solid var(--muted);border-width:1.6px 1.6px 0 0;transform:rotate(45deg)}
-.rd-pocket .pill{all:unset;cursor:pointer;min-width:112px;height:40px;padding:0 14px;border:1px solid var(--line);border-radius:12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:15px;box-sizing:border-box}
+.rd-pocket .pill{all:unset;cursor:pointer;min-width:112px;height:40px;padding:0 14px;border:1px solid var(--line);border-radius:12px;display:inline-flex;align-items:center;justify-content:center;gap:6px;font-size:.9375rem;box-sizing:border-box}
 .rd-pocket .pill[aria-pressed="true"]{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent);font-weight:600}
 .rd-pocket .pair{display:flex;gap:10px}
 .rd-pocket .pair .pill{min-width:56px;width:92px}
 .rd-pocket .pair.tri{gap:6px}
-.rd-pocket .pair .val{display:grid;place-items:center;width:68px;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
-.rd-pocket .pair.tri .pill{width:68px;min-width:0;padding:0 8px;font-size:14px}
+.rd-pocket .pair .val{display:grid;place-items:center;width:68px;font-size:.9375rem;font-weight:600;font-variant-numeric:tabular-nums}
+.rd-pocket .pair.tri .pill{width:68px;min-width:0;padding:0 8px;font-size:.875rem}
 .rd-pocket .modes{display:grid;grid-template-columns:repeat(4,1fr);gap:8px;padding:8px 0 4px}
-.rd-pocket .modes button{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;border:1px solid var(--line);border-radius:12px;font-size:13px;color:var(--muted)}
+.rd-pocket .modes button{all:unset;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 4px;border:1px solid var(--line);border-radius:12px;font-size:.8125rem;color:var(--muted)}
 .rd-pocket .modes button[aria-pressed="true"]{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent);font-weight:600}
 .rd-pocket .modes .i{width:20px;height:20px}
-.rd-pocket .hint{margin:6px 0 2px;font-size:13px;color:var(--muted);min-height:1.3em}
+.rd-pocket .hint{margin:6px 0 2px;font-size:.8125rem;color:var(--muted);min-height:1.3em}
 .rd-pocket input[type=range]{width:160px;accent-color:var(--accent)}
 
 [data-focus="on"] .rd-pocket .dock .bars,[data-focus="on"] .rd-pocket .top{display:none}
 /* Focus mode (F key) always shows a way out; Esc works too */
-.rd-pocket .focus-exit{all:unset;cursor:pointer;position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));z-index:45;display:none;align-items:center;gap:6px;height:44px;padding:0 16px;border:1px solid var(--rule);border-radius:99px;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 6px 24px rgba(0,0,0,.12);color:var(--ink);font:600 14px/1 var(--ui-font)}
+.rd-pocket .focus-exit{all:unset;cursor:pointer;position:fixed;top:calc(10px + env(safe-area-inset-top,0px));right:calc(12px + env(safe-area-inset-right,0px));z-index:45;display:none;align-items:center;gap:6px;height:44px;padding:0 16px;border:1px solid var(--rule);border-radius:99px;background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 6px 24px rgba(0,0,0,.12);color:var(--ink);font:600 .875rem/1 var(--ui-font)}
 .rd-pocket .focus-exit .i{width:16px;height:16px}
 .rd-pocket .focus-exit:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 [data-focus="on"] .rd-pocket .focus-exit{display:inline-flex}
 /* The message that focus mode is on comes below the way out, not over it. */
 :root[data-look="pocket"][data-focus="on"] .kit-toast{top:calc(66px + env(safe-area-inset-top,0px))}
+/* A narrow screen with the browser’s text set large (rem in a media query follows that setting; at the usual 16 px this is under 304 px). */
+@media (max-width:19rem){.rd-pocket .srow{flex-wrap:wrap}.rd-pocket .pair.tri .pill{width:auto;min-width:44px}}

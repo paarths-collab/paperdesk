@@ -29,7 +29,7 @@
 .ui .wy-fonts{max-width:680px}
 .ui .wy-fonts p{margin:14px 0 8px}
 @media (min-width:640px){.ui .wy-fonts .wy-names{grid-template-columns:repeat(4,1fr)}.ui .wy-fonts .wy-names.is-easy{grid-template-columns:repeat(3,1fr)}}
-.ui .wy-changed{margin-left:8px;color:var(--accent);font-size:12.5px}
+.ui .wy-changed{margin-left:8px;color:var(--accent);font-size:.78125rem}
 .ui .wy-does{display:flex;flex-wrap:wrap;gap:8px}
 .ui .wy-set form{grid-column:1/-1;flex-direction:row;flex-wrap:wrap;align-items:center;max-width:680px}
 .ui .wy-set form input{flex:1 1 200px;min-width:0}

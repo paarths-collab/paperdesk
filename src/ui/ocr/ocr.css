@@ -26,4 +26,4 @@
 .ui .ocr-title{display:flex;flex-direction:column;gap:4px;margin:10px 0}
 .ui .ocr-title input{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit}
 .ui .ocr-photos .rx-seg{margin-bottom:12px}
-.ui .ocr-tip{font-size:14px;margin-top:14px}
+.ui .ocr-tip{font-size:.875rem;margin-top:14px}

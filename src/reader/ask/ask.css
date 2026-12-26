@@ -6,17 +6,17 @@
 .rp-chats summary::-webkit-details-marker{display:none}
 .rp-chats ul{list-style:none;margin:4px 0 0;padding:0 0 0 10px}
 .rp-chats li{display:flex;align-items:center;gap:4px;border-bottom:1px solid var(--rule)}
-.rp .rp-chats .rp-chat-open{flex:1;min-width:0;display:block;min-height:44px;padding:6px 0;border:0;background:none;color:var(--ink);font:14px/1.35 var(--ui-font);text-align:start;cursor:pointer}
+.rp .rp-chats .rp-chat-open{flex:1;min-width:0;display:block;min-height:44px;padding:6px 0;border:0;background:none;color:var(--ink);font:.875rem/1.35 var(--ui-font);text-align:start;cursor:pointer}
 .rp-chat-open span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
 .rp-chat-open small{display:block;color:var(--muted)}
 .rp .rp-chats .rp-chat-open[aria-current] span{font-weight:600}
 .rp .rp-chats .rp-chat-open:focus-visible,.rp-chats summary:focus-visible{outline:2px solid var(--accent);outline-offset:1px}
 .rp .rp-chip{text-align:start;line-height:1.3;padding-block:4px}
 .rp-starters{margin:0 0 16px}
-.rp-ask .rx-row{min-height:44px;padding-block:4px;font-size:14px}
+.rp-ask .rx-row{min-height:44px;padding-block:4px;font-size:.875rem}
 .rp-ask .cite-from,.rp-ask .rp-save{scroll-margin-bottom:var(--composer,0px)}
 .rp-save{flex-basis:100%;margin:4px 0 0 10px}
-.rp-save label{display:block;font-size:13px;color:var(--muted)}
+.rp-save label{display:block;font-size:.8125rem;color:var(--muted)}
 .rp-save .rp-input{margin:4px 0 6px}
 .rp-save .rp-check{display:flex;align-items:center;gap:8px;min-height:44px;color:var(--ink)}
 .rp-save-full{flex-basis:100%;margin:4px 0 0 10px}
