@@ -6,6 +6,7 @@ import type { Place } from "../../lib/search";
 import type { ReadingModes } from "../../lib/types";
 import { prefs } from "../../ui/prefs";
 import { useCommand, useReader } from "../reader";
+import { unitsOf } from "../units";
 import { Bold } from "./Bold";
 import { pointedAt } from "./eyes";
 import { Finger } from "./Finger";
@@ -61,7 +62,12 @@ export function Modes() {
   useCommand("mark", (arg) => mark(r, arg, wanted && unit ? { place: unit, whole: on } : null));
 
   const say = (what: string, now: boolean, are = "is") => r.toast(`${what} ${are} ${now ? "on" : "off"}`);
-  useCommand("guide", () => { set({ guide: on ? "off" : lastKind() }); say("Dynamic highlighting", !on); });
+  useCommand("guide", () => {
+    // Only code, tables or pictures: saying it is on would leave someone looking for a mark that never comes.
+    if (!on && api && !unitsOf(api).blocks.some((b) => !b.heading)) return r.toast("There’s nothing here to mark sentence by sentence");
+    set({ guide: on ? "off" : lastKind() });
+    say("Dynamic highlighting", !on);
+  });
   useCommand("spotlight", () => { set({ spotlight: !m.spotlight }); say("Spotlight", !m.spotlight); });
   useCommand("bionic", () => { set({ bionic: !m.bionic }); say("Bold beginnings", !m.bionic, "are"); });
   useCommand("ruler", () => { set({ ruler: !m.ruler }); say("Reading ruler", !m.ruler); });

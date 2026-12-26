@@ -60,6 +60,15 @@ describe("the switches", () => {
     await s.run("guide");
     expect(s.r.settings.modes.guide).toBe("phrase");
   });
+  it("say so when there is nothing to mark, and mark the terms of a list of them", async () => {
+    await show({}, { html: "<h2>Commands</h2><pre>ls -la</pre>" });
+    await s.run("guide");
+    expect([s.r.settings.modes.guide, says()]).toEqual(["off", "There’s nothing here to mark sentence by sentence"]);
+    await s.close();
+    await show({}, { html: "<dl><dt>Attention</dt><dd>What the eyes rest on.</dd></dl>" });
+    await s.run("guide");
+    expect(guide()).toEqual(["Attention"]);
+  });
   it("work together, and each leaves the others as they are", async () => {
     await show({ wpm: 300 });
     for (const id of ["guide", "spotlight", "bionic", "ruler", "finger"] as const) await s.run(id);
