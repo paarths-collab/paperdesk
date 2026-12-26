@@ -6,6 +6,8 @@ import { BASE_COLLECTIONS, type Collection } from "./syncProtocol";
 import type { SyncTable } from "./db";
 import { HISTORY_MAX, LOG_MAX } from "./studyRows";
 import { obj } from "./values";
+import { MADE } from "./bring/ids";
+import { joinBrought, isBrought } from "./bring/match";
 import type { Position } from "./types";
 
 /** Tables of small study rows, where the later change counts when both sides changed the same thing. */
@@ -93,6 +95,8 @@ const stack = (a: string, b: string) => (a.includes(b) ? a : b.includes(a) ? b :
 
 /** Lists and words that both sides add to. Undefined for a field where one side has to win. */
 function both(table: Collection, field: string, mine: unknown, theirs: unknown, known: boolean): { value: unknown } | undefined {
+  // What was brought in on two devices: neither side's marks are forgotten.
+  if (table === "kept" && field === "data" && isBrought(mine) && isBrought(theirs)) return { value: joinBrought(theirs, mine) };
   if (field === "userSet") return { value: { ...obj(theirs), ...obj(mine) } };
   if (field === "history") return { value: union<{ at: number }>(mine, theirs, (h) => h.at).sort((a, b) => a.at - b.at).slice(-HISTORY_MAX) };
   if (field === "log") return { value: union<number>(mine, theirs).sort((a, b) => a - b).slice(-LOG_MAX) };
@@ -144,7 +148,8 @@ export function joinRows<T extends { updatedAt: number }>(table: Collection, min
     if (field === "noAi") { out.noAi = !!a.noAi || !!b.noAi; continue; }
     // Both answered the card: the later answer says when it comes back.
     if (field === "last") { if (Number(a.last) > Number(b.last)) take(keys, a); continue; }
-    const joined = both(table, field, a[field], b[field], !!base);
+    // A highlight brought in on two devices was made apart under one id: a note written on either side stays.
+    const joined = both(table, field, a[field], b[field], !!base || (table === "highlights" && String(a.id).startsWith(MADE)));
     if (joined) { out[field] = joined.value; continue; }
     if (later === "mine") take(keys, a);
     if (!WORKED_OUT.has(field) && table !== "sessions") dropped.push(...differs);
