@@ -10,7 +10,7 @@ import { keep } from "../study";
 import type { Doc, Highlight } from "../types";
 import { inOrder } from "./book";
 import { alike, bookKey, sameBook, type Stored } from "./match";
-import { moveHighlight, MOVE_TABLES, spotAt, spotIn } from "./move";
+import { moveHighlights, MOVE_TABLES, spotAt, spotsIn, type Spot } from "./move";
 import { BRING, broughtOf, keysOf, type Brought } from "./save";
 import { same } from "./text";
 
@@ -125,14 +125,29 @@ function breaksOf(body: HTMLElement): Set<number> {
   return out;
 }
 
+/** Of the items these highlights are in, those that are in Trash or not there at all. */
+async function gone(rows: Iterable<Highlight>): Promise<Set<string>> {
+  const ids = [...new Set(Array.from(rows, (h) => h.docId))];
+  const docs = await db().docs.bulkGet(ids);
+  return new Set(ids.filter((_, i) => docs[i]?.deleted !== false));
+}
+
+/** The words of an item's page. Call inside a transaction over MOVE_TABLES. */
+async function pageText(d: ReturnType<typeof db>, docId: string): Promise<string> {
+  const row = await d.docs.get(docId);
+  return row ? bodyText((await wholeDoc(d, row)).html) : "";
+}
+
 /** Finds each quote in the book and moves its highlight there. Those not found stay in the highlights item. */
 export async function putIntoBook(docId: string, bookId: string, onProgress?: (p: Progress) => void): Promise<Placed> {
   const record = await broughtOf(docId), book = await getDoc(bookId);
   if (!record || !book) throw new Error("That book isn’t in your library any more.");
   const rows = new Map((await db().highlights.bulkGet(record.marks.flatMap((m) => (m.hl ? [m.hl] : [])))).flatMap((h) => (h && !h.deleted ? [[h.id, h] as const] : [])));
   const marks = inOrder(record.marks).filter((m) => m.hl && m.text);
-  // Only highlights the person still has in the list go across; those in the book already show where one is.
-  const waiting = marks.filter((m) => rows.get(m.hl!)?.docId === docId);
+  // Highlights the person still has in the list go across, and those whose book is in Trash by now. Those in a book
+  // already show where one is.
+  const away = await gone(rows.values());
+  const waiting = marks.filter((m) => { const h = rows.get(m.hl!); return !!h && (h.docId === docId || away.has(h.docId)); });
   const page = parsed(book.html), text = page.textContent ?? "";
   const body: Body = { folded: fold(text), breaks: breaksOf(page) };
   const work = startWork(onProgress);
@@ -150,16 +165,22 @@ export async function putIntoBook(docId: string, bookId: string, onProgress?: (p
   for (const [m, spot] of place(marks, rough, at)) found.set(m, spot);
 
   const there = (await db().highlights.where("docId").equals(bookId).toArray()).filter((h) => !h.deleted);
-  const ids: string[] = [];
+  const moves: [Highlight, Spot][] = [], back: Highlight[] = [];
+  for (const m of waiting) {
+    const h = rows.get(m.hl!)!, spot = found.get(m);
+    // A passage that is marked there already is left alone.
+    if (spot && !there.some((t) => t.start < spot[1] && spot[0] < t.end)) {
+      moves.push([h, spotAt(text, spot[0], spot[1], m.chapter)]);
+      there.push({ ...h, start: spot[0], end: spot[1] });
+    } else if (h.docId !== docId) back.push(h);
+  }
+  const ids = moves.map(([h]) => h.id);
   await write((d) => d.transaction("rw", MOVE_TABLES(d), async () => {
-    for (const m of waiting) {
-      const spot = found.get(m);
-      // A passage that is marked there already is left alone.
-      if (!spot || there.some((h) => h.start < spot[1] && spot[0] < h.end)) continue;
-      const row = await moveHighlight(d, rows.get(m.hl!)!, bookId, spotAt(text, spot[0], spot[1], m.chapter));
-      there.push(row);
-      ids.push(row.id);
-    }
+    await moveHighlights(d, moves, bookId);
+    // Not found in this book, and the one they were in is in Trash: back to the list, where they can be seen.
+    if (!back.length) return;
+    const spot = spotsIn(await pageText(d, docId), record.marks, record.source);
+    await moveHighlights(d, back.map((h) => [h, spot(h.id)]), docId);
   }));
   if (ids.length) await keep(docId, BRING, "", { ...record, into: { docId: bookId, marks: [...new Set([...(record.into?.marks ?? []), ...ids])] } } satisfies Brought);
   return { found: ids.length, of: waiting.length, ids };
@@ -181,14 +202,26 @@ async function outThere(docId: string, record: Brought): Promise<{ moved: Highli
   return { moved, copies, rest: rest - copies.length };
 }
 
-/** Where this list's highlights are in a book just now, how many, and how many are only in the list. */
-export async function inBook(docId: string): Promise<{ book: Doc; n: number; rest: number } | null> {
+export interface InBook {
+  /** A book they are in, when one is still in the library. */
+  book?: Doc;
+  /** How many are in a book, and how many of those in one that is in Trash. */
+  n: number;
+  away: number;
+  /** How many are only in the list. */
+  rest: number;
+}
+
+/** Where this list's highlights are just now. */
+export async function inBook(docId: string): Promise<InBook | null> {
   const record = await broughtOf(docId);
   if (!record) return null;
   const { moved, copies, rest } = await outThere(docId, record);
-  const first = moved[0] ?? copies[0];
-  const book = first && (await getDoc(first.docId));
-  return book ? { book, n: moved.length + copies.length, rest } : null;
+  const out = [...moved, ...copies];
+  if (!out.length) return null;
+  const away = await gone(out);
+  const here = out.find((h) => !away.has(h.docId));
+  return { book: here && (await getDoc(here.docId)), n: out.length, away: out.filter((h) => away.has(h.docId)).length, rest };
 }
 
 /** Takes them out of the book again: the moved ones go back to the list, old copies are removed. */
@@ -197,9 +230,8 @@ export async function takeOutOfBook(docId: string): Promise<void> {
   if (!record) return;
   const { moved, copies } = await outThere(docId, record);
   await write((d) => d.transaction("rw", MOVE_TABLES(d), async () => {
-    const row = await d.docs.get(docId);
-    const text = row ? bodyText((await wholeDoc(d, row)).html) : "";
-    for (const h of moved) await moveHighlight(d, h, docId, spotIn(text, record.marks, record.source, h.id));
+    const spot = spotsIn(await pageText(d, docId), record.marks, record.source);
+    await moveHighlights(d, moved.map((h) => [h, spot(h.id)]), docId);
     for (const h of copies) {
       await d.highlights.put({ ...h, deleted: true, updatedAt: stamp(h.updatedAt) });
       await queue(d, "highlights", h.id);

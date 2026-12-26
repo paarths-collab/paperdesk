@@ -270,9 +270,9 @@ describe("colour, date and tags", () => {
 });
 
 describe("putting highlights into the book itself", () => {
-  const own = () => saveDoc({
+  const own = (over: Partial<Parameters<typeof saveDoc>[0]> = {}) => saveDoc({
     kind: "book", title: "Emma: A Novel", author: "Jane Austen", siteName: "", url: "", sourceKey: "file:emma", words: 100, leadImage: "", published: "", summary: "", genre: "Fiction", tags: [], userSet: {}, previewOnly: false, extractor: "epub",
-    html: `<h2>Chapter 1</h2><p>Emma Woodhouse, handsome, clever, and <em>rich</em>, with a comfortable home.</p><p>Filler.</p><p>“${SECOND}”</p>`, text: "x",
+    html: `<h2>Chapter 1</h2><p>Emma Woodhouse, handsome, clever, and <em>rich</em>, with a comfortable home.</p><p>Filler.</p><p>“${SECOND}”</p>`, text: "x", ...over,
   });
 
   it("finds each quote in the book, keeps the rest, and can take them out again", async () => {
@@ -290,6 +290,29 @@ describe("putting highlights into the book itself", () => {
     await anchored(id);
     expect(await listHighlights(book.id)).toEqual([]);
     expect((await putIntoBook(id, book.id)).found).toBe(2);
+  });
+
+  it("still has them when the book is removed: back to the list, or into a better copy", async () => {
+    const { docIds: [id] } = await bring(entry(10, FIRST) + entry(30, SECOND));
+    const first = await own();
+    await putIntoBook(id, first.id);
+    await removeDoc(first.id);
+    expect(await inBook(id)).toMatchObject({ n: 2, away: 2, book: undefined });
+    await takeOutOfBook(id);
+    expect(await listHighlights(id)).toHaveLength(2);
+    await anchored(id);
+
+    await restoreFromTrash("docs", first.id);
+    await putIntoBook(id, first.id);
+    await removeDoc(first.id);
+    // A copy that only has one of the two: that one goes there, the other comes back to the list.
+    const second = await own({ sourceKey: "file:emma2", html: `<p>${SECOND}</p>` });
+    expect(await putIntoBook(id, second.id)).toMatchObject({ found: 1, of: 2 });
+    expect((await listHighlights(second.id)).map((h) => h.text)).toEqual([SECOND.slice(0, -1)]); // the words, without the full stop
+    expect((await listHighlights(id)).map((h) => h.text)).toEqual([FIRST]);
+    expect(await inBook(id)).toMatchObject({ n: 1, away: 0, rest: 1, book: { id: second.id } });
+    await anchored(id);
+    await anchored(second.id);
   });
 });
 

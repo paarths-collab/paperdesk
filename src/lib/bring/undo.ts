@@ -7,7 +7,7 @@ import { allTasks, keep, listCards, removeCard } from "../study";
 import type { Card, Doc, Highlight } from "../types";
 import { renderBook } from "./book";
 import type { Stored } from "./match";
-import { moveHighlight, MOVE_TABLES, spotIn } from "./move";
+import { moveHighlights, MOVE_TABLES, spotsIn } from "./move";
 import { PAGE_TABLES, rewritePage } from "./page";
 import { BRING, broughtOf, lastImport, summaryOf, UNDO, WENT, type Brought, type UndoStep, type Wrote } from "./save";
 import { same } from "./text";
@@ -56,40 +56,48 @@ async function undoStep(step: UndoStep, mine: Set<string>, out: Undone): Promise
   const [cards, tasks, quoted, record] = [await listCards(), await allTasks(), await quotedHighlightIds(), await broughtOf(step.docId)];
   const wrote = written(step, record), changed = changedBefore(step, record);
   const then = step.before?.record;
-  const gone: string[] = [];
+  const gone = new Set<string>();
   let kept: Stored[] = [], remove = false, inTrash = false;
 
   await write((d) => d.transaction("rw", [...new Set([...PAGE_TABLES(d), ...MOVE_TABLES(d), d.kept, d.notes])], async () => {
     const row = await d.docs.get(step.docId);
     const rows = (await d.highlights.bulkGet(step.added)).filter((h): h is Highlight => !!h && !h.deleted);
-    const earlier = new Set((then?.marks ?? []).map((m) => m.hl));
-    const own = (await d.highlights.where("docId").equals(step.docId).toArray()).filter((h) => !h.deleted && !step.added.includes(h.id) && !earlier.has(h.id));
+    const earlier = new Set((then?.marks ?? []).map((m) => m.hl)), added = new Set(step.added);
+    const own = (await d.highlights.where("docId").equals(step.docId).toArray()).filter((h) => !h.deleted && !added.has(h.id) && !earlier.has(h.id));
+    const made = new Map<string, Card[]>(), acted = new Set(tasks.map((t) => t.highlightId));
+    for (const c of cards) { const l = made.get(c.highlightId); if (l) l.push(c); else made.set(c.highlightId, [c]); }
     const stays = new Set(rows.filter((h) => {
       const here = h.docId === step.docId;
-      const hanging = cards.filter((c) => c.highlightId === h.id);
-      return changedSince(h, wrote[h.id], here) || quoted.has(h.id) || tasks.some((t) => t.highlightId === h.id)
+      const hanging = made.get(h.id) ?? [];
+      return changedSince(h, wrote[h.id], here) || quoted.has(h.id) || acted.has(h.id)
         || hanging.some((c) => !mine.has(c.id) || !untouched(c))
         // A highlight of the person's own on the same words hangs on them.
         || (here && own.some((o) => o.start < h.end && h.start < o.end));
     }).map((h) => h.id));
     out.highlights += stays.size;
     const goes = rows.filter((h) => !stays.has(h.id));
-    gone.push(...goes.map((h) => h.id));
+    for (const h of goes) gone.add(h.id);
     kept = (record?.marks ?? []).filter((m) => m.hl && stays.has(m.hl) && !earlier.has(m.hl));
     inTrash = !!row?.deleted;
 
     // A new item goes to Trash whole when nothing of the person's is on it. One brought back from Trash goes back.
-    const added = !step.before && !!row && !row.deleted && (stays.size > 0 || own.length > 0 || !!row.tags?.length
+    const stayed = !step.before && !!row && !row.deleted && (stays.size > 0 || own.length > 0 || !!row.tags?.length
       || (await d.notes.where("docId").equals(step.docId).toArray()).some((n) => !n.deleted)
-      || cards.some((c) => c.docId === step.docId && !gone.includes(c.highlightId))
+      || cards.some((c) => c.docId === step.docId && !gone.has(c.highlightId))
       || tasks.some((t) => t.docId === step.docId)
       || (await d.bookmarks.where("docId").equals(step.docId).toArray()).some((b) => !b.deleted));
-    if (added) out.items.push(row!.title);
-    remove = !added && (!step.before || step.before.removed);
+    if (stayed) out.items.push(row!.title);
+    remove = !stayed && (!step.before || step.before.removed);
 
     // Taken out of the text first, so that the item in Trash is as it was, and comes back whole.
+    const inABook = remove && record ? goes.filter((h) => h.docId !== step.docId) : [];
+    const moved = new Map<string, Highlight>();
+    if (inABook.length) {
+      const spot = spotsIn(await wholeText(d, step.docId), record!.marks, record!.source);
+      for (const h of await moveHighlights(d, inABook.map((h) => [h, spot(h.id)]), step.docId)) moved.set(h.id, h);
+    }
     for (const h of goes) {
-      const back = remove && record && h.docId !== step.docId ? await moveHighlight(d, h, step.docId, spotIn(await wholeText(d, step.docId), record.marks, record.source, h.id)) : h;
+      const back = moved.get(h.id) ?? h;
       // What was part of the item before it was removed, or is all of a new one, comes back with it.
       await d.highlights.put({ ...back, deleted: true, updatedAt: stamp(back.updatedAt), ...(remove && (!step.before || earlier.has(h.id)) ? { [WENT]: true } : {}) });
       await queue(d, "highlights", h.id);
@@ -130,7 +138,7 @@ async function undoStep(step: UndoStep, mine: Set<string>, out: Undone): Promise
   }
   // Writing on a page takes it out of Trash: what was there, or is to go there, goes (back).
   if (remove || inTrash) await removeDoc(step.docId);
-  for (const c of cards) if (mine.has(c.id) && gone.includes(c.highlightId)) await removeCard(c.id);
+  for (const c of cards) if (mine.has(c.id) && gone.has(c.highlightId)) await removeCard(c.id);
 }
 
 const wholeText = async (d: ReturnType<typeof db>, docId: string): Promise<string> => {
