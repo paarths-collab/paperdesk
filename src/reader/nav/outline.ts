@@ -34,18 +34,18 @@ export function toEntries(found: Found[], length: number): Entry[] {
   return list;
 }
 
-const made = new WeakMap<KitApi, { text: string; entries: Entry[] }>();
+const made = new WeakMap<KitApi, { text: string; sections: unknown; entries: Entry[] }>();
 /** The contents of the item on screen (listed again only when its text changed). */
 export function outlineOf(api: KitApi): Entry[] {
-  const text = api.text(), old = made.get(api);
-  if (old && old.text === text) return old.entries;
-  const sections = api.sections(), found: Found[] = sections.map((s) => ({ title: s.title, level: 1, start: s.start, el: s.el }));
+  const text = api.text(), sections = api.sections(), old = made.get(api);
+  if (old && old.text === text && old.sections === sections) return old.entries;
+  const found: Found[] = sections.map((s) => ({ title: s.title, level: 1, start: s.start, el: s.el }));
   // The sections are the h2s, or the h3s in a text that has only those.
   if (sections.some((s) => s.el?.tagName === "H2")) {
     for (const el of api.root.querySelectorAll<HTMLElement>("h3")) found.push({ title: el.textContent || "", level: 2, start: api.offsetOf(el, 0), el });
   }
   const entries = toEntries(found, text.length);
-  made.set(api, { text, entries });
+  made.set(api, { text, sections, entries });
   return entries;
 }
 

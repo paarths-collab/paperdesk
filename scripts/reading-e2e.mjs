@@ -299,6 +299,17 @@ async function check() {
       await until(async () => assert.equal((await table(page, 'tasks'))[0]?.done, true));
       assert.match(await page.locator('a.act-from').first().getAttribute('href'), new RegExp(`#/read/${item}\\?h=`));
     });
+    await step('it says what it is about before reading, and its main points after, without AI', async () => {
+      await go(`#/read/${item}?do=overview`);
+      const before = page.getByRole('dialog', { name: 'What is this about?' });
+      await before.getByRole('heading', { name: 'How it begins' }).waitFor();
+      await press(/^(Start|Continue) reading$/, before);
+      await page.keyboard.press('p');
+      const after = page.getByRole('dialog', { name: 'Main points' });
+      await press('Everything so far', after);
+      await page.getByRole('dialog', { name: 'The story so far' }).waitFor();
+      await page.keyboard.press('Escape');
+    });
     await step('a book of 250,000 words doesn’t hold up a slow phone', async () => {
       const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true });
       await (await context.newCDPSession(page)).send('Emulation.setCPUThrottlingRate', { rate: 4 });
@@ -348,8 +359,8 @@ async function check() {
     });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
-      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/recovery', '#/setup', read];
-      const over = { w: 'Ways to read', r: 'Reading help', c: 'Contents', t: 'Reading settings', o: 'One sentence at a time', q: 'Quick check', '?': 'Keyboard shortcuts', '\\': 'Side panel', l: 'Listening' };
+      const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/recovery', '#/setup', `${read}?do=overview`, read];
+      const over = { w: 'Ways to read', r: 'Reading help', c: 'Contents', t: 'Reading settings', o: 'One sentence at a time', q: 'Quick check', p: 'Main points', '?': 'Keyboard shortcuts', '\\': 'Side panel', l: 'Listening' };
       const wrong = new Map();
       let looked = 0;
       const look = async (page, name) => { looked++; for (const fault of await faults(page)) wrong.set(fault, [...(wrong.get(fault) ?? []), name]); };

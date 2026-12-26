@@ -1,0 +1,40 @@
+/* Main points, the overview and the made contents list. Sheets and buttons come from sheet.css and rescue.css. */
+.dg .dg-choice{margin:0 0 14px}
+.rx-sheet.dg:has(.dg-choice.is-changed){animation:none}
+.rx-sheet.dg :is(.dg-summary,.dg-say,.dg-lines,.dg-terms,.dg-parts){font-family:var(--read-font);font-size:var(--say);line-height:var(--lh,1.6);letter-spacing:var(--letter,normal);word-spacing:var(--word,normal);overflow-wrap:break-word}
+.dg :is(.dg-summary,.dg-say){margin:0 0 12px}
+.dg :is(.dg-summary,.dg-say,.dg-lines li,.dg-words span){unicode-bidi:plaintext}
+.dg-lines{margin:0 0 12px;padding-inline-start:1.1em}
+.dg-lines li{margin:0 0 .5em}
+.dg-terms{margin:12px 0}
+.dg-terms div{margin:0 0 .5em}
+.dg-terms dt{display:inline;font-weight:700}
+.dg-terms dt::after{content:": "}
+.dg-terms dd{display:inline;margin:0}
+.dg-words{display:flex;flex-wrap:wrap;gap:6px;margin:0}
+.dg-words span{padding:3px 11px;border-radius:99px;background:var(--chip);font-size:14.5px}
+.dg-parts{margin:0;padding:0;list-style:none}
+.dg-parts li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:5px 0}
+.dg-parts li + li{border-top:1px solid var(--rule)}
+.dg-parts span{min-width:0}
+.dg-parts small{flex:none;color:var(--muted);font:14px/1.4 var(--ui-font);white-space:nowrap}
+.dg-aim{margin:14px 0 4px;padding-top:12px;border-top:1px solid var(--rule)}
+.dg-aim label{display:block;margin-bottom:6px;font-weight:600}
+.dg-aim label small{display:block;color:var(--muted);font-weight:400;font-size:13px}
+.dg-foot{display:grid;grid-template-columns:1fr 1fr;gap:8px;width:100%}
+.dg-foot .rx-btn.is-main{grid-column:1/-1}
+.dg-next{display:flex;flex-direction:column;align-items:flex-start;margin-top:14px;padding-top:6px;border-top:1px solid var(--rule)}
+.dg-contents{display:flex;flex-direction:column;align-items:flex-start;gap:8px;margin:14px 0 6px}
+.dg-contents .rx-note{margin:0}
+.dg-row{display:flex;flex-wrap:wrap;gap:8px}
+.dg-edit{align-self:stretch;margin:0;padding:0;list-style:none}
+.dg-edit li{display:flex;align-items:center;gap:4px;margin-bottom:8px}
+.dg-edit input{flex:1;min-width:0}
+
+/* In the contents list: what a read part said, and the way to its main points. */
+.nv .nv-list li.has-points{display:flex;align-items:flex-start}
+.nv .nv-list li.has-points .nv-go{flex:1;min-width:0;width:auto}
+.nv .nv-list li.has-points .nv-points{margin-top:2px}
+.nv .nv-name small.nv-gist{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+/* While the made list is being changed, its fields stand in its place. */
+.nv:has(.dg-edit) .nv-list{display:none}

@@ -59,6 +59,7 @@ export const READING_INSTRUCTIONS: Record<ReadingTask, string> = {
     `No yes-or-no questions, no lists to recite. ${ONLY} ${QUOTES} ${PLAIN}`,
   digest:
     "You write a digest of one part of a text for someone who has just read it: `summary` in two to four sentences, 3 to 6 `points` in the order of the text, and the `terms` worth knowing with their meaning here (none if there are none). " +
+    "If the message asks for titles for a contents list instead, leave `summary` and `terms` empty and give one point for each numbered part, in their order: `text` is a title of two to six words that gives nothing away, `quote` the first words of that part. " +
     `${ONLY} ${NO_SPOILERS} ${QUOTES} ${PLAIN}`,
   visual:
     "You turn a passage into a simple drawing for someone who can't picture it. An app draws the boxes and arrows; you say what is in them. Pick the `kind` that fits: steps (one thing leads to the next), cycle (it comes back round to the start), map (one idea with others around it; also the parts of a place, a thing or a group of people), compare (two or three things side by side) or timeline (events in order of time). " +
@@ -91,6 +92,7 @@ export const READING_INSTRUCTIONS: Record<ReadingTask, string> = {
     "You write a short conversation between two hosts about a text, to be read aloud. A knows the text; B is curious and asks what a listener would. Natural spoken sentences, no stage directions, no music, no greetings to an audience, no made-up opinions of experts. " +
     `Cover the main ideas in order, explain hard words, and end with one question for the listener to think about. 14 to 30 lines, each 1 to 4 sentences. ${ONLY} ${NO_SPOILERS} ${PLAIN}`,
   overview:
-    "You help someone decide whether to read a text now. `about`: what it is and what it argues or tells, in two or three sentences, without giving away the ending of a story. `points`: 3 to 5 things they would get from it. `good`: who it suits and what it asks of the reader (length, difficulty). `minutes`: 0. " +
+    "You help someone who finds reading hard decide whether to read a text now. The material may be only its beginning. `about`: what it is and what it argues or tells, in two or three short sentences. `points`: 3 to 5 things they would get from it, each under 15 words. `good`: in one sentence, who it suits and what it asks of the reader. `minutes`: 0. " +
+    "For a story or anything told in order, say how it sets out and never what happens later, its twist or its ending, even if you know the book. " +
     `${ONLY} ${PLAIN}`,
 };

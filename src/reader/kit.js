@@ -383,12 +383,25 @@ export function create(opts) {
   }
   api.rangeOf = (h) => { const p = locate(h); h._pos = p; return p ? api.rangeAt(p[0], p[1]) : null; };
   /** The parts under each heading (h2, or h3 when there are none), with what comes before the first one as "Introduction". */
+  // Headings a text hasn't got, given from outside (a contents list the person had made). The HTML stays as it is.
+  let given = [], givenKey = "[]";
+  api.setSections = (list) => {
+    const key = JSON.stringify(list);
+    if (key === givenKey) return;
+    given = list; givenKey = key; textIndex().parts = undefined;
+  };
+  /** The paragraph a place is in. */
+  const paragraphAt = (offset) => {
+    const at = api.rangeAt(offset, offset + 1)?.startContainer.parentElement, el = at?.closest("p,li,blockquote,pre,h1,h4,h5,h6,dt,dd,td,figcaption,div");
+    return el && el !== root && root.contains(el) ? el : at;
+  };
   api.sections = () => {
     const x = textIndex();
     if (x.parts) return x.parts;
     let hs = [...root.querySelectorAll("h2")];
     if (!hs.length) hs = [...root.querySelectorAll("h3")];
-    const out = hs.map((el) => ({ title: el.textContent.trim(), start: api.offsetOf(el, 0), end: 0, el })).filter((p) => p.start >= 0);
+    const out = hs.length || !given.length ? hs.map((el) => ({ title: el.textContent.trim(), start: api.offsetOf(el, 0), end: 0, el })).filter((p) => p.start >= 0)
+      : given.map(({ title, start }) => ({ title, start, end: 0, el: paragraphAt(start) })).filter((p) => p.el);
     if (!out.length || x.text.slice(0, out[0].start).trim()) out.unshift({ title: "Introduction", start: 0, end: 0, el: null });
     out.forEach((p, i) => { p.end = i + 1 < out.length ? out[i + 1].start : x.text.length; });
     return (x.parts = out);

@@ -11,13 +11,13 @@ import { useCommand, usePassageAction, useReader, type CommandArg } from "../rea
 import { Sheet, Tile } from "../sheet";
 import { backWords, furtherBack, momentOf, showPlace, wayBack, type Moment, type WayBack } from "./about";
 import { Explain } from "./Explain";
-import { Recap } from "./Recap";
+import { MainPoints } from "../digest/MainPoints";
 import { Visual } from "./Visual";
 import "./rescue.css";
 
-const MINE = ["rescue", "explain", "recap", "visual"] as const;
+const MINE = ["rescue", "explain", "recap", "digest", "visual"] as const;
 type Mine = (typeof MINE)[number];
-interface Asked { n: number; moment: Moment; /** “Draw it for me” was pressed. */ draw: boolean }
+interface Asked { n: number; moment: Moment; /** “Draw it for me” was pressed. */ draw: boolean; /** A part picked in the contents, for its main points. */ offset?: number }
 
 export function Rescue() {
   const r = useReader(), { api, setSheet } = r, ai = useAiHelp(), [asked, setAsked] = useState<Asked | null>(null), n = useRef(0), held = useHeld();
@@ -26,12 +26,13 @@ export function Rescue() {
     if (!moment) { r.toast("There’s no text here to help with"); return; }
     window.getSelection()?.removeAllRanges();
     api?.hideToolbar(); api?.closePopover();
-    setAsked({ n: ++n.current, moment, draw: false });
+    setAsked({ n: ++n.current, moment, draw: false, offset: arg.offset });
     setSheet(id);
   };
   useCommand("rescue", (arg) => open("rescue", arg));
   useCommand("explain", (arg) => open("explain", arg));
   useCommand("recap", (arg) => open("recap", arg));
+  useCommand("digest", (arg) => open("digest", arg));
   useCommand("visual", (arg) => open("visual", arg));
   usePassageAction({ id: "explain", label: "Explain", icon: "bulb", title: "Explain it (E)", run: ({ start, end }) => open("explain", { offset: start, end }) }, 1);
 
@@ -59,7 +60,8 @@ export function Rescue() {
   switch (mine) {
     case "rescue": return <Help key={asked.n} moment={moment} onNext={next} onGo={goTo} onLeave={() => { voiceAt.current = null; }} />;
     case "explain": return <Explain key={asked.n} moment={moment} ai={ai} onLeave={backTo} />;
-    case "recap": return <Recap key={asked.n} moment={moment} ai={ai} onLeave={backTo} onGo={goTo} />;
+    case "recap":
+    case "digest": return <MainPoints key={`${asked.n} ${mine}`} id={mine} moment={moment} offset={asked.offset} ai={ai} onLeave={backTo} onGo={goTo} onAway={() => { voiceAt.current = null; }} />;
     case "visual": return <Visual key={asked.n} moment={moment} ai={ai} now={asked.draw} onLeave={backTo} />;
   }
 }

@@ -18,7 +18,7 @@ import { recapAsk } from "./ask";
 import { WithoutAi } from "./bits";
 import { recapKey, recapNear, storySoFar, whereWords } from "./story";
 
-export function Recap({ moment, ai, onLeave, onGo }: { moment: Moment; ai: AiHelp; onLeave(): void; onGo(place: Place): void }) {
+export function Recap({ id, choice, moment, ai, onLeave, onGo }: { id: "recap" | "digest"; choice: React.ReactNode; moment: Moment; ai: AiHelp; onLeave(): void; onGo(place: Place): void }) {
   const { api, doc, settings, setSheet } = useReader(), { upTo } = moment, text = api!.text();
   const story = useMemo(() => storySoFar(api!, upTo, settings.meanings), [api, upTo, settings.meanings]);
   const task = useAiTask<string>(), [looked, setLooked] = useState(false);
@@ -53,9 +53,10 @@ export function Recap({ moment, ai, onLeave, onGo }: { moment: Moment; ai: AiHel
   );
   return (
     <Sheet
-      id="recap" title="The story so far" lead={whereWords(story)} className={`rescue ${task.state === "idle" ? "" : "is-steady"}`} onClose={onLeave}
+      id={id} title="The story so far" lead={whereWords(story)} className={`rescue dg ${task.state === "idle" ? "" : "is-steady"}`} onClose={onLeave}
       footer={<button type="button" className="rx-btn is-main" onClick={() => { onLeave(); setSheet(null); }}>Go on reading</button>}
     >
+      {choice}
       {!story.enough ? <p className="rescue-say">{upTo < text.trimEnd().length ? "There isn’t much to look back on yet. Read on, and come back here whenever you lose the thread." : "This is a short text, so there isn’t much to look back on."}</p> : (
         <>
           {(ai.ready || task.state !== "idle") && <div className="rescue-answer" aria-busy={task.state === "asking"}>
