@@ -110,9 +110,11 @@ async function docFor(item: ListItem, key: string, folderId: string, extra: stri
 
 export interface Added { links: number; pages: number; books: number; highlights: number; waiting: number }
 
-export async function saveList(plan: Plan, choice: Choice, onProgress?: (done: number, of: number) => void, signal?: AbortSignal): Promise<Added> {
+export async function saveList(plan: Plan, choice: Choice, onProgress?: (done: number, of: number) => void, signal?: AbortSignal, join = false): Promise<Added> {
   const source = plan.read.source, name = LIST_NAMES[source];
-  const undo: Undo = { docs: [], books: [], folders: [], hearts: [], highlights: [], notes: [], when: Date.now(), name };
+  // Several lists saved in one press are one import, and are taken back together.
+  const before = join ? await lastUndo() : undefined;
+  const undo: Undo = before ? { ...before, when: Date.now(), name: `${before.name} and ${name}` } : { docs: [], books: [], folders: [], hearts: [], highlights: [], notes: [], when: Date.now(), name };
   const out: Added = { links: 0, pages: 0, books: 0, highlights: 0, waiting: 0 }, cache = new Map<string, string>();
   const chosen = plan.fresh.filter((f) => choice.wanted.has(folderName(f.item)));
   // Written down as it goes, so that a stopped import can still be taken back.
@@ -155,7 +157,7 @@ export async function saveList(plan: Plan, choice: Choice, onProgress?: (done: n
   const books = signal?.aborted ? [] : plan.books;
   if (books.length) {
     await keepAll(books.map((b) => ({ docId: "", kind: BOOK_KIND, key: bookKey(b), data: b })));
-    undo.books = books.map(bookKey);
+    undo.books.push(...books.map(bookKey));
     out.books = books.length;
   }
   if (undo.docs.length || undo.books.length) await remember();

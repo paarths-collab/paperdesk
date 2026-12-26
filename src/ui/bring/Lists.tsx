@@ -132,9 +132,8 @@ export function Lists() {
 
   const save = () => void run(async (signal) => {
     const total: Added = { links: 0, pages: 0, books: 0, highlights: 0, waiting: 0 };
-    // One import at a time can be taken back: the last.
-    for (const s of shown.filter((x) => x.include)) {
-      const added = await saveList(s.plan, s.choice, (at, of) => setBusy(`Saving ${at.toLocaleString("en-GB")} of ${of.toLocaleString("en-GB")}`), signal);
+    for (const [i, s] of shown.filter((x) => x.include).entries()) {
+      const added = await saveList(s.plan, s.choice, (at, of) => setBusy(`Saving ${at.toLocaleString("en-GB")} of ${of.toLocaleString("en-GB")}`), signal, i > 0);
       for (const key of Object.keys(total) as (keyof Added)[]) total[key] += added[key];
     }
     setShown([]);

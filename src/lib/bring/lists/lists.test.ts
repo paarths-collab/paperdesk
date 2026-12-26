@@ -165,6 +165,16 @@ describe("saving", () => {
   }, 300_000);
 });
 
+describe("undo of one press", () => {
+  it("takes back every list saved together", async () => {
+    const a = await planList(read("b.html", NETSCAPE)), b = await planList(read("g.csv", "Book Id,Title,Exclusive Shelf\n1,Walden,read"));
+    await saveList(a, all(a));
+    await saveList(b, all(b), undefined, undefined, true);
+    expect((await undoListImport()).removed).toBe(3);
+    expect(await listKept("", BOOK_KIND)).toEqual([]);
+  });
+});
+
 describe("getting the text later", () => {
   const page = (words: string) => `<html><head><title>Fetched title</title></head><body><article><h1>Fetched title</h1>${`<p>${words} Some more words follow so that this is an article worth keeping for later.</p>`.repeat(10)}</article></body></html>`;
   const answer = (body: unknown, status = 200) => new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
