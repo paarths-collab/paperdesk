@@ -87,7 +87,7 @@ describe("before", () => {
 
   it("says what to do when there is nothing for a choice", async () => {
     await put([card()], [{ id: "d1", title: "Why we sleep" }]);
-    for (const [hash, title, how] of [["only=words", "No words yet", "Look up a word while you read"], ["only=missed", "Nothing missed lately", "Cards you didn’t know in the last week show up here."], ["doc=d1", "No cards from here yet", "Highlight something worth remembering in it"]]) {
+    for (const [hash, title, how] of [["only=words", "No words yet", "Look up a word while you read"], ["only=missed", "Nothing missed lately", "Cards you didn’t know in the last week show up here."], ["doc=d1", "No cards from here yet", "mark something and choose “New”"]]) {
       const el = await open(`#/practice?${hash}`);
       expect(text(el.querySelector("h2"))).toBe(title);
       expect(text(el.querySelector(".pr-now"))).toContain(how);
@@ -117,11 +117,30 @@ describe("before", () => {
     expect(at(el)).toBe("1 of 10");
   });
 
+  it("makes flashcards from what is marked already, when there are no cards yet", async () => {
+    const words = "Sleep matters. During deep sleep the brain replays what happened during the day. Then it rests.", quote = "During deep sleep the brain replays what happened during the day.";
+    await put([], [{ id: "d1", title: "Why we sleep", text: words, openedAt: 5 }]);
+    const mark = (id: string, color: string, extra = {}) => ({ id, docId: "d1", color, text: quote, start: words.indexOf(quote), end: words.indexOf(quote) + quote.length, note: "", prefix: "", suffix: "", created: 1, updatedAt: 1, deleted: false, ...extra });
+    await db().highlights.bulkPut([mark("h1", "yellow"), mark("h2", "coral"), mark("h3", "yellow", { docId: "gone" })]);
+    const el = await open();
+    await until(() => button(el, "Make flashcards from your highlights"));
+    await click(button(el, "Make flashcards from your highlights"));
+    await until(() => el.querySelector(".note-undo"));
+    const cards = await db().cards.toArray();
+    expect(cards.map((c) => [c.id, c.kind, c.highlightId, c.due > now()])).toEqual([["h1:card", "cloze", "h1", true]]);
+    expect(cards[0].context).toContain("Sleep matters.");
+    expect(text(el.querySelector(".note-undo"))).toContain("1 flashcard made");
+    await click(button(el, "Undo"));
+    await until(() => el.textContent!.includes("1 flashcard removed"));
+    expect((await db().cards.get("h1:card"))!.deleted).toBe(true);
+  });
+
   it("explains where cards come from while there are none, and where to try it", async () => {
     await put([], [{ id: "d1", title: "Why we sleep", openedAt: 5 }]);
     const el = await open(), text1 = text(el.querySelector(".pr-now"));
     expect(text1).toContain("No cards yet");
-    expect(text1).toContain("Paperdesk then asks you tomorrow, and again after 3, 7 and 30 days");
+    expect(text1).toContain("To make a card, mark something and choose “New”, or look up a word and add it to your words. Paperdesk then asks you tomorrow, and again after 3, 7 and 30 days");
+    expect(button(el, "Make flashcards from your highlights")).toBeNull();
     expect(link(el, "Try it now").getAttribute("href")).toBe("#/read/d1");
     expect(el.querySelector(".pr-rows")).toBeNull();
     await click(button(el, "Write a card yourself"));

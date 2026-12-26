@@ -3,7 +3,7 @@ import { memo, useDeferredValue, useEffect, useMemo, useRef, useState, type RefO
 import { searchWords } from "../../lib/search";
 import type { Card } from "../../lib/types";
 import { removeCard, updateCard } from "../deps";
-import { ShowMore } from "../common";
+import { ShowMore, useLoadedSettings } from "../common";
 import { messageFor } from "../errors";
 import { Icon } from "../icons";
 import { markPieces } from "../library-logic";
@@ -13,7 +13,7 @@ import { EditCard } from "./EditCard";
 import { wordIn } from "./grade";
 import { filtered, KINDS, rowsOf, STAGES, stageOf, type Filter, type Row } from "./list";
 import { linkOf, placeOf, useShelf } from "./shelf";
-import { cardsText, named, whenText } from "./wording";
+import { cardsText, howToMake, named, whenText } from "./wording";
 
 /** This many at a time: the list grows as someone scrolls, so thousands of cards open as fast as ten. */
 const PAGE = 100;
@@ -21,7 +21,7 @@ const PAGE = 100;
 let left: { at: string; id: string; many: number } | null = null;
 
 export function AllCards({ view, params }: { view: "all" | "words"; params: URLSearchParams }) {
-  const shelf = useShelf(), onlyWords = view === "words";
+  const shelf = useShelf(), onlyWords = view === "words", settings = useLoadedSettings();
   const f: Filter = { docId: params.get("doc") ?? "", kind: onlyWords ? "" : params.get("kind") ?? "", stage: params.get("stage") ?? "" };
   const [q, setQ] = useState(params.get("q") ?? ""), asked = useDeferredValue(q), words = useMemo(() => searchWords(asked), [asked]);
   const rows = useMemo(() => shelf && rowsOf(shelf, onlyWords), [shelf, onlyWords]);
@@ -106,7 +106,7 @@ export function AllCards({ view, params }: { view: "all" | "words"; params: URLS
         </div>
       )}
       {shelf && <p className="muted pr-count" role="status">{!total ? "" : narrowed ? `${n.toLocaleString()} of ${cardsText(total)}` : cardsText(total)}</p>}
-      {shelf && !total && <div className="empty"><b>{onlyWords ? "No words yet" : "No cards yet"}</b>{onlyWords ? "Look up a word while you read and add it to your words. It then comes back until you know it." : "Highlight something worth remembering while you read, or write a card yourself."}</div>}
+      {shelf && !total && <div className="empty"><b>{onlyWords ? "No words yet" : "No cards yet"}</b>{onlyWords ? "Look up a word while you read and add it to your words. It then comes back until you know it." : settings && `${howToMake(settings.meanings, settings.colors)} You can also write one yourself.`}</div>}
       {total > 0 && !n && <div className="empty"><b>Nothing found</b><p><button className="btn" type="button" onClick={() => { setQ(""); go({ q: "", docId: "", kind: "", stage: "" }); }}>Show all</button></p></div>}
       {n > 0 && <ul className="pr-items" ref={list}>{found!.slice(0, many).map((r) => <Line key={r.card.id} row={r} words={words} sentence={onlyWords} onEdit={setEditing} onRemove={remove.current} leave={leave} />)}</ul>}
       {n > many && <ShowMore left={n - many} onMore={() => setMany((x) => x + PAGE)} />}

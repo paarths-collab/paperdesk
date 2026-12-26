@@ -1,0 +1,66 @@
+// Practice with no cards, for someone who has marked things already: one press makes flashcards from what they marked.
+// The reader makes them from the page as it is shown (reader/after); here there is no page, so each passage is found
+// again in the item's saved words. The cards are the same ones, so the reader knows them and nothing is made twice.
+import { useState, type ReactNode } from "react";
+import { makeCards } from "../../reader/after/made";
+import { plainPassage, type Passage } from "../../reader/after/make";
+import { meaningOf, type Meanings } from "../../lib/meanings";
+import { findQuote } from "../../lib/quotes";
+import { sentences } from "../../lib/sentences";
+import type { Doc, Highlight } from "../../lib/types";
+import { allHighlights, getDoc, useLive } from "../deps";
+import { messageFor } from "../errors";
+import { toast } from "../toast";
+import type { Shelf } from "./shelf";
+
+/** How much text to each side shows what matters around a passage (as in the reader). */
+const AROUND = 3000;
+const squash = (s: string) => s.replace(/\s+/g, " ");
+
+/** A highlight with its sentence, found in the item's text; the words alone when they aren't in it any more. */
+export function passageIn(doc: Pick<Doc, "text" | "lang">, h: Highlight): Passage {
+  const { text } = doc, lang = doc.lang || "en", section = h.section ?? "";
+  const at = text.slice(h.start, h.end) === h.text ? [h.start, h.end] : findQuote(text, h.text, h.start);
+  if (!at) return plainPassage(h.text, section, lang);
+  const [start, end] = at;
+  /** The sentences of the paragraph around a place, and which of them has it. */
+  const around = (place: number) => {
+    const from = text.lastIndexOf("\n", place) + 1, to = text.indexOf("\n", place), all = sentences(text.slice(from, to < 0 ? text.length : to), lang).map(([a, b]) => [a + from, b + from]);
+    return { all, i: all.findIndex(([, b]) => b > place) };
+  };
+  const first = around(start), last = around(end - 1), s0 = Math.min(start, first.all[first.i]?.[0] ?? start), s1 = Math.max(end, last.all[last.i]?.[1] ?? end);
+  const said = (s?: number[]) => (s ? squash(text.slice(s[0], s[1])).trim() : "");
+  return {
+    start, end, section, lang, under: "", text: text.slice(start, end).split("\n").map((l) => squash(l).trim()).filter(Boolean).join("\n"),
+    head: squash(text.slice(s0, start)).trimStart(), tail: squash(text.slice(end, s1)).trimEnd(),
+    before: said(first.all[first.i - 1]), after: said(last.i < 0 ? undefined : last.all[last.i + 1]),
+    about: `${text.slice(Math.max(0, start - AROUND), s0)}\n${text.slice(s1, end + AROUND)}`,
+  };
+}
+
+/** Passages kept to be remembered. What was marked to clear up or to do is not a thing to learn. */
+const worthACard = (h: Highlight, meanings: Meanings) => !["confusing", "action"].includes(meaningOf(h.color, meanings) ?? "");
+
+/** `other` is what the page offers while nothing is marked yet. */
+export function FromHighlights({ shelf, meanings, other, onMade }: { shelf: Shelf; meanings: Meanings; other: ReactNode; onMade(made: Highlight[]): void }) {
+  const marked = useLive(async () => (await allHighlights()).filter((h) => worthACard(h, meanings)), [meanings], null);
+  const [busy, setBusy] = useState(false);
+  const from = marked?.filter((h) => shelf.items[h.docId]) ?? [];
+  async function make() {
+    setBusy(true);
+    try {
+      const done: Highlight[] = [];
+      for (const docId of new Set(from.map((h) => h.docId))) {
+        const doc = await getDoc(docId);
+        if (!doc) continue;
+        const does = (h: Highlight) => (meaningOf(h.color, meanings) === "word" ? "word" : "new");
+        done.push(...await makeCards(from.filter((h) => h.docId === docId), (h) => ({ does: does(h), p: passageIn(doc, h) }), doc.title));
+      }
+      if (done.length) onMade(done);
+      else toast("No flashcards could be made from these");
+    } catch (e) { toast(`Not all flashcards could be made. ${messageFor(e)}`, true); }
+    setBusy(false);
+  }
+  if (!from.length) return <>{other}</>;
+  return <button className="btn primary pr-go" type="button" disabled={busy} onClick={() => void make()}>Make flashcards from your highlights</button>;
+}

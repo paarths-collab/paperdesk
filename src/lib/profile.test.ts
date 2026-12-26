@@ -137,7 +137,10 @@ describe("saying it back", () => {
     ]);
     expect(say({ needs: ["tired"], look: "warm", minutes: 0 })[0]).toBe("Your eyes get tired, so the colours are warm and the text is larger.");
     expect(say({ needs: ["habit"], minutes: 5 })).toEqual(["You don’t get round to it, so your goal is 5 minutes a day."]);
-    expect(say({ needs: ["meaning", "memory"], minutes: 0 })).toEqual(["You read it but don’t take it in and you forget what you’ve read, so a short question comes after each section."]);
+    expect(say({ needs: ["meaning", "memory"], minutes: 0 })).toEqual([
+      "You read it but don’t take it in and you forget what you’ve read, so a short question comes after each section.",
+      "To remember a passage, mark it and choose “New”: it comes back as a flashcard.",
+    ]);
   });
 
   it("claims nothing that isn't switched on", () => {
