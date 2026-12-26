@@ -109,15 +109,25 @@ function names(said: string, titles: ReadonlySet<string>): boolean {
   return [...titles].some((t) => s === t || s === `notes on ${t}` || (t.length >= 8 && s.includes(t)));
 }
 
+type Kept = { has(docId: string): boolean; titles?: readonly string[] };
+
+/** What the items kept away are called: now, and when a quote in this note was taken from them (they may be renamed). */
+export function keptTitles(doc: unknown, away: Kept): string[] {
+  const titles = new Set(away.titles?.map(plain));
+  for (const q of quoteNodes(doc)) if (away.has(String(q.attrs?.docId ?? ""))) titles.add(plain(String(q.attrs?.title ?? "")));
+  titles.delete("");
+  return [...titles];
+}
+
+/** Does this heading of the note name an item that is kept away? */
+export const namesAway = (heading: PMNode, doc: unknown, away: Kept): boolean => names(docToText(heading), new Set(keptTitles(doc, away)));
+
 /**
  * A note as it may be sent: without those quotes, and without headings or a title that name one of those items
  * ("Notes on …" is the app's own wording for a note made from highlights). `left`: something was left out.
  */
-export function sendableNote<T>(doc: T, title: string, away: { has(docId: string): boolean; titles?: readonly string[] }): { doc: T; title: string; left: boolean } {
-  const titles = new Set(away.titles?.map(plain));
-  // The name a quote was taken under: the item may have been renamed since.
-  for (const q of quoteNodes(doc)) if (away.has(String(q.attrs?.docId ?? ""))) titles.add(plain(String(q.attrs?.title ?? "")));
-  titles.delete("");
+export function sendableNote<T>(doc: T, title: string, away: Kept): { doc: T; title: string; left: boolean } {
+  const titles = new Set(keptTitles(doc, away));
   const unnamed = (n: PMNode): PMNode => (Array.isArray(n?.content) ? { ...n, content: n.content.filter((c) => !(c.type === "heading" && names(docToText(c), titles))).map(unnamed) } : n);
   const clean = unnamed(withoutQuotesFrom(doc, away) as PMNode) as T;
   const left = JSON.stringify(clean) !== JSON.stringify(doc), renamed = left || names(title, titles);

@@ -18,7 +18,7 @@ import { forgetUnsaved, keepUnsaved, unsavedFor } from "../lib/unsavedNotes";
 import { getDoc, getNote, getSettings, keepNoteVersion, listHighlights, saveNote, setNoteTags } from "./notesDeps";
 import { Collapsible, CollapsibleContent, CollapsibleSummary, QuoteCard, canMove, insertCollapsible, moveBlock, slashMatch, type SlashMatch } from "./notesNodes";
 import {
-  DRAFT_ACTION, LANGUAGES, LEFT_OUT, NOTE_COMMANDS, ONLY_SELECTION, SELECTION_ACTIONS, aiByline, aiProblem, articleFor, buildRequest, cardsAsHighlights, faithful, fromHighlights, isAbort, markQuotes, parseTitleTags, restoreQuotes, sendableNote,
+  DRAFT_ACTION, LANGUAGES, LEFT_OUT, NOTE_COMMANDS, ONLY_SELECTION, SELECTION_ACTIONS, aiByline, aiProblem, articleFor, buildRequest, cardsAsHighlights, faithful, fromHighlights, isAbort, keptTitles, markQuotes, namesAway, parseTitleTags, restoreQuotes, sendableNote,
   type AiContextPart, type NoteAiAction, type NoteAiId,
 } from "./notesAi";
 import { AiCard, ask, keptAway, useAiOn, type AiRunView } from "./NotesAiUi";
@@ -408,9 +408,14 @@ export function NotesEditor(props: {
     try {
       const away = await keptAway();
       if (note.docId && away.has(note.docId)) return fail(away.get(note.docId)!);
+      // A heading that names a kept-away item is not sent in part, nor as bare words (which no longer look like a heading).
+      if (at && [doc.resolve(at.from), doc.resolve(at.to)].some(($at) => $at.parent.type.name === "heading"
+        && (oneLine(doc.resolve(at.from), doc.resolve(at.to)) || (at.from > $at.start() && at.from < $at.end()) || (at.to > $at.start() && at.to < $at.end()))
+        && namesAway($at.parent.toJSON() as PMNode, written, away))) return fail(LEFT_OUT);
       // A rewrite stands its quotes aside, so nothing of them is sent and they stay as they are.
       const marked = piece && rewrites(action) ? markQuotes(piece) : null;
-      const clean = sendableNote(marked?.doc ?? piece ?? written, "", away), docJson = clean.doc, md = docToMarkdown(docJson), share = (await getSettings()).ai.share;
+      // The names quotes were taken under come from the whole note: the piece may not hold the quote itself.
+      const clean = sendableNote(marked?.doc ?? piece ?? written, "", { has: away.has, titles: keptTitles(written, away) }), docJson = clean.doc, md = docToMarkdown(docJson), share = (await getSettings()).ai.share;
       const code = !!at && doc.resolve(at.from).parent.type.name === "codeBlock" && oneLine(doc.resolve(at.from), doc.resolve(at.to));
       const d = note.docId && action.on === "note" ? await getDoc(note.docId) : undefined, article = articleFor(share, d);
       let highlights: { text: string; note?: string; title?: string }[] | undefined;

@@ -454,6 +454,21 @@ describe("an AI answer never takes away what it wasn't given and gave back", () 
     expect(made.textContent).toContain("would lose some of your layout");
   });
 
+  it("sends nothing of a heading that names a kept-away item, selected alone or in part", async () => {
+    vi.mocked(deps.docLocks).mockResolvedValue([{ id: "d1", noAi: true }]);
+    const quote = { type: "quoteCard", attrs: { docId: "d1", highlightId: "h1", color: "mint", text: "Quoted", note: "", title: "Why attention wanders" } };
+    const note = { type: "doc", content: [{ type: "heading", attrs: { level: 1 }, content: [{ type: "text", text: "Notes on Why attention wanders" }] }, quote, { type: "paragraph", content: [{ type: "text", text: "My own thought." }] }] };
+    const { el, editor } = await openRich(note);
+    for (const [first, last] of [["Notes", "wanders"], ["attention", "wanders"]]) {
+      await pick(editor, first, last);
+      const made = await run(el, "Clearer");
+      expect(made.querySelector("[role=alert]")?.textContent).toBe("What you keep away from AI was left out.");
+      await click(byText(made, "button", "Discard"));
+    }
+    expect(deps.askAi).not.toHaveBeenCalled();
+    vi.mocked(deps.docLocks).mockResolvedValue([]);
+  });
+
   it("replaces part of a list without joining or splitting its lines", async () => {
     vi.mocked(deps.askAi).mockResolvedValue({ text: "- is hard\n- Words are long", sources: [], engine: "openai", modelName: "M" });
     const { el, handle, editor } = await openRich();
