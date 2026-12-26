@@ -756,7 +756,11 @@ describe("Ask AI", () => {
     expect(q(".rp-host.is-full")).toBeNull();
     await act(async () => { byText(".rp-chip", "Summarise")!.click(); await settle(); });
     expect(q(".rp-host.is-full")).not.toBeNull();
+    // A real press moves the focus to the button first; jsdom's click() doesn't. Without this, the field may still
+    // hold the focus the panel gave it (a moment after opening), and focusing it again would say nothing.
+    await act(async () => { q<HTMLButtonElement>('.rp-grip [aria-label="Make the panel smaller"]')!.focus(); });
     await click(q('.rp-grip [aria-label="Make the panel smaller"]'));
+    expect(q(".rp-host.is-full")).toBeNull();
     await act(async () => { q<HTMLTextAreaElement>("#rp-ask-input")!.focus(); });
     expect(q(".rp-host.is-full")).not.toBeNull();
   });
