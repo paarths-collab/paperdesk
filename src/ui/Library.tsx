@@ -77,7 +77,6 @@ export function Library({ route }: { route: Route }) {
   const [grown, setGrown] = useState({ scope, filters, many: places.get(scope)?.many ?? PAGE });
   const many = grown.scope !== scope ? places.get(scope)?.many ?? PAGE : grown.filters !== filters ? PAGE : grown.many;
   const manyNow = useRef(many);
-  manyNow.current = many;
 
   // Typing settles for a moment before the list filters.
   useEffect(() => {
@@ -174,6 +173,7 @@ export function Library({ route }: { route: Route }) {
 
   // What was just added is always drawn, wherever it stands in the list.
   const upTo = Math.max(many, fresh ? rows.findIndex((r) => r.d.id === fresh) + 1 : 0);
+  manyNow.current = upTo; // the way back needs as many rows as were drawn, or the place isn't there
 
   const set = (patch: Partial<Filters>) => setFilters((f) => ({ ...f, ...patch }));
   const activeFilters = (filters.type !== "all" ? 1 : 0) + (filters.status !== "any" ? 1 : 0) + (filters.genre !== "all" ? 1 : 0);

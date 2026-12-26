@@ -181,6 +181,11 @@ describe("Library screen", () => {
     const el = await render(<Library route={parseHash("#/library?folder=nowhere&added=m140")} />);
     await flush();
     expect(el.querySelector('[data-id="m140"]')!.classList.contains("fresh")).toBe(true);
+    // Back from an item: as many rows as were drawn to show the new one, or the place isn't there to go back to.
+    window.dispatchEvent(new Event("scroll"));
+    cleanup();
+    const again = await render(<Library route={parseHash("#/library")} />);
+    expect(again.querySelectorAll(".item").length).toBe(141);
   });
 
   it("searches the full text and filters by status and genre", async () => {
