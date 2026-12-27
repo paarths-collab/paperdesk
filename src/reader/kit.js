@@ -11,6 +11,7 @@
 
 import { HL_COLORS, canonColor, validColors } from "../lib/palette";
 import { commandFor, keyFor, keyLabel, pressed } from "../lib/commands";
+import { flatFormula } from "../lib/extract/formula";
 import { passageWords } from "../lib/highlightWords";
 import { DEFAULT_MEANINGS, colorName, labelOf, shortLabelOf } from "../lib/meanings";
 import { firstWhere } from "../lib/values";
@@ -485,7 +486,7 @@ export function create(opts) {
     paint(); // finds each passage again (h._pos), so the list can be kept in reading order
     if (!hasHL) list.forEach((h) => { h._pos = locate(h); }); // (no painting here, but tapping and recolouring need them)
     // Highlights from before the breaks were kept get them here; they are saved with the next change made to them.
-    for (const h of list) if (!h.words && h._pos) { const words = readAs(...h._pos); if (words) h.words = words; }
+    for (const h of list) if (h._pos && (!h.words || passageWords(h) !== h.words)) Object.assign(h, readAs(...h._pos));
     list.sort((a, b) => (a._pos ? a._pos[0] : a.start) - (b._pos ? b._pos[0] : b.start));
   }
   // Undo and redo: for every change made here, the change that takes it back (the last 100 while the item is open).
@@ -542,19 +543,27 @@ export function create(opts) {
   };
   api.refresh = () => { paint(); emitChange(); };
 
-  // The words from one place to another as they are read, or "" when they are all in one line: the item's text has
-  // nothing between two paragraphs, list items or cells, and none of a <br>.
+  // The words from one place to another as they are read, when that isn't the plain text between them: the item's text
+  // has nothing between two paragraphs, list items or cells, none of a <br>, and only a formula's bare letters. Gives
+  // {words}, with {wordsFor} when a formula is written out (lib/highlightWords.ts), else null.
   const BREAKS = "p,div,li,ul,ol,h1,h2,h3,h4,h5,h6,blockquote,pre,dt,dd,dl,table,tr,td,th,caption,figure,figcaption,section,article,header,footer,aside,details,summary";
   function readAs(start, end) {
     const r = api.rangeAt(start, end);
-    if (!r || r.startContainer === r.endContainer) return "";
+    if (!r || (r.startContainer === r.endContainer && !r.startContainer.parentElement.closest("math"))) return null;
     const walk = doc.createTreeWalker(root);
     walk.currentNode = r.startContainer;
-    let out = "", was = null, br = false, broke = false;
+    let out = "", was = null, br = false, broke = false, formula = null;
     for (let n = r.startContainer; n; n = n === r.endContainer ? null : walk.nextNode()) {
       if (n.nodeType === 1) { br ||= n.tagName === "BR"; continue; }
       if (n.nodeType !== 3) continue;
-      const block = n.parentElement.closest(BREAKS), from = n === r.startContainer ? r.startOffset : 0, piece = n.data.slice(from, n === r.endContainer ? r.endOffset : undefined);
+      const block = n.parentElement.closest(BREAKS), from = n === r.startContainer ? r.startOffset : 0;
+      let piece = n.data.slice(from, n === r.endContainer ? r.endOffset : undefined);
+      const math = n.parentElement.closest("math");
+      if (math) {
+        if (!piece || math === formula) continue;
+        formula = math;
+        piece = flatFormula(math);
+      }
       if (!/\S/.test(piece)) { out += " "; continue; }
       if (was && (br || block !== was)) {
         const cells = !br && block.matches("td,th") && was.matches("td,th") && block.parentElement === was.parentElement;
@@ -565,7 +574,9 @@ export function create(opts) {
       was = block;
       br = false;
     }
-    return broke ? out.replace(/[^\S\n]*\n\s*/g, "\n").replace(/[^\S\n]+/g, " ").trim() : "";
+    if (!broke && !formula) return null;
+    const words = out.replace(/[^\S\n]*\n\s*/g, "\n").replace(/[^\S\n]+/g, " ").trim();
+    return formula ? { words, wordsFor: textIndex().text.slice(start, end) } : { words };
   }
   function anchorFrom(range) {
     const r = range.cloneRange();
@@ -576,8 +587,7 @@ export function create(opts) {
     while (s < e && /\s/.test(text[s])) s++;
     while (e > s && /\s/.test(text[e - 1])) e--;
     if (s < 0 || e <= s) return null;
-    const words = readAs(s, e);
-    return { start: s, end: e, text: text.slice(s, e), ...(words ? { words } : {}), prefix: text.slice(Math.max(0, s - 32), s), suffix: text.slice(e, e + 32), section: api.sectionAt(s) };
+    return { start: s, end: e, text: text.slice(s, e), ...readAs(s, e), prefix: text.slice(Math.max(0, s - 32), s), suffix: text.slice(e, e + 32), section: api.sectionAt(s) };
   }
   api.anchorFrom = anchorFrom;
   // With the browser's own page translation on, places in the text are not the item's own: nothing is saved at them.

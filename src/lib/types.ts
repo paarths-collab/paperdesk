@@ -91,6 +91,8 @@ export interface Highlight {
   text: string;
   /** The words with a break where a paragraph, line or cell ends, when the passage runs over one (lib/highlightWords.ts). */
   words?: string;
+  /** The `text` that `words` were made from, where they write a formula out and so no longer have its letters. */
+  wordsFor?: string;
   prefix: string;
   suffix: string;
   section?: string;

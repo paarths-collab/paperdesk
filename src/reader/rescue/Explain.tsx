@@ -8,6 +8,7 @@ import { AiBy, AiProblem, AiWait, useAiTask } from "../../ui/AiTask";
 import { Answer } from "../../ui/Answer";
 import type { AiHelp } from "../aiHelp";
 import type { KitApi } from "../kit";
+import { written } from "../formulas";
 import { gather, linesOf } from "../lines";
 import { sectionHere, type Here } from "../passage";
 import { useReader } from "../reader";
@@ -123,7 +124,7 @@ function Slow({ here, slowly }: { here: Here; slowly: Slowly }) {
   const { before, sentences, back, text, keys } = useMemo(() => {
     const { lang } = unitsOf(api!), end = Math.min(here.end, here.start + PASSAGE_MAX), lines = linesOf(api!, [[here.start, end]]);
     // Words from a cell of a big table are in no paragraph of the reader's, so they are taken as they stand.
-    const { text, back } = lines.text ? lines : gather([{ at: here.start, words: api!.text().slice(here.start, end) }]);
+    const { text, back } = lines.text ? lines : gather([written(api!, here.start, end)]);
     // What its part and the titles over it talk about shows which words matter.
     const s = sectionHere({ api, attention: null }, here.start), around = `${doc.title}\n${s ? linesOf(api!, [[s.start, Math.min(s.end, s.start + 40_000)]]).text : text}`;
     return { text, back, sentences: inPieces(text, lang), keys: keyWords(text, around, lang), before: lines.text ? sentenceBefore(api!, here.start) : "" };

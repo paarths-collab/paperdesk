@@ -34,6 +34,18 @@ describe("a place on the page", () => {
   });
 });
 
+describe("a page with formulas", () => {
+  it("is in step after each one, though the text writes them as lines", () => {
+    const half = `<math alttext="{\\displaystyle \\frac {1}{4\\pi \\varepsilon _{0}}}"><mfrac><mn>1</mn><mn>4</mn></mfrac></math>`, row = "<math><mfrac><mn>1</mn><mn>2</mn></mfrac></math>";
+    const html = `<h2>One ${row}</h2>` + Array.from({ length: 80 }, (_, i) => `<p>The field ${half} and ${row} hold here, number ${i}.</p>`).join("") + "<h2>Two</h2><p>The capacitor matters.</p>";
+    lands(html, "number 60", 10);
+    lands(html, "capacitor", 10);
+    const text = textOfHtml(html);
+    expect(sectionAt(readPage(html, text), text.indexOf("capacitor"))?.title).toBe("Two");
+    expect(sectionAt(readPage(html, text), text.indexOf("number 3."))?.title).toBe("One 1/2");
+  });
+});
+
 describe("sections", () => {
   const at = (html: string, words: string) => { const text = textOfHtml(html); return sectionAt(readPage(html, text), text.indexOf(words))?.title; };
   it("are named after the last heading before the place", () => {

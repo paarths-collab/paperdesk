@@ -54,9 +54,10 @@ function row(parts: Part[]): Part {
   if (list.length < 2) return list[0] ?? { text: "" };
   let text = "";
   list.forEach((p, i) => {
-    const before = list[i - 1], after = list[i + 1], touches = /[\p{L}\p{M}\p{N})\]²³¹⁰-⁹₀-₉ⁿ′]$/u.test(text), goesOn = !!after && /^[\p{L}\p{N}([√∛∜∑∏∫]/u.test(after.text);
+    // Only the end is looked at: going through all of a long line again for each part would take seconds.
+    const end = text.slice(-8), before = list[i - 1], after = list[i + 1], touches = /[\p{L}\p{M}\p{N})\]²³¹⁰-⁹₀-₉ⁿ′]$/u.test(end), goesOn = !!after && /^[\p{L}\p{N}([√∛∜∑∏∫]/u.test(after.text);
     // "10" beside "1/2" is ten and a half; other fractions get brackets where they touch something.
-    if (p.is === "fraction" && /\d$/.test(text) && /^[\d/]+$/.test(p.text) && !goesOn) text += ` ${p.text}`;
+    if (p.is === "fraction" && /\d$/.test(end) && /^[\d/]+$/.test(p.text) && !goesOn) text += ` ${p.text}`;
     else if (p.is === "fraction" && (touches || goesOn)) text += `(${p.text})`;
     else text += ((p.is === "word" && touches) || (before?.is === "word" && /^[\p{L}\p{N}√∛∜∑∏∫]/u.test(p.text)) ? " " : "") + p.text;
   });
@@ -93,8 +94,9 @@ function part(el: Element): Part {
     case "msup": return scripts(at(0), undefined, at(1));
     case "msub": return scripts(at(0), at(1));
     case "msubsup": case "munderover": return scripts(at(0), at(1), at(2));
-    case "mover": return /^[⏞︷]$/.test(at(1).text) ? at(0) : over(at(0), at(1).text);
-    case "munder": return /^[⏟︸]$/.test(at(1).text) ? at(0) : scripts(at(0), at(1));
+    // Each child is read once: reading one twice doubles the work at every level of a formula nested in itself.
+    case "mover": { const mark = at(1); return /^[⏞︷]$/.test(mark.text) ? at(0) : over(at(0), mark.text); }
+    case "munder": { const mark = at(1); return /^[⏟︸]$/.test(mark.text) ? at(0) : scripts(at(0), mark); }
     case "msqrt": return root(inside(el));
     case "mroot": return root(at(0), at(1).text);
     case "mfenced": {
@@ -130,13 +132,42 @@ function part(el: Element): Part {
   }
 }
 
+/** Past this a formula is no longer read or drawn: a page could nest one so far, or make one so long, that it stops the app. */
+const DEEPEST = 50, MOST = 2000, LONGEST = 2000;
+
+export function tooBig(el: Element): boolean {
+  const left: [Element, number][] = [[el, 1]];
+  let seen = 0;
+  for (let next; (next = left.pop()); ) {
+    const [at, depth] = next;
+    if (depth > DEEPEST || ++seen > MOST) return true;
+    // Word's settings for a part ("rPr") are many and are never read as parts.
+    for (const child of at.children) if (!/pr$/.test(nameOf(child))) left.push([child, depth + 1]);
+  }
+  return false;
+}
+
+/** The letters of a formula that is too big to set out, a space between its parts, and only so many of them. */
+function plain(el: Element): string {
+  const left = [el], out: string[] = [];
+  for (let at, length = 0; length <= LONGEST && (at = left.pop()); ) {
+    if (/^annotation/.test(nameOf(at))) continue;
+    if (at.children.length) { for (let i = at.children.length - 1; i >= 0; i--) left.push(at.children[i]); continue; }
+    const words = (at.textContent ?? "").replace(/\s+/g, " ").trim();
+    if (words) { out.push(words); length += words.length + 1; }
+  }
+  return clipped(out.join(" "));
+}
+const clipped = (s: string) => (s.length > LONGEST ? `${s.slice(0, LONGEST)}…` : s);
+
 /** A formula as a line of text. What the page itself gives as its text (TeX, or an alternative text) comes first. */
 export function formulaText(el: Element): string {
-  const said = el.getAttribute("alttext") || [...el.getElementsByTagName("*")].find((a) => nameOf(a) === "annotation" && /\btex\b/i.test(a.getAttribute("encoding") ?? ""))?.textContent || el.getAttribute("data-latex");
-  if (said?.trim()) return said.replace(/^\{\\displaystyle\s*(.*)\}$/s, "$1").trim();
+  const big = tooBig(el);
+  const said = el.getAttribute("alttext") || (big ? "" : [...el.getElementsByTagName("*")].find((a) => nameOf(a) === "annotation" && /\btex\b/i.test(a.getAttribute("encoding") ?? ""))?.textContent) || el.getAttribute("data-latex");
+  if (said?.trim()) return clipped(said.replace(/^\{\\displaystyle\s*(.*)\}$/s, "$1").trim());
   // A page may put plain words in a formula, without any marks.
-  return (part(el).text || el.textContent || "").replace(/\s+/g, " ").trim();
+  return flatFormula(el);
 }
 
 /** The same from the marks alone, for reading aloud: the page's own text for a formula is often TeX. */
-export const flatFormula = (el: Element): string => (part(el).text || el.textContent || "").replace(/\s+/g, " ").trim();
+export const flatFormula = (el: Element): string => (tooBig(el) ? plain(el) : (part(el).text || el.textContent || "").replace(/\s+/g, " ").trim());

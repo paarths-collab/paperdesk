@@ -17,7 +17,7 @@ export const folderRow = (f: Folder): Folder => ({ ...f, name: str(f.name), pare
 
 export type HighlightRow = Pick<Highlight, "id" | "docId" | "color" | "text" | "note" | "start" | "created" | "deleted"> & { tags: string[] };
 export const highlightRow = (h: Highlight): HighlightRow =>
-  ({ id: h.id, docId: str(h.docId), color: canonColor(str(h.color)), text: passageWords({ text: str(h.text), words: str(h.words) }), note: str(h.note), tags: words(h.tags), start: num(h.start), created: num(h.created), deleted: bool(h.deleted) });
+  ({ id: h.id, docId: str(h.docId), color: canonColor(str(h.color)), text: passageWords({ text: str(h.text), words: str(h.words), wordsFor: str(h.wordsFor) }), note: str(h.note), tags: words(h.tags), start: num(h.start), created: num(h.created), deleted: bool(h.deleted) });
 
 export type NoteRow = Pick<Note, "id" | "title" | "text" | "docId" | "tags" | "updatedAt" | "deleted">;
 export const noteRow = (n: Note): NoteRow =>

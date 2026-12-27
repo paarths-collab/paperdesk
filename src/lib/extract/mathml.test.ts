@@ -61,4 +61,28 @@ describe("formulas", () => {
     expect(dom(page.html).querySelector("math msup")).not.toBeNull();
     expect(page.html).not.toContain("wikimedia");
   });
+
+  it("that are too deep or long to set out become a bounded line, at once", () => {
+    const nest = (n: number) => `<math>${"<mover><mi>a</mi>".repeat(n)}<mi>x</mi>${"</mover>".repeat(n)}</math>`;
+    const before = performance.now();
+    for (const [name, html] of [["nested", nest(40)], ["deep", nest(200)], ["long", `<math>${"<mi>x</mi>".repeat(20000)}</math>`]]) {
+      const b = dom(sanitizeArticle(`<p>${html}</p>`));
+      expect(textOfHtml(b.innerHTML).length, name).toBeLessThan(2100);
+      expect(!!b.querySelector("math"), name).toBe(name === "nested");
+    }
+    expect(performance.now() - before).toBeLessThan(5000);
+  });
+
+  it("cannot be moved or sized over the words around them", () => {
+    const b = dom(clean(`<p>x <math><mpadded width="0" height="0" voffset="-120px" lspace="-3em"><mstyle scriptlevel="-3"><mtext>LOCKED</mtext></mstyle></mpadded><mo minsize="100000000px" maxsize="2em">(</mo><mspace width="900em"/><mstyle scriptlevel="-1"><mstyle scriptlevel="-1"><mi>y</mi></mstyle></mstyle></math></p>`));
+    const html = b.innerHTML;
+    expect(html).not.toMatch(/voffset|lspace|height=|minsize|900em|width=|"-3"/);
+    expect(html).toContain('maxsize="2em"');
+    expect(html.match(/scriptlevel="-1"/g)).toHaveLength(1);
+  });
+
+  it("keep their no-break spaces", () => {
+    const b = dom(clean("<p><math><mi>x</mi><mtext>&nbsp;if&nbsp;</mtext><mi>y</mi></math></p>"));
+    expect(b.querySelector("mtext")!.textContent).toBe("\u00a0if\u00a0");
+  });
 });

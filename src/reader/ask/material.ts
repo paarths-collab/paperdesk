@@ -1,6 +1,8 @@
 // What of the item goes along with a question in the Ask tab: its passages, each with a mark the answer can repeat. A
 // text that fits goes whole; of a long one the passages that have to do with the question are picked on this device.
 // Nothing from `upTo` on is looked at or sent.
+import { flatFormula } from "../../lib/extract/formula";
+import { firstWhere } from "../../lib/values";
 import type { AiContext } from "../../lib/ai";
 import { PART_MAX, pieceAround, WHOLE_MAX, type Share } from "../../lib/aiContext";
 import { numbered } from "../../lib/cited";
@@ -20,20 +22,41 @@ const BLOCKS = "address,article,aside,blockquote,caption,dd,details,div,dl,dt,fi
 export interface Lines { text: string; line(pageAt: number): number; page(lineAt: number): number }
 export function linesOf(api: KitApi): Lines {
   const walk = api.root.ownerDocument.createTreeWalker(api.root, NodeFilter.SHOW_TEXT);
-  /** Where a line break was put in, as places in the page's text. */
-  const breaks: number[] = [];
-  let out = "", at = 0, block: Element | null = null;
+  /** Where the lines differ from the page: a break put in (no letters there, one here), or a formula written out. */
+  const edits: { page: number; cut: number; line: number; put: number }[] = [];
+  const edit = (cut: number, words: string) => { edits.push({ page: at, cut, line: out.length, put: words.length }); out += words; };
+  let out = "", at = 0, block: Element | null = null, formula: Element | null = null;
   for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
-    const mine = n.parentElement!.closest(BLOCKS);
-    if (out && mine !== block) { breaks.push(at); out += "\n"; }
+    const mine = n.parentElement!.closest(BLOCKS), math = n.parentElement!.closest("math");
+    if (math && math === formula) continue;
+    if (out && mine !== block) edit(0, "\n");
     block = mine;
+    formula = math;
+    if (math) {
+      const cut = (math.textContent || "").length;
+      edit(cut, flatFormula(math));
+      at += cut;
+      continue;
+    }
     // A line in the HTML source is only a space on the page.
     out += mine?.closest("pre") ? n.data : n.data.replace(/\n/g, " ");
     at += n.data.length;
   }
-  /** How many of the breaks come before a place. */
-  const before = (x: number, place: (i: number) => number) => { let a = 0, b = breaks.length; while (a < b) { const m = (a + b) >> 1; if (place(m) < x) a = m + 1; else b = m; } return a; };
-  return { text: out, line: (p) => p + before(p + 1, (i) => breaks[i]), page: (l) => l - before(l, (i) => breaks[i] + i) };
+  /** The last change before a place. */
+  const last = (x: number, place: (e: (typeof edits)[number]) => number) => edits[firstWhere(0, edits.length, (i) => place(edits[i]) >= x) - 1];
+  return {
+    text: out,
+    line(p) {
+      const e = last(p + 1, (x) => x.page);
+      if (!e) return p;
+      return p < e.page + e.cut ? e.line + (p === e.page ? 0 : e.put - 1) : e.line + e.put + p - e.page - e.cut;
+    },
+    page(l) {
+      const e = last(l, (x) => x.line);
+      if (!e) return l;
+      return e.page + e.cut + Math.max(0, l - e.line - e.put);
+    },
+  };
 }
 
 /** The words of a passage as they are read and sent. */

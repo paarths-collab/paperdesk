@@ -1,12 +1,14 @@
 // Where a place in an item's plain text is on its page, and which section it is in, worked out from the HTML as text
 // (a worker has no DOM). Both hold the same letters in the same order and only the spaces differ, so the letters are
-// counted: the thousandth letter of one is the thousandth letter of the other.
+// counted: the thousandth letter of one is the thousandth letter of the other. A formula is the exception: the text has
+// it written as a line, so it is stepped over on each side by its own length.
 
+import { formulaAt } from "./formula";
 import { countUpTo } from "./match";
 
 export interface Section { at: number; title: string }
 export interface Page {
-  /** Places in the plain text, and on the page, of every STEPth letter. */
+  /** Places in the plain text, and on the page, of every STEPth letter, and of those around a formula. */
   text: number[]; page: number[];
   sections: Section[];
   /** Where the sections start. */
@@ -24,7 +26,19 @@ function signAt(html: string, i: number): { sign: string; next: number } {
   const sign = code ? (code <= 0x10ffff ? String.fromCodePoint(code) : "\ufffd") : SIGNS[m[0].toLowerCase()];
   return sign ? { sign, next: i + m[0].length } : { sign: "&", next: i + 1 };
 }
-const wordsOf = (html: string) => html.replace(/<(?:"[^"]*"|[^">])*>/g, "").replace(/&#?\w+;/g, (c) => signAt(c, 0).sign).replace(/\s+/g, " ").trim();
+const lettersIn = (s: string) => s.replace(/[\u0000- \u00a0]+/g, "").length;
+const isFormula = (html: string, i: number) => /^<math[\s>]/i.test(html.slice(i, i + 6));
+/** A heading may hold formulas: they count as the lines they became. */
+function written(html: string): string {
+  let out = "", from = 0;
+  for (let i = html.indexOf("<math"); i >= 0; i = html.indexOf("<math", from)) {
+    const { text, end } = formulaAt(html, i);
+    out += html.slice(from, i) + text.replace(/&/g, "&amp;").replace(/</g, "&lt;");
+    from = end;
+  }
+  return out + html.slice(from);
+}
+const wordsOf = (html: string) => written(html).replace(/<(?:"[^"]*"|[^">])*>/g, "").replace(/&#?\w+;/g, (c) => signAt(c, 0).sign).replace(/\s+/g, " ").trim();
 /** Where the tag that starts at `i` ends. A ">" inside a quoted value isn't the end. */
 function tagEnd(html: string, i: number): number {
   for (let from = i, quoted = false; ;) {
@@ -39,8 +53,18 @@ function tagEnd(html: string, i: number): number {
 /** Reads the page of an item once. `html` may be empty: then the page is made of the text's paragraphs. */
 export function readPage(html: string, text: string): Page {
   const page: number[] = [], heads: { letters: number; level: string; title: string }[] = [];
-  let letters = 0, at = 0;
-  const count = (code: number) => { if (!isSpace(code) && letters++ % STEP === 0) page.push(at); at++; };
+  /** Which letter of the text each place in `page` is. */
+  const marks: number[] = [];
+  let letters = 0, at = 0, after = false, pre = false;
+  const mark = () => { marks.push(letters); page.push(at); };
+  const count = (code: number) => {
+    if (!isSpace(code)) {
+      if (after || letters % STEP === 0) mark();
+      after = false;
+      letters++;
+    }
+    at++;
+  };
   if (!html) for (const p of text.split(/\n\s*\n/)) for (let i = 0, t = p.trim(); i < t.length; i++) count(t.charCodeAt(i));
   for (let i = 0; i < html.length;) {
     const code = html.charCodeAt(i);
@@ -50,7 +74,16 @@ export function readPage(html: string, text: string): Page {
         const close = html.indexOf(`</${html.slice(i + 1, i + 3)}>`, end);
         heads.push({ letters, level, title: wordsOf(html.slice(end, close < 0 ? end : close)) });
       }
-      i = end;
+      if (/^<\/?pre[\s>]/i.test(html.slice(i, i + 6))) pre = html[i + 1] !== "/";
+      // (In code kept as it is typed, the text has the page's own letters.)
+      if (!pre && isFormula(html, i)) {
+        const formula = formulaAt(html, i);
+        mark();
+        letters += lettersIn(formula.text);
+        at += formula.letters;
+        after = true;
+        i = formula.end;
+      } else i = end;
     } else if (code === 38) {
       const { sign, next } = signAt(html, i);
       for (let k = 0; k < sign.length; k++) count(sign.charCodeAt(k));
@@ -65,7 +98,7 @@ export function readPage(html: string, text: string): Page {
   let off = 0; // how far the two have drifted apart, when the text wasn't made from this very page
   for (let i = 0; i < text.length && (places.length < page.length || sections.length < chosen.length); i++) {
     if (isSpace(text.charCodeAt(i))) continue;
-    if (letters % STEP === 0) places.push(i);
+    while (places.length < marks.length && marks[places.length] <= letters) places.push(i);
     while (sections.length < chosen.length && chosen[sections.length].letters <= letters) {
       const { title } = chosen[sections.length], found = nearest(text, title, i + off, sections.at(-1)?.at ?? -1);
       if (found >= 0) off = found - i;

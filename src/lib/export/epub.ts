@@ -2,6 +2,7 @@
 // device (nothing is fetched), its language, and the highlights at the end if wanted.
 import { wholeDoc } from "../content";
 import { db } from "../db";
+import { MATH_ATTR } from "../extract/mathml";
 import { openZip } from "../import/zip";
 import { PICTURES } from "../pictures";
 import { dropPersonalLinks, sharedUrl } from "../shareable";
@@ -96,7 +97,8 @@ export async function epubOf(row: Doc, marks: Mark[] = [], now = new Date()): Pr
   }
   body.querySelectorAll("picture").forEach((p) => p.replaceWith(...p.querySelectorAll("img")));
   for (const el of body.querySelectorAll("*")) for (const a of [...el.attributes]) {
-    if (!/^(href|src|alt|id|lang|dir|colspan|rowspan|width|height|title|cite|start)$/.test(a.name)) el.removeAttribute(a.name);
+    // What sets out a formula stays on a formula: without it a binomial would turn into a fraction.
+    if (!/^(href|src|alt|id|lang|dir|colspan|rowspan|width|height|title|cite|start)$/.test(a.name) && !(el.closest("math") && MATH_ATTR.includes(a.name))) el.removeAttribute(a.name);
     else if (a.name === "href" && !/^(https?:|mailto:|#)/i.test(a.value)) el.removeAttribute(a.name);
   }
 
