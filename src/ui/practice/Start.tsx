@@ -47,9 +47,9 @@ export function Start({ which, settings, back, onBegin }: Props) {
         <ForToday shelf={shelf} which={which} settings={settings} now={now} onGo={go} />
         <div className="pr-rows">
           <Options shelf={shelf} which={which} perDay={settings.recall.perDay} now={now} />
-          <a className="pr-row" href={hrefFor.practice({ view: "all" })}><span>All cards</span><Icon name="chevron" /></a>
+          <a className="pr-row" href={hrefFor.practice({ view: "all" })}><span>All flashcards</span><Icon name="chevron" /></a>
           <HowItGoes cards={shelf.cards} now={now} />
-          <TakeButton scope={which.docId ? { docId: which.docId } : {}} to="anki" className="pr-row pr-take"><span>Take your cards with you</span><Icon name="chevron" /></TakeButton>
+          <TakeButton scope={which.docId ? { docId: which.docId } : {}} to="anki" className="pr-row pr-take"><span>Take your flashcards with you</span><Icon name="chevron" /></TakeButton>
         </div>
       </> : <NoCards shelf={shelf} settings={settings} onWrite={() => setWriting(true)} onMade={(list) => { setMade(list); top.current?.focus(); }} />)}
       <div role="status">{made.length > 0 && <Made list={made} onDone={() => setMade([])} />}</div>
@@ -85,13 +85,13 @@ function ForToday({ shelf, which, settings, now, onGo }: { shelf: Shelf; which: 
   const ahead = further(cards, now, which), next = comingUp(cards.filter((c) => fits(c, which, now)), perDay, now);
   const [none, how] = which.only === "missed" ? ["Nothing missed lately", "Cards you didn’t know in the last week show up here."]
     : which.only === "words" ? ["No words yet", "Look up a word while you read and add it to your words. It then comes back until you know it."]
-    : ["No cards from here yet", howToMake(settings.meanings, settings.colors)];
+    : ["No flashcards from here yet", howToMake(settings.meanings, settings.colors)];
   const title = chosen ? (next ? "Nothing here for today" : none) : today.waiting ? "That’s enough for today" : today.done ? "Done for today" : "Nothing to do today";
   return (
     <section className="pr-now">
       <h2>{title}</h2>
       {today.waiting > 0 ? <p>{cardsText(today.done)} answered. The rest can wait until tomorrow.</p>
-        : <p>{next ? nextLine(next) : chosen ? how : "None of your cards are asked for now."}</p>}
+        : <p>{next ? nextLine(next) : chosen ? how : "None of your flashcards are asked for now."}</p>}
       {chosen && next && <p className="muted">{onlyLine(which, items)}</p>}
       <p className="btns">
         {ahead.length > 0 && <button className="btn" type="button" onClick={() => onGo(ahead)}>{today.waiting ? "A few more" : `Practise ${ahead.length === 1 ? "one" : ahead.length} ahead anyway`}</button>}
@@ -120,7 +120,7 @@ function Options({ shelf, which, perDay, now }: { shelf: Shelf; which: Which; pe
         </select>
       </label>
       {canSpeak() && <div className="pr-set"><span>Read the questions aloud</span><Switch name="Read the questions aloud" on={aloud} onChange={(on) => { setAloud(on); setOn(on); }} /></div>}
-      <p className="muted">How often cards come back and how many a day: <a href={hrefFor.settings("learning")}>Learning settings</a></p>
+      <p className="muted">How often flashcards come back and how many a day: <a href={hrefFor.settings("learning")}>Learning settings</a></p>
     </details>
   );
 }
@@ -130,13 +130,13 @@ function NoCards({ shelf, settings, onWrite, onMade }: { shelf: Shelf; settings:
   const item = shelf.goOn ?? shelf.recent[0], { plan } = settings.recall;
   return (
     <section className="pr-now">
-      <h2>No cards yet</h2>
+      <h2>No flashcards yet</h2>
       <p>{howToMake(settings.meanings, settings.colors)} Paperdesk then asks you {inDays(1)}, and again after {plan === "fixed" ? "3, 7 and 30 days" : "longer and longer waits"}, so it stays with you.</p>
       <FromHighlights shelf={shelf} meanings={settings.meanings} onMade={onMade} other={<>
         <a className="btn primary pr-go" href={item ? hrefFor.read(item.id) : hrefFor.add()}>{item ? "Try it now" : "Add something to read"}</a>
         {item && <p className="muted">This opens {named(item.title, 90)}.</p>}
       </>} />
-      <p className="btns"><button className="btn" type="button" onClick={onWrite}>Write a card yourself</button></p>
+      <p className="btns"><button className="btn" type="button" onClick={onWrite}>Write a flashcard yourself</button></p>
     </section>
   );
 }

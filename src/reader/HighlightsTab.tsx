@@ -110,7 +110,7 @@ function MakeCards({ from }: { from: Highlight[] }) {
     try {
       const done = await makeCards(from, (h) => ({ does: meaningOf(h.color, settings.meanings)!, p: passageOf(api!, h) }), doc.title, (p) => knownMeaning(doc.id, p));
       const undo = { label: "Undo", run: () => { void Promise.all(done.map(undoMade)).then(() => toast(`${many(done.length)} removed`), () => {}); } };
-      toast(done.length ? `${many(done.length)} made` : "Those words are in your cards already", false, done.length ? undo : undefined);
+      toast(done.length ? `${many(done.length)} made` : "Those words are in your flashcards already", false, done.length ? undo : undefined);
       focusList();
     } catch (e) { toast(`Not all flashcards could be made. ${(e as Error).message}`, true); }
     setBusy(false);

@@ -30,8 +30,8 @@ export function Done(props: { saved: Saved & { words: number; files: number }; d
       </div>
       {saved.highlights > 0 && (
         <div className="bring-offer">
-          {cards === null ? <><p>Make cards from these?</p><button type="button" className="btn sm" onClick={() => void make()}>Make cards</button></>
-            : <p role="status">{cards === "making" ? "Making cards…" : cards ? <>{many(cards, "card")} made. <a href={hrefFor.practice()}>Practise</a></> : "No sentence here was right for a card."}</p>}
+          {cards === null ? <><p>Make flashcards from these?</p><button type="button" className="btn sm" onClick={() => void make()}>Make flashcards</button></>
+            : <p role="status">{cards === "making" ? "Making flashcards…" : cards ? <>{many(cards, "flashcard")} made. <a href={hrefFor.practice()}>Practise</a></> : "No sentence here was right for a flashcard."}</p>}
         </div>
       )}
       {docs.slice(0, 20).map((d) => <IntoBook key={d.id} docId={d.id} quiet={docs.length > 1} />)}

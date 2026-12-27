@@ -427,11 +427,11 @@ describe("a short session", () => {
     await s.press("About half");
     expect(page()).toContain("That’s a good part of it. A few questions help the rest stay.");
     there = false;
-    await s.press("Check what you remember");
+    await s.press("Quick check");
     expect(s.toasts.map((t) => t.msg)).toEqual(["That can’t be opened for this item."]);
     expect(s.r.sheet).toBe("session");
     there = true;
-    await s.press("Check what you remember");
+    await s.press("Quick check");
     expect(asked).toHaveLength(1);
     expect(s.r.window).toBe("check");
   });
@@ -441,7 +441,7 @@ describe("a short session", () => {
     await pass(130);
     await s.run("session");
     await s.press("That’s enough for now");
-    expect(s.button("Check what you remember")).toBeFalsy();
+    expect(s.button("Quick check")).toBeFalsy();
     await s.press("Hardly any");
     expect(page()).toContain("That’s fine. You can always read it again.");
     expect(s.button("One sentence at a time")).toBeFalsy();
@@ -645,8 +645,8 @@ describe("coming back", () => {
   it("offers a recap after more than a day, and the questions once that is closed", async () => {
     await read(26 * HOUR); await card(EVENING - HOUR);
     await open({}, <Others />);
-    expect(offers()).toEqual(["Welcome back. Quick recap first?"]);
-    await s.press("Recap");
+    expect(offers()).toEqual(["Welcome back. The story so far first?"]);
+    await s.press("Show me");
     expect(offers()).toEqual([]);
     await s.press("Close");
     expect(offers()).toEqual(["1 question from last time, one minute."]);
@@ -658,7 +658,7 @@ describe("coming back", () => {
     await read(26 * HOUR); await card(EVENING - HOUR);
     await addCards([{ front: "Q", back: "A", docId: "other", last: EVENING - HOUR, reviews: 1, due: EVENING + 26 * HOUR }]);
     await open({ settings: { recall: { plan: "fixed", questions: false, perDay: 1 } } }, <Others />);
-    expect(offers()).toEqual(["Welcome back. Quick recap first?"]);
+    expect(offers()).toEqual(["Welcome back. The story so far first?"]);
     await s.press("Not now");
     expect(offers()).toEqual([]);
   });
@@ -707,7 +707,7 @@ describe("coming back", () => {
     await asleep(30 * HOUR);
     expect(offers()).toEqual([]);
     await pass(2);
-    expect(offers()).toEqual(["Welcome back. Quick recap first?"]);
+    expect(offers()).toEqual(["Welcome back. The story so far first?"]);
   });
 
   it("offers nothing that can’t be opened", async () => {
@@ -717,7 +717,7 @@ describe("coming back", () => {
     await s.close(); await read(26 * HOUR); await card(EVENING - HOUR);
     function Recap() { useCommand("recap", () => true); return null; }
     await open({}, <Recap />);
-    expect(offers()).toEqual(["Welcome back. Quick recap first?"]);
+    expect(offers()).toEqual(["Welcome back. The story so far first?"]);
     await s.press("Not now");
     expect(offers()).toEqual([]);
   });

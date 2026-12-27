@@ -41,11 +41,11 @@ function Reading({ d, begun, pace }: { d: Doc; begun: boolean; pace: number }) {
   );
 }
 
-/** "5 cards to practise, about 2 minutes" */
-const cardsText = (n: number, min = minutesFor(n)) => `${n} card${n === 1 ? "" : "s"} to practise, about ${min} minute${min === 1 ? "" : "s"}`;
+/** "5 flashcards to practise, about 2 minutes" */
+const cardsText = (n: number, min = minutesFor(n)) => `${n} flashcard${n === 1 ? "" : "s"} to practise, about ${min} minute${min === 1 ? "" : "s"}`;
 
 /** What each mood does, in a few words under its name: a touch screen never shows a title, and one of them reads aloud. */
-const DOES: Record<MoodId, string> = { tired: "Reads to you", distracted: "One sentence", focused: "Quiet page", busy: "5 minutes", studying: "Questions", revising: "Recall" };
+const DOES: Record<MoodId, string> = { tired: "Reads to you", distracted: "One sentence", focused: "Quiet page", busy: "5 minutes", studying: "Questions", revising: "Flashcards" };
 
 /** The six moods: each opens the item in a way that suits. */
 function Moods({ d, begun, cards }: { d: Doc; begun: boolean; cards: number }) {

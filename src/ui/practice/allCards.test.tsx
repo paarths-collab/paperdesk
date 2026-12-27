@@ -37,7 +37,7 @@ describe("all cards", () => {
   it("lists them with what is known about each, the newest first", async () => {
     await put(some(), DOCS);
     const el = await open("#/practice?view=all");
-    expect(count(el)).toBe("5 cards");
+    expect(count(el)).toBe("5 flashcards");
     expect(rows(el)).toEqual(["An old one?", "Which helps?", "clause", "We call it the _____.", "What does sleep do?"]);
     expect([...el.querySelectorAll(".pr-meta")].map((p) => [...p.children].map(text))).toEqual([
       ["Not asked for now"], ["New", "ready to practise", "Written by AI"], ["Known", "tomorrow", "On memory"], ["Learning", "in 3 days", "On memory"], ["New", "ready to practise", "Why we sleep"],
@@ -50,13 +50,13 @@ describe("all cards", () => {
     await put(some(), DOCS);
     const el = await open("#/practice?view=all");
     await search(el, "memories SLEEP");
-    await until(() => count(el) === "1 of 5 cards");
+    await until(() => count(el) === "1 of 5 flashcards");
     expect(rows(el)).toEqual(["What does sleep do?"]);
     expect([...el.querySelectorAll(".pr-items mark")].map(text)).toEqual(["sleep", "memories"]);
     await search(el, "nothing like it");
     await until(() => text(el).includes("Nothing found"));
     await click(button(el, "Show all"));
-    expect(count(el)).toBe("5 cards");
+    expect(count(el)).toBe("5 flashcards");
     expect([...el.querySelectorAll('[aria-label="From which item"] option')].map(text)).toEqual(["Every item", "“Why we sleep”", "“On memory”"]);
     await pick(el, "From which item", "d2");
     expect(rows(el)).toEqual(["clause", "We call it the _____."]);
@@ -68,7 +68,7 @@ describe("all cards", () => {
     expect(text(el)).toContain("Nothing found");
     cleanup();
     const again = await open("#/practice?view=all&stage=remembered");
-    expect([rows(again), count(again)]).toEqual([["clause"], "1 of 5 cards"]);
+    expect([rows(again), count(again)]).toEqual([["clause"], "1 of 5 flashcards"]);
     await pick(again, "How well you know them", "paused");
     expect(rows(again)).toEqual(["An old one?"]);
   });
@@ -76,13 +76,13 @@ describe("all cards", () => {
   it("shows a hundred at a time, and more when asked", async () => {
     await put(Array.from({ length: 250 }, (_, i) => card({ front: `Number ${i}`, back: "Yes" })));
     const el = await open("#/practice?view=all");
-    expect([count(el), rows(el).length]).toEqual(["250 cards", 100]);
+    expect([count(el), rows(el).length]).toEqual(["250 flashcards", 100]);
     await click(button(el, "Show more (150)"));
     await click(button(el, "Show more (50)"));
     expect(rows(el)).toHaveLength(250);
     expect(button(el, /^Show more/)).toBeNull();
     await search(el, "number 24");
-    await until(() => count(el) === "13 of 250 cards"); // 24, 124, 224 and 240 to 249
+    await until(() => count(el) === "13 of 250 flashcards"); // 24, 124, 224 and 240 to 249
   });
 
   it("changes a card", async () => {
@@ -122,7 +122,7 @@ describe("all cards", () => {
     await until(() => rows(el).length === 4);
     // The focus is on the next row, not on its button: a key held down removes one card and no more.
     expect(document.activeElement).toBe(row(el, "We call it"));
-    expect(text(el.querySelector(".note-undo"))).toBe("Card removedUndo");
+    expect(text(el.querySelector(".note-undo"))).toBe("Flashcard removedUndo");
     await remove("Which helps?");
     await until(() => rows(el).length === 3);
     expect(text(el.querySelector(".note-undo"))).toBe("2 cards removedUndo");
@@ -153,7 +153,7 @@ describe("all cards", () => {
 
   it("says what to do when there are none", async () => {
     const el = await open("#/practice?view=all");
-    expect(text(el.querySelector(".empty"))).toContain("No cards yet");
+    expect(text(el.querySelector(".empty"))).toContain("No flashcards yet");
     expect(el.querySelector(".pr-find")).toBeNull();
     cleanup();
     expect(text((await open("#/practice?view=words")).querySelector(".empty"))).toContain("Look up a word while you read");
@@ -180,7 +180,7 @@ describe("writing a card", () => {
   it("takes a question for an item, and asks it tomorrow", async () => {
     await put([], DOCS);
     const el = await open("#/practice?view=all");
-    await click(button(el, "Add a card"));
+    await click(button(el, "Add a flashcard"));
     expect(document.activeElement).toBe(field(el, 0));
     await click(button(el, "Save"));
     expect(text(el.querySelector('[role="alert"]'))).toBe("Write the question first.");
@@ -201,7 +201,7 @@ describe("writing a card", () => {
 
   it("hides words by tapping them", async () => {
     const el = await open("#/practice?view=all");
-    await click(button(el, "Add a card"));
+    await click(button(el, "Add a flashcard"));
     await click(button(el, "Missing word"));
     await type(field(el, 0), "We call this the testing effect.");
     await click(button(el, "Save"));
@@ -230,7 +230,7 @@ describe("how it is going", () => {
     await put([card({ step: 3, reviews: 3, history: [h(20, "good"), h(8, "good"), h(0, "good")] }), card({ step: -1, reviews: 1, history: [h(0, "again")] }), card()]);
     const el = await open(), box = byText(el, "details", "How it’s going") as HTMLDetailsElement;
     expect(box.open).toBe(false);
-    expect([...box.querySelectorAll(":scope > p")].map(text)).toEqual(["You know 1 card, are learning 1, and 1 is new.", "In the last month you remembered about 8 in 10. What slips away comes back sooner."]);
+    expect([...box.querySelectorAll(":scope > p")].map(text)).toEqual(["You know 1 flashcard, are learning 1, and 1 is new.", "In the last month you remembered about 8 in 10. What slips away comes back sooner."]);
     const weeks = [...box.querySelectorAll(".pr-weeks li")];
     expect(weeks).toHaveLength(5);
     expect(text(weeks[4])).toBe("1 of 2This week");

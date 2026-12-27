@@ -78,16 +78,16 @@ export function AllCards({ view, params }: { view: "all" | "words"; params: URLS
     <main className="wrap page practice pr-list" aria-busy={!shelf}>
       <p className="pr-back"><a className="btn ghost" href={hrefFor.practice()}><Icon name="back" />Practice</a></p>
       <header className="hero">
-        <h1>{onlyWords ? "Words" : "All cards"}</h1>
-        <button className="btn" type="button" onClick={() => setEditing("new")}><Icon name="plus" />{onlyWords ? "Add a word" : "Add a card"}</button>
+        <h1>{onlyWords ? "Words" : "All flashcards"}</h1>
+        <button className="btn" type="button" onClick={() => setEditing("new")}><Icon name="plus" />{onlyWords ? "Add a word" : "Add a flashcard"}</button>
       </header>
       <nav className="seg tabs pr-tabs" aria-label="Which list">
-        <a href={hrefFor.practice({ view: "all" })} aria-current={onlyWords ? undefined : "page"}>All cards</a>
+        <a href={hrefFor.practice({ view: "all" })} aria-current={onlyWords ? undefined : "page"}>All flashcards</a>
         <a href={hrefFor.practice({ view: "words" })} aria-current={onlyWords ? "page" : undefined}>Words</a>
       </nav>
       {total > 0 && (
         <div className="pr-find" role="search">
-          <label className="search"><Icon name="search" /><input type="search" value={q} placeholder={onlyWords ? "Search your words" : "Search your cards"} aria-label={onlyWords ? "Search your words" : "Search your cards"} onChange={(e) => setQ(e.target.value)} /></label>
+          <label className="search"><Icon name="search" /><input type="search" value={q} placeholder={onlyWords ? "Search your words" : "Search your flashcards"} aria-label={onlyWords ? "Search your words" : "Search your flashcards"} onChange={(e) => setQ(e.target.value)} /></label>
           <button className="btn pr-filter" type="button" aria-expanded={filters} aria-controls="pr-filters" onClick={() => setFilters(!filters)}><Icon name="filter" />Filter{picked > 0 && ` (${picked})`}</button>
           <div className={`pr-filters${filters ? " is-open" : ""}`} id="pr-filters">
             <select aria-label="From which item" value={f.docId} onChange={(e) => go({ docId: e.target.value })}>
@@ -106,7 +106,7 @@ export function AllCards({ view, params }: { view: "all" | "words"; params: URLS
         </div>
       )}
       {shelf && <p className="muted pr-count" role="status">{!total ? "" : narrowed ? `${n.toLocaleString()} of ${cardsText(total)}` : cardsText(total)}</p>}
-      {shelf && !total && <div className="empty"><b>{onlyWords ? "No words yet" : "No cards yet"}</b>{onlyWords ? "Look up a word while you read and add it to your words. It then comes back until you know it." : settings && `${howToMake(settings.meanings, settings.colors)} You can also write one yourself.`}</div>}
+      {shelf && !total && <div className="empty"><b>{onlyWords ? "No words yet" : "No flashcards yet"}</b>{onlyWords ? "Look up a word while you read and add it to your words. It then comes back until you know it." : settings && `${howToMake(settings.meanings, settings.colors)} You can also write one yourself.`}</div>}
       {total > 0 && !n && <div className="empty"><b>Nothing found</b><p><button className="btn" type="button" onClick={() => { setQ(""); go({ q: "", docId: "", kind: "", stage: "" }); }}>Show all</button></p></div>}
       {n > 0 && <ul className="pr-items" ref={list}>{found!.slice(0, many).map((r) => <Line key={r.card.id} row={r} words={words} sentence={onlyWords} onEdit={setEditing} onRemove={remove.current} leave={leave} />)}</ul>}
       {n > many && <ShowMore left={n - many} onMore={(all) => setMany((x) => (all ? n : x * 2))} />}
@@ -114,7 +114,7 @@ export function AllCards({ view, params }: { view: "all" | "words"; params: URLS
         onSaved={() => { toast(editing === "new" ? "Saved. It comes tomorrow for the first time." : "Saved"); setEditing(null); }} />}
       <div role="status">{gone.length > 0 && !editing && (
         <div className="note-undo">
-          <span>{gone.length > 1 ? `${gone.length} cards removed` : "Card removed"}</span>
+          <span>{gone.length > 1 ? `${gone.length} cards removed` : "Flashcard removed"}</span>
           <button className="btn sm" type="button" title="Undo (Ctrl or ⌘ and Z)" onClick={() => void putBack.current()}>Undo</button>
           <button className="btn ghost sm" type="button" aria-label="Dismiss" onClick={() => setGone([])}><Icon name="x" /></button>
         </div>

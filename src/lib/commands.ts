@@ -84,8 +84,8 @@ export const COMMANDS: readonly Command[] = [
   { id: "podcast", label: "Two people talk about it", group: "Listening", key: "" },
 
   { id: "rescue", label: "Reading help", group: "Help and memory", key: "r", touch: true },
-  { id: "recap", label: "What happened so far", group: "Help and memory", key: "", touch: true },
-  { id: "check", label: "Check what you remember", group: "Help and memory", key: "q", touch: true },
+  { id: "recap", label: "The story so far", group: "Help and memory", key: "", touch: true },
+  { id: "check", label: "Quick check", group: "Help and memory", key: "q", touch: true },
   { id: "teach", label: "Explain it back", group: "Help and memory", key: "" },
   { id: "digest", label: "Main points of this part", group: "Help and memory", key: "p", touch: true },
   { id: "actions", label: "What can I do with this?", group: "Help and memory", key: "" },

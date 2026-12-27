@@ -17,7 +17,7 @@ export function lossText({ names, items, highlights, notes, cards, actions, stay
   const what = single ? `“${names[0].length > 90 ? `${names[0].slice(0, 90)}…` : names[0]}”` : `Everything in Trash`;
   const own = (n: number, table: boolean) => (single && table && n === 1 && !items ? 0 : n);
   const rest = list([
-    single ? "" : count(items, "item"), count(own(highlights, true), "highlight"), count(own(notes, true), "note"), count(own(cards, true), "card"), count(own(actions, true), "action"),
+    single ? "" : count(items, "item"), count(own(highlights, true), "highlight"), count(own(notes, true), "note"), count(own(cards, true), "flashcard"), count(own(actions, true), "action"),
   ].filter(Boolean));
   const said = `${what}${rest ? `${single ? " with " : ": "}${rest}` : ""}`;
   // A passage often ends with its own full stop.

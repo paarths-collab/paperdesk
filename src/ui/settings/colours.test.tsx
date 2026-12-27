@@ -25,7 +25,7 @@ describe("Settings: what the highlight colours mean", () => {
     expect([...el.querySelectorAll(".colour-rows li")].map((li) => [li.querySelector("b")!.textContent, label(li as HTMLElement).value, effect(li as HTMLElement).selectedOptions[0].textContent])).toEqual([
       ["Blue", "New knowledge", "Made into a flashcard"], ["Slate", "Slate", "Only a colour"],
     ]);
-    expect([...effect(row(el, "Blue")).options].map((o) => o.textContent)).toEqual(["Added to the chapter summary", "Made into a flashcard", "Kept to clear up, with an explanation when you ask", "Added to your actions", "Saved to your ideas", "Added to vocabulary revision", "Only a colour"]);
+    expect([...effect(row(el, "Blue")).options].map((o) => o.textContent)).toEqual(["Added to the chapter summary", "Made into a flashcard", "Kept to clear up, with an explanation when you ask", "Added to your actions", "Saved to your ideas", "Added to your words", "Only a colour"]);
     expect(el.textContent).toContain("That starts with the next one you highlight; nothing you marked before is changed.");
     // The words for someone who can't see the swatch.
     expect([label(row(el, "Blue")).getAttribute("aria-label"), effect(row(el, "Blue")).getAttribute("aria-label")]).toEqual(["What blue is called", "What happens to a blue highlight"]);

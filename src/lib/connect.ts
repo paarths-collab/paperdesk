@@ -62,7 +62,7 @@ export async function happened(since: number, now = Date.now()): Promise<Happene
   }
   if (dayStart(now) > since) {
     const due = (await dueCards(now)).length, cards = (await listCards()).length;
-    if (cards) add("day.review", dayKey(now), now, { text: due === 1 ? "1 card waits for you." : `${due} cards wait for you.`, due });
+    if (cards) add("day.review", dayKey(now), now, { text: due === 1 ? "1 flashcard waits for you." : `${due} flashcards wait for you.`, due });
   }
   return out.sort((a, b) => a.at - b.at).slice(0, 50);
 }

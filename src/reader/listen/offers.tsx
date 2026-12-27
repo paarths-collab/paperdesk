@@ -25,7 +25,7 @@ export function useOffers(): void {
     if (ended.current) { r.toast("That’s the end"); return; }
     ended.current = true;
     const finish = { label: "Mark as finished", run: () => { if (!latest.current.doc.done) latest.current.run("done"); } };
-    r.offer({ id: "heard", icon: "headphones", text: <span className="ln-end">That’s the end.</span>, actions: [{ label: "Check what you remember", run: () => latest.current.run("check") }, ...(r.doc.done ? [] : [finish])] });
+    r.offer({ id: "heard", icon: "headphones", text: <span className="ln-end">That’s the end.</span>, actions: [{ label: "Quick check", run: () => latest.current.run("check") }, ...(r.doc.done ? [] : [finish])] });
   }
 
   function explain(silent: "voice" | "language" | "online") {

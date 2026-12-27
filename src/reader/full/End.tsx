@@ -9,7 +9,7 @@ export function End({ onLeave }: { onLeave(): void }) {
   return (
     <div className="fw-end">
       <h2>That’s the end.</h2>
-      {check.there && <button type="button" className="rx-btn is-main" onClick={() => check.ask()}>Check what you remember</button>}
+      {check.there && <button type="button" className="rx-btn is-main" onClick={() => check.ask()}>Quick check</button>}
       {!r.doc.done && <button type="button" className="rx-btn" onClick={() => r.run("done")}>Mark as finished</button>}
       {r.doc.done && !wasDone && <p className="fw-done"><Icon name="check" />Marked as finished</p>}
       <button type="button" className="rx-btn is-quiet" onClick={onLeave}>Back to the page</button>

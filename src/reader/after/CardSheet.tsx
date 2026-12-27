@@ -92,7 +92,7 @@ export function CardSheet({ about, onLookUp }: { about: Subject; onLookUp(): voi
         <button type="button" className="rx-btn is-main" disabled={!ready} onClick={save}>Save</button>
       </>}
     >
-      {(first.kind === "basic" || first.kind === "cloze") && <Seg name="Kind of card" value={hiding ? "cloze" : "basic"} options={[["cloze", "Hide a word"], ["basic", "Question"]]} onPick={setKind} />}
+      {(first.kind === "basic" || first.kind === "cloze") && <Seg name="Kind of flashcard" value={hiding ? "cloze" : "basic"} options={[["cloze", "Hide a word"], ["basic", "Question"]]} onPick={setKind} />}
       {hiding ? (
         <>
           <GapMaker front={gap} lang={p.lang} onChange={setGap} />

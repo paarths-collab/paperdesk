@@ -587,7 +587,7 @@ describe("the flashcards that are due", () => {
     expect(title()).toBe("No flashcards are due now.");
   });
 
-  it("asks no more than what is left of today’s share, also of cards answered somewhere else", async () => {
+  it("asks no more than what is left of today’s share, also of flashcards answered somewhere else", async () => {
     await show(<Check />, { settings: { recall: { ...SETTINGS.recall, perDay: 3 } } });
     await due();
     await study.addCards([1, 2, 3].map((i) => ({ id: `other-${i}`, docId: "other", front: "Q", back: "A", last: Date.now(), reviews: 1, due: Date.now() + DAY })));
@@ -602,7 +602,7 @@ describe("the flashcards that are due", () => {
     await key(" ");
     await study.removeCard(`${s.r.doc.id}-a`);
     await key("3");
-    expect(s.toasts[0].msg).toBe("That card was removed, so it doesn’t count.");
+    expect(s.toasts[0].msg).toBe("That flashcard was removed, so it doesn’t count.");
     expect(words(".ck-at")).toBe("1 of 3");
     // When it was the only one, nothing is due any more.
     for (const id of ["b", "c"]) { await key(" "); if (!s.button("Good")) await press("Show the answer"); await study.removeCard(`${s.r.doc.id}-${id}`); await key("3"); }

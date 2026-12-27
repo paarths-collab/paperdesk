@@ -96,7 +96,7 @@ describe("“What would help?”", () => {
       expect(title()).toBe("What would help?");
       expect(texts(".rx-tile")).toEqual([
         "I lost focusTake me back to where I understood.", "I’m confusedSimplify this passage.", "I’m boredSwitch to something interactive.",
-        "I’m tiredRead it to me.", "I forgotRecap what happened.", "I can’t picture thisDraw it for me.",
+        "I’m tiredRead it to me.", "I forgotThe story so far.", "I can’t picture thisDraw it for me.",
       ]);
       expect(texts(".rescue-about")[0]).toMatch(/^About “Attention works like a spotlight\./);
       expect(document.activeElement?.textContent).toContain("I lost focus");
@@ -443,8 +443,8 @@ describe("The story so far", () => {
   it("is written by the AI when they ask, from what was read only, and kept", async () => {
     await show({ at: "Testing yourself" });
     await s!.run("recap");
-    await seen(() => expect(s!.button("Write me a recap")).not.toBeNull());
-    await s!.press("Write me a recap");
+    await seen(() => expect(s!.button("Write it for me")).not.toBeNull());
+    await s!.press("Write it for me");
     await answered();
     expect(sent()).toHaveLength(1);
     expect(sent()[0]).toMatchObject({ label: expect.stringMatching(/^What has been read so far \(reader is \d+% in\)$/) });
@@ -464,8 +464,8 @@ describe("The story so far", () => {
   it("keeps the recap that was there when writing it again doesn't work", async () => {
     await show({ at: "Testing yourself" });
     await s!.run("recap");
-    await seen(() => expect(s!.button("Write me a recap")).not.toBeNull());
-    await s!.press("Write me a recap");
+    await seen(() => expect(s!.button("Write it for me")).not.toBeNull());
+    await s!.press("Write it for me");
     await answered();
     ai.ask.mockRejectedValueOnce(Object.assign(new Error("No."), { code: "network" }));
     await s!.press("Write it again");
@@ -481,7 +481,7 @@ describe("The story so far", () => {
     await show({ at: "Testing yourself" });
     await s!.run("recap");
     await seen(() => expect(said()).toContain("Your settings send only words you pick"));
-    expect(s!.button("Write me a recap")).toBeNull();
+    expect(s!.button("Write it for me")).toBeNull();
   });
   it("says so when there is hardly anything to look back on", async () => {
     await show({ at: "Everyone" });

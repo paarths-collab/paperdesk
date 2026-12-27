@@ -5,7 +5,7 @@ import type { Card } from "../../lib/types";
 import { dayStart } from "../../lib/recall";
 import type { Item, Tally, Which } from "./sitting";
 
-export const cardsText = (n: number) => `${n.toLocaleString()} ${n === 1 ? "card" : "cards"}`;
+export const cardsText = (n: number) => `${n.toLocaleString()} ${n === 1 ? "flashcard" : "flashcards"}`;
 export const inDays = (days: number) => (days <= 0 ? "later today" : days === 1 ? "tomorrow" : `in ${days} days`);
 export const nextLine = (n: { days: number; count: number }) => (n.count === 1 ? `The next one comes ${inDays(n.days)}.` : `The next ${n.count} come ${inDays(n.days)}.`);
 /** The same in a few words, beside "Flashcards" on Home. */
@@ -14,7 +14,7 @@ export const nextShort = (n: { days: number; count: number }) => `next ${n.count
 export function howToMake(meanings: Meanings, colors: readonly string[]): string {
   const menu = colors.map(canonColor), color = colorFor("new", meanings, menu);
   const mark = color && menu.includes(color) ? `mark something and choose “${shortLabelOf(color, meanings)}”` : "select words and choose “Flashcard”";
-  return `To make a card, ${mark}, or look up a word and add it to your words.`;
+  return `To make a flashcard, ${mark}, or look up a word and add it to your words.`;
 }
 /** When one card is asked again. */
 export const whenText = (c: Pick<Card, "due" | "suspended">, now: number) =>
@@ -38,11 +38,11 @@ export function fromLine(cards: readonly Pick<Card, "docId" | "kind">[], items: 
 /** What was chosen, when not everything is asked. */
 export const onlyLine = (w: Which, items: Record<string, Item>) => {
   const what = w.only === "words" ? "Only words" : w.only === "missed" ? "Only what you missed in the last week" : "Only", from = w.docId ? ` from ${named(items[w.docId]?.title ?? "")}` : "";
-  return w.ids ? "Only the cards about one idea." : `${what}${from}.`;
+  return w.ids ? "Only the flashcards about one idea." : `${what}${from}.`;
 };
 
 /** How it went, without a telling-off: what slipped away simply comes back soon. */
 export function doneLine({ asked: n, right }: Pick<Tally, "asked" | "right">): string {
-  if (!right) return n === 1 ? "1 card. It comes back soon." : `${cardsText(n)}. They come back soon, and get easier each time.`;
-  return n === 1 ? "1 card, remembered." : right === n ? `${cardsText(n)}, all remembered.` : `${cardsText(n)}, ${right} remembered.`;
+  if (!right) return n === 1 ? "1 flashcard. It comes back soon." : `${cardsText(n)}. They come back soon, and get easier each time.`;
+  return n === 1 ? "1 flashcard, remembered." : right === n ? `${cardsText(n)}, all remembered.` : `${cardsText(n)}, ${right} remembered.`;
 }

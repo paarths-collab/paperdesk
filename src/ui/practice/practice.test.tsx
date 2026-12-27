@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-// The Practice screen from "7 cards today" to "Done", on the real study functions and a database in memory.
+// The Practice screen from "7 flashcards today" to "Done", on the real study functions and a database in memory.
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 vi.mock("../deps", async () => (await import("./test-practice")).realDeps());
@@ -39,7 +39,7 @@ describe("before", () => {
     await put([...Array.from({ length: 200 }, (_, i) => card({ docId: i % 4 ? "d1" : "d2" })), card({ kind: "word", due: now() - 9 * DAY }), card({ kind: "word", due: now() - 9 * DAY })],
       [{ id: "d1", title: "Why we sleep" }, { id: "d2", title: "On memory" }]);
     const el = await open(), now1 = el.querySelector(".pr-now")!;
-    expect(text(now1.querySelector("h2"))).toBe("20 cards today");
+    expect(text(now1.querySelector("h2"))).toBe("20 flashcards today");
     expect(text(now1)).toContain("About 8 minutes. The rest can wait.");
     expect(text(now1)).toContain("From “Why we sleep” and 2 more. 2 are words.");
     // The size of the pile is nowhere to be seen, until someone opens "How it's going".
@@ -54,7 +54,7 @@ describe("before", () => {
   it("follows the most cards a day from the settings", async () => {
     await put(Array.from({ length: 12 }, () => card()));
     await settings({ recall: { plan: "fixed", questions: false, perDay: 5 } });
-    expect(text((await open()).querySelector("h2"))).toBe("5 cards today");
+    expect(text((await open()).querySelector("h2"))).toBe("5 flashcards today");
   });
 
   it("puts a day’s worth on the badge in the sidebar as well, not the whole pile", async () => {
@@ -73,7 +73,7 @@ describe("before", () => {
     expect([...el.querySelectorAll(".pr-which option")].map(text)).toEqual(["Everything (3)", "Only words (1)", "Only what I missed lately (1)", "“Why we sleep” (1)", "“On memory” (1)", "“Tea”"]);
     await pick(el, "words");
     expect(location.hash).toBe("#/practice?only=words");
-    expect(text(el.querySelector(".pr-now"))).toContain("1 card today");
+    expect(text(el.querySelector(".pr-now"))).toContain("1 flashcard today");
     expect(text(el.querySelector(".pr-now"))).toContain("Only words.");
     await pick(el, "missed");
     expect(text(el.querySelector(".pr-now"))).toContain("Only what you missed in the last week.");
@@ -91,7 +91,7 @@ describe("before", () => {
 
   it("says what to do when there is nothing for a choice", async () => {
     await put([card()], [{ id: "d1", title: "Why we sleep" }]);
-    for (const [hash, title, how] of [["only=words", "No words yet", "Look up a word while you read"], ["only=missed", "Nothing missed lately", "Cards you didn’t know in the last week show up here."], ["doc=d1", "No cards from here yet", "mark something and choose “New”"]]) {
+    for (const [hash, title, how] of [["only=words", "No words yet", "Look up a word while you read"], ["only=missed", "Nothing missed lately", "Cards you didn’t know in the last week show up here."], ["doc=d1", "No flashcards from here yet", "mark something and choose “New”"]]) {
       const el = await open(`#/practice?${hash}`);
       expect(text(el.querySelector("h2"))).toBe(title);
       expect(text(el.querySelector(".pr-now"))).toContain(how);
@@ -116,7 +116,7 @@ describe("before", () => {
     await settings({ recall: { plan: "fixed", questions: false, perDay: 5 } });
     await put([...Array.from({ length: 5 }, () => card({ last: now() - 1000, due: now() + DAY, reviews: 1 })), ...Array.from({ length: 30 }, () => card())]);
     const el = await open();
-    expect(text(el.querySelector(".pr-now"))).toBe("That’s enough for today5 cards answered. The rest can wait until tomorrow.A few more");
+    expect(text(el.querySelector(".pr-now"))).toBe("That’s enough for today5 flashcards answered. The rest can wait until tomorrow.A few more");
     await click(button(el, "A few more"));
     expect(at(el)).toBe("1 of 10");
   });
@@ -190,12 +190,12 @@ describe("before", () => {
   it("explains where cards come from while there are none, and where to try it", async () => {
     await put([], [{ id: "d1", title: "Why we sleep", openedAt: 5 }]);
     const el = await open(), text1 = text(el.querySelector(".pr-now"));
-    expect(text1).toContain("No cards yet");
-    expect(text1).toContain("To make a card, mark something and choose “New”, or look up a word and add it to your words. Paperdesk then asks you tomorrow, and again after 3, 7 and 30 days");
+    expect(text1).toContain("No flashcards yet");
+    expect(text1).toContain("To make a flashcard, mark something and choose “New”, or look up a word and add it to your words. Paperdesk then asks you tomorrow, and again after 3, 7 and 30 days");
     expect(button(el, "Make flashcards from your highlights")).toBeNull();
     expect(link(el, "Try it now").getAttribute("href")).toBe("#/read/d1");
     expect(el.querySelector(".pr-rows")).toBeNull();
-    await click(button(el, "Write a card yourself"));
+    await click(button(el, "Write a flashcard yourself"));
     const [front, back] = el.querySelectorAll<HTMLTextAreaElement>(".dlg textarea");
     await type(front, "Why do cards come back?"); await type(back, "So they stay.");
     await click(button(el, "Save"));
@@ -214,7 +214,7 @@ describe("before", () => {
 
   it("doesn’t ask what is paused, and says so when that is everything", async () => {
     await put([card({ suspended: true })]);
-    expect(text((await open()).querySelector(".pr-now"))).toBe("Nothing to do todayNone of your cards are asked for now.");
+    expect(text((await open()).querySelector(".pr-now"))).toBe("Nothing to do todayNone of your flashcards are asked for now.");
   });
 });
 
@@ -241,7 +241,7 @@ describe("one card at a time", () => {
     later(2000);
     await key("3");
     await until(() => el.querySelector(".pr-done"));
-    expect(text(el.querySelector("h1"))).toBe("Done. 3 cards, 2 remembered.");
+    expect(text(el.querySelector("h1"))).toBe("Done. 3 flashcards, 2 remembered.");
     expect(document.activeElement).toBe(el.querySelector("h1"));
     await until(() => text(el).includes("The next one comes tomorrow."));
     expect(text(el)).toContain("You were reading “Why we sleep”.");
@@ -256,7 +256,7 @@ describe("one card at a time", () => {
     await put([card(), card()]);
     const el = await open();
     await begin(el);
-    const more = el.querySelector<HTMLElement>('[aria-label="More for this card"]')!;
+    const more = el.querySelector<HTMLElement>('[aria-label="More for this flashcard"]')!;
     more.focus();
     await key(" ");
     expect(el.querySelector("[data-answer]")).toBeNull(); // the browser opens the menu
@@ -340,13 +340,13 @@ describe("one card at a time", () => {
     expect(text(el.querySelector(".pr-note"))).toBe("Put off until later today.Undo");
     await click(button(el.querySelector(".pr-note")!, "Undo"));
     expect([at(el), asked(el)]).toEqual(["1 of 2", (await stored("a")).front]);
-    await click(el.querySelector('[aria-label="More for this card"]'));
+    await click(el.querySelector('[aria-label="More for this flashcard"]'));
     await click(byText(el, '[role="menuitem"]', "Later today"));
     await answer(3);
-    await until(() => text(el).includes("1 card waits until you feel like it."));
+    await until(() => text(el).includes("1 flashcard waits until you feel like it."));
     expect((await stored("a")).reviews).toBe(0);
     await click(button(el, "Back to Practice"));
-    await until(() => text(el).includes("1 card today"));
+    await until(() => text(el).includes("1 flashcard today"));
     expect(document.activeElement).toBe(el.querySelector("h1"));
   });
 
@@ -354,10 +354,10 @@ describe("one card at a time", () => {
     await put([card({ id: "a" }), card({ id: "b" })]);
     const el = await open();
     await begin(el);
-    const more = async () => { await click(el.querySelector('[aria-label="More for this card"]')); await click(byText(el, '[role="menuitem"]', "Remove this card")); };
+    const more = async () => { await click(el.querySelector('[aria-label="More for this flashcard"]')); await click(byText(el, '[role="menuitem"]', "Remove this flashcard")); };
     await more();
     expect((await stored("a")).deleted).toBe(true);
-    expect(text(el.querySelector(".pr-note"))).toBe("Card removed.Undo");
+    expect(text(el.querySelector(".pr-note"))).toBe("Flashcard removed.Undo");
     await key("u");
     expect([asked(el), (await stored("a")).deleted]).toEqual([(await stored("a")).front, false]);
     await more(); await more();
@@ -388,7 +388,7 @@ describe("one card at a time", () => {
     await click(button(el, "Save"));
     await until(() => el.querySelector(".pr-done"));
     expect((await stored("b")).suspended).toBe(true);
-    expect(text(el)).toContain("Saved. This card isn’t asked for now.");
+    expect(text(el)).toContain("Saved. This flashcard isn’t asked for now.");
   });
 
   it("stops in the middle and keeps what was done", async () => {
@@ -396,12 +396,12 @@ describe("one card at a time", () => {
     const el = await open();
     await begin(el);
     await click(button(el, "Stop"));
-    expect(text(el.querySelector("h2"))).toBe("3 cards today"); // nothing answered: nothing to report
+    expect(text(el.querySelector("h2"))).toBe("3 flashcards today"); // nothing answered: nothing to report
     await begin(el);
     await answer(3);
     await click(button(el, "Stop"));
-    await until(() => text(el).includes("2 cards wait until you feel like it."));
-    expect(text(el.querySelector("h1"))).toBe("Done. 1 card, remembered.");
+    await until(() => text(el).includes("2 flashcards wait until you feel like it."));
+    expect(text(el.querySelector("h1"))).toBe("Done. 1 flashcard, remembered.");
     expect(await sessions()).toMatchObject([{ asked: 1, right: 1 }]);
   });
 
@@ -409,10 +409,10 @@ describe("one card at a time", () => {
     await put([card({ id: "a" }), card()]);
     const el = await open();
     await begin(el);
-    await click(el.querySelector('[aria-label="More for this card"]'));
-    await click(byText(el, '[role="menuitem"]', "Remove this card"));
+    await click(el.querySelector('[aria-label="More for this flashcard"]'));
+    await click(byText(el, '[role="menuitem"]', "Remove this flashcard"));
     await click(button(el, "Stop"));
-    await until(() => text(el).includes("1 card waits until you feel like it."));
+    await until(() => text(el).includes("1 flashcard waits until you feel like it."));
     expect(text(el.querySelector("h1"))).toBe("That’s all for now.");
     await click(button(el, "Undo the last one"));
     expect([at(el), asked(el), (await stored("a")).deleted]).toEqual(["1 of 2", (await stored("a")).front, false]);
@@ -438,7 +438,7 @@ describe("one card at a time", () => {
     later(10_000); // a warning from before gives way
     await answer(3);
     expect(asked(el)).toBe((await stored("b")).front);
-    expect(text(el)).toContain("That card was removed, so here is the next one.");
+    expect(text(el)).toContain("That flashcard was removed, so here is the next one.");
   });
 });
 
@@ -465,7 +465,7 @@ describe("the kinds of cards", () => {
     await fill("five");
     expect(said()).toEqual(["Not this time. You wrote “five”.", "Again"]);
     later(1000); await key("2");
-    await until(() => text(el.querySelector("h1")).includes("4 cards, all remembered."));
+    await until(() => text(el.querySelector("h1")).includes("4 flashcards, all remembered."));
   });
 
   it("types in the gap without setting off the keys", async () => {
@@ -544,7 +544,7 @@ describe("leaving and coming back", () => {
     cleanup();
     later(DAY);
     const el = await open();
-    expect([text(el.querySelector("h2")), !!el.querySelector(".pr-sit")]).toEqual(["2 cards today", false]);
+    expect([text(el.querySelector("h2")), !!el.querySelector(".pr-sit")]).toEqual(["2 flashcards today", false]);
   });
 });
 
@@ -567,7 +567,7 @@ describe("reading aloud", () => {
     expect(said).toEqual([]);
     await click(el.querySelector('[aria-label="Read it aloud"]'));
     expect(said).toEqual(["First question?"]);
-    await click(el.querySelector('[aria-label="More for this card"]'));
+    await click(el.querySelector('[aria-label="More for this flashcard"]'));
     await click(byText(el, '[role="menuitem"]', "Read the questions aloud"));
     document.body.dispatchEvent(new Event("pointerdown", { bubbles: true }));
     await answer(3);

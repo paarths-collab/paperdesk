@@ -134,7 +134,7 @@ function Help({ moment, onNext, onGo, onLeave }: { moment: Moment; onNext(id: Mi
           <Tile icon="bulb" name="I’m confused" note="Simplify this passage." onPick={() => { helped("confused"); onNext("explain"); }} />
           <Tile icon="zap" name="I’m bored" note="Switch to something interactive." onPick={() => { helped("bored"); setBored(true); }} />
           <Tile icon="headphones" name="I’m tired" note="Read it to me." onPick={() => { helped("tired"); readToMe(); }} />
-          <Tile icon="history" name="I forgot" note="Recap what happened." onPick={() => { helped("forgot"); onNext("recap"); }} />
+          <Tile icon="history" name="I forgot" note="The story so far." onPick={() => { helped("forgot"); onNext("recap"); }} />
           <Tile icon="image" name="I can’t picture this" note="Draw it for me." onPick={() => { helped("picture"); onNext("visual", true); }} />
         </div>
       )}

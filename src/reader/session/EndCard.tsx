@@ -41,7 +41,7 @@ export function EndCard({ ending, sitting }: { ending: Ending; sitting: Sitting 
     <Sheet
       id="session" title={ending.next ? "That’s it for now" : "You’ve reached the end"} lead={sumUp(ending)}
       footer={<>
-        {questions && <button type="button" className="rx-btn sn-check" onClick={() => go("check")}>Check what you remember</button>}
+        {questions && <button type="button" className="rx-btn sn-check" onClick={() => go("check")}>Quick check</button>}
         {finished ? <button type="button" className="rx-btn is-main" onClick={() => { r.run("done"); done(); }}>Mark as finished</button> : <button type="button" className="rx-btn is-main" onClick={done}>Done</button>}
       </>}
     >

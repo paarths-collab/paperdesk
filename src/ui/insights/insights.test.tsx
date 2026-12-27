@@ -54,7 +54,7 @@ describe("Insights", () => {
     expect(el.textContent).toContain("You read 70 minutes on 7 days.");
     expect(el.textContent).toContain("You followed most of it in 10 of 20 sittings.");
     expect(el.textContent).toContain("20 days with reading");
-    expect(el.textContent).toContain("Make a card from a highlight");
+    expect(el.textContent).toContain("Make a flashcard from a highlight");
     expect(el.querySelectorAll("table").length).toBeGreaterThanOrEqual(3);
     expect([...el.querySelectorAll('[role="grid"] [tabindex="0"]')]).toHaveLength(1);
     await click([...el.querySelectorAll("button")].find((b) => b.textContent === "Keep it on")!);

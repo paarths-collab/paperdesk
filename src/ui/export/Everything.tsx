@@ -24,7 +24,7 @@ export function Everything() {
   });
   return (
     <div className="set-row">
-      <div><b>Everything, readable without Paperdesk</b><p className="muted">A zip with a Markdown file for each item, your notes, cards and actions, and the original files on this device. It can’t be put back in: keep the backup above for that.</p>
+      <div><b>Everything, readable without Paperdesk</b><p className="muted">A zip with a Markdown file for each item, your notes, flashcards and actions, and the original files on this device. It can’t be put back in: keep the backup above for that.</p>
         {found && <p role="status">{found.items.toLocaleString("en-GB")} {found.items === 1 ? "item" : "items"}, {size(found.bytes)} before packing.</p>}</div>
       <button className="btn" type="button" disabled={!!busy} onClick={() => void (found ? make() : look())}><Icon name="download" />{busy || (found ? "Save the zip" : "Make a readable copy")}</button>
     </div>

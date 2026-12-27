@@ -113,7 +113,7 @@ function Meaning({ about, p, onEdit }: { about: Subject; p: Passage; onEdit(card
             {found.example && <><dt>Example</dt><dd>{found.example}</dd></>}
           </dl>
         )}
-        {idle && card?.back && <dl className="af-meaning"><dt>On your card</dt><dd className="is-main">{card.back}</dd></dl>}
+        {idle && card?.back && <dl className="af-meaning"><dt>On your flashcard</dt><dd className="is-main">{card.back}</dd></dl>}
       </div>
       {task.state === "done" && <AiBy by={task.by} />}
       {idle && ai.ready && task.state === "idle" && <button type="button" className="rx-btn is-quiet af-extra" onClick={ask}><Icon name="sparkles" />What it means here</button>}

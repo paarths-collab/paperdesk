@@ -37,7 +37,7 @@ const FIRST: TargetId[] = ["read", "obsidian", "anki", "ereader", "notion"], SHO
 /** Tried in this order when the last choice has nothing to take. */
 const FALLBACK: TargetId[] = ["read", "obsidian", "anki", "calendar", "ereader"];
 
-const KIND_NAMES: Record<Kind, [string, string, string]> = { highlights: ["Highlights", "highlight", "highlights"], notes: ["Notes", "note", "notes"], cards: ["Cards", "card", "cards"], actions: ["Actions", "action", "actions"] };
+const KIND_NAMES: Record<Kind, [string, string, string]> = { highlights: ["Highlights", "highlight", "highlights"], notes: ["Notes", "note", "notes"], cards: ["Flashcards", "card", "cards"], actions: ["Actions", "action", "actions"] };
 const FORMATS: Partial<Record<TargetId, [string, string][]>> = { read: [["html", "A page"], ["txt", "Plain text"]], zotero: [["ris", "RIS (keeps the most)"], ["bib", "BibTeX"]] };
 
 const copyText = (text: string, done: string) => {

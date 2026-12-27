@@ -22,7 +22,7 @@ interface Overview {
   discord?: { paired: boolean; code: string } | null;
 }
 
-const EVENTS: [string, string][] = [["highlight.created", "A new highlight"], ["item.saved", "Something saved"], ["item.finished", "Something finished"], ["task.created", "A new action"], ["task.done", "An action done"], ["day.review", "Today’s review, once a day"]];
+const EVENTS: [string, string][] = [["highlight.created", "A new highlight"], ["item.saved", "Something saved"], ["item.finished", "Something finished"], ["task.created", "A new action"], ["task.done", "An action done"], ["day.review", "Flashcards waiting, once a day"]];
 const failed = (e: unknown) => toast(messageFor(e), true);
 const day = (at: number) => new Date(at).toLocaleDateString("en-GB");
 

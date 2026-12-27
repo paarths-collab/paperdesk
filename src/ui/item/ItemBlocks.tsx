@@ -81,7 +81,7 @@ export function Blocks({ doc, item }: { doc: Doc; item: Item }) {
       )}
       {open.length > 0 && (
         <section className="card d-box" aria-labelledby="it-do">
-          <h2 id="it-do">Do</h2>
+          <h2 id="it-do">Actions</h2>
           <ul className="it-list">{open.slice(0, 5).map((t) => <li key={t.id}>{t.text}</li>)}</ul>
           <a className="btn" href={hrefFor.actions()}><Icon name="task" />{open.length > 5 ? `All ${open.length} in Actions` : "Open Actions"}</a>
         </section>

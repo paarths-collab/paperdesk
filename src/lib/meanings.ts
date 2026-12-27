@@ -23,7 +23,7 @@ export const MEANINGS: readonly Meaning[] = [
   { id: "confusing", label: "Confusing", short: "Confusing", color: "coral", next: "Kept to clear up, with an explanation when you ask" },
   { id: "action", label: "Actionable", short: "Action", color: "mint", next: "Added to your actions" },
   { id: "idea", label: "Interesting idea", short: "Idea", color: "purple", next: "Saved to your ideas" },
-  { id: "word", label: "New vocabulary", short: "Word", color: "orange", next: "Added to vocabulary revision" },
+  { id: "word", label: "New vocabulary", short: "Word", color: "orange", next: "Added to your words" },
 ];
 export const MEANING_IDS = MEANINGS.map((m) => m.id);
 export type Meanings = Record<string, HighlightMeaning>;

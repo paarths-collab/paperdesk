@@ -79,7 +79,7 @@ export function Recap({ id, choice, moment, ai, onLeave, onGo }: { id: "recap" |
         <>
           {(ai.ready || task.state !== "idle") && <div className="rescue-answer" aria-busy={task.state === "asking"}>
             {task.state === "idle" && looked && (ai.mayReadAlong
-              ? <button type="button" className="rx-btn" onClick={() => write()}><Icon name="sparkles" />Write me a recap</button>
+              ? <button type="button" className="rx-btn" onClick={() => write()}><Icon name="sparkles" />Write it for me</button>
               : <p className="rx-note">Your settings send only words you pick, so this comes from the text itself. <a href={hrefFor.settings("privacy")}>Change that</a></p>)}
             {task.state === "asking" && <><AiWait onStop={stop}>Looking back over what you’ve read…</AiWait>{task.soFar && <div lang={doc.lang}><Answer text={task.soFar} /></div>}</>}
             {task.state === "done" && written(task)}
@@ -103,10 +103,10 @@ export function Recap({ id, choice, moment, ai, onLeave, onGo }: { id: "recap" |
               <ul className="rescue-places">{p.places.map(link)}</ul>
             </Group>
           ))}
-          {!ai.ready && task.state === "idle" && <WithoutAi ai={ai} adds="Paperdesk can also write a short recap" />}
+          {!ai.ready && task.state === "idle" && <WithoutAi ai={ai} adds="Paperdesk can also write it for you" />}
         </>
       )}
-      <p className="rescue-heard" role="status">{task.state === "done" ? (about.current.get(task.data)?.cut ? "Your recap was cut short." : "Your recap is ready.") : ""}</p>
+      <p className="rescue-heard" role="status">{task.state === "done" ? (about.current.get(task.data)?.cut ? "The story so far was cut short." : "The story so far is ready.") : ""}</p>
     </Sheet>
   );
 }

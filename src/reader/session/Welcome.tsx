@@ -1,4 +1,4 @@
-// "Welcome back. Quick recap first?" and "2 questions from last time, one minute.": one offer at a time, when an item
+// "Welcome back. The story so far first?" and "2 questions from last time, one minute.": one offer at a time, when an item
 // is opened again after a while. Whoever just starts reading isn't asked a second time.
 import { useEffect, useRef } from "react";
 import { getPosition } from "../../lib/repo";
@@ -37,8 +37,8 @@ export function Welcome({ sitting }: { sitting: Sitting }) {
         else next();
       };
       show({
-        id: "welcome", icon: first === "recap" ? "history" : "cards", text: first === "recap" ? "Welcome back. Quick recap first?" : questionsSaid(due),
-        actions: [{ label: first === "recap" ? "Recap" : "Ask me", run: go }], seconds: SECONDS, onDismiss: () => { if (Date.now() - shown < SECONDS * 1000) next(); },
+        id: "welcome", icon: first === "recap" ? "history" : "cards", text: first === "recap" ? "Welcome back. The story so far first?" : questionsSaid(due),
+        actions: [{ label: first === "recap" ? "Show me" : "Ask me", run: go }], seconds: SECONDS, onDismiss: () => { if (Date.now() - shown < SECONDS * 1000) next(); },
       });
     };
     void (async () => {

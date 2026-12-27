@@ -123,7 +123,7 @@ describe("the overview's numbers", () => {
   it("writes one line of CSV for each day with anything", () => {
     const csv = daysCsv({ ...empty, sessions: [session(local(14), { understood: 5 }), session(local(14, 20), { kind: "listen", docId: "e" })], cards: [card({ created: local(12), history: [{ at: local(14), grade: "again" }] })] });
     expect(csv.split("\r\n")).toEqual([
-      "date,minutes reading,minutes listening,words,sittings,sittings followed,sittings answered,questions asked,questions right,cards answered,cards remembered,highlights,cards made,notes,actions done",
+      "date,minutes reading,minutes listening,words,sittings,sittings followed,sittings answered,questions asked,questions right,flashcards answered,flashcards remembered,highlights,flashcards made,notes,actions done",
       "2026-06-12,0,0,0,0,0,0,0,0,0,0,0,1,0,0", "2026-06-14,10,10,3000,2,1,1,0,0,1,0,0,0,0,0", "",
     ]);
   });

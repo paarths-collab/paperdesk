@@ -147,7 +147,7 @@ describe("one sentence at a time", () => {
     await key(" ");
     expect(now()).toMatch(/^That’s the end\./);
     expect(document.querySelector(".fw-foot")).toBeNull();
-    await s!.press("Check what you remember");
+    await s!.press("Quick check");
     await s!.press("Mark as finished");
     expect(asked.map(([id]) => id)).toEqual(["check", "done"]);
     await key("ArrowLeft");
@@ -231,7 +231,7 @@ describe("one sentence at a time", () => {
     await open("sentence", "Two", { alone: true });
     expect([s!.button("Explain"), s!.button("Reading help"), s!.button("Highlight") === null]).toEqual([null, null, false]);
     await keys("PageDown", 9);
-    expect([s!.button("Check what you remember"), s!.button("Back to the page") === null]).toEqual([null, false]);
+    expect([s!.button("Quick check"), s!.button("Back to the page") === null]).toEqual([null, false]);
   });
 
   it("moves by itself at the person’s speed, waits for a sheet, and stops when the tab is put away", async () => {

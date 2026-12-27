@@ -212,10 +212,10 @@ export function StudioView(props: ViewProps) {
           <span className="sp" />
           {(bar("listen") || narr?.active) && <StripPlayer />}
           {bar("progress") && <span className="pct mono">{Math.round(p * 100)}%</span>}
-          {bar("ask") && <button className="chip mono" onClick={() => panel.question()}><Icon name="sparkles" /><span className="wd">Ask</span></button>}
+          {bar("ask") && <button className="chip mono" onClick={() => panel.question()}><Icon name="sparkles" /><span className="wd">Ask AI</span></button>}
           {bar("search") && <button className="chip mono" aria-label="Search" onClick={() => panel.search()}><Icon name="search" /></button>}
           <button className={`chip mono${panel.open ? " on" : ""}`} aria-expanded={panel.open} title={"Side panel (\\)"} onClick={panel.toggle}>
-            <Icon name="panel" /><span className="wd">{panel.open ? "Hide" : "Research"}</span>
+            <Icon name="panel" /><span className="wd">{panel.open ? "Hide" : "Side panel"}</span>
           </button>
           <button className="chip phone-only s-aa" aria-label="Reading settings" onClick={() => setSetOpen((o) => !o)}>Aa</button>
           <div className="s-more">
@@ -240,7 +240,7 @@ export function StudioView(props: ViewProps) {
                     { label: `${besideName()}…`, icon: "panel", run: () => setChoosing(true) },
                     reader.can("session") && { label: "Short session", icon: "clock", run: () => reader.run("session") },
                     reader.can("digest") && { label: "Main points", icon: "points", run: () => reader.run("digest") },
-                    reader.can("check") && { label: "Check what you remember", icon: "cards", run: () => reader.run("check") },
+                    reader.can("check") && { label: "Quick check", icon: "cards", run: () => reader.run("check") },
                     { label: doc.done ? "Mark as not finished" : "Mark as finished", icon: "check", run: toggleDone },
                   ],
                   [
@@ -299,7 +299,7 @@ export function StudioView(props: ViewProps) {
             <div className="acts">
               <button className="chip mono" onClick={toggleDone}><Icon name="check" />{doc.done ? "Finished" : "Mark as finished"}</button>
               {goal && <button className="chip mono" onClick={() => panel.ask(`Did this article answer my goal: ${goal}? What did it say, and what is still open?`, "goal")}><Icon name="sparkles" />Check my goal</button>}
-              <button className="chip mono" onClick={() => panel.openPanel("notepad")}><Icon name="note" />Review notes</button>
+              <button className="chip mono" onClick={() => panel.openPanel("notepad")}><Icon name="note" />Notepad</button>
               <a className="chip mono" href={libraryHref}><Icon name="book" />Back to library</a>
             </div>
             <AlsoAtEnd docId={doc.id} />

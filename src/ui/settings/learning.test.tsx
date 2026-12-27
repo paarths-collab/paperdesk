@@ -22,7 +22,7 @@ describe("the learning settings", () => {
   it("shows what is set", async () => {
     const el = await show();
     expect(byText(el, "button", "After 1, 3, 7 and 30 days")!.getAttribute("aria-pressed")).toBe("true");
-    expect([select(el, "Most cards a day").value, select(el, "Daily reading goal").value]).toEqual(["20", "15"]);
+    expect([select(el, "Most flashcards a day").value, select(el, "Daily reading goal").value]).toEqual(["20", "15"]);
     expect(el.querySelector('[aria-label="A question after each section"]')!.getAttribute("aria-pressed")).toBe("false");
     expect(el.querySelector("section")!.id).toBe("learning");
   });
@@ -33,7 +33,7 @@ describe("the learning settings", () => {
     expect(deps.setSettings).toHaveBeenLastCalledWith({ recall: { ...recall, plan: "adaptive" } });
     await click(el.querySelector(".switch"));
     expect(deps.setSettings).toHaveBeenLastCalledWith({ recall: { ...recall, questions: true } });
-    await pick(select(el, "Most cards a day"), "10");
+    await pick(select(el, "Most flashcards a day"), "10");
     expect(deps.setSettings).toHaveBeenLastCalledWith({ recall: { ...recall, perDay: 10 } });
     await pick(select(el, "Daily reading goal"), "0");
     expect(deps.setSettings).toHaveBeenLastCalledWith({ goal: { minutes: 0 } });
@@ -41,16 +41,16 @@ describe("the learning settings", () => {
   });
 
   it("explains the plan that is picked", async () => {
-    expect((await show()).textContent).toContain("The same waits for every card.");
+    expect((await show()).textContent).toContain("The same waits for every flashcard.");
     cleanup();
-    expect((await show({ recall: { ...recall, plan: "adaptive" } })).textContent).toContain("Cards you know well wait longer.");
+    expect((await show({ recall: { ...recall, plan: "adaptive" } })).textContent).toContain("Flashcards you know well wait longer.");
   });
 
   it("keeps an unusual number in the list, in its place", async () => {
     const el = await show({ recall: { ...recall, perDay: 25 }, goal: { minutes: 1 } });
-    expect([...select(el, "Most cards a day").options].map((o) => o.text)).toEqual(["5 cards", "10 cards", "20 cards", "25 cards", "30 cards", "50 cards", "100 cards"]);
+    expect([...select(el, "Most flashcards a day").options].map((o) => o.text)).toEqual(["5 flashcards", "10 flashcards", "20 flashcards", "25 flashcards", "30 flashcards", "50 flashcards", "100 flashcards"]);
     expect([...select(el, "Daily reading goal").options].map((o) => o.text).slice(0, 3)).toEqual(["No goal", "1 minute", "5 minutes"]);
-    expect([select(el, "Most cards a day").value, select(el, "Daily reading goal").value]).toEqual(["25", "1"]);
+    expect([select(el, "Most flashcards a day").value, select(el, "Daily reading goal").value]).toEqual(["25", "1"]);
     expect(deps.setSettings).not.toHaveBeenCalled();
   });
 });

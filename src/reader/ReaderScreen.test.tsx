@@ -429,11 +429,11 @@ describe("Side panel", () => {
     await render(<ReaderScreen docId="d1" />);
     const ds = document.documentElement.dataset;
     expect(ds.panel).toBe("closed");
-    await click(byText(".strip .chip", "Research"));
+    await click(byText(".strip .chip", "Side panel"));
     expect(ds.panel).toBe("over");
     await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
     expect(ds.panel).toBe("closed");
-    await click(byText(".strip .chip", "Research"));
+    await click(byText(".strip .chip", "Side panel"));
     await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "f", bubbles: true })); });
     expect(ds.focus).toBe("on");
     expect(ds.panel).toBe("closed");

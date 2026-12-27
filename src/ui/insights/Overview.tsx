@@ -76,7 +76,7 @@ function WhatStays({ s, due }: { s: Stays; due: number }) {
         {parts.map(([look, , n]) => n > 0 && <i key={look} className={`is-${look}`} style={{ flexGrow: n }} />)}
       </div>
       <Key items={parts.map(([look, name, n]) => [look, `${name} ${n}`])} />
-      {due > 0 && <p className="btns"><a className="btn" href={hrefFor.practice()}>Practise {many(due, "card")}</a></p>}
+      {due > 0 && <p className="btns"><a className="btn" href={hrefFor.practice()}>Practise {many(due, "flashcard")}</a></p>}
     </section>
   );
 }
@@ -90,9 +90,9 @@ function Slipping({ list, titles, wait }: { list: Fading[]; titles: Map<string, 
           const days = wait(x.docId);
           return (
             <li key={x.docId}>
-              <span>{many(x.count, "idea")} from {titles.get(x.docId) ?? (x.docId ? "an item you removed" : "your own cards")} {x.count === 1 ? "is" : "are"} fading.</span>
+              <span>{many(x.count, "idea")} from {titles.get(x.docId) ?? (x.docId ? "an item you removed" : "your own flashcards")} {x.count === 1 ? "is" : "are"} fading.</span>
               {days ? <span className="muted">{x.count === 1 ? "It" : "The first"} comes back {inDays(days)}.</span>
-                : <a className="btn" href={hrefFor.practice(x.docId ? { doc: x.docId } : undefined)}>Practise these<span className="sr"> from {titles.get(x.docId) ?? "your cards"}</span></a>}
+                : <a className="btn" href={hrefFor.practice(x.docId ? { doc: x.docId } : undefined)}>Practise these<span className="sr"> from {titles.get(x.docId) ?? "your flashcards"}</span></a>}
             </li>
           );
         })}
@@ -140,7 +140,7 @@ export function Overview({ data }: { data: Data }) {
   const coming = [
     !read && "Read or listen for a minute, and your week appears here.",
     !rated && "After a short session you’re asked how much you followed. Your answers appear here.",
-    !all.stays.total && "Make a card from a highlight, and what stays with you appears here.",
+    !all.stays.total && "Make a flashcard from a highlight, and what stays with you appears here.",
   ].filter((x): x is string => !!x);
   const download = () => downloadBlob(new Blob([daysCsv(data)], { type: "text/csv" }), `paperdesk-days-${stamp()}.csv`);
   return (

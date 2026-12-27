@@ -16,7 +16,7 @@ const history = (...h: [days: number, grade: Grade][]) => h.map(([d, grade]) => 
 
 describe("the sentences", () => {
   it("speaks of one and of many", () => {
-    expect([1, 2, 1200].map(cardsText)).toEqual(["1 card", "2 cards", `${(1200).toLocaleString()} cards`]);
+    expect([1, 2, 1200].map(cardsText)).toEqual(["1 flashcard", "2 flashcards", `${(1200).toLocaleString()} flashcards`]);
     expect([0, 1, 2, 30].map(inDays)).toEqual(["later today", "tomorrow", "in 2 days", "in 30 days"]);
     expect(nextLine({ days: 1, count: 1 })).toBe("The next one comes tomorrow.");
     expect(nextLine({ days: 3, count: 6 })).toBe("The next 6 come in 3 days.");
@@ -26,8 +26,8 @@ describe("the sentences", () => {
 
   it("says how it went without a telling-off", () => {
     const line = (asked: number, right: number) => doneLine({ asked, right });
-    expect([line(7, 5), line(7, 7), line(1, 1)]).toEqual(["7 cards, 5 remembered.", "7 cards, all remembered.", "1 card, remembered."]);
-    expect([line(3, 0), line(1, 0)]).toEqual(["3 cards. They come back soon, and get easier each time.", "1 card. It comes back soon."]);
+    expect([line(7, 5), line(7, 7), line(1, 1)]).toEqual(["7 flashcards, 5 remembered.", "7 flashcards, all remembered.", "1 flashcard, remembered."]);
+    expect([line(3, 0), line(1, 0)]).toEqual(["3 flashcards. They come back soon, and get easier each time.", "1 flashcard. It comes back soon."]);
   });
 
   it("tells what the cards are from", () => {
@@ -66,15 +66,15 @@ describe("how it is going", () => {
 
   it("puts it in a sentence", () => {
     const known = card({ step: 3, reviews: 4 }), learning = card({ step: 1, reviews: 1 }), fresh = card();
-    expect(stagesLine([known, known, learning, fresh])).toBe("You know 2 cards, are learning 1, and 1 is new.");
-    expect(stagesLine([known])).toBe("You know 1 card.");
-    expect(stagesLine([learning, learning, fresh, fresh])).toBe("You are learning 2 cards and 2 are new.");
-    expect([stagesLine([fresh]), stagesLine([fresh, fresh])]).toEqual(["Your card is still new.", "Your 2 cards are still new."]);
+    expect(stagesLine([known, known, learning, fresh])).toBe("You know 2 flashcards, are learning 1, and 1 is new.");
+    expect(stagesLine([known])).toBe("You know 1 flashcard.");
+    expect(stagesLine([learning, learning, fresh, fresh])).toBe("You are learning 2 flashcards and 2 are new.");
+    expect([stagesLine([fresh]), stagesLine([fresh, fresh])]).toEqual(["Your flashcard is still new.", "Your 2 flashcards are still new."]);
     const line = (...g: Grade[]) => rememberedLine([card({ history: history(...g.map((x, i): [number, Grade] => [i, x])) })], now);
     expect(line("good", "good", "again", "hard")).toBe("In the last month you remembered about 8 in 10. What slips away comes back sooner.");
     expect(line("good", "easy")).toBe("In the last month you remembered everything.");
     expect(line("again")).toBe("In the last month you remembered very little so far. What slips away comes back sooner.");
-    expect(rememberedLine([card({ history: history([45, "good"]) })], now)).toBe("Nothing was asked in the last month. Your cards are still here.");
+    expect(rememberedLine([card({ history: history([45, "good"]) })], now)).toBe("Nothing was asked in the last month. Your flashcards are still here.");
   });
 });
 

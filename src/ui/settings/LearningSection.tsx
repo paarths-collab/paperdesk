@@ -14,11 +14,11 @@ export function LearningSection({ settings }: { settings: Settings }) {
   const { recall, goal } = settings, change = (patch: Partial<Settings["recall"]>) => void saveSettings({ recall: { ...recall, ...patch } });
   return (
     <Section id="learning" title="Learning" lead="Flashcards from what you read are asked again just before you would forget them.">
-      <Row col name="When cards come back" about={recall.plan === "fixed" ? "The same waits for every card." : "Cards you know well wait longer. The ones that slip away come back sooner."}>
-        <Choice name="When cards come back" value={recall.plan} options={PLANS} onPick={(plan) => change({ plan })} />
+      <Row col name="When flashcards come back" about={recall.plan === "fixed" ? "The same waits for every flashcard." : "Flashcards you know well wait longer. The ones that slip away come back sooner."}>
+        <Choice name="When flashcards come back" value={recall.plan} options={PLANS} onPick={(plan) => change({ plan })} />
       </Row>
-      <Row name="Most cards a day" about="When there are more, they wait for another day.">
-        <Amount name="Most cards a day" value={recall.perDay} options={PER_DAY} text={(n) => `${n} cards`} onPick={(perDay) => change({ perDay })} />
+      <Row name="Most flashcards a day" about="When there are more, they wait for another day.">
+        <Amount name="Most flashcards a day" value={recall.perDay} options={PER_DAY} text={(n) => `${n} flashcards`} onPick={(perDay) => change({ perDay })} />
       </Row>
       <Row name="Passages to see again" about="Each day, a few things you marked, on Home and with your highlights.">
         <Amount name="Passages to see again each day" value={dailyCount(settings)} options={DAILY_CHOICES} text={(n) => (n ? `${n} a day` : "Off")} onPick={(daily) => void saveSettings({ daily })} />

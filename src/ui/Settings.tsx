@@ -257,7 +257,7 @@ function Backup() {
       </div>
       <Everything />
       <div className="set-row">
-        <div><b>Take it elsewhere</b><p className="muted">Highlights, notes, cards and actions for Obsidian, Notion, Anki, your calendar and more.</p></div>
+        <div><b>Take it elsewhere</b><p className="muted">Highlights, notes, flashcards and actions for Obsidian, Notion, Anki, your calendar and more.</p></div>
         <TakeButton scope={{}} />
       </div>
       <div className="set-row">

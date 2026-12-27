@@ -30,19 +30,19 @@ export function EditCard({ card, form: kind = "basic", docId, items = [], onSave
   }
 
   return (
-    <Dialog title={card ? "Change this card" : "New card"} box={box} onClose={close} onSubmit={() => { if (!busy) void save(); }} foot={<>
+    <Dialog title={card ? "Change this flashcard" : "New flashcard"} box={box} onClose={close} onSubmit={() => { if (!busy) void save(); }} foot={<>
       <button className="btn ghost" type="button" onClick={close}>Cancel</button>
       <button className="btn primary" type="submit" disabled={busy}>Save</button>
     </>}>
       {!card && (
-        <div className="seg pr-forms" role="group" aria-label="What kind of card">
+        <div className="seg pr-forms" role="group" aria-label="What kind of flashcard">
           {FORMS.map(([f, name]) => <button key={f} type="button" aria-pressed={d.form === f} onClick={() => set({ form: f })}>{name}</button>)}
         </div>
       )}
       {d.form === "cloze" ? <Sentence hiding={d.hiding} more={d.more} field={at("hiding")} onChange={set} />
         : d.form === "word" ? <>
           <label className="field">Word<input {...at("front")} value={d.front} autoComplete="off" onChange={(e) => set({ front: e.target.value })} data-first /></label>
-          <Area label="What it means" value={d.back} onChange={(back) => set({ back })} hint={card ? undefined : "You can leave this empty. The card asks you then."} />
+          <Area label="What it means" value={d.back} onChange={(back) => set({ back })} hint={card ? undefined : "You can leave this empty. The flashcard asks you then."} />
           <Area label="A sentence with it, if you like" value={d.context} onChange={(context) => set({ context })} />
         </> : <>
           <Area label="Question" field={at("front")} value={d.front} onChange={(front) => set({ front })} first />

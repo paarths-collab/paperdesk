@@ -55,7 +55,7 @@ export function Asking({ sitting: s, settings, onChange, onStop }: Props) {
   const show = (tried = s.tried) => onChange({ ...s, shown: true, tried });
   const grade = (g: Grade) => work("save your answer", async () => {
     const r = await gradeCard(card.id, g, Date.now(), plan);
-    if (!r) toast("That card was removed, so here is the next one.");
+    if (!r) toast("That flashcard was removed, so here is the next one.");
     return r ? answered(s, g, r, spent()) : vanished(s);
   });
   const remove = () => work("remove it", async () => { await removeCard(card.id); return takenOut(s); });
@@ -63,7 +63,7 @@ export function Asking({ sitting: s, settings, onChange, onStop }: Props) {
   const undo = () => work("undo that", () => takeBack(s));
   const keep = (c: Card) => {
     setEditing(false);
-    if (c.suspended) toast("Saved. This card isn’t asked for now.");
+    if (c.suspended) toast("Saved. This flashcard isn’t asked for now.");
     onChange(c.suspended ? vanished(changed(s, c)) : changed(s, c));
   };
   const tooSoon = () => Date.now() - shownAt.current < DOUBLE_TAP_MS;
@@ -109,7 +109,7 @@ export function Asking({ sitting: s, settings, onChange, onStop }: Props) {
     location.hash = await placeOf(card);
   };
   const speaker = canSpeak(), listen = speaker && card.kind !== "word"; // a word has a button of its own
-  const note = s.shown || !last ? "" : last.did === "remove" ? "Card removed." : last.did === "skip" ? (last.before.due < daysLater(Date.now(), 1) ? "Put off until later today." : "Left for another day.") : "";
+  const note = s.shown || !last ? "" : last.did === "remove" ? "Flashcard removed." : last.did === "skip" ? (last.before.due < daysLater(Date.now(), 1) ? "Put off until later today." : "Left for another day.") : "";
   return (
     <main className="wrap page practice pr-sit" ref={box}>
       <h1 className="sr">Practice</h1>
@@ -154,13 +154,13 @@ function More({ aloud, onAloud, onEdit, onLater, onRemove }: { aloud?: boolean; 
   const pick = (fn: () => void) => () => { button.current?.focus(); setOpen(false); fn(); };
   return (
     <span className="more" ref={box}>
-      <button className="pr-icon" ref={button} type="button" aria-label="More for this card" title="More" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="more" /></button>
+      <button className="pr-icon" ref={button} type="button" aria-label="More for this flashcard" title="More" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen(!open)}><Icon name="more" /></button>
       {open && (
         <div className="menu" role="menu" ref={focusMenu} onKeyDown={menuKeyDown}>
-          <button type="button" role="menuitem" onClick={pick(onEdit)}><Icon name="pencil" />Change this card<kbd aria-hidden="true">E</kbd></button>
+          <button type="button" role="menuitem" onClick={pick(onEdit)}><Icon name="pencil" />Change this flashcard<kbd aria-hidden="true">E</kbd></button>
           <button type="button" role="menuitem" onClick={pick(onLater)}><Icon name="clock" />Later today<kbd aria-hidden="true">→</kbd></button>
           {aloud !== undefined && <button type="button" role="menuitem" onClick={pick(() => onAloud(!aloud))}><Icon name="headphones" />{aloud ? "Stop reading questions aloud" : "Read the questions aloud"}</button>}
-          <button className="danger" type="button" role="menuitem" onClick={pick(onRemove)}><Icon name="trash" />Remove this card</button>
+          <button className="danger" type="button" role="menuitem" onClick={pick(onRemove)}><Icon name="trash" />Remove this flashcard</button>
         </div>
       )}
     </span>

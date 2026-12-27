@@ -68,7 +68,7 @@ describe("searching everything", () => {
     expect(document.activeElement).toBe(field(el));
     await search(el, "attention");
     expect(titles(el)).toEqual(["Items", "Inside your items", "Your highlights", "Your notes", "Flashcards and actions"]);
-    expect(chips(el, "Kind of result")).toEqual(["All*", "Items1", "Inside items1", "Highlights2", "Notes1", "Cards and actions2"]);
+    expect(chips(el, "Kind of result")).toEqual(["All*", "Items1", "Inside items1", "Highlights2", "Notes1", "Flashcards and actions2"]);
     const passage = el.querySelector(".xp-passage")!;
     expect(passage.getAttribute("href")).toMatch(new RegExp(`^#/read/${ids.attention}\\?at=\\d+&x=Attention\\+works`));
     expect(passage.querySelector("small")!.textContent).toBe("The spotlight");

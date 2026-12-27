@@ -1,4 +1,4 @@
-// Settings → Reading → Shortcuts and gestures: the reader's keys and its four touch gestures, for the few who want
+// Settings → Reading → the same name as in the reader: the reader's keys and its four touch gestures, for the few who want
 // other ones. Everything is folded away until it is asked for.
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { COMMANDS, GESTURES, clashFor, command, gestureDoes, keyFor, keyLabel, pressed, type Command, type CommandId, type GestureId } from "../../lib/commands";
@@ -19,7 +19,7 @@ export function ShortcutsSection({ settings }: { settings: Settings }) {
   const keys = <Fold key="keys" title="Keyboard shortcuts" open={asked && !fingers}><Keys own={settings.keys} fingers={fingers} /></Fold>;
   const gestures = <Fold key="gestures" title="Touch gestures" open={asked && fingers}><Gestures own={settings.gestures} /></Fold>;
   return (
-    <Section id="shortcuts" title="Shortcuts and gestures" lead="What keys and touches do while you read. You can leave these as they are.">
+    <Section id="shortcuts" title={fingers ? "Gestures and keys" : "Keyboard shortcuts"} lead="What keys and touches do while you read. You can leave these as they are.">
       {fingers ? [gestures, keys] : [keys, gestures]}
     </Section>
   );

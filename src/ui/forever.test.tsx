@@ -20,12 +20,12 @@ const button = (text: string) => [...document.querySelectorAll("button")].find((
 
 describe("delete for good in Recovery", () => {
   it("says what goes", () => {
-    expect(lossText({ names: ["On rest"], items: 1, highlights: 14, notes: 3, cards: 9, actions: 0 })).toBe("“On rest” with 14 highlights, 3 notes and 9 cards. On all your devices. This can’t be undone.");
+    expect(lossText({ names: ["On rest"], items: 1, highlights: 14, notes: 3, cards: 9, actions: 0 })).toBe("“On rest” with 14 highlights, 3 notes and 9 flashcards. On all your devices. This can’t be undone.");
     expect(lossText({ names: ["A note"], items: 0, highlights: 0, notes: 1, cards: 0, actions: 0 })).toBe("“A note”. On all your devices. This can’t be undone.");
     expect(lossText({ names: ["A", "B"], items: 1, highlights: 1, notes: 0, cards: 0, actions: 0 })).toBe("Everything in Trash: 1 item and 1 highlight. On all your devices. This can’t be undone.");
   });
   it("says which notes stay, and when another device has brought it all back", () => {
-    expect(lossText({ names: ["On rest"], items: 1, highlights: 0, notes: 0, cards: 1, actions: 0, stays: 1 })).toBe("“On rest” with 1 card. Your note on it stays in Notes. On all your devices. This can’t be undone.");
+    expect(lossText({ names: ["On rest"], items: 1, highlights: 0, notes: 0, cards: 1, actions: 0, stays: 1 })).toBe("“On rest” with 1 flashcard. Your note on it stays in Notes. On all your devices. This can’t be undone.");
     expect(lossText({ names: [], items: 0, highlights: 0, notes: 0, cards: 0, actions: 0 })).toContain("brought back on another device");
   });
   it("brings in the other devices first, and says that a backup holds no files", async () => {

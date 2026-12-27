@@ -11,7 +11,7 @@ import { navigate } from "../router";
 import { linkTo, type View } from "./address";
 import { countOf } from "./useResults";
 
-const NAMES: Record<Kind, string> = { items: "Items", inside: "Inside items", highlights: "Highlights", notes: "Notes", cards: "Cards and actions" };
+const NAMES: Record<Kind, string> = { items: "Items", inside: "Inside items", highlights: "Highlights", notes: "Notes", cards: "Flashcards and actions" };
 
 /** The kinds that something was found of and, for highlights, their meanings. */
 export function Kinds({ view, found }: { view: View; found: Found | null }) {

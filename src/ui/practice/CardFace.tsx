@@ -61,7 +61,7 @@ export function CardFace(props: FaceProps) {
           {gap && <p className="sr">The missing words: <span {...own}>{gapsOf(c.front).join(", ")}</span></p>}
           {quiz && verdict !== "right" && <p className="sr">The right one: <span {...own}>{quiz.right}</span></p>}
           {answer && <p className="pc-back" data-size={size(answer)} {...own}>{answer}</p>}
-          {!answer && !gap && !quiz && (props.onAnswer ? <Missing word={word} onAnswer={props.onAnswer} /> : <p className="pc-hint">No answer is written on this card yet.</p>)}
+          {!answer && !gap && !quiz && (props.onAnswer ? <Missing word={word} onAnswer={props.onAnswer} /> : <p className="pc-hint">No answer is written on this flashcard yet.</p>)}
           {source && <p className="pc-context" {...own}>{source}</p>}
         </div>
       )}
@@ -121,7 +121,7 @@ function Missing({ word, onAnswer }: { word: boolean; onAnswer(text: string): vo
   const [text, setText] = useState(""), id = useId();
   return (
     <form className="pc-missing" onSubmit={(e) => { e.preventDefault(); if (text.trim()) onAnswer(text.trim()); }}>
-      <label htmlFor={id}>{word ? "No meaning is written down yet. What does it mean, in your own words?" : "No answer is written on this card yet. What would you say?"}</label>
+      <label htmlFor={id}>{word ? "No meaning is written down yet. What does it mean, in your own words?" : "No answer is written on this flashcard yet. What would you say?"}</label>
       <textarea id={id} rows={2} value={text} onChange={(e) => setText(e.target.value)} />
       <button type="submit" disabled={!text.trim()}>Keep it</button>
     </form>

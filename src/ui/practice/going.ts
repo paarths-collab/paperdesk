@@ -15,11 +15,11 @@ export function weeks(cards: readonly Card[], now: number, n = 5): Week[] {
   return out;
 }
 
-/** "You know 24 cards, are learning 12, and 8 are new." */
+/** "You know 24 flashcards, are learning 12, and 8 are new." */
 export function stagesLine(cards: readonly Card[]): string {
   const n = { new: 0, learning: 0, remembered: 0 };
   for (const c of cards) n[cardStage(c)]++;
-  if (n.new === cards.length) return `${cards.length === 1 ? "Your card is" : `Your ${cardsText(cards.length)} are`} still new.`;
+  if (n.new === cards.length) return `${cards.length === 1 ? "Your flashcard is" : `Your ${cardsText(cards.length)} are`} still new.`;
   const you = [n.remembered && `know ${cardsText(n.remembered)}`, n.learning && `are learning ${n.remembered ? n.learning.toLocaleString() : cardsText(n.learning)}`].filter(Boolean);
   const fresh = n.new ? `${n.new.toLocaleString()} ${n.new === 1 ? "is" : "are"} new` : "";
   return `You ${you.length > 1 && fresh ? `${you.join(", ")}, and ${fresh}` : [...you, fresh].filter(Boolean).join(" and ")}.`;
@@ -27,7 +27,7 @@ export function stagesLine(cards: readonly Card[]): string {
 /** How much was remembered in the last month, in words anyone can picture. Forgetting is part of it. */
 export function rememberedLine(cards: Card[], now: number): string {
   const share = retention(cards, now);
-  if (share === null) return "Nothing was asked in the last month. Your cards are still here.";
+  if (share === null) return "Nothing was asked in the last month. Your flashcards are still here.";
   const of10 = Math.round(share * 10), much = share === 1 ? "everything" : of10 === 10 ? "nearly everything" : of10 === 0 ? "very little so far" : `about ${of10} in 10`;
   return `In the last month you remembered ${much}.${share < 1 ? " What slips away comes back sooner." : ""}`;
 }

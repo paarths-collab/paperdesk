@@ -86,7 +86,7 @@ describe("how are you feeling today", () => {
     const el = await home({ docs: [{ id: "a", openedAt: 5, progress: 0.5 }], cards: 3 });
     const moods = [...el.querySelectorAll(".today-moods a")];
     // Each says what it does under its name: a touch screen never shows a title.
-    expect(moods.map((a) => a.textContent!.replace(/^\P{L}+/u, ""))).toEqual(["Tired: Reads to you", "Distracted: One sentence", "Focused: Quiet page", "Busy: 5 minutes", "Studying: Questions", "Revising: Recall"]);
+    expect(moods.map((a) => a.textContent!.replace(/^\P{L}+/u, ""))).toEqual(["Tired: Reads to you", "Distracted: One sentence", "Focused: Quiet page", "Busy: 5 minutes", "Studying: Questions", "Revising: Flashcards"]);
     expect(moods.map((a) => a.getAttribute("href"))).toEqual(["tired", "distracted", "focused", "busy", "studying", "revising"].map((m) => `#/read/a?preset=${m}`));
     expect(moods[0].getAttribute("title")).toBe("Listen, with the words marked as they’re read");
   });
@@ -126,13 +126,13 @@ describe("today", () => {
   it("leads to the cards that are due", async () => {
     const el = await home({ docs: [{ id: "a" }], cards: 5 });
     const line = byText(el, ".today-line", "to practise")!;
-    expect(line.textContent).toBe("5 cards to practise, about 2 minutes");
+    expect(line.textContent).toBe("5 flashcards to practise, about 2 minutes");
     expect(line.getAttribute("href")).toBe("#/practice");
   });
 
   it("asks for no more cards than the person wants a day", async () => {
     const el = await home({ docs: [{ id: "a" }], cards: 40, settings: { recall: { ...SETTINGS.recall, perDay: 10 } } });
-    expect(byText(el, ".today-line", "to practise")!.textContent).toBe("10 cards to practise, about 4 minutes");
+    expect(byText(el, ".today-line", "to practise")!.textContent).toBe("10 flashcards to practise, about 4 minutes");
   });
 
   describe("on a phone, whose bar has no room for Practice", () => {
@@ -149,7 +149,7 @@ describe("today", () => {
       expect(await line([{ due: at(20) }, { due: at(20), kind: "word" }, { due: at(24) }])).toBe("Flashcards, next 2 in 3 days");
       expect(await line([{ suspended: true }])).toBe("Flashcards"); // none of them is asked for now
       expect(await line([{ due: at(18) }], {})).toBe("Flashcards, next one tomorrow"); // nothing in the library, and nothing else to show
-      expect(await line([{}, { due: at(18) }])).toBe("1 card to practise, about 1 minute");
+      expect(await line([{}, { due: at(18) }])).toBe("1 flashcard to practise, about 1 minute");
       expect(await line([])).toBe("");
     });
 

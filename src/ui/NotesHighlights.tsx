@@ -185,7 +185,7 @@ export function HighlightsView({ params }: { params: URLSearchParams }) {
       say({
         text: card ? "Flashcard made. You’ll be asked tomorrow." : "Added to your actions",
         undo: async () => { if (card) await removeCard(card.id); if (task) await removeTask(task.id); },
-        more: task ? { label: "See actions", run: () => navigate(hrefFor.actions()) } : { label: "See cards", run: () => navigate(hrefFor.practice({ view: "all", doc: h.docId })) },
+        more: task ? { label: "See actions", run: () => navigate(hrefFor.actions()) } : { label: "See flashcards", run: () => navigate(hrefFor.practice({ view: "all", doc: h.docId })) },
       });
     });
   };

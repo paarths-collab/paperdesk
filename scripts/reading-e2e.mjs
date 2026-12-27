@@ -381,7 +381,7 @@ async function check() {
         await page.evaluate(() => getSelection().removeAllRanges());
       }
       // The side panel takes its own room and covers none of the text beside.
-      await press(/Research/);
+      await press(/Side panel/);
       await page.locator('.rp-host:not([inert])').waitFor();
       await until(async () => assert.ok(await page.evaluate(() => { const side = document.querySelector('.bs').getBoundingClientRect(), panel = document.querySelector('.rp-host').getBoundingClientRect(); return side.right <= panel.left + 1 || side.bottom <= panel.top + 1; }), 'the panel lies beside the two texts'));
       await press('Close panel');
@@ -483,7 +483,7 @@ async function check() {
     await step('the flashcard is asked the next day', async () => {
       const { page, go, press } = phone.other;
       await go('#/practice');
-      await page.getByRole('heading', { name: '1 card today' }).waitFor();
+      await page.getByRole('heading', { name: '1 flashcard today' }).waitFor();
       await press('Start');
       await press('Show the answer');
       await page.waitForTimeout(600); // a double tap on “Show the answer” is not an answer yet
@@ -495,7 +495,7 @@ async function check() {
       await go('#/');
       await go('#/practice');
       await page.locator('main h1').first().waitFor();
-      assert.equal(await page.getByRole('heading', { name: '1 card today' }).count(), 0);
+      assert.equal(await page.getByRole('heading', { name: '1 flashcard today' }).count(), 0);
     });
     await step('it can be explained back in one’s own words, without AI', async () => {
       const { page, go, press } = phone.other;

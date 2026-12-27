@@ -63,9 +63,9 @@ function Held({ d, titles }: { d: DayOf; titles: Map<string, string> }) {
       {d.notes.length > 0 && <Part id="noted" name="Notes" more={d.notes.length - MOST} all={hrefFor.notes()}>
         {d.notes.slice(0, MOST).map((n) => <li key={n.id}><a href={hrefFor.notes(n.id)} dir="auto">{n.title || "Untitled note"}</a></li>)}
       </Part>}
-      {(d.made.length > 0 || d.answers > 0) && <Part id="cards" name="Words and cards" more={d.made.length - MOST} all={hrefFor.practice({ view: "all" })}>
-        {d.answers > 0 && <li><a href={hrefFor.practice()}>You answered {many(d.answers, "card")} and remembered {d.remembered}</a></li>}
-        {d.made.slice(0, MOST).map((c) => <li key={c.id}><span dir="auto">{cut(c.front.replace(/\{\{(.+?)\}\}/g, "$1"), 100)}</span><small>{c.kind === "word" ? "New word" : "New card"}</small></li>)}
+      {(d.made.length > 0 || d.answers > 0) && <Part id="cards" name="Words and flashcards" more={d.made.length - MOST} all={hrefFor.practice({ view: "all" })}>
+        {d.answers > 0 && <li><a href={hrefFor.practice()}>You answered {many(d.answers, "flashcard")} and remembered {d.remembered}</a></li>}
+        {d.made.slice(0, MOST).map((c) => <li key={c.id}><span dir="auto">{cut(c.front.replace(/\{\{(.+?)\}\}/g, "$1"), 100)}</span><small>{c.kind === "word" ? "New word" : "New flashcard"}</small></li>)}
       </Part>}
       {d.done.length > 0 && <Part id="done" name="Actions done">
         {d.done.map((t) => <li key={t.id}><a href={hrefFor.actions()} dir="auto">{t.text}</a></li>)}

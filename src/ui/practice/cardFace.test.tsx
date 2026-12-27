@@ -42,13 +42,13 @@ describe("a question", () => {
 
   it("takes an answer for a card that has none", async () => {
     const onAnswer = vi.fn(), el = await show(card({ back: "" }), { shown: true, onAnswer });
-    expect(text(el.querySelector("label"))).toContain("No answer is written on this card yet.");
+    expect(text(el.querySelector("label"))).toContain("No answer is written on this flashcard yet.");
     expect((byText(el, "button", "Keep it") as HTMLButtonElement).disabled).toBe(true);
     await type(el.querySelector("textarea"), "  My own words ");
     await submit(el.querySelector("form"));
     expect(onAnswer).toHaveBeenCalledWith("My own words");
     cleanup();
-    expect(text(await show(card({ back: "" }), { shown: true }))).toContain("No answer is written on this card yet.");
+    expect(text(await show(card({ back: "" }), { shown: true }))).toContain("No answer is written on this flashcard yet.");
   });
 });
 

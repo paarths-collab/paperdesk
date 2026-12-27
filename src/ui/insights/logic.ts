@@ -190,7 +190,7 @@ export function dayOf(data: Everything, key: string): DayOf {
 export const emptyOf = (d: DayOf) => !d.sittings.length && !d.highlights.length && !d.notes.length && !d.made.length && !d.answers && !d.done.length && !d.asked;
 
 // ── A file of the days ──
-const COLUMNS = ["date", "minutes reading", "minutes listening", "words", "sittings", "sittings followed", "sittings answered", "questions asked", "questions right", "cards answered", "cards remembered", "highlights", "cards made", "notes", "actions done"];
+const COLUMNS = ["date", "minutes reading", "minutes listening", "words", "sittings", "sittings followed", "sittings answered", "questions asked", "questions right", "flashcards answered", "flashcards remembered", "highlights", "flashcards made", "notes", "actions done"];
 /** One line for each day that has anything, oldest first. */
 export function daysCsv(data: Everything): string {
   const days = new Map<string, number[]>();

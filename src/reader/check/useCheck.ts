@@ -313,7 +313,7 @@ export function useCheck({ spot, ask, open }: Opening, memory: { current: Memory
     if (!at) return undefined;
     const done = await gradeCard(at.card.id, g, Date.now(), r.settings.recall.plan);
     if (!done) {
-      toast("That card was removed, so it doesn’t count.");
+      toast("That flashcard was removed, so it doesn’t count.");
       const rest = without(round);
       if (rest.asks.length) return rest;
       setStep("none-due");
