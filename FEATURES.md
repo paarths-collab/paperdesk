@@ -16,7 +16,7 @@ This is the honest list. Every feature that was asked for is here, with where it
 | 2 · Remember and act | explain it back, actions and habits, insights, ideas, main points, highlights from other readers | built, reviewed and repaired; a second look to come |
 | 3 · AI help and knowledge map | ask the book, ask your library, people, languages, map of ideas, podcast, dictionary, voice | built, reviewed and repaired; not yet tried with a real AI |
 | 4 · Imports, exports, integrations | newsletters, feeds, free books, Drive and Dropbox, scans, exports, other apps | built, reviewed and repaired; not yet tried with real services |
-| 5 · Advanced features | what makes daily reading better still | ⏭️ to be planned |
+| 5 · Advanced features | follows the browser’s text size, formulas drawn, keyboard use, one name for each thing | built, checked and repaired; not tried in Safari, Firefox or on a real phone |
 | 6 · Production | accounts for many people, limits per person, payments, scale | ⏭️ on the owner's word: features come first |
 
 ## Milestone 1 · Core reading
