@@ -19,3 +19,8 @@
 :is(.rd .article-body, .ui .prose) dt{font-weight:600}
 :is(.rd .article-body, .ui .prose) dd{margin:0 0 .5em;margin-inline-start:1.2em}
 :is(.rd .article-body, .ui .prose) mark{padding:.08em .12em;border-radius:3px;background:var(--note-mark);color:inherit;-webkit-box-decoration-break:clone;box-decoration-break:clone}
+/* A wide formula moves sideways in a box of its own instead of widening the page. Inside a line it is a flex box, which
+   (unlike an inline block) still stands on the line's baseline when it scrolls. */
+:is(.rd .article-body, .ui .prose, .rd .fw-stage) math{max-width:100%;overflow-x:auto;overflow-y:hidden}
+:is(.rd .article-body, .ui .prose, .rd .fw-stage) math:not([display=block]){display:inline-flex;align-items:baseline;padding:.1em 0}
+:is(.rd .article-body, .ui .prose, .rd .fw-stage) math[display=block]{display:block math;padding:.3em 0}

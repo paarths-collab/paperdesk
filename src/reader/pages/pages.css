@@ -16,7 +16,7 @@
 .pg-room.is-dark .pg-picture{filter:invert(.88) hue-rotate(180deg)}
 .pg-text{position:absolute;inset:0;overflow:clip;line-height:1;text-align:initial;transform-origin:0 0;--min-font-size:1}
 .pg-text span,.pg-text br{position:absolute;white-space:pre;color:transparent;transform-origin:0 0;cursor:text}
-.pg-text span{font-size:calc(var(--total-scale-factor) * var(--font-height,0px));transform:rotate(var(--rotate,0deg)) scaleX(var(--scale-x,1))}
+.pg-text span{font-size:calc(var(--total-scale-factor) * var(--font-height,0rem));transform:rotate(var(--rotate,0deg)) scaleX(var(--scale-x,1))}
 .pg-text .markedContent{display:contents}
 .pg-text.pg-read span{overflow:hidden;transform:none;line-height:1.2}
 .pg-room .pg-text.pg-read span.pg-unsure{border-bottom:2px dotted var(--accent);cursor:pointer}

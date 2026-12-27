@@ -2,6 +2,7 @@
 // that said the most, each a way back to its place; with AI, on request, a short summary, the points and the terms,
 // kept with the item. Nothing from beyond what was read is in either.
 import { passageWords } from "../../lib/highlightWords";
+import { written } from "../formulas";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { PART_MAX, pieceAround } from "../../lib/aiContext";
 import { digestKey, DIGEST, pointsMarkdown, type Digest, type DigestData } from "../../lib/digest";
@@ -131,7 +132,7 @@ function Next({ part, digest, points, own, onAway }: { part: ThisPart; digest: (
   };
   const toNotepad = () => {
     const title = `Main points: ${part.title || doc.title}`;
-    const md = digest ? pointsMarkdown(title, { summary: digest.summary, points, terms, by: digest.by }) : pointsMarkdown(title, { points: own.map((p) => api!.text().slice(...p)) });
+    const md = digest ? pointsMarkdown(title, { summary: digest.summary, points, terms, by: digest.by }) : pointsMarkdown(title, { points: own.map((p) => written(api!, ...p).words) });
     panel.clip(md).then(() => { setNoted(true); toast("Added to your notepad"); }, () => toast("Couldn’t add it to the notepad", true));
   };
   const go = (id: "check" | "actions", arg: { offset: number; end?: number }) => { onAway(); if (!r.run(id, arg)) toast("That didn’t open. Try again in a moment."); };

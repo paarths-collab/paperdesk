@@ -13,7 +13,7 @@
   position: absolute; top: 51px; right: 0; width: 454px; height: min(595px, 100dvh - 102px);
   display: flex; flex-direction: column; overflow: hidden;
   background: color-mix(in srgb, var(--surface) 80%, var(--chip)); color: var(--ink);
-  border: 1px solid var(--rule); border-radius: 18px; font: 14px/1.5 var(--ui-font);
+  border: 1px solid var(--rule); border-radius: 18px; font: .875rem/1.5 var(--ui-font);
   box-shadow: 0 16px 55px rgba(var(--shade),.15), 0 3px 12px rgba(var(--shade),.07);
 }
 @media (prefers-reduced-motion: no-preference) {
@@ -22,9 +22,9 @@
 }
 .ui .hc-head { display: flex; align-items: center; padding: 13px 14px 13px 17px; gap: 4px; border-bottom: 1px solid var(--rule); }
 .ui .hc-head > div { flex: 1; margin-left: 6px; }
-.ui .hc-head strong { font-size: 15px; letter-spacing: -.025em; }
+.ui .hc-head strong { font-size: .9375rem; letter-spacing: -.025em; }
 .ui .hc-head small, .ui .hc-question small { display: block; }
-.ui .hc-card small { font-size: 12px; color: var(--muted); }
+.ui .hc-card small { font-size: .75rem; color: var(--muted); }
 .ui .hc-head button, .ui .hc-context button {
   color: var(--muted); display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%;
 }
@@ -32,11 +32,11 @@
 .ui .hc-log { flex: 1; min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 19px; scrollbar-width: thin; }
 .ui .hc-intro { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-height: 100%; gap: 8px; padding-left: 8px; }
 .ui .hc-intro > span { display: grid; place-items: center; background: var(--accent-soft); color: var(--accent); width: 40px; height: 40px; border-radius: 50%; }
-.ui .hc-intro h2 { font: 600 21px/1.3 var(--ui-font); letter-spacing: -.035em; }
-.ui .hc-intro p, .ui .hc-history p { color: var(--muted); margin-bottom: 10px; font-size: 13px; }
+.ui .hc-intro h2 { font: 600 1.3125rem/1.3 var(--ui-font); letter-spacing: -.035em; }
+.ui .hc-intro p, .ui .hc-history p { color: var(--muted); margin-bottom: 10px; font-size: .8125rem; }
 .ui .hc-intro button, .ui .hc-actions button, .ui .hc-history button {
   display: flex; align-items: center; gap: 5px; padding: 7px 13px; color: var(--ink); text-align: left;
-  font: 500 13px/1.4 var(--ui-font); border: 1px solid var(--rule); border-radius: 18px; background: var(--surface);
+  font: 500 .8125rem/1.4 var(--ui-font); border: 1px solid var(--rule); border-radius: 18px; background: var(--surface);
 }
 .ui .hc-history button { width: 100%; margin-top: 8px; }
 .ui .hc-history button span, .ui .hc-question small { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
@@ -44,7 +44,7 @@
 .ui .hc-question, .ui .hc-answer { display: flex; gap: 10px; align-items: flex-start; overflow-wrap: anywhere; }
 .ui .hc-question { justify-content: flex-end; margin-bottom: 18px; text-align: right; white-space: pre-wrap; font-style: italic; }
 .ui .hc-question > div, .ui .hc-answer > div { min-width: 0; }
-.ui .hc-question .personal-avatar { width: 25px; height: 25px; font: 13px var(--ui-font); }
+.ui .hc-question .personal-avatar { width: 25px; height: 25px; font: .8125rem var(--ui-font); }
 .ui .hc-turn + .hc-turn { margin-top: 26px; }
 .ui .hc-answer img { flex: none; }
 .ui .hc-answer b { font-weight: 600; }
@@ -55,14 +55,14 @@
 .ui .hc-answer ul { list-style: disc; padding-left: 20px; }
 .ui .hc-answer .rp-h { font-weight: 600; }
 .ui .hc-card a, .ui .hc-answer p button { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
-.ui .hc-answer a { display: block; font-size: 12px; margin-top: 5px; }
+.ui .hc-answer a { display: block; font-size: .75rem; margin-top: 5px; }
 .ui .hc-actions { display: flex; gap: 6px; margin-top: 10px; }
-.ui .hc-actions button { padding: 4px 9px; font-size: 12px; }
+.ui .hc-actions button { padding: 4px 9px; font-size: .75rem; }
 .ui .hc-actions .i, .ui .hc-context .i { width: 14px; height: 14px; }
 .ui .hc-compose { border-top: 1px solid var(--rule); padding: 11px 16px 10px; }
-.ui .hc-compose > small { display: block; text-align: center; font-size: 11px; margin-top: 7px; }
+.ui .hc-compose > small { display: block; text-align: center; font-size: .6875rem; margin-top: 7px; }
 .ui .hc-context { display: flex; align-items: center; gap: 7px; color: var(--muted); margin: 0 6px 8px; }
-.ui .hc-context select { background: transparent; font: 500 12px var(--ui-font); min-width: 0; text-overflow: ellipsis; }
+.ui .hc-context select { background: transparent; font: 500 .75rem var(--ui-font); min-width: 0; text-overflow: ellipsis; }
 .ui .hc-context button { width: 24px; height: 24px; flex: none; }
 .ui .hc-compose .chat-shell { border-radius: 18px; box-shadow: none; }
 .ui .hc-compose .chat-shell:focus-within { border-color: color-mix(in srgb, var(--accent) 50%, var(--line)); }

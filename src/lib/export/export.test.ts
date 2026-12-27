@@ -200,6 +200,12 @@ describe("zip, EPUB and everything", () => {
     expect(await read("OEBPS/nav.xhtml")).toContain("Your highlights");
     expect(await read("OEBPS/content.opf")).toContain("<dc:language>en</dc:language>");
   });
+  it("keeps what sets out a formula", async () => {
+    const doc = await saveDoc(newDoc({ html: '<p><math display="block"><mrow><mfrac linethickness="0"><mi>n</mi><mi>k</mi></mfrac></mrow></math></p>' }));
+    const zip = await openZip(await epubOf(doc)), page = new TextDecoder().decode(await zip.bytes("OEBPS/c1.xhtml"));
+    expect(page).toContain('linethickness="0"');
+    expect(page).toContain('display="block"');
+  });
   it("takes pictures that are in the text, and says the words of those that aren't here", async () => {
     const doc = await saveDoc(newDoc({ html: '<p><img src="data:image/png;base64,iVBORw0KGgo=" alt="dot"><img src="https://elsewhere.example/x.png" alt="far away"></p>' }));
     const zip = await openZip(await epubOf(doc));

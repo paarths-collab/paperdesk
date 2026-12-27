@@ -2,6 +2,7 @@
 // isn't enough: nobody wants to hear "h t t p s colon slash slash", the number of a footnote in the middle of a
 // sentence, or a table cell by cell. Every character that is said remembers where it comes from, so the word being
 // spoken can still be marked on the page, whatever was left out or put in before it.
+import { flatFormula } from "../../lib/extract/formula";
 import { sentenceEnds, words } from "../../lib/sentences";
 import type { Place } from "../../lib/search";
 
@@ -248,6 +249,8 @@ function wordsOf(stop: Stop, lang: string): Said {
   function element(el: Element) {
     const t = el.textContent || "", short = t.trim();
     if (el.matches("rt, rp, [hidden]")) return instead(t.length);
+    // A formula's letters alone would be nonsense ("12" for ½). A short one is said as written out, a long one named.
+    if (el.localName === "math") { const flat = flatFormula(el); return instead(t.length, flat.length <= 40 && !FORMULA.test(flat) ? flat : line?.formula ?? flat); }
     if (forTheEyes(el)) { newLine(); special(el, el.matches("table") ? "table" : el.matches("pre") || el.querySelector("pre") ? "code" : "picture"); return newLine(); }
     if (el.matches("br")) return say.text && /^\s*\p{Ll}/u.test(el.nextSibling?.textContent || "") && !/[.!?:;]\s?$/.test(say.text.slice(-2)) ? letter(" ", at) : newLine();
     if (el.matches("sup") && short) {

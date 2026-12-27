@@ -68,7 +68,8 @@ function highlight(root: Node, from: number, list: readonly EngineHighlight[]): 
     const end = at + t.data.length, cuts = [...new Set(here.flatMap((h) => h._pos!))].filter((x) => x > at && x < end).sort((a, b) => a - b);
     for (const cut of [...cuts, end]) {
       const rest = cut < end ? t.splitText(cut - at) : null, start = at, h = here.filter((x) => x._pos![0] <= start && x._pos![1] >= cut).pop();
-      if (h) {
+      // Not inside a formula: an element of the page there would break its drawing.
+      if (h && !t.parentElement?.closest("math")) {
         const mark = document.createElement("mark");
         mark.className = h.note ? "fw-hl has-note" : "fw-hl";
         mark.style.setProperty("--hl", `var(--hl-${canonColor(h.color)})`);

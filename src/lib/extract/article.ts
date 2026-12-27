@@ -338,6 +338,8 @@ export function extractArticleDetailed(html: string, pageUrl: string, own = fals
   if (isBlockPage(doc, html, own)) throw new ReaderError("blocked", "The site showed a bot check instead of the article. Try opening it in your browser and pasting the text.");
   const meta = readMeta(doc);
   preparePage(doc);
+  // Wikipedia hides its MathML and shows a picture of the formula from another server: the MathML is what we draw.
+  doc.querySelectorAll(".mwe-math-element").forEach((el) => { const m = el.querySelector("math"); if (m) el.replaceWith(m); });
   // The extractors keep of a formula only its letters, unless it says itself how it reads.
   doc.querySelectorAll("math").forEach((m) => { const said = formulaText(m); if (said) m.setAttribute("data-latex", said); });
   const base = baseOf(doc, pageUrl);

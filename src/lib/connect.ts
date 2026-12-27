@@ -1,6 +1,7 @@
 // Other apps, on this device: what was sent to Paperdesk is taken out of the letter box and saved like anything
 // added by hand, and what the person chose to send out (highlights for the feed, messages about what happened) is
 // handed to the server while the app is open. Nothing goes out unless it was switched on on this device.
+import { passageWords } from "./highlightWords";
 import { dayKey, dayStart } from "./recall";
 import { allHighlights, createFolder, docLocks, findBySource, getDoc, getSettings, listFolders, listHighlights, listDocs, putHighlight, saveDoc } from "./repo";
 import { allTasks, dueCards, listCards } from "./study";
@@ -39,7 +40,7 @@ export async function feedItems(choice: Choice) {
   const chosen = all.filter((h) => !away.has(h.docId)).filter((h) => choice.by === "all" || (choice.by === "tag" ? (h.tags ?? []).includes(choice.value) : meaningOf(h.color, settings.meanings) === (choice.value as MeaningId))).slice(0, 100);
   const docs = new Map<string, Doc | undefined>();
   for (const h of chosen) if (!docs.has(h.docId)) docs.set(h.docId, await getDoc(h.docId));
-  return chosen.filter((h) => docs.get(h.docId) && !docs.get(h.docId)!.deleted).map((h) => ({ id: h.id, text: h.words ?? h.text, note: h.note, tags: h.tags ?? [], at: h.created, ...plain(docs.get(h.docId)) }));
+  return chosen.filter((h) => docs.get(h.docId) && !docs.get(h.docId)!.deleted).map((h) => ({ id: h.id, text: passageWords(h), note: h.note, tags: h.tags ?? [], at: h.created, ...plain(docs.get(h.docId)) }));
 }
 
 export interface Happened { id: string; type: string; at: number; data: Record<string, unknown> }
@@ -50,7 +51,7 @@ export async function happened(since: number, now = Date.now()): Promise<Happene
   const highlights = marked.filter((h) => !away.has(h.docId)), docs = listed.filter((d) => !away.has(d.id)), tasks = actions.filter((t) => !away.has(t.docId));
   const byId = new Map(docs.map((d) => [d.id, d]));
   const add = (type: string, id: string, at: number, data: Record<string, unknown>) => out.push({ type, id: `${type}:${id}`, at, data: { id, ...data } });
-  for (const h of highlights) if (h.created > since && byId.has(h.docId)) add("highlight.created", h.id, h.created, { text: (h.words ?? h.text).slice(0, 4000), note: h.note.slice(0, 2000), tags: h.tags ?? [], ...plain(byId.get(h.docId)) });
+  for (const h of highlights) if (h.created > since && byId.has(h.docId)) add("highlight.created", h.id, h.created, { text: passageWords(h).slice(0, 4000), note: h.note.slice(0, 2000), tags: h.tags ?? [], ...plain(byId.get(h.docId)) });
   for (const d of docs) {
     if (d.addedAt > since) add("item.saved", d.id, d.addedAt, { ...plain(d), tags: d.tags });
     if (d.done && d.updatedAt > since) add("item.finished", d.id, d.updatedAt, plain(d));

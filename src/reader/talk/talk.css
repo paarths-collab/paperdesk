@@ -1,11 +1,11 @@
 .tk{width:min(520px,100%);box-sizing:border-box;padding:8px 10px;border:1px solid var(--rule);border-radius:18px;background:var(--surface);box-shadow:var(--lift-2);color:var(--ink);pointer-events:auto}
-.tk p{margin:4px 6px;font-size:14px;overflow-wrap:anywhere}
+.tk p{margin:4px 6px;font-size:.875rem;overflow-wrap:anywhere}
 .tk-on{display:flex;align-items:center;gap:8px;font-weight:600}
 .tk-dot{width:10px;height:10px;border-radius:50%;background:var(--accent);animation:tk-pulse 1s ease-in-out infinite alternate}
 @keyframes tk-pulse{to{opacity:.3}}
 @media (prefers-reduced-motion:reduce){.tk-dot{animation:none}}
 .tk-acts{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:4px}
-.tk-acts button{all:unset;box-sizing:border-box;cursor:pointer;min-width:44px;min-height:44px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:12px;font-weight:600;font-size:14px}
+.tk-acts button{all:unset;box-sizing:border-box;cursor:pointer;min-width:44px;min-height:44px;padding:0 12px;display:inline-flex;align-items:center;justify-content:center;border:1px solid var(--line);border-radius:12px;font-weight:600;font-size:.875rem}
 .tk-acts button.is-main{background:var(--accent);color:var(--on-accent);border-color:transparent}
 .tk-acts button:focus-visible{outline:2px solid var(--accent)}
 .tk-acts button[disabled]{opacity:.5;cursor:default}

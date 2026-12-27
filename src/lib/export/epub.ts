@@ -2,6 +2,7 @@
 // device (nothing is fetched), its language, and the highlights at the end if wanted.
 import { wholeDoc } from "../content";
 import { db } from "../db";
+import { MATH_ATTR } from "../extract/mathml";
 import { openZip } from "../import/zip";
 import { PICTURES } from "../pictures";
 import { dropPersonalLinks, sharedUrl } from "../shareable";
@@ -96,7 +97,8 @@ export async function epubOf(row: Doc, marks: Mark[] = [], now = new Date()): Pr
   }
   body.querySelectorAll("picture").forEach((p) => p.replaceWith(...p.querySelectorAll("img")));
   for (const el of body.querySelectorAll("*")) for (const a of [...el.attributes]) {
-    if (!/^(href|src|alt|id|lang|dir|colspan|rowspan|width|height|title|cite|start)$/.test(a.name)) el.removeAttribute(a.name);
+    // What sets out a formula stays on a formula: without it a binomial would turn into a fraction.
+    if (!/^(href|src|alt|id|lang|dir|colspan|rowspan|width|height|title|cite|start)$/.test(a.name) && !(el.closest("math") && MATH_ATTR.includes(a.name))) el.removeAttribute(a.name);
     else if (a.name === "href" && !/^(https?:|mailto:|#)/i.test(a.value)) el.removeAttribute(a.name);
   }
 
@@ -133,7 +135,7 @@ export async function epubOf(row: Doc, marks: Mark[] = [], now = new Date()): Pr
   const opf = `<?xml version="1.0" encoding="utf-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="id">
 <metadata xmlns:dc="http://purl.org/dc/elements/1.1/"><dc:identifier id="id">${id}</dc:identifier><dc:title>${xml(title)}</dc:title><dc:language>${lang}</dc:language>${doc.author ? `<dc:creator>${xml(doc.author)}</dc:creator>` : ""}${/^https?:/i.test(sharedUrl(doc)) ? `<dc:source>${xml(doc.url)}</dc:source>` : ""}<meta property="dcterms:modified">${modified}</meta></metadata>
-<manifest>${item("nav", "nav.xhtml", "application/xhtml+xml", ' properties="nav"')}${item("ncx", "toc.ncx", "application/x-dtbncx+xml")}${item("css", "style.css", "text/css")}${files.map((f) => item(f.id, `${f.id}.xhtml`, "application/xhtml+xml")).join("")}${pictures.map((p, i) => item(`p${i + 1}`, p.name, p.type)).join("")}</manifest>
+<manifest>${item("nav", "nav.xhtml", "application/xhtml+xml", ' properties="nav"')}${item("ncx", "toc.ncx", "application/x-dtbncx+xml")}${item("css", "style.css", "text/css")}${files.map((f) => item(f.id, `${f.id}.xhtml`, "application/xhtml+xml", f.body.includes("<math") ? ' properties="mathml"' : "")).join("")}${pictures.map((p, i) => item(`p${i + 1}`, p.name, p.type)).join("")}</manifest>
 <spine toc="ncx">${files.map((f) => `<itemref idref="${f.id}"/>`).join("")}</spine>
 </package>`;
   const nav = page(title, lang, `<nav epub:type="toc" id="toc"><h1>Contents</h1><ol>${files.map((f) => `<li><a href="${f.id}.xhtml">${xml(f.name)}</a></li>`).join("")}</ol></nav>`);

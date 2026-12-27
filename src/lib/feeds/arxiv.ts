@@ -104,7 +104,7 @@ export async function getPaper(id: string, { get = getFeed, signal, onStep }: Pa
     const { pdfToResult } = await import("../extract/pdf");
     html = (await pdfToResult(new File([bytes], `${version.replace("/", "-")}.pdf`, { type: "application/pdf" }))).html;
     notes.push("arXiv has no web version of this paper, so the text was taken from its PDF.");
-  } else if (/<code>/.test(html)) notes.push("Formulas are shown as they were typed (in TeX).");
+  }
   html += about(version, licence);
   const text = textOfHtml(html);
   return {

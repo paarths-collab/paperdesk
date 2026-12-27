@@ -4,17 +4,17 @@
 }
 .ui .pd-login {
   background: var(--bg);
-  font: 15px/1.5 var(--ui-font);
+  font: .9375rem/1.5 var(--ui-font);
   grid-template-columns: minmax(0, 1fr);
 }
 .ui .pd-login .login-card { width: min(400px, 100%); padding: clamp(21px, 6vw, 36px); gap: 8px; }
 .ui .pd-login img { margin-bottom: 10px; }
-.ui .pd-login h1 { font: 600 32px/1.2 "Lora Variable", Georgia, serif; letter-spacing: -.035em; }
+.ui .pd-login h1 { font: 600 2rem/1.2 "Lora Variable", Georgia, serif; letter-spacing: -.035em; }
 .ui .pd-login form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
-.ui .pd-login .btn.primary { height: 44px; font-size: 16px; }
+.ui .pd-login .btn.primary { height: 44px; font-size: 1rem; }
 .ui .pd-password { position: relative; }
-.ui .pd-password input { width: 100%; min-width: 0; padding-right: 66px; font-size: 16px; box-sizing: border-box; }
-.ui .pd-password button { position: absolute; top: 0; bottom: 0; right: 0; padding: 0 13px; font-size: 14px; color: var(--muted); cursor: pointer; }
-.ui .pd-remember { display: flex; align-items: flex-start; gap: 9px; font-size: 14px; cursor: pointer; }
+.ui .pd-password input { width: 100%; min-width: 0; padding-right: 66px; font-size: 1rem; box-sizing: border-box; }
+.ui .pd-password button { position: absolute; top: 0; bottom: 0; right: 0; padding: 0 13px; font-size: .875rem; color: var(--muted); cursor: pointer; }
+.ui .pd-remember { display: flex; align-items: flex-start; gap: 9px; font-size: .875rem; cursor: pointer; }
 .ui .pd-remember input { flex: none; width: 16px; height: 16px; margin: 3px 0 0; accent-color: var(--accent); }
-.ui .pd-remember small { display: block; font-size: 13px; color: var(--muted); }
+.ui .pd-remember small { display: block; font-size: .8125rem; color: var(--muted); }

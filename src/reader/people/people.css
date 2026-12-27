@@ -2,12 +2,12 @@
 .rx-body .pp-list{list-style:none;margin:8px 0;padding:0}
 .rx-body .pp-list button{all:unset;box-sizing:border-box;cursor:pointer;display:block;width:100%;min-height:44px;padding:8px 0;border-bottom:1px solid var(--rule);overflow-wrap:break-word}
 .rx-body .pp-list button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
-.rx-body .pp-list b{display:block;font:600 17px/1.35 var(--read-font)}
-.rx-body .pp-list small{display:block;color:var(--muted);font:400 14px/1.45 var(--ui-font)}
-.rx-body .pp-list .pp-quote{font:400 16px/1.55 var(--read-font)}
-.rx-body .pp-h{margin:18px 0 6px;font:600 14px/1.35 var(--ui-font);color:var(--muted)}
+.rx-body .pp-list b{display:block;font:600 1.0625rem/1.35 var(--read-font)}
+.rx-body .pp-list small{display:block;color:var(--muted);font:400 .875rem/1.45 var(--ui-font)}
+.rx-body .pp-list .pp-quote{font:400 1rem/1.55 var(--read-font)}
+.rx-body .pp-h{margin:18px 0 6px;font:600 .875rem/1.35 var(--ui-font);color:var(--muted)}
 .rx-body .pp-terms{display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:0 0 8px;padding:0}
-.rx-body .pp-who{font:400 17px/1.55 var(--read-font)}
+.rx-body .pp-who{font:400 1.0625rem/1.55 var(--read-font)}
 .rx-body .pp-links{padding-left:20px}
 .rx-body .pp-times span{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
 .rx-body .pp-ask{margin:14px 0}

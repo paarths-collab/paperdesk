@@ -959,6 +959,90 @@ async function check() {
       await until(async () => assert.equal((await table(page, 'docs')).filter((d) => d.title === 'On reading slowly').length, 1));
       await context.close();
     });
+    await step('the browser’s larger text reaches the buttons and lists, and a small phone stays whole', async () => {
+      const { context, page, go, press } = await visit({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+      const size = () => page.getByRole('button', { name: 'Save & read' }).evaluate((b) => parseFloat(getComputedStyle(b).fontSize));
+      const paste = async () => { await go('#/add?tab=paste'); await page.getByRole('textbox').last().fill('A few words to read. '.repeat(30)); await press(/^(Preview|Clean|Continue)/); };
+      const cdp = await context.newCDPSession(page);
+      await cdp.send('Page.enable');
+      await paste();
+      const usual = await size();
+      await cdp.send('Page.setFontSizes', { fontSizes: { standard: 24, fixed: 24 } });
+      await page.reload();
+      await paste();
+      assert.ok(Math.abs((await size()) - usual * 1.5) < 0.5, `${usual} px became ${await size()} px`);
+      for (const hash of ['#/', '#/inbox', '#/settings', '#/notes']) {
+        await go(hash);
+        await page.waitForTimeout(300);
+        assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), `${hash} is wider than the window`);
+      }
+      await context.close();
+    });
+    await step('a formula in a saved page is drawn, and a highlight behind it stays on its words', async () => {
+      const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true });
+      const half = '<math><mfrac><mn>1</mn><mn>2</mn></mfrac></math>', words = 'Half of anything is a fair place to start, and there is no hurry about the rest. '.repeat(8);
+      await go('#/add?tab=file');
+      await page.locator('main input[type=file]').first().setInputFiles({ name: 'halves.html', mimeType: 'text/html', buffer: Buffer.from(`<html><head><title>Halves</title></head><body><article><h1>Halves</h1><p>Take ${half} of it, then rest a while.</p><p>${words}</p></article></body></html>`) });
+      await page.locator('.result').waitFor();
+      await press('Save & read');
+      await page.waitForURL(/#\/read\//);
+      await page.locator('.article-body math mfrac').waitFor();
+      const [top, under] = await page.evaluate(() => [...document.querySelectorAll('article mfrac > mn')].map((e) => e.getBoundingClientRect().top));
+      assert.ok(under > top + 5, `one number stands over the other: ${top} and ${under}`);
+      await select(page, 'then rest a while');
+      await press(/^Highlight Important/);
+      await until(async () => assert.equal((await table(page, 'highlights')).length, 1));
+      await page.reload();
+      await expectMark(page, 'kit-yellow', /^then rest a while$/);
+      await page.evaluate(() => { const p = document.querySelector('.article-body p'), end = p.lastChild; getSelection().setBaseAndExtent(p.firstChild, 0, end, end.length); });
+      await press(/^Highlight Important/);
+      await until(async () => assert.ok((await table(page, 'highlights')).some((h) => h.words === 'Take 1/2 of it, then rest a while.')));
+      await context.close();
+    });
+    await step('at the largest browser text nothing is cut off, covered or wider than it should be', async () => {
+      const long = `<math><mrow>${'<mi>a</mi><mo>+</mo>'.repeat(40)}<mi>b</mi></mrow></math>`;
+      const large = async (context, page) => { const cdp = await context.newCDPSession(page); await cdp.send('Page.enable'); await cdp.send('Page.setFontSizes', { fontSizes: { standard: 24, fixed: 24 } }); };
+      const add = async ({ page, go, press }) => {
+        await go('#/add?tab=file');
+        await page.locator('main input[type=file]').first().setInputFiles({ name: 'long.html', mimeType: 'text/html', buffer: Buffer.from(`<html><head><title>A long formula</title></head><body><article><h1>A long formula</h1><p>Then ${long} follows.</p><p>${'Plain words go on for a while here. '.repeat(20)}</p></article></body></html>`) });
+        await page.locator('.result').waitFor();
+        await press('Save & read');
+        await page.waitForURL(/#\/read\//);
+        await page.locator('.article-body math').waitFor();
+      };
+      const small = await visit({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+      await large(small.context, small.page);
+      await add(small);
+      assert.ok(await small.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'a long formula widens the page');
+      assert.ok(await small.page.evaluate(() => { const m = document.querySelector('.article-body math'); return m.scrollWidth > m.clientWidth; }), 'the formula can be moved sideways');
+      await select(small.page, 'words go on');
+      await small.page.locator('.kit-toolbar [data-act="more"]').click();
+      assert.deepEqual(await small.page.evaluate(() => { const edge = document.querySelector('.kit-toolbar').getBoundingClientRect().right; return [...document.querySelectorAll('.kit-toolbar button')].filter((b) => b.offsetParent && b.getBoundingClientRect().right > edge + 1).map((b) => b.textContent); }), [], 'words leave the selection toolbar');
+      // With the player at the foot.
+      await small.page.goto(`${small.page.url().split('?')[0]}?do=listen`);
+      await small.page.reload();
+      await small.page.setViewportSize({ width: 360, height: 640 });
+      await small.page.locator('.ln-x').waitFor();
+      await small.page.locator('.p-more').click();
+      await small.page.locator('.rd-menu [role=menuitem]').last().waitFor();
+      await small.page.waitForTimeout(800); // the player slides in
+      assert.deepEqual(await small.page.evaluate(() => [...document.querySelectorAll('.rd-menu [role=menuitem]')].filter((i) => { i.scrollIntoView({ block: 'nearest' }); const r = i.getBoundingClientRect(), over = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !i.contains(over) && !over?.closest('.kit-toast'); }).map((i) => i.textContent)), [], 'the menu lies under a bar');
+      await small.context.close();
+      const wide = await visit({ viewport: { width: 1280, height: 720 } });
+      await large(wide.context, wide.page);
+      await add(wide);
+      const tabs = wide.page.locator('.rp-tabs [role=tab]');
+      await tabs.first().waitFor({ state: 'attached' });
+      if (!(await wide.page.evaluate(() => document.querySelector('.rp-tabs [role=tab]').getBoundingClientRect().left < innerWidth))) await wide.page.keyboard.press('\\');
+      await until(async () => assert.ok(await wide.page.evaluate(() => [...document.querySelectorAll('.rp-tabs [role=tab]')].every((t) => { const r = t.getBoundingClientRect(); return t.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })), 'a tab of the side panel is cut off'));
+      await wide.go('#/');
+      await wide.page.locator('.today-moods').waitFor();
+      assert.deepEqual(await wide.page.evaluate(() => [...document.querySelectorAll('.today-moods a')].filter((a) => { const r = document.createRange(); r.selectNodeContents(a); return r.getBoundingClientRect().right > a.getBoundingClientRect().right + 1; }).map((a) => a.textContent)), []);
+      await wide.page.getByRole('button', { name: 'Show the sidebar' }).click();
+      await wide.page.locator('.nav-card').waitFor();
+      assert.ok(await wide.page.evaluate(() => { const c = document.querySelector('.nav-card'); return c.scrollWidth <= c.clientWidth + 1; }), 'the sidebar’s words leave it');
+      await wide.context.close();
+    });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);
       const screens = ['#/', '#/inbox', '#/add', '#/add?tab=pdf', '#/explore?q=street', '#/explore?ask=street', `#/explore?compare=${item}`, '#/practice', '#/practice?view=all', '#/notes', '#/notes?view=highlights', '#/actions', '#/insights', '#/insights?day=2026-01-05', ...settings, `#/item/${item}`, '#/map', '#/map?c=attention', '#/bring', '#/letters', '#/following', '#/books', '#/bring?page=lists', '#/recovery', '#/setup', `${read}?do=overview`, `${read}?do=podcast`, `${read}?beside=i%3A${item}`, `${read}?beside=n%3A`, read];

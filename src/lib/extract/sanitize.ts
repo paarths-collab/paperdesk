@@ -1,10 +1,11 @@
 import DOMPurify, { type Config } from "dompurify";
 import { formulaText } from "./formula";
 import { isTrackingPixel } from "./images";
+import { cleanMath, MATH_ATTR, MATH_TAGS } from "./mathml";
 import { esc } from "./text";
 import { absolutize } from "./url";
 
-// A strict profile for article HTML: text structure, links, images, tables and footnotes, nothing active.
+// A strict profile for article HTML: text structure, links, images, tables, footnotes and formulas, nothing active.
 const ALLOWED_TAGS = [
   "p", "br", "hr", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "dl", "dt", "dd", "blockquote", "q", "pre", "code",
   "kbd", "samp", "var", "em", "strong", "b", "i", "u", "s", "del", "ins", "mark", "small", "sub", "sup", "abbr", "cite",
@@ -12,19 +13,21 @@ const ALLOWED_TAGS = [
   "tr", "th", "td", "div", "section", "details", "summary",
   // Only for words in another language than the rest, so that they can be said right; without "lang" it is unwrapped.
   "span",
+  ...MATH_TAGS,
 ];
 /** Pictures from a file: where one is in the original (reader/assets.ts fills it in from there) and the space it needs. */
 const PICTURE_ATTR = ["data-asset", "width", "height"];
 const ALLOWED_ATTR = ["href", "src", "alt", "title", "id", "colspan", "rowspan", "scope", "headers", "start", "value", "reversed", "type", "lang", "dir", "datetime", ...PICTURE_ATTR];
+const MATHML = "http://www.w3.org/1998/Math/MathML";
 const CONFIG: Config = {
   ALLOWED_TAGS,
-  ALLOWED_ATTR,
+  ALLOWED_ATTR: [...ALLOWED_ATTR, ...MATH_ATTR],
   ALLOW_DATA_ATTR: false,
   ALLOW_ARIA_ATTR: false,
   ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#)/i,
   // DOMPurify tests every other attribute's value against the URI rule unless it is marked URI-safe.
-  ADD_URI_SAFE_ATTR: ["colspan", "rowspan", "scope", "headers", "start", "value", "reversed", "type", "lang", "dir", "datetime", ...PICTURE_ATTR],
-  FORBID_TAGS: ["script", "style", "iframe", "form", "object", "embed", "svg", "math", "input", "button", "textarea", "select", "video", "audio", "source", "track", "canvas", "noscript", "template", "link", "meta", "base"],
+  ADD_URI_SAFE_ATTR: ["colspan", "rowspan", "scope", "headers", "start", "value", "reversed", "type", "lang", "dir", "datetime", ...PICTURE_ATTR, ...MATH_ATTR],
+  FORBID_TAGS: ["script", "style", "iframe", "form", "object", "embed", "svg", "input", "button", "textarea", "select", "video", "audio", "source", "track", "canvas", "noscript", "template", "link", "meta", "base"],
   KEEP_CONTENT: true,
 };
 
@@ -40,6 +43,9 @@ function purify() {
   const p = DOMPurify(window);
   p.addHook("uponSanitizeAttribute", (node, ev) => {
     const v = ev.attrValue || "";
+    // What sets out a formula means nothing anywhere else.
+    if ((node as Element).namespaceURI === MATHML) { if (ev.attrName !== "id" && !MATH_ATTR.includes(ev.attrName)) ev.keepAttr = false; if (ev.attrName !== "id") return; }
+    else if (MATH_ATTR.includes(ev.attrName) && !ALLOWED_ATTR.includes(ev.attrName)) ev.keepAttr = false;
     if (PICTURE_ATTR.includes(ev.attrName)) {
       const own = (node as Element).tagName === "IMG" && (node as Element).hasAttribute("data-asset");
       ev.keepAttr = own && (ev.attrName === "data-asset" || /^\d{1,5}$/.test(v));
@@ -115,8 +121,20 @@ function prepare(doc: Document, base: string): void {
   // "value" is let through for the number of one item in a numbered list, and for nothing else.
   body.querySelectorAll("[value]").forEach((el) => { if (el.tagName !== "LI" || !/^\d+$/.test(el.getAttribute("value")!)) el.removeAttribute("value"); });
 
-  // Math: keep the formula as a line of text (its TeX source when there is one).
+  // Math: a formula is drawn from a safe copy of its MathML. Where there is nothing to draw, it stays a line of
+  // text (its TeX source when there is one).
   body.querySelectorAll("math").forEach((m) => {
+    if (m.parentElement?.closest("math")) return;
+    const safe = cleanMath(m, doc);
+    if (safe) {
+      // One set on a line of its own gets a paragraph, unless it is inside one already.
+      if (safe.getAttribute("display") === "block" && !m.parentElement!.closest("p, li, td, th, dd, figcaption, h1, h2, h3, h4, h5, h6")) {
+        const p = doc.createElement("p");
+        p.append(safe);
+        m.replaceWith(p);
+      } else m.replaceWith(safe);
+      return;
+    }
     const text = formulaText(m);
     if (!text) { m.remove(); return; }
     const code = doc.createElement("code");
@@ -160,7 +178,7 @@ function prepare(doc: Document, base: string): void {
 
 const BLOCKS = "p, h2, h3, h4, h5, h6, ul, ol, dl, blockquote, pre, table, figure, div, section, details, hr";
 
-const INLINE = new Set(["A", "ABBR", "B", "CITE", "CODE", "DEL", "DFN", "EM", "I", "INS", "KBD", "MARK", "Q", "S", "SAMP", "SMALL", "SPAN", "STRONG", "SUB", "SUP", "TIME", "U", "VAR", "IMG", "BR", "FONT"]);
+const INLINE = new Set(["A", "ABBR", "B", "CITE", "CODE", "DEL", "DFN", "EM", "I", "INS", "KBD", "MARK", "Q", "S", "SAMP", "SMALL", "SPAN", "STRONG", "SUB", "SUP", "TIME", "U", "VAR", "IMG", "BR", "FONT", "math"]);
 const isInline = (n: Node) => n.nodeType === 3 || (n.nodeType === 1 && INLINE.has((n as Element).tagName));
 const isBr = (n: Node | null) => !!n && n.nodeType === 1 && (n as Element).tagName === "BR";
 

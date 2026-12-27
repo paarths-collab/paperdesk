@@ -11,6 +11,7 @@
 
 import { HL_COLORS, canonColor, validColors } from "../lib/palette";
 import { commandFor, keyFor, keyLabel, pressed } from "../lib/commands";
+import { flatFormula } from "../lib/extract/formula";
 import { passageWords } from "../lib/highlightWords";
 import { DEFAULT_MEANINGS, colorName, labelOf, shortLabelOf } from "../lib/meanings";
 import { firstWhere } from "../lib/values";
@@ -122,39 +123,39 @@ const BASE_CSS = `
 :root{--chart-1:var(--accent);--chart-2:var(--sw-mint);--chart-3:var(--sw-orange);--chart-4:var(--sw-pink);--chart-5:var(--sw-cyan);--chart-6:var(--sw-purple)}
 ::selection{background-color:color-mix(in srgb,var(--accent) 24%,transparent);color:inherit}
 .i{width:18px;height:18px;flex:none;display:block}
-.kit-toolbar{position:absolute;z-index:60;display:flex;flex-direction:column;gap:3px;padding:4px;border-radius:var(--kit-radius,10px);background:var(--kit-bg);color:var(--kit-fg);box-shadow:var(--kit-shadow,0 12px 32px rgba(0,0,0,.28));border:1px solid var(--kit-border,transparent);font:500 13px/1 var(--ui-font,system-ui);white-space:nowrap;opacity:0;visibility:hidden;transform:translateY(4px);transition:opacity .14s,transform .14s,visibility 0s .14s;pointer-events:none;user-select:none;-webkit-user-select:none}
+.kit-toolbar{position:absolute;z-index:60;display:flex;flex-direction:column;gap:3px;padding:4px;border-radius:var(--kit-radius,10px);background:var(--kit-bg);color:var(--kit-fg);box-shadow:var(--kit-shadow,0 12px 32px rgba(0,0,0,.28));border:1px solid var(--kit-border,transparent);font:500 .8125rem/1 var(--ui-font,system-ui);white-space:nowrap;opacity:0;visibility:hidden;transform:translateY(4px);transition:opacity .14s,transform .14s,visibility 0s .14s;pointer-events:none;user-select:none;-webkit-user-select:none}
 .kit-toolbar.is-open{opacity:1;visibility:visible;transform:none;transition-delay:0s;pointer-events:auto}
 .kit-toolbar button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:7px 9px;border-radius:calc(var(--kit-radius,10px) - 4px)}
 .kit-toolbar button[hidden]{display:none}
 .kit-toolbar button:hover,.kit-toolbar button:focus-visible{background:var(--kit-hover,rgba(255,255,255,.13))}
 .kit-toolbar .i{width:16px;height:16px}
-.kit-toolbar .kit-swatch{padding:7px 8px;font-size:12.5px}
+.kit-toolbar .kit-swatch{padding:7px 8px;font-size:.78125rem}
 .kit-swatches,.kit-acts,.kit-more{display:flex;align-items:center;gap:1px}
 .kit-more[hidden]{display:none}
 .kit-swatches{padding-bottom:3px;border-bottom:1px solid var(--kit-sep,rgba(255,255,255,.2))}
 .kit-swatch::before{content:"";display:block;flex:none;width:14px;height:14px;border-radius:50%;background:var(--sw);box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
 .kit-toolbar .kit-end{margin-left:auto}
 .kit-sep{width:1px;align-self:stretch;margin:5px 4px;background:var(--kit-sep,rgba(255,255,255,.2))}
-@media (max-width:560px){.kit-toolbar .kit-acts .kit-label{display:none}.kit-toolbar{max-width:calc(100vw - 16px);box-sizing:border-box}.kit-swatches{display:grid;grid-template-columns:repeat(3,1fr)}.kit-acts,.kit-more{justify-content:space-between;flex-wrap:wrap}.kit-toolbar button{padding:11px 10px;min-height:22px}.kit-toolbar .kit-swatch{padding:11px 8px}}
-@media (max-width:560px){.kit-toolbar > .kit-more:not([hidden]){display:grid;grid-template-columns:1fr 1fr}.kit-more > .kit-more{display:contents}}
-.kit-pop .kit-tag{font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:4px}
+@media (max-width:560px){.kit-toolbar .kit-acts .kit-label{display:none}.kit-toolbar{max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);box-sizing:border-box;overflow-y:auto}.kit-swatches{display:grid;grid-template-columns:repeat(3,1fr)}.kit-acts,.kit-more{justify-content:space-between;flex-wrap:wrap}.kit-toolbar button{padding:11px 10px;min-height:22px}.kit-toolbar .kit-swatch{padding:11px 8px}}
+@media (max-width:560px){.kit-toolbar > .kit-more:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.kit-more > .kit-more{display:contents}.kit-more button{white-space:normal;text-align:start;line-height:1.2;overflow-wrap:anywhere}}
+.kit-pop .kit-tag{font-size:.75rem;color:var(--muted);display:inline-flex;align-items:center;gap:4px}
 .kit-pop .kit-row.wrap{display:grid;grid-template-columns:1fr 1fr;gap:0 4px}
-.kit-pop{position:absolute;z-index:62;width:min(320px,calc(100vw - 24px));max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain;padding:14px;border-radius:12px;background:var(--surface);color:var(--ink);border:1px solid var(--rule);box-shadow:0 18px 50px rgba(0,0,0,.2);font:14px/1.45 var(--ui-font);box-sizing:border-box}
-.kit-pop textarea{display:block;width:100%;min-height:84px;resize:vertical;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);padding:10px;font:inherit;font-size:16px;box-sizing:border-box;outline-offset:1px}
+.kit-pop{position:absolute;z-index:62;width:min(320px,calc(100vw - 24px));max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain;padding:14px;border-radius:12px;background:var(--surface);color:var(--ink);border:1px solid var(--rule);box-shadow:0 18px 50px rgba(0,0,0,.2);font:.875rem/1.45 var(--ui-font);box-sizing:border-box}
+.kit-pop textarea{display:block;width:100%;min-height:84px;resize:vertical;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);padding:10px;font:inherit;font-size:1rem;box-sizing:border-box;outline-offset:1px}
 .kit-pop .kit-quote{margin:0 0 10px;color:var(--muted);font-family:var(--read-font);font-style:italic;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 .kit-pop .kit-row{display:flex;align-items:center;gap:4px;margin-top:10px}
 .kit-pop .kit-colors{display:grid;grid-template-columns:repeat(3,auto);gap:4px;margin:0 0 10px}
-.kit-pop .kit-swatch{all:unset;cursor:pointer;display:flex;align-items:center;gap:6px;min-width:0;padding:7px 8px;border-radius:8px;border:1px solid transparent;font:500 12.5px/1.2 var(--ui-font);color:var(--ink)}
+.kit-pop .kit-swatch{all:unset;cursor:pointer;display:flex;align-items:center;gap:6px;min-width:0;padding:7px 8px;border-radius:8px;border:1px solid transparent;font:500 .78125rem/1.2 var(--ui-font);color:var(--ink)}
 .kit-pop .kit-swatch span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kit-pop .kit-swatch:hover,.kit-pop .kit-swatch:focus-visible{background:color-mix(in srgb,var(--ink) 7%,transparent)}
 .kit-pop .kit-swatch[aria-pressed=true]{border-color:var(--ink)}
-.kit-btn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border-radius:8px;font:500 13px/1 var(--ui-font);color:var(--ink)}
+.kit-btn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border-radius:8px;font:500 .8125rem/1 var(--ui-font);color:var(--ink)}
 .kit-btn:hover,.kit-btn:focus-visible{background:color-mix(in srgb,var(--ink) 8%,transparent)}
 .kit-btn.primary,.kit-btn.primary:hover{background:var(--accent);color:var(--on-accent)}
 .kit-btn.danger{color:var(--danger)}
 .kit-btn .i{width:16px;height:16px}
 .kit-spacer{flex:1}
-.kit-toast{position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top,0px));transform:translate(-50%,-8px);opacity:0;z-index:95;box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px);padding:9px 16px;border-radius:20px;background:var(--kit-bg);color:var(--kit-fg);font:500 13px/1.3 var(--ui-font);transition:.2s;pointer-events:none}
+.kit-toast{position:fixed;left:50%;top:calc(18px + env(safe-area-inset-top,0px));transform:translate(-50%,-8px);opacity:0;z-index:95;box-sizing:border-box;width:max-content;max-width:calc(100vw - 24px);padding:9px 16px;border-radius:20px;background:var(--kit-bg);color:var(--kit-fg);font:500 .8125rem/1.3 var(--ui-font);transition:.2s;pointer-events:none}
 .kit-toast.is-on{opacity:1;transform:translate(-50%,0)}
 .kit-toast:has(button){display:flex;align-items:center;padding:5px 6px 5px 16px}
 .kit-toast.is-on:has(button){pointer-events:auto}
@@ -170,34 +171,35 @@ const BASE_CSS = `
 ::highlight(kit-find-now){background-color:color-mix(in srgb,var(--accent) 48%,transparent)}
 ::highlight(kit-said){background-color:color-mix(in srgb,var(--accent) 12%,transparent)}
 ::highlight(kit-word){background-color:color-mix(in srgb,var(--accent) 34%,transparent)}
-.rp{display:flex;flex-direction:column;height:100%;min-height:0;font:15px/1.5 var(--ui-font);color:var(--ink)}
+.rp{display:flex;flex-direction:column;height:100%;min-height:0;font:.9375rem/1.5 var(--ui-font);color:var(--ink)}
 .rp-tabs{display:flex;align-items:center;gap:2px;padding:6px 10px 0;border-bottom:1px solid var(--rule);flex:none;overflow-x:auto}
-.rp-tabs button{all:unset;cursor:pointer;padding:12px 8px;font:500 13px/1 var(--ui-font);color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
+.rp-tabs button{all:unset;cursor:pointer;padding:12px 8px;font:500 .8125rem/1 var(--ui-font);color:var(--muted);border-bottom:2px solid transparent;margin-bottom:-1px;display:inline-flex;gap:6px;align-items:center;white-space:nowrap}
 .rp-tabs button[aria-selected=true]{color:var(--accent);border-color:var(--accent)}
 .rp-tabs .rp-close{margin-left:auto;border:0;padding:8px}
-.rp-count:not(:empty){font-size:11px;padding:2px 6px;border-radius:99px;background:color-mix(in srgb,var(--ink) 10%,transparent)}
+.rp-count:not(:empty){font-size:.6875rem;padding:2px 6px;border-radius:99px;background:color-mix(in srgb,var(--ink) 10%,transparent)}
 .rp-body{flex:1;min-height:0;overflow:auto;padding:18px 20px 24px;overscroll-behavior:contain}
-.rp-label{font:600 11px/1 var(--ui-font);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+.rp-label{font:600 .6875rem/1 var(--ui-font);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
 .rp-quote{margin:0 0 10px;padding:2px 0 2px 12px;border-left:2px solid var(--accent);font-family:var(--read-font);font-style:italic;color:var(--muted)}
 .rp-actions{display:flex;flex-wrap:wrap;gap:4px;margin:6px 0 0 -10px}
-.rp-meta{font-size:12px;color:var(--muted);margin-top:8px}
+.rp-meta{font-size:.75rem;color:var(--muted);margin-top:8px}
 .rp-empty{color:var(--muted);margin:0 0 14px}
 .rp-soon{margin:0 0 14px;padding:14px 16px;border:1px dashed var(--rule);border-radius:12px;color:var(--muted)}
 .rp-soon b{display:block;color:var(--ink);margin-bottom:4px}
 .rp-note{display:block;padding:4px 0 4px 12px;border-left:3px solid var(--hl);margin-bottom:18px}
 .rp-note .jump{all:unset;cursor:pointer;display:block}
-.rp-note .sec{display:block;font:600 11px/1 var(--ui-font);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
-.rp-note .q{display:block;font-family:var(--read-font);font-size:15px}
-.rp-note .n{display:block;margin-top:6px;font-size:14px;color:var(--muted);white-space:pre-wrap}
-.rp-note textarea{display:block;width:100%;min-height:72px;margin-top:8px;resize:vertical;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);padding:8px 10px;font:inherit;font-size:16px;box-sizing:border-box}
+.rp-note .sec{display:block;font:600 .6875rem/1 var(--ui-font);letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin-bottom:6px}
+.rp-note .q{display:block;font-family:var(--read-font);font-size:.9375rem}
+.rp-note .n{display:block;margin-top:6px;font-size:.875rem;color:var(--muted);white-space:pre-wrap}
+.rp-note textarea{display:block;width:100%;min-height:72px;margin-top:8px;resize:vertical;border:1px solid var(--rule);border-radius:8px;background:var(--bg);color:var(--ink);padding:8px 10px;font:inherit;font-size:1rem;box-sizing:border-box}
 .rp-note .rp-actions{margin-top:2px}
 .rp-chart{margin-bottom:22px}
-.rp-chart h4{margin:0 0 8px;font-size:15px}
+.rp-chart h4{margin:0 0 8px;font-size:.9375rem}
 .kit-chart{display:block;width:100%;height:auto;color:var(--ink)}
-.kit-chart text{fill:currentColor;font:11px var(--ui-font)}
+.kit-chart text{fill:currentColor;font:.6875rem var(--ui-font)}
 .kit-chart .grid{stroke:var(--rule)}
 .kit-chart .axis{fill:var(--muted)}
-.kit-chart-empty{margin:0;color:var(--muted);font:14px/1.45 var(--ui-font)}
+.kit-chart-empty{margin:0;color:var(--muted);font:.875rem/1.45 var(--ui-font)}
+@media (max-width:19rem){.kit-pop .kit-colors{grid-template-columns:repeat(2,auto)}}
 `;
 // Highlighters: the hues and their strength on every page colour live in lib/palette.ts, their rules in markRules.ts.
 const isColor = (id) => HL_COLORS.some((x) => x.id === canonColor(id));
@@ -484,7 +486,7 @@ export function create(opts) {
     paint(); // finds each passage again (h._pos), so the list can be kept in reading order
     if (!hasHL) list.forEach((h) => { h._pos = locate(h); }); // (no painting here, but tapping and recolouring need them)
     // Highlights from before the breaks were kept get them here; they are saved with the next change made to them.
-    for (const h of list) if (!h.words && h._pos) { const words = readAs(...h._pos); if (words) h.words = words; }
+    for (const h of list) if (h._pos && (!h.words || passageWords(h) !== h.words)) Object.assign(h, readAs(...h._pos));
     list.sort((a, b) => (a._pos ? a._pos[0] : a.start) - (b._pos ? b._pos[0] : b.start));
   }
   // Undo and redo: for every change made here, the change that takes it back (the last 100 while the item is open).
@@ -541,19 +543,27 @@ export function create(opts) {
   };
   api.refresh = () => { paint(); emitChange(); };
 
-  // The words from one place to another as they are read, or "" when they are all in one line: the item's text has
-  // nothing between two paragraphs, list items or cells, and none of a <br>.
+  // The words from one place to another as they are read, when that isn't the plain text between them: the item's text
+  // has nothing between two paragraphs, list items or cells, none of a <br>, and only a formula's bare letters. Gives
+  // {words}, with {wordsFor} when a formula is written out (lib/highlightWords.ts), else null.
   const BREAKS = "p,div,li,ul,ol,h1,h2,h3,h4,h5,h6,blockquote,pre,dt,dd,dl,table,tr,td,th,caption,figure,figcaption,section,article,header,footer,aside,details,summary";
   function readAs(start, end) {
     const r = api.rangeAt(start, end);
-    if (!r || r.startContainer === r.endContainer) return "";
+    if (!r || (r.startContainer === r.endContainer && !r.startContainer.parentElement.closest("math"))) return null;
     const walk = doc.createTreeWalker(root);
     walk.currentNode = r.startContainer;
-    let out = "", was = null, br = false, broke = false;
+    let out = "", was = null, br = false, broke = false, formula = null;
     for (let n = r.startContainer; n; n = n === r.endContainer ? null : walk.nextNode()) {
       if (n.nodeType === 1) { br ||= n.tagName === "BR"; continue; }
       if (n.nodeType !== 3) continue;
-      const block = n.parentElement.closest(BREAKS), from = n === r.startContainer ? r.startOffset : 0, piece = n.data.slice(from, n === r.endContainer ? r.endOffset : undefined);
+      const block = n.parentElement.closest(BREAKS), from = n === r.startContainer ? r.startOffset : 0;
+      let piece = n.data.slice(from, n === r.endContainer ? r.endOffset : undefined);
+      const math = n.parentElement.closest("math");
+      if (math) {
+        if (!piece || math === formula) continue;
+        formula = math;
+        piece = flatFormula(math);
+      }
       if (!/\S/.test(piece)) { out += " "; continue; }
       if (was && (br || block !== was)) {
         const cells = !br && block.matches("td,th") && was.matches("td,th") && block.parentElement === was.parentElement;
@@ -564,7 +574,9 @@ export function create(opts) {
       was = block;
       br = false;
     }
-    return broke ? out.replace(/[^\S\n]*\n\s*/g, "\n").replace(/[^\S\n]+/g, " ").trim() : "";
+    if (!broke && !formula) return null;
+    const words = out.replace(/[^\S\n]*\n\s*/g, "\n").replace(/[^\S\n]+/g, " ").trim();
+    return formula ? { words, wordsFor: textIndex().text.slice(start, end) } : { words };
   }
   function anchorFrom(range) {
     const r = range.cloneRange();
@@ -575,8 +587,7 @@ export function create(opts) {
     while (s < e && /\s/.test(text[s])) s++;
     while (e > s && /\s/.test(text[e - 1])) e--;
     if (s < 0 || e <= s) return null;
-    const words = readAs(s, e);
-    return { start: s, end: e, text: text.slice(s, e), ...(words ? { words } : {}), prefix: text.slice(Math.max(0, s - 32), s), suffix: text.slice(e, e + 32), section: api.sectionAt(s) };
+    return { start: s, end: e, text: text.slice(s, e), ...readAs(s, e), prefix: text.slice(Math.max(0, s - 32), s), suffix: text.slice(e, e + 32), section: api.sectionAt(s) };
   }
   api.anchorFrom = anchorFrom;
   // With the browser's own page translation on, places in the text are not the item's own: nothing is saved at them.

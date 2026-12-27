@@ -1,5 +1,7 @@
 // Plain-text helpers shared by the extractors.
 
+import { formulaText } from "./formula";
+
 export const esc = (s: string): string =>
   String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
@@ -38,6 +40,8 @@ function walk(node: Node, out: string[]): void {
       const tag = (c as Element).tagName.toUpperCase();
       if (tag === "SCRIPT" || tag === "STYLE" || tag === "TEMPLATE" || tag === "NOSCRIPT") continue;
       if (tag === "BR") { out.push("\n"); continue; }
+      // The letters of a formula run together ("½" would read "12"): its line of text is what can be searched and read.
+      if (tag === "MATH") { out.push(formulaText(c as Element)); continue; }
       if (tag === "TD" || tag === "TH") { walk(c, out); out.push("\t"); continue; }
       const block = BLOCK.has(tag);
       if (block) out.push("\n\n");

@@ -1,6 +1,8 @@
 // The words of a page as they are sent to the AI and shown back as a passage. The page's own text (what highlights
 // count in) runs on from one paragraph, cell and line to the next: "Day 12590%". Here each block, row and line break
-// begins a line, cells are parted, a power is written "^2" and the little signs of footnotes are left out.
+// begins a line, cells are parted, a power is written "^2", a formula as a line ("1/2") and the little signs of
+// footnotes are left out.
+import { flatFormula } from "./extract/formula";
 import { BRACKETED, isEnding, isPower, SIGN } from "../reader/listen/spoken";
 
 const BLOCK = new Set(["ADDRESS", "ARTICLE", "ASIDE", "BLOCKQUOTE", "CAPTION", "DD", "DETAILS", "DIV", "DL", "DT", "FIGCAPTION", "FIGURE", "FOOTER",
@@ -34,6 +36,8 @@ export function wordsOf(root: Node, from = 0, to = Infinity): string {
       const el = n as Element, tag = el.tagName.toUpperCase(), length = () => (el.textContent || "").length;
       if (tag === "SCRIPT" || tag === "STYLE" || tag === "RT" || tag === "RP" || el.hasAttribute("hidden")) { at += length(); continue; }
       if (tag === "BR") { part(inCell ? " " : "\n"); continue; }
+      // A formula's letters alone would be nonsense, and it goes whole when any of it is asked for.
+      if (tag === "MATH") { const end = at + length(); if (end > from && at < to) put(flatFormula(el)); at = end; continue; }
       const short = tag === "SUP" || tag === "A" ? (el.textContent || "").trim() : "";
       if (tag === "SUP" && short) {
         const before = out.slice(-40), link = el.querySelector("a") || el.closest("a"), figure = /^[-−]?\d{1,3}$/.test(short);

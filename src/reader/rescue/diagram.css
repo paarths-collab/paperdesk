@@ -1,6 +1,6 @@
 /* Drawings of boxes and arrows (Diagram.tsx). Their letters follow the person's own typeface, size and spacing; the
    layout reads all of it from .diagram-view, so a bigger size there makes the whole drawing grow. */
-.diagram{margin:0;font-family:var(--read-font);font-size:clamp(14px,calc(var(--fs,19px)*.8),28px);letter-spacing:var(--letter,normal);word-spacing:var(--word,normal);color:var(--ink)}
+.diagram{margin:0;font-family:var(--read-font);font-size:clamp(.875rem,calc(var(--fs,1.1875rem)*.8),1.75rem);letter-spacing:var(--letter,normal);word-spacing:var(--word,normal);color:var(--ink)}
 .diagram h3{margin:0 0 14px;font:inherit;font-weight:650;font-size:1.12em;line-height:1.3}
 .diagram-view{position:relative}
 .diagram svg{display:block;max-width:100%;height:auto;overflow:visible;font-family:inherit}
@@ -22,7 +22,7 @@
 .diagram-list li :is(ol,ul){margin-top:.6em}
 .diagram-list li > span,.diagram-list li > b ~ small{display:block}
 .diagram-list small{color:var(--muted);font-size:.88em}
-.diagram-acts{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin:10px -10px 0;font:14px/1.4 var(--ui-font);letter-spacing:normal;word-spacing:normal}
+.diagram-acts{display:flex;flex-wrap:wrap;align-items:center;gap:2px 8px;margin:10px -10px 0;font:.875rem/1.4 var(--ui-font);letter-spacing:normal;word-spacing:normal}
 .diagram .diagram-acts button{all:unset;box-sizing:border-box;cursor:pointer;display:inline-flex;align-items:center;gap:8px;min-height:44px;padding:0 10px;border-radius:10px;color:var(--muted);font-weight:600}
 @media (hover:hover){.diagram .diagram-acts button:hover{background:var(--chip);color:var(--ink)}}
 .diagram-acts .i{width:18px;height:18px}

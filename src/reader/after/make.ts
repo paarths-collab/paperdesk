@@ -1,12 +1,14 @@
 // What a marked passage can become by itself: a flashcard with a gap, a word to learn, one line for the list of
 // actions. No AI: only the text's own words are used, so nothing here can be made up. Everything can be changed
 // afterwards (CardSheet, TaskSheet, DefineSheet).
+import { flatFormula } from "../../lib/extract/formula";
 import { passageWords } from "../../lib/highlightWords";
 import { keySentences, keyTerms } from "../../lib/gist";
 import { fillGap } from "../../lib/recall";
 import type { Place } from "../../lib/search";
 import { sentences, words } from "../../lib/sentences";
 import type { Card, Highlight } from "../../lib/types";
+import { written } from "../formulas";
 import type { KitApi } from "../kit";
 import { unitsOf, type Block } from "../units";
 import { tellingGap } from "./telling";
@@ -47,12 +49,12 @@ const LETTERS_BEFORE = /[\p{L}\p{M}\p{N}]+$/u, LETTERS_AFTER = /^[\p{L}\p{M}\p{N
 
 /** The text between two places, a line for each paragraph, without the stretch `except`. */
 function lines(api: KitApi, from: number, to: number, except?: Place): string {
-  const all = api.text(), units = unitsOf(api), out: string[] = [];
+  const units = unitsOf(api), out: string[] = [], said = (a: number, b: number) => written(api, a, b).words;
   for (let b = units.blockAt(from); b && b.start < to; b = units.blocks[b.index + 1] ?? null) {
     const a = Math.max(from, b.start), z = Math.min(to, b.end);
     if (a >= z) continue;
     const cut = except && except[0] < z && except[1] > a;
-    out.push(oneLine(cut ? `${all.slice(a, Math.max(a, except[0]))} ${all.slice(Math.min(z, except[1]), z)}` : all.slice(a, z)));
+    out.push(oneLine(cut ? `${said(a, Math.max(a, except[0]))} ${said(Math.min(z, except[1]), z)}` : said(a, z)));
   }
   return out.filter(Boolean).join("\n");
 }
@@ -70,12 +72,15 @@ function wholeWords(text: string, start: number, end: number): Place {
 /** Words that belong to no paragraph (a table, the line under a picture), a line for each cell they touch. */
 function cells(api: KitApi, from: number, to: number): string {
   const range = api.rangeAt(from, to), within = range?.commonAncestorContainer;
-  if (!range || !(within instanceof Element)) return oneLine(api.text().slice(from, to));
+  if (!range || !(within instanceof Element)) return oneLine(written(api, from, to).words);
   const out: string[] = [], walk = document.createTreeWalker(within, NodeFilter.SHOW_TEXT);
-  let cell: Element | null | undefined;
+  let cell: Element | null | undefined, formula: Element | null = null;
   for (let n = walk.nextNode() as Text | null; n; n = walk.nextNode() as Text | null) {
     if (!range.intersectsNode(n)) continue;
-    const words = n.data.slice(n === range.startContainer ? range.startOffset : 0, n === range.endContainer ? range.endOffset : undefined), box = n.parentElement!.closest("td,th,caption,figcaption,li,p,h1,h2,h3,h4,h5,h6");
+    const math = n.parentElement!.closest("math");
+    if (math && math === formula) continue;
+    formula = math;
+    const words = math ? flatFormula(math) : n.data.slice(n === range.startContainer ? range.startOffset : 0, n === range.endContainer ? range.endOffset : undefined), box = n.parentElement!.closest("td,th,caption,figcaption,li,p,h1,h2,h3,h4,h5,h6");
     if (box === cell) out[out.length - 1] += words; else out.push(words);
     cell = box;
   }
@@ -105,7 +110,7 @@ export function passageAt(api: KitApi, from: number, to: number): Passage {
   return {
     start, end, section, lang: units.lang,
     text: lines(api, start, end),
-    head: squash(all.slice(s0, start)).trimStart(), tail: squash(all.slice(end, s1)).trimEnd(),
+    head: squash(written(api, s0, start).words).trimStart(), tail: squash(written(api, end, s1).words).trimEnd(),
     before: i > 0 ? units.text(mine[i - 1]) : "", after: j >= 0 && theirs[j + 1] ? units.text(theirs[j + 1]) : "",
     about: lines(api, Math.max(0, start - AROUND), Math.min(all.length, end + AROUND), [s0, s1]),
     under: first === last && first.heading && !LETTER.test(all.slice(first.start, start) + all.slice(end, first.end)) ? underHeading(api, first) : "",

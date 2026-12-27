@@ -1,6 +1,7 @@
 // What a check is about: the words someone selected, the part they just read, everything so far, or their highlights.
 // Its text is put together with a paragraph to a line (the item's own text runs on from one to the next), and with the
 // way back to places in the item. Nothing from beyond what was read is in it, so no question gives anything away.
+import { written } from "../formulas";
 import type { CommandArg } from "../../lib/commands";
 import type { Place } from "../../lib/search";
 import { countWords, type EngineHighlight, type KitApi } from "../kit";
@@ -99,7 +100,7 @@ export function marksIn(api: KitApi): (EngineHighlight & { _pos: Place })[] {
 }
 function marks(api: KitApi, list: ReturnType<typeof marksIn>, name: string): Part {
   let room = MOST;
-  const pieces = list.filter((h) => (room -= h.text.length) > 0).map((h) => ({ at: h._pos[0], words: api.text().slice(...h._pos) }));
+  const pieces = list.filter((h) => (room -= h.text.length) > 0).map((h) => written(api, h._pos[0], h._pos[1]));
   return { kind: "marks", name, title: "", start: list[0]._pos[0], end: list[list.length - 1]._pos[1], ...gather(pieces) };
 }
 
