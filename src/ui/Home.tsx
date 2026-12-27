@@ -3,8 +3,9 @@ import { otherLang } from "./common";
 import { SummaryBy } from "./SummaryBy";
 import { useVoiceInput, VoiceCard } from "./VoiceInput";
 import { WorkspaceStatus } from "./WorkspaceStatus";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type FormEvent } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from "react";
 import { ownPace } from "../lib/habit";
+import { genreColor } from "../lib/palette";
 import { inMinutes } from "../lib/reading";
 import type { Doc, Note } from "../lib/types";
 import type { NewDoc } from "../lib/repo";
@@ -24,12 +25,13 @@ import { HomeWelcome, SetupLine } from "./Dashboard";
 import { DailyLine } from "./highlights/DailyHome";
 import { LettersLine } from "./LettersLine";
 import { forTonight } from "./home/logic";
-import { Today } from "./home/Today";
-import { usePhone } from "./home/usePhone";
+import { Today, TodayPlan } from "./home/Today";
+import { usePhone, useWideHome } from "./home/usePhone";
 import { useToday } from "./home/useToday";
 import { HomeSuggestion } from "./insights/HomeSuggestion";
 import { InstallHint } from "./pwa";
 import { trapTab } from "./focusTrap";
+import "./home/desktop.css";
 
 type Post = { key: string; time: number; article: Doc | NewDoc } | { key: string; time: number; note: Note };
 const modes = ["For you", "Reading", "Finish tonight", "Notes", "Liked", "Recommended"] as const;
@@ -109,12 +111,22 @@ function postKey(a: NewDoc) {
   return a.sourceKey.startsWith("edition:") ? a.sourceKey : "doc:" + a.id;
 }
 
+function DeskWelcome({ asked }: { asked: boolean }) {
+  return <section className="desk-welcome">
+    <h2>What do you want to learn?</h2>
+    <p>Open a book or article and set a goal in the reading guide. Your flashcards and next actions will appear here as you save them.</p>
+    {!asked && <a className="btn primary" href={hrefFor.setup()}>Get started<Icon name="arrow" /></a>}
+    <a className={asked ? "btn primary" : "btn"} href={hrefFor.add()}><Icon name="plus" />Add something to read</a>
+  </section>;
+}
+
 export function Home() {
   const docs = useLive<Doc[] | null | Error>(() => listDocs().catch(() => new Error("Couldn’t open your library.")), [], null);
   const notes = useLive<Note[] | null | Error>(() => listNotes().catch(() => new Error("Couldn’t open your notes.")), [], null);
   const today = useToday();
-  const phone = usePhone();
-  const tonight = useMemo(() => (Array.isArray(docs) && today ? forTonight(docs, ownPace(today.sessions, today.now)) : []), [docs, today?.sessions, today?.now]);
+  const phone = usePhone(), wide = useWideHome();
+  const pace = useMemo(() => today ? ownPace(today.sessions, today.now) : 0, [today?.sessions, today?.now]);
+  const tonight = useMemo(() => (Array.isArray(docs) ? forTonight(docs, pace) : []), [docs, pace]);
   const [draft, setDraft] = useState<string>();
   const [preview, setPreview] = useState<NewDoc>();
   const modal = useRef<HTMLDialogElement>(null);
@@ -177,6 +189,7 @@ export function Home() {
   const moreTonight = tonight.some(({ d }) => !shelf.includes(d));
   const suggestions = samples.slice(0, 5);
   const asked = today.settings.setupAt > 0;
+  const jacket = (article: NewDoc | null) => wide && article ? { "--desk-cover": genreColor(article.genre) } as CSSProperties : undefined;
   function show(next: typeof mode) {
     setMode(next);
     setLimit(15);
@@ -186,21 +199,29 @@ export function Home() {
     feed.current?.scrollIntoView?.();
   }
   return (
-    <main className="feed-page">
-      <h1 className="sr">Home</h1>
+    <main className={wide ? "feed-page home-desk" : "feed-page"}>
+      {wide ? <header className="desk-head">
+        <h1>Today</h1>
+        <span>{new Date(today.now).toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })}</span>
+        <Search />
+        <button type="button" className="btn desk-write" onClick={() => setDraft("")}><Icon name="note" />New note</button>
+      </header> : <h1 className="sr">Home</h1>}
       <div className="feed-primary">
-        {docs.length ? !asked && <SetupLine /> : <HomeWelcome asked={asked} />}
-        <Today docs={docs} data={today} above={docs.length && !asked ? 64 : 0} />
+        {docs.length ? !asked && <SetupLine /> : wide ? <DeskWelcome asked={asked} /> : <HomeWelcome asked={asked} />}
+        <Today docs={docs} data={today} wide={wide} above={docs.length && !asked ? 64 : 0} />
         {docs.length > 0 && <DailyLine />}
         <LettersLine />
         <HomeSuggestion docs={docs} settings={today.settings} sessions={today.sessions} />
         {asked && <InstallHint saved={docs.length > 0 || notes.length > 0} />}
-        <button className="compose-trigger" onClick={() => setDraft("")}><span className="personal-avatar">P</span>What’s on your mind?</button>
-        <label className="feed-mode" ref={feed}>
-          <select aria-label="Filter feed" value={mode} onChange={e => show(e.target.value as typeof mode)}>
-            {modes.map(m => <option key={m}>{m}</option>)}
-          </select>
-        </label>
+        {!wide && <button className="compose-trigger" onClick={() => setDraft("")}><span className="personal-avatar">P</span>What’s on your mind?</button>}
+        <div className="desk-activity">
+          {wide && <h2>{docs.length || notes.length ? "Recent activity" : "Short reads"}</h2>}
+          <label className="feed-mode" ref={feed}>
+            <select aria-label="Filter feed" value={mode} onChange={e => show(e.target.value as typeof mode)}>
+              {modes.map(m => <option key={m}>{m}</option>)}
+            </select>
+          </label>
+        </div>
         <section aria-label="Home feed">
           {filtered.slice(0, limit).map(p => {
             const article = "article" in p ? p.article : null;
@@ -215,17 +236,17 @@ export function Home() {
             const action = note ? <a className="feed-link" href={hrefFor.notes(note.id)}>Edit</a>
               : article!.id ? <a className="feed-link" href={hrefFor.item(article!.id)}>Details</a>
               : <button className="feed-link" disabled={saving} onClick={() => void save(article!)}>Save</button>;
-            return <article className="feed-post" key={p.key}>
-              {article?.leadImage ? <img className="feed-avatar" src={article.leadImage} alt="" referrerPolicy="no-referrer" />
+            return <article className="feed-post" key={p.key} style={jacket(article)}>
+              {wide && article ? <Cover d={article} /> : article?.leadImage ? <img className="feed-avatar" src={article.leadImage} alt="" referrerPolicy="no-referrer" />
                 : <span className="personal-avatar">{label[0]}</span>}
               <div className="feed-body">
                 <header><strong>{label}</strong><span>{p.time ? ago(p.time) : "Sample"}</span>
                   {!phone && action}
                 </header>
                 {article && <div className="feed-card">
-                  {image && <img alt="" className="feed-image" src={image} loading="lazy" referrerPolicy="no-referrer" onError={e => { e.currentTarget.hidden = true; }} />}
+                  {!wide && image && <img alt="" className="feed-image" src={image} loading="lazy" referrerPolicy="no-referrer" onError={e => { e.currentTarget.hidden = true; }} />}
                   <button className="feed-open" onClick={() => open(article)}>
-                    <span className="feed-source">{article.siteName || article.genre} · {left ? `${inMinutes(left.min)} left` : `${lengthLabel(article)} read`}</span>
+                    <span className="feed-source">{(article.siteName || article.genre) && (article.siteName || article.genre) + " · "}{left ? `${inMinutes(left.min)} left` : `${lengthLabel(article)} read`}</span>
                     <strong lang={otherLang(article.lang)}>{article.title}</strong>
                     <span className="feed-intro" lang={otherLang(article.lang)}>{article.summary || text.slice(0, 350).split("\n")[0]}</span>
                     <SummaryBy doc={article} />
@@ -247,20 +268,27 @@ export function Home() {
         </section>
       </div>
       <aside className="feed-aside">
-        <Search />
+        {wide ? <TodayPlan docs={docs} data={today} pace={pace} /> : <Search />}
+        {wide && !docs.length && <section className="desk-sources">
+          <h2>Build your library</h2>
+          <a href={hrefFor.add("file")}><Icon name="upload" />Upload a file<Icon name="chevron" /></a>
+          <a href={hrefFor.add("paste")}><Icon name="clipboard" />Paste text<Icon name="chevron" /></a>
+          <a href={hrefFor.books()}><Icon name="book" />Find a free book<Icon name="chevron" /></a>
+          <a href={hrefFor.bring()}><Icon name="bookmark" />Import from Kindle or Kobo<Icon name="chevron" /></a>
+        </section>}
         {docs.length > 0 && <section>
-          <h2>Library</h2>
+          <h2>Library{wide && <a className="desk-all" href={hrefFor.library()}>View all<Icon name="chevron" /></a>}</h2>
           <div className="feed-shelf">
-            {shelf.map(d => <button key={postKey(d)} className={statusOf(d) === "unread" ? "unread" : ""} onClick={() => open(d)} title={d.title}><Cover d={d} /><span lang={otherLang(d.lang)}>{d.title}</span></button>)}
+            {shelf.map(d => <button key={postKey(d)} style={jacket(d)} className={statusOf(d) === "unread" ? "unread" : ""} onClick={() => open(d)} title={d.title}><Cover d={d} /><span lang={otherLang(d.lang)}>{d.title}</span></button>)}
           </div>
           {moreTonight && <>
             <h3>Finish tonight{tonight.length > 5 && <button type="button" onClick={() => seeAll("Finish tonight")}>See all</button>}</h3>
             <div className="feed-shelf">
-              {tonight.slice(0, 5).map(({ d, min }) => <button key={d.id} onClick={() => open(d)} title={d.title}><Cover d={d} /><span lang={otherLang(d.lang)}>{d.title}</span><small>{min} min</small></button>)}
+              {tonight.slice(0, 5).map(({ d, min }) => <button key={d.id} style={jacket(d)} onClick={() => open(d)} title={d.title}><Cover d={d} /><span lang={otherLang(d.lang)}>{d.title}</span><small>{min} min</small></button>)}
             </div>
           </>}
         </section>}
-        {suggestions.length > 0 && <section>
+        {suggestions.length > 0 && (!wide || docs.length > 0) && <section>
           <h2>Recommended for you<button type="button" onClick={() => seeAll("Recommended")}>See all</button></h2>
           <div className="feed-recs">
             {suggestions.map(d => <div key={postKey(d)}>

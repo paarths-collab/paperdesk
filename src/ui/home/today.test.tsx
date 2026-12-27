@@ -39,6 +39,41 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.clearAllMocks(); vi.useRealTimers(); });
 
+describe("laptop workspace", () => {
+  beforeEach(() => vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(min-width: 1060px)", addEventListener() {}, removeEventListener() {} })));
+  afterEach(() => { vi.unstubAllGlobals(); });
+
+  it("keeps the active book, review queue and actions beside an expandable plan", async () => {
+    const el = await home({ docs: [{ id: "a", title: "Busy minds", openedAt: 5, progress: .42, goal: "Try one change" }],
+      sessions: [[at(17, 20), 8]], tasks: [{ text: "Close my inbox", docId: "a" }], cards: 5 });
+    expect(hrefs(el, ".today-read a")).toEqual(["#/read/a", "#/read/a?do=learning"]);
+    expect(hrefs(el, ".desk-practice")).toEqual(["#/practice"]);
+    expect(rows(el)[0]).toContain("Close my inbox");
+    expect(el.querySelector(".feed-aside .today-goal")?.textContent).toContain("8 of 15 minutes today");
+    const plan = el.querySelector<HTMLDetailsElement>(".feed-aside .reading-plan")!;
+    expect(plan.open).toBe(true);
+    expect(plan.querySelector(".rp-goal")?.textContent).toContain("Try one change");
+    await click(plan.querySelector("summary"));
+    await flush();
+    expect(plan.open).toBe(false);
+    const modes = el.querySelector('[aria-label="Reading modes"]');
+    await click(modes);
+    expect(hrefs(el, ".today-moods a")).toHaveLength(6);
+    await click(modes);
+    expect(el.querySelector(".today-moods")).toBeNull();
+    await click(el.querySelector(".desk-write"));
+    expect(el.querySelector(".compose-dialog")).toBeTruthy();
+  });
+
+  it("gives a new reader real ways to start and keeps the sample shelf separate", async () => {
+    const el = await home({ settings: { setupAt: 0 } });
+    expect(hrefs(el, ".desk-welcome a")).toEqual(["#/setup", "#/add"]);
+    expect(hrefs(el, ".desk-sources a")).toContain("#/books");
+    expect(el.querySelector(".reading-plan")).toBeNull();
+    expect(el.querySelector(".feed-open")).toBeTruthy();
+  });
+});
+
 describe("reading first", () => {
   it("offers the last item under way with one large button, and the others as small lines", async () => {
     const el = await home({ docs: [

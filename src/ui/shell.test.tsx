@@ -23,9 +23,11 @@ const count = (el: HTMLElement, name: string) => byText(el, ".fnode", name)!.que
 const current = (el: HTMLElement) => [...el.querySelectorAll('.nav [aria-current="page"]')].map((a) => a.textContent!.replace(/\d+$/, ""));
 
 describe("the sidebar", () => {
-  it("opens a compact Create menu by default", async () => {
+  it("starts expanded when there is room and keeps the compact Create menu", async () => {
     localStorage.removeItem(KEYS.sideFolded);
     const el = await show("#/");
+    expect(el.querySelector(".nav-tools .nav-jump")).toBeTruthy();
+    expect(el.querySelector(".shell.slim")).toBeNull();
     expect(current(el)).toEqual(["Home"]);
     await click(el.querySelector('[aria-label="Create"]'));
     expect(el.querySelector('.rail-create a[href="#/notes?new=1"]')).toBeTruthy();
@@ -75,6 +77,7 @@ describe("the sidebar", () => {
     const again = await show();
     expect(again.querySelector(".shell")!.classList.contains("slim")).toBe(true);
     await click(again.querySelector('[aria-label="Show the sidebar"]'));
+    expect(localStorage.getItem(KEYS.sideFolded)).toBe("0");
     expect(again.querySelector(".fside")).toBeNull();
     await click(again.querySelector('[aria-label="Show folders"]'));
     expect(again.querySelector(".fside")).not.toBeNull();

@@ -76,3 +76,9 @@ describe("advice without AI", () => {
     expect(performance.now() - t).toBeLessThan(2000);
   });
 });
+
+it("recognises practical attention cues and leaves descriptive sentences alone", () => {
+  expect(adviceScore("To focus, silence notifications for 20 minutes.")).toBe(3);
+  expect(adviceScore("Mute the group before class.")).toBe(3);
+  expect(adviceScore("Silence filled the room.")).toBe(0);
+});

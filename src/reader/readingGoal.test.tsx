@@ -76,3 +76,36 @@ it("uses the newest goal in the reader, Hermes, goal questions and the finish ca
     localStorage.clear();
   }
 });
+
+it("keeps the laptop guide beside the text and gives the research panel its space", async () => {
+  installDomStubs();
+  installHighlightAPI();
+  vi.stubGlobal("innerWidth", 1280);
+  history.replaceState(null, "", "#/read/laptop");
+  await db().docs.put({ ...DOC, id: "laptop", goal: "Learn about attention" });
+  await db().settings.put({ ...SETTINGS, key: "me", look: "studio" });
+  const host = document.body.appendChild(document.createElement("div")), root = createRoot(host);
+  try {
+    await step(() => root.render(<ReaderScreen docId="laptop" />));
+    await seen(() => expect(get("aside.lg-desk")).toBeTruthy());
+    expect(get(".lg-desk .lg-aim").textContent).toContain("Learn about attention");
+    expect(get(".lg-desk").closest('[aria-modal="true"]')).toBeNull();
+    await step(() => get(".lg-close").click());
+    expect(get(".lg-desk")).toBeNull();
+    expect(document.activeElement).toBe(get(".studio-guide"));
+    await step(() => get(".studio-guide").click());
+    expect(get(".lg-desk")).toBeTruthy();
+    await step(() => get('.strip [title^="Side panel"]').click());
+    expect(get(".lg-desk")).toBeNull();
+    expect(get(".rp-host.is-open")).toBeTruthy();
+    await step(() => get(".studio-guide").click());
+    expect(get(".rp-host.is-open")).toBeNull();
+    expect(get(".lg-desk")).toBeTruthy();
+  } finally {
+    await act(async () => { root.unmount(); });
+    host.remove();
+    removeHighlightAPI();
+    vi.unstubAllGlobals();
+    localStorage.clear();
+  }
+});

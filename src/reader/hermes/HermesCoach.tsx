@@ -17,16 +17,16 @@ export interface Passage extends Written {
   clipped: boolean;
 }
 
-export function HermesCoach() {
+export function HermesCoach({ automatic = false }: { automatic?: boolean } = {}) {
   const r = useReader(), memory = useHermesMemory(), hold = useAiHold(r.doc);
   const active = r.api && memory.enabled && r.settings.ai.enabled && !hold;
   useEffect(() => {
     if (!active && r.sheet === "hermes") r.setSheet(null);
   }, [active, r.sheet, r.setSheet]);
-  return active ? <Coach key={r.doc.id} memory={memory} /> : null;
+  return active ? <Coach key={r.doc.id} memory={memory} automatic={automatic} /> : null;
 }
 
-function Coach({ memory }: { memory: HermesMemory }) {
+function Coach({ memory, automatic }: { memory: HermesMemory; automatic: boolean }) {
   const r = useReader(), { api, attention, withdraw, sheet } = r;
   const [passage, setPassage] = useState<Passage | null>(null);
   const onlySelection = r.settings.ai.share === "passage";
@@ -53,7 +53,7 @@ function Coach({ memory }: { memory: HermesMemory }) {
   // The invitation is entirely local. Only the preview's submit button contacts Hermes.
   const latest = useRef(r), seen = useRef(new Set<number>()), alternate = useRef(false);
   latest.current = r;
-  const on = memory.prompts && !onlySelection;
+  const on = memory.prompts && !onlySelection && !automatic;
   useEffect(() => {
     if (!api || !attention || !on) return;
     const stop = watchSections(api, attention, (s) => {

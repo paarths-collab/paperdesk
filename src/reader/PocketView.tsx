@@ -202,6 +202,7 @@ export function PocketView(props: ViewProps) {
         <h1 lang={lang} dir={lineDirection(doc.title, shown.dir)}>{doc.title}</h1>
         <p className="meta">{meta}</p>
         {doc.previewOnly && <p className="preview-note">Only the start of this article was available: the site keeps the rest for subscribers.</p>}
+        <button type="button" className="lg-open" onClick={() => reader.run("learning")}><Icon name="target" />Reading guide</button>
         <details className="pocket-goal">
           <summary>Reading goal</summary>
           <div className="goal" onClick={() => goalRef.current?.focus()}>
@@ -236,6 +237,7 @@ export function PocketView(props: ViewProps) {
             {doc.done ? "Mark as not finished" : "Mark as finished"}
           </button>
           {goal && <button className="goal-ask" onClick={() => panel.ask(`Did this article answer my goal: ${goal}? What did it say, and what is still open?`, "goal")}><Icon name="sparkles" />Check my goal</button>}
+          <button type="button" className="lg-open" onClick={() => reader.run("report")}><Icon name="points" />Learning report</button>
           <a className="lib" href={libraryHref}>Back to library</a>
           <AlsoAtEnd docId={doc.id} />
         </div>

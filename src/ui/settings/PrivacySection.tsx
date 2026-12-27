@@ -18,7 +18,7 @@ export function PrivacySection({ settings }: { settings: Settings }) {
   const { ai } = settings, to = useService(), away = useLive(() => listDocs().then((all) => all.filter((d) => d.noAi)).catch(() => []), [], [] as Doc[]);
   const set = (patch: Partial<Settings["ai"]>) => saveSettings({ ai: { ...ai, ...patch } });
   const canSort = ai.enabled && ai.share !== "passage", when = !ai.enabled ? "AI is off, so nothing is sent to one."
-    : canSort && ai.sort ? "Something goes to an AI only when you ask for it, and when you add an article, to sort it." : "Nothing is sent to an AI until you ask for something that needs it.";
+    : canSort && ai.sort ? "AI runs when you ask for help and when you add an article, to sort it." : "Nothing is sent to an AI until you ask for help or allow automatic coaching.";
   return (
     <Section id="privacy" title="Privacy" lead={`Your library, highlights, notes and reading history are kept on this device (and on your own server, if you turned Sync on). ${when}`}>
       <Row col name="What the AI may see" about={ABOUT[ai.share]}>
@@ -45,7 +45,7 @@ export function PrivacySection({ settings }: { settings: Settings }) {
       </Row>
       <Row col name="Good to know" about={<>
         Reading modes, listening with your device’s voices, highlights, notes, flashcards and search all work without AI and without a connection.
-        General AI requests go through Paperdesk’s own server to {to.name}{to.openAi ? ", which is asked not to store them" : ""}. The optional <a href={hrefFor.settings("learning")}>Hermes reading coach</a> uses a separate gateway and model provider that may retain your preview. With My selection, sharing your goal, profile and ratings is off by default. {ai.enabled ? "To send nothing at all, turn AI off above." : ""}
+        General AI requests go through Paperdesk’s own server to {to.name}{to.openAi ? ", which is asked not to store them" : ""}. The optional <a href={hrefFor.settings("learning")}>Hermes reading coach</a> uses a separate gateway and model provider that may retain your requests. If you allow automatic coaching in the reading guide, it sends passages and personal details for that visit. My selection disables automatic coaching and leaves your goal, profile and ratings out by default. {ai.enabled ? "To send nothing at all, turn AI off above." : ""}
       </>} />
     </Section>
   );

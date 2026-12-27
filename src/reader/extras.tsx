@@ -16,7 +16,7 @@ import { Listening } from "./listen/Listening";
 import { AfterHighlight } from "./after/AfterHighlight";
 import { Rescue } from "./rescue/Rescue";
 import { Sitting } from "./session/Sitting";
-import { HermesCoach } from "./hermes/HermesCoach";
+import { LearningGuide } from "./guide/LearningGuide";
 import { Check } from "./check/Check";
 import { Digest } from "./digest/Digest";
 import { ReaderActions } from "./actions/ReaderActions";
@@ -52,7 +52,7 @@ export function Extras() {
       <AfterHighlight />
       <Rescue />
       <Sitting />
-      <HermesCoach />
+      <LearningGuide />
       <Check />
       <Digest />
       <ReaderActions />

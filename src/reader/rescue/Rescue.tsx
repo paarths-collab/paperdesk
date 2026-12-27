@@ -18,7 +18,7 @@ import "./rescue.css";
 
 const MINE = ["rescue", "explain", "recap", "digest", "visual"] as const;
 /** Other sheets that ask for reading or writing: listening and writing at once is hard, so the voice waits for them too. */
-const WRITING = new Set<SheetId>(["card", "task", "define", "saynote", "act", "overview", "hermes"]);
+const WRITING = new Set<SheetId>(["card", "task", "define", "saynote", "act", "overview", "hermes", "learning"]);
 type Mine = (typeof MINE)[number];
 interface Asked { n: number; moment: Moment; /** “Draw it for me” was pressed. */ draw: boolean; /** A part picked in the contents, for its main points. */ offset?: number }
 
@@ -135,6 +135,7 @@ function Help({ moment, onNext, onGo, onLeave }: { moment: Moment; onNext(id: Mi
           <Tile icon="zap" name="I’m bored" note="Switch to something interactive." onPick={() => { helped("bored"); setBored(true); }} />
           <Tile icon="headphones" name="I’m tired" note="Read it to me." onPick={() => { helped("tired"); readToMe(); }} />
           <Tile icon="history" name="I forgot" note="The story so far." onPick={() => { helped("forgot"); onNext("recap"); }} />
+          {r.can("learning") && <Tile icon="target" name="Reading guide" note="Goals, coaching, action plan and report." onPick={() => r.run("learning")} />}
           {r.can("hermes") && r.settings.ai.share !== "passage" && (
             <Tile icon="sparkles" name="Hermes" note="What should I remember or try?" onPick={() => r.run("hermes", { offset: passage.start, end: passage.end })} />
           )}

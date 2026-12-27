@@ -49,7 +49,7 @@ function Coach({ ai }: { ai: Settings["ai"] }) {
 
   return (
     <>
-      <Row name="Use Hermes" about="When you ask, your personal Hermes server gets the passage you preview, your reading goal, any focus you enter, your profile, preference and a summary of your ratings. You can also include counts of missed reviews and actions tried for this item. Hermes may pass this information to its model provider.">
+      <Row name="Use Hermes" about="Your personal Hermes server and its model provider can receive a passage, your goal, profile, format preference and a summary of your ratings. Preview one request or separately allow automatic coaching for the current visit in Reading guide → Coach.">
         {(ready || memory.enabled) && <Switch name="Use Hermes" on={memory.enabled} onChange={(enabled) => save({ enabled })} />}
       </Row>
       {!ai.enabled ? <p className="muted">Hermes is paused. Turn on <a href={hrefFor.settings("ai")}>Use AI</a> first.</p>
@@ -60,9 +60,9 @@ function Coach({ ai }: { ai: Settings["ai"] }) {
           <button type="button" className="btn" onClick={() => retry((n) => n + 1)}>Check again</button>
         </div> : <p className="muted">Use a private gateway with tools turned off. {selected
           ? <>With <a href={hrefFor.settings("privacy")}>My selection</a>, select words and choose Hermes from the ⋯ menu. Section offers are paused.</>
-          : <>Find Hermes in Reading help or select words and open the ⋯ menu.</>}</p>}
+          : <>Open Reading guide → Coach for up to three Quick requests this visit. To preview one request, select words and open the ⋯ menu.</>}</p>}
       {memory.enabled && ready && !selected && (
-        <Row name="Offer Hermes after sections" about="Show a quiet invitation at a natural break. Nothing goes to Hermes in the background.">
+        <Row name="Offer Hermes after sections" about="Show a quiet invitation at a natural break. The invitation itself sends nothing to Hermes.">
           <Switch name="Offer Hermes after sections" on={memory.prompts} onChange={(prompts) => save({ prompts })} />
         </Row>
       )}
@@ -80,7 +80,7 @@ function Coach({ ai }: { ai: Settings["ai"] }) {
             </div>}
           </div>
         </Row>
-        <Row col name="What Hermes learned" about="Paperdesk keeps up to 12 recent ratings in this browser. The profile and ratings stay here until you ask Hermes for a suggestion.">
+        <Row col name="What Hermes learned" about="Paperdesk keeps up to 12 recent ratings in this browser. They inform your requests, including automatic coaching when you allow it.">
           <div>
             <p>{learned || "No ratings yet."} {next === "action" ? "Prefer an action next." : next === "card" ? "Prefer a flashcard next." : ""}</p>
             {learned && <button type="button" className="btn" onClick={() => void change(clearHermesFeedback())}>Clear ratings</button>}

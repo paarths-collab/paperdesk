@@ -1,0 +1,69 @@
+/* A temporary match never changes a saved highlight. */
+::highlight(reading-goal) { background-color: color-mix(in srgb, var(--accent) 16%, transparent); text-decoration: none; }
+.rd button.lg-open { display: inline-flex; align-items: center; gap: 7px; min-height: 44px; border: 1px solid var(--accent-line); background: var(--accent-soft); color: var(--accent); padding: 8px 15px; font: 600 .875rem/1.3 var(--ui-font); border-radius: 24px; margin: 0 0 12px; cursor: pointer; }
+.rd button.lg-open .i { width: 18px; height: 18px; }
+.rd button.lg-open:hover { border-color: var(--accent); }
+.lg .rx-top > div p { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lg .rx-body { overflow-wrap: anywhere; }
+.lg .rx-body > .rx-seg { position: sticky; top: -4px; z-index: 1; background: var(--surface); margin: 0 0 16px; box-shadow: 0 -5px 0 6px var(--surface); }
+.lg .rx-seg button { min-height: 39px; padding-inline: 6px; text-align: center; white-space: normal; }
+.lg .rx-field { display: block; font-weight: 400; width: 100%; margin: 7px 0; }
+.lg h3 { font-size: 1rem; line-height: 1.35; margin: 18px 0 6px; }
+.lg p { margin: 6px 0 10px; }
+.lg .lg-row, .lg .lg-pace { display: flex; align-items: center; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin-block: 6px; }
+.lg .lg-pace { font-size: .875rem; }
+.lg .lg-box { padding: 14px; margin: 10px 0; border: 1px solid var(--rule); border-radius: 12px; }
+.lg .lg-box h3 { margin-top: 0; }
+.lg .lg-box small, .lg .lg-lesson > small { font-size: .8125rem; font-weight: 600; color: var(--accent); }
+.lg blockquote { margin: 12px 0; font: 1rem/1.5 var(--ui-font); background: var(--chip); border-inline-start: 3px solid var(--accent); border-radius: 0 10px 10px 0; padding: 10px 12px; max-height: 11rem; overflow: auto; }
+.lg .lg-text { white-space: pre-wrap; }
+.lg summary { color: var(--accent); font-size: .875rem; cursor: pointer; padding-block: 12px; font-weight: 600; }
+.lg a, .lg button.lg-link { color: var(--accent); }
+.lg button.lg-link { border: 0; cursor: pointer; background: transparent; text-decoration: underline; padding: 0; }
+.lg fieldset { border: none; padding: 0; margin: 0; min-width: 0; }
+.lg .lg-choice { display: flex; align-items: center; gap: 9px; min-height: 44px; font-size: .875rem; cursor: pointer; }
+.lg .lg-choice small { margin-inline-start: auto; white-space: nowrap; }
+.lg .lg-choice input { width: 19px; height: 19px; accent-color: var(--accent); flex: none; margin: 0; }
+.lg .rx-foot { flex-wrap: wrap; }
+.lg .lg-wide { width: 100%; margin-top: 7px; white-space: normal; }
+.lg .lg-row .rx-btn { padding-inline: 10px; font-size: .875rem; }
+@media (max-width: 380px) {
+  .lg .rx-body, .lg .rx-foot { padding-inline: 15px; }
+  .lg .lg-box { padding: 10px; }
+  .lg .rx-seg button { padding-inline: 3px; font-size: .8125rem; }
+}
+
+.lg h3 { font-weight: 650; letter-spacing: -.01em; }
+.lg .lg-goal .rx-field { min-height: 78px; }
+.lg .lg-aim { background: color-mix(in srgb, var(--accent-soft) 60%, var(--surface)); border: 1px solid var(--accent-line); padding: 10px 15px 14px; border-radius: 12px; }
+.lg .lg-aim .lg-row, .lg .lg-passage .lg-row, .lg .lg-session > .lg-row:first-child { margin: 0; }
+.lg .lg-aim p { font: 550 1.0625rem/1.45 var(--ui-font); margin: 6px 0 0; }
+.lg .lg-kicker, .lg .lg-passage small, .lg .lg-edit, .lg .lg-usage { display: inline-flex; gap: 6px; align-items: center; font: 550 .8125rem/1.4 var(--ui-font); color: var(--muted); }
+.lg .lg-kicker { color: var(--accent); font-size: .75rem; text-transform: uppercase; letter-spacing: .065em; font-weight: 650; }
+.lg .lg-edit { cursor: pointer; padding: 5px 0; }
+.lg .lg-edit:hover { color: var(--accent); }
+.lg .lg-kicker .i, .lg .lg-passage small .i, .lg .lg-edit .i { width: 15px; height: 15px; }
+.lg .lg-subtitle { margin-top: 24px; font-size: 1.125rem; }
+.lg .lg-passage { padding: 14px 16px; margin: 15px 0 8px; }
+.lg .lg-passage h3, .lg .lg-row h3 { margin: 0; }
+.lg .lg-passage blockquote, .lg .lg-lesson blockquote { font: 400 1rem/1.5 "Lora Variable", Georgia, serif; background: none; padding: 0 0 0 12px; border-radius: 0; border-inline-start-width: 2px; margin-block: 14px; }
+.lg .lg-source .rx-btn { gap: 6px; min-height: 34px; font-size: .8125rem; padding-inline: 6px; }
+.lg .lg-source .rx-btn .i { width: 15px; height: 15px; }
+.lg .lg-row.lg-cta { border-top: 1px solid var(--rule); padding: 18px 0; margin: 10px 0 0; justify-content: start; gap: 10px; }
+.lg .lg-cta .rx-btn { flex: 1 0 auto; }
+.lg .lg-session { padding-bottom: 13px; border-bottom: 1px solid var(--rule); margin-bottom: 18px; }
+.lg .lg-usage { font-variant-numeric: tabular-nums; }
+.lg .lg-session summary { padding-block: 5px; font-size: .8125rem; }
+.lg .lg-lesson h3 { margin: 14px 0 4px; }
+.lg .lg-lesson p { margin-top: 4px; }
+.lg .lg-draft { padding: 12px 14px; }
+.lg .lg-draft .lg-kicker { margin-bottom: 4px; }
+.lg .lg-draft p { margin-bottom: 6px; }
+.lg .lg-draft summary { padding: 0 0 10px; }
+.lg .lg-start { margin-top: 28px; }
+.lg .lg-start button { display: flex; gap: 14px; align-items: center; text-align: left; width: 100%; padding-block: 16px; cursor: pointer; border-top: 1px solid var(--rule); }
+.lg .lg-start button:hover { color: var(--accent); }
+.lg .lg-start .i { width: 20px; height: 20px; color: var(--accent); flex: none; }
+.lg .lg-start .i:last-child { margin-left: auto; color: var(--muted); width: 16px; }
+.lg .lg-start b { font-size: .9375rem; }
+.lg .lg-start small { display: block; color: var(--muted); font-size: .8125rem; margin-top: 3px; }

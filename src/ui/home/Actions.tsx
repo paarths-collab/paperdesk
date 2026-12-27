@@ -64,19 +64,19 @@ export function Reminders({ list, actions }: { list: Task[]; actions: Actions })
 }
 
 /** The next few actions, and all of them one tap away. */
-export function ActionList({ few, others, docs, actions }: { few: Task[]; others: Task[]; docs: Doc[]; actions: Actions }) {
+export function ActionList({ few, others, docs, actions, wide }: { few: Task[]; others: Task[]; docs: Doc[]; actions: Actions; wide?: boolean }) {
   const [open, setOpen] = useState(false);
   if (!others.length) return null;
   return (
-    <section className="today-part">
+    <section className="today-part action-list">
       <header>
         <h2><a className="today-all" href={hrefFor.actions()}>{actions.today.length ? "Actions" : "Nothing left to do today"}<Icon name="chevron" /></a></h2>
-        {(open || others.length > few.length) && (
+        {wide && !open && others.length === few.length ? <a className="desk-all" href={hrefFor.actions()}>View all<Icon name="chevron" /></a> : (open || others.length > few.length) && (
           <button type="button" className="btn ghost" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? "Show fewer" : "All actions"}</button>
         )}
       </header>
       <ul className="today-actions">
-        {(open ? others : few).map((t) => <ActionRow key={t.id} t={t} actions={actions} full={open} from={open ? docs.find((d) => d.id === t.docId) : undefined} />)}
+        {(open ? others : few).map((t) => <ActionRow key={t.id} t={t} actions={actions} full={open || wide} from={open || wide ? docs.find((d) => d.id === t.docId) : undefined} />)}
       </ul>
     </section>
   );

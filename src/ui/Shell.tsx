@@ -11,6 +11,7 @@ import { hrefFor, type Route, type RouteName } from "./router";
 import { toast } from "./toast";
 import { WorkspaceStatus } from "./WorkspaceStatus";
 import { NO_FOLDER } from "../lib/folders";
+import "./shell.css";
 
 type Tab = { name: RouteName; href: string; label: string; icon: string };
 const FEED: Tab = { name: "home", href: hrefFor.home(), label: "Home", icon: "home" };
@@ -19,7 +20,7 @@ const PRACTICE: Tab = { name: "practice", href: hrefFor.practice(), label: "Prac
 const ACTIONS: Tab = { name: "actions", href: hrefFor.actions(), label: "Actions", icon: "target" };
 const INSIGHTS: Tab = { name: "insights", href: hrefFor.insights(), label: "Insights", icon: "chart" };
 const SEARCH: Tab = { name: "explore", href: hrefFor.explore(), label: "Explore", icon: "search" };
-const ADD: Tab = { name: "add", href: hrefFor.add(), label: "Add", icon: "plus" };
+const ADD: Tab = { name: "add", href: hrefFor.add(), label: "Add", icon: "upload" };
 const NOTES: Tab = { name: "notes", href: hrefFor.notes(), label: "Notes", icon: "note" };
 const HIGHLIGHTS: Tab = { name: "notes", href: hrefFor.notes() + "?view=highlights", label: "Highlights", icon: "marker" };
 const SETTINGS: Tab = { name: "settings", href: hrefFor.settings(), label: "Settings", icon: "settings" };
@@ -37,7 +38,7 @@ const useWide = () => useSyncExternalStore(watchWide, () => (wideQuery ? wideQue
  *  isn't (or when it's folded), and tabs along the bottom on phones (that last switch is in CSS). */
 export function Shell({ route, children }: { route: Route; children: ReactNode }) {
   const wide = useWide();
-  const [folded, setFolded] = useState(() => prefs.get(KEYS.sideFolded) !== "0");
+  const [folded, setFolded] = useState(() => prefs.get(KEYS.sideFolded) === "1");
   const slim = !wide || folded;
   const fold = (v: boolean) => { setFolded(v); prefs.set(KEYS.sideFolded, v ? "1" : "0"); };
   const active = HOME[route.name] || route.name;
@@ -129,9 +130,12 @@ function Sidebar({ route, tab, onFold }: { route: Route; tab: (t: Tab) => ReactN
       <nav className="nav" aria-label="Main">
         <div className="nav-top">
           <a className="brand" href={hrefFor.home()}><Mark /><span>Paperdesk</span></a>
-          <button className="btn ghost icon nav-fold" type="button" aria-label="Fold the sidebar" title="Fold the sidebar" onClick={onFold}><Icon name="arrow" /></button>
+          <button className="btn ghost icon nav-fold" type="button" aria-label="Fold the sidebar" title="Fold the sidebar" onClick={onFold}><Icon name="panel" /></button>
         </div>
-        <button className="nav-jump" type="button" onClick={openJump}><span>Jump to…</span><kbd>{JUMP_KEY}</kbd></button>
+        <div className="nav-tools">
+          <button className="nav-jump" type="button" onClick={openJump}><Icon name="search" /><span>Jump to…</span><kbd>{JUMP_KEY}</kbd></button>
+          <CreateMenu />
+        </div>
         <div className="nav-scroll">
           <div className="nav-group">
             {tab(FEED)}
@@ -141,12 +145,15 @@ function Sidebar({ route, tab, onFold }: { route: Route; tab: (t: Tab) => ReactN
             </div>
             {!hidden && <FolderSide tree={tree} counts={counts} total={places.length} current={current} onAction={actions.act}
               onNew={() => actions.open({ kind: "new", parentId: NO_FOLDER })} onDropDocs={actions.drop} />}
+            {tab(SEARCH)}{tab(ADD)}
           </div>
-          <div className="nav-group">{tab(SEARCH)}{tab(ADD)}</div>
-          <div className="nav-group">{tab(NOTES)}{tab(HIGHLIGHTS)}{tab(PRACTICE)}{tab(ACTIONS)}{tab(INSIGHTS)}</div>
-          <div className="nav-group">{tab(SETTINGS)}{tab(RECOVERY)}</div>
+          <div className="nav-group">
+            <p className="nav-label">Learning</p>
+            {tab(NOTES)}{tab(HIGHLIGHTS)}{tab(PRACTICE)}{tab(ACTIONS)}{tab(INSIGHTS)}
+          </div>
+          <div className="nav-group nav-utilities">{tab(SETTINGS)}{tab(RECOVERY)}</div>
+          <BackupCard />
         </div>
-        <BackupCard />
       </nav>
       {/* Outside the nav, whose stacking order would put a dialog under the page. */}
       {actions.dialogs}

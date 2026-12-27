@@ -17,7 +17,7 @@ export type CommandHandler = (arg: CommandArg) => boolean | void;
 /** Views over the whole window. */
 export type WindowId = "sentence" | "speed" | "check" | "pages" | "picture";
 /** Everything that opens over the page. One sheet at a time, which can lie over a window; Esc closes the top one. */
-export type SheetId = WindowId | "ways" | "rescue" | "shortcuts" | "contents" | "session" | "explain" | "recap" | "visual" | "voices" | "define" | "card" | "task" | "digest" | "overview" | "hermes" | "act" | "saynote" | "who" | "people" | "translate" | "podcast" | "footnote" | "scan";
+export type SheetId = WindowId | "ways" | "rescue" | "shortcuts" | "contents" | "session" | "explain" | "recap" | "visual" | "voices" | "define" | "card" | "task" | "digest" | "overview" | "learning" | "hermes" | "act" | "saynote" | "who" | "people" | "translate" | "podcast" | "footnote" | "scan";
 const WINDOWS: readonly SheetId[] = ["sentence", "speed", "check", "pages", "picture"] satisfies WindowId[];
 
 export interface Reader {
@@ -39,6 +39,8 @@ export interface Reader {
   narr: NarrationState | null;
   progress: { pct: number; left: number };
   panel: Panel;
+  /** When Studio has room for the guide alongside the article, it can stay open while reading. */
+  guide?: { open: boolean; setOpen(open: boolean): void };
   look: "pocket" | "studio";
   size: ScreenSize;
   toast(msg: string, warn?: boolean, action?: { label: string; run: () => void; stays?: boolean }): void;
@@ -166,7 +168,7 @@ const ENGINE: readonly CommandId[] = ["highlight", "note", "ask", "listen", "und
 
 type Core = ReturnType<typeof useReaderCore>;
 /** What a view hands to its parts: its own state, plus what all parts share. */
-export function useReaderValue(core: Core, view: Pick<Reader, "doc" | "api" | "root" | "list" | "settings" | "onSettings" | "visit" | "setVisit" | "start" | "narr" | "progress" | "panel" | "look" | "size" | "toast">): Reader {
+export function useReaderValue(core: Core, view: Pick<Reader, "doc" | "api" | "root" | "list" | "settings" | "onSettings" | "visit" | "setVisit" | "start" | "narr" | "progress" | "panel" | "guide" | "look" | "size" | "toast">): Reader {
   const { api } = view, attention = useAttention(api), { actions, dispatch } = core;
   // What a guide or a window marks is what gets saved as the place (kit.js).
   useEffect(() => { if (api) api.markedPlace = () => attention?.chosen() ?? null; }, [api, attention]);

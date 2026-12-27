@@ -1,0 +1,20 @@
+.ui .reading-plan { padding-top: 5px; margin-bottom: -8px; }
+.ui :not(.today) > .reading-plan { margin: 0 0 16px; padding: 6px 14px; border: 1px solid var(--rule); border-radius: 12px; background: var(--surface); }
+.ui .reading-plan summary { display: flex; align-items: center; gap: 9px; cursor: pointer; min-height: 44px; font-weight: 600; }
+.ui .reading-plan summary::-webkit-details-marker { display: none; }
+.ui .reading-plan summary .i:first-child { color: var(--accent); }
+.ui .reading-plan summary .i:last-child { margin-left: auto; }
+.ui .reading-plan[open] summary .i:last-child { transform: rotate(90deg); }
+.ui .rp-body { font-size: .9375rem; line-height: 1.4; overflow-wrap: anywhere; padding-bottom: 8px; }
+.ui .rp-options { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin: 4px 0 12px; }
+.ui .rp-options label { flex: 1 1 110px; min-width: 0; font-size: .8125rem; color: var(--muted); }
+.ui .rp-options select { display: block; width: 100%; min-height: 44px; padding: 0 6px; margin-top: 4px; border: 1px solid var(--line); border-radius: 8px; color: var(--ink); background: var(--surface); font: 1rem var(--ui-font); text-overflow: ellipsis; }
+.ui .reading-plan .rp-goal { margin-bottom: 8px; border-left: 3px solid var(--accent); padding-left: 10px; }
+.ui .rp-body ol { margin: 0; padding: 0; list-style: none; }
+.ui .rp-body li + li { border-top: 1px solid var(--rule); }
+.ui .rp-body li a { display: grid; align-items: center; min-height: 44px; grid-template-columns: 3.4rem minmax(0, 1fr) auto; gap: 6px; }
+.ui .rp-body li small { font-variant-numeric: tabular-nums; }
+.ui .rp-body a:hover span, .ui .rp-body p a { text-decoration: underline; text-underline-offset: 3px; }
+.ui .rp-body .rp-next { display: flex; flex-direction: column; justify-content: center; min-height: 44px; padding: 6px 10px; margin-top: 6px; border-radius: 8px; background: var(--chip); }
+.ui .rp-body small { font-size: .8125rem; color: var(--muted); }
+.ui .today .rp-next small { white-space: normal; }

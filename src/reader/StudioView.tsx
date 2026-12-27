@@ -19,14 +19,16 @@ import { HighlightPicker, ToneCards } from "../ui/ColourChoices";
 import { LayoutSheet } from "./LayoutSheet";
 import { TurnChoice } from "./pages/TurnChoice";
 import { ReaderMenu } from "./ReaderMenu";
-import { setChoosing, besideName } from "./beside/open";
+import { setChoosing, besideName, useIsBeside } from "./beside/open";
 import { editLayout } from "./layouts";
 import { useFocusInside } from "./sheet";
 import { usualComfort } from "./ways/aids";
 import { FontChoice, Spacing, type Draw } from "./ways/Comfort";
 import { MODE_HINTS, VIEW_FONTS, VIEW_TONES, SIZE_MAX, SIZE_MIN, clampSize, fontFor, resolveMode, themeFor, bothFonts, bothTones } from "./appearance";
 import { StripPlayer } from "./listen/Player";
+import { prefs } from "../ui/prefs";
 import "./studio.css";
+import "./guide/workspace.css";
 
 
 const MODES: [Settings["mode"], string][] = [["light", "Light"], ["dark", "Dark"], ["eyesafe", "Eye safe"], ["auto", "Auto"]];
@@ -123,11 +125,23 @@ export function StudioView(props: ViewProps) {
   useBackButton(!!(core.sheet || tocOpen || setOpen || menuOpen || layoutOpen || (panel.open && (panel.placement === "sheet" || panel.placement === "over"))));
   const tocDocked = layout.contents && screen === "wide" && (props.viewport?.width ?? window.innerWidth) >= 1280;
 
+  const beside = useIsBeside();
+  const [showGuide, setShowGuide] = useState(() => layout.preset !== "focus" && prefs.get("reader:guide-open") !== "0");
+  const canDock = screen === "wide" && !beside && !tocDocked;
+  const guideOpen = canDock && !panel.open && showGuide;
+  const setGuide = (open: boolean) => {
+    const back = window.scrollY > 40 ? api?.holdPlace() : undefined;
+    if (open && panel.open) panel.close();
+    prefs.set("reader:guide-open", open ? "1" : "0");
+    setShowGuide(open);
+    if (back) requestAnimationFrame(back);
+  };
+
   // The map moves once the panel has slid; the contents pane and map follow the layout.
   useLayoutEffect(() => {
     const t = setTimeout(drawMap, 300);
     return () => clearTimeout(t);
-  }, [panel.open, panel.placement, htmlEl, drawMap]);
+  }, [panel.open, panel.placement, guideOpen, htmlEl, drawMap]);
   useLayoutEffect(() => {
     htmlEl.dataset.toc = tocDocked ? "docked" : "drawer";
     htmlEl.dataset.minimap = layout.minimap || screen !== "wide" ? "on" : "off";
@@ -177,14 +191,14 @@ export function StudioView(props: ViewProps) {
   });
   const reader = useReaderValue(core, {
     doc, api, root: rootRef.current, list, settings, onSettings, visit: props.visit ?? null, setVisit: (v) => props.onVisit?.(v), start: props.start ?? null,
-    narr, progress, panel, look: "studio", size: screen, toast,
+    narr, progress, panel, guide: canDock ? { open: guideOpen, setOpen: setGuide } : undefined, look: "studio", size: screen, toast,
   });
 
   return (
     <ReaderProvider value={reader}>
-    <div className="rd rd-studio">
+    <div className={`rd rd-studio${guideOpen ? " with-guide" : ""}`}>
       <nav className="rail" aria-label="Main">
-        <a className="rbtn" href={libraryHref} title="Library" aria-label="Back to the library"><Icon name="book" /><span className="rl">Library</span></a>
+        <a className="rbtn" href={libraryHref} title="Library" aria-label="Back to the library"><img className="studio-brand" src="/icons/margin-note.svg" alt="" /><Icon name="book" /><span className="rl">Library</span></a>
         <button className="rbtn r-toc" title="Contents" aria-label="Contents" aria-expanded={tocOpen || tocDocked} onClick={() => { reader.run("contents"); setSetOpen(false); }}>
           <Icon name="list" /><span className="rl">Contents</span>
         </button>
@@ -200,7 +214,7 @@ export function StudioView(props: ViewProps) {
         </button>
         <span className="grow" />
         <button className="rbtn r-aa" title="Reading settings" aria-label="Reading settings" aria-expanded={setOpen} onClick={() => { setSetOpen((o) => !o); setTocOpen(false); }}>
-          <Icon name="type" />
+          <Icon name="type" /><span className="rl">Type</span>
         </button>
       </nav>
 
@@ -208,12 +222,16 @@ export function StudioView(props: ViewProps) {
 
       <div className="wrap">
         <header className="strip">
-          <span className="crumbs mono"><a href={libraryHref}>Library</a> / Reading now / <b lang={lang}>{doc.title}</b></span>
+          <span className="crumbs mono"><a href={libraryHref}>Library</a> <span aria-hidden="true"> / </span> <b lang={lang}>{doc.title}</b></span>
           <span className="sp" />
           {(bar("listen") || narr?.active) && <StripPlayer />}
           {bar("progress") && <span className="pct mono">{Math.round(p * 100)}%</span>}
           {bar("ask") && <button className="chip mono" onClick={() => panel.question()}><Icon name="sparkles" /><span className="wd">Ask AI</span></button>}
           {bar("search") && <button className="chip mono" aria-label="Search" onClick={() => panel.search()}><Icon name="search" /></button>}
+          {canDock && <button type="button" className={`chip mono studio-guide${guideOpen ? " on" : ""}`} aria-expanded={guideOpen}
+            title="Reading guide" aria-label="Reading guide" onClick={() => guideOpen ? setGuide(false) : reader.run("learning")}>
+            <Icon name="target" /><span className="wd">Guide</span>
+          </button>}
           <button className={`chip mono${panel.open ? " on" : ""}`} aria-expanded={panel.open} title={"Side panel (\\)"} onClick={panel.toggle}>
             <Icon name="panel" /><span className="wd">{panel.open ? "Hide" : "Side panel"}</span>
           </button>
@@ -251,22 +269,27 @@ export function StudioView(props: ViewProps) {
               />
             )}
           </div>
+          {bar("progress") && <div className="studio-progress" aria-hidden="true"><span style={{ width: `${p * 100}%` }} /></div>}
         </header>
 
         <main>
           <section className="head">
             <div>
-              <p className="kick mono">{[kind, doc.genre, doc.author].filter(Boolean).join(" · ")}</p>
+              <p className="kick mono">{[kind, doc.genre === "General" ? "" : doc.genre, doc.author, api?.totalMinutes && inMinutes(api.totalMinutes)].filter(Boolean).join("  ·  ")}</p>
               <h1 lang={lang} dir={lineDirection(doc.title, shown.dir)}>{doc.title}</h1>
-              {doc.summary && <p className="dek" lang={lang} dir="auto">{doc.summary}</p>}
+              {doc.summary && !doc.text?.trimStart().startsWith(doc.summary.trim()) && <p className="dek" lang={lang} dir="auto">{doc.summary}</p>}
               <SummaryBy doc={doc} />
-              {!!tags.length && <div className="tags">{tags.map((t) => <span key={t} className="tag mono">{t}</span>)}</div>}
               {doc.previewOnly && <p className="preview-note">Only the start of this article was available: the site keeps the rest for subscribers.</p>}
             </div>
           </section>
 
+          {!canDock && <button type="button" className="lg-open" onClick={() => reader.run("learning")}><Icon name="target" />Reading guide</button>}
           <details className="goalcard">
-            <summary>Reading goal and tools</summary>
+            <summary>
+              <Icon name={guideOpen ? "settings" : "target"} />
+              <span>{guideOpen ? "Reading tools" : goal || "Reading goal and tools"}</span><Icon name="down" />
+              {!!tags.length && <span className="tags">{tags.map((t) => <span key={t} className="tag mono">{t}</span>)}</span>}
+            </summary>
             <span
               className="goaltext"
               ref={goalRef}
@@ -299,6 +322,7 @@ export function StudioView(props: ViewProps) {
             <div className="acts">
               <button className="chip mono" onClick={toggleDone}><Icon name="check" />{doc.done ? "Finished" : "Mark as finished"}</button>
               {goal && <button className="chip mono" onClick={() => panel.ask(`Did this article answer my goal: ${goal}? What did it say, and what is still open?`, "goal")}><Icon name="sparkles" />Check my goal</button>}
+              <button className="chip mono" onClick={() => reader.run("report")}><Icon name="points" />Learning report</button>
               <button className="chip mono" onClick={() => panel.openPanel("notepad")}><Icon name="note" />Notepad</button>
               <a className="chip mono" href={libraryHref}><Icon name="book" />Back to library</a>
             </div>

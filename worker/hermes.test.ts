@@ -11,6 +11,9 @@ const input: HermesInput = {
 };
 const action = { kind: "action", title: "Silence alerts before writing", answer: "", why: "That gives you time to write.", quote: "silence notifications for 20 minutes" };
 const card = { ...action, kind: "card", title: "How long should you silence alerts?", answer: "20 minutes." };
+const coach = { ...input, mode: "coach", question: "" };
+const brief = { insight: "A short quiet period helps protect your writing time.", quote: action.quote,
+  challenge: "When would muting alerts be counterproductive?", exercise: "Write quietly for 20 minutes, then count interruptions.", card, action };
 const none = { kind: "none", title: "", answer: "", why: "", quote: "" };
 const access = "a".repeat(32), auth = { authorization: "Bearer " + access };
 const seen: { path: string; headers: IncomingHttpHeaders; body: { messages: { role: string; content: string }[] } }[] = [];
@@ -132,6 +135,47 @@ describe("Paperdesk’s private Hermes gateway", () => {
     check = res => res.end(JSON.stringify(toolsOff));
     expect((await post(input, e)).status).toBe(200);
     expect(seen).toHaveLength(1);
+  });
+
+  it("returns a full coaching response with one Quick request and one grounded model call", async () => {
+    const e = env({ AI_LIMITS: "1,5,4" });
+    expect((await post(coach, e, { headers: {} })).status).toBe(401);
+    expect((await post({ ...coach, mode: "arbitrary" }, e)).status).toBe(400);
+    expect((await post({ ...coach, tools: [] }, e)).status).toBe(400);
+    expect(checks).toHaveLength(0);
+    check = res => res.end(JSON.stringify({ ...toolsOff, data: [{ enabled: true }] }));
+    expect((await post(coach, e)).status).toBe(503);
+    expect(seen).toHaveLength(0);
+    check = res => res.end(JSON.stringify(toolsOff));
+    reply = completion("```json\n" + JSON.stringify(brief) + "\n```");
+    const result = await post({ ...coach, preferred: "action" }, e);
+    expect(result.status).toBe(200);
+    expect(await result.json()).toEqual(brief);
+    expect(seen[0].body.messages[0].content).toContain("challenge");
+    expect(seen[0].body.messages[0].content).not.toContain(input.passage);
+    expect(JSON.parse(seen[0].body.messages[1].content)).toEqual({ ...input, preferred: "action", question: "" });
+    expect((await post(input, e)).status).toBe(429);
+    expect(seen).toHaveLength(1);
+  });
+
+  it("distinguishes no coaching result from malformed, swapped or unsupported suggestions without retrying", async () => {
+    for (const valid of [null, { ...brief, card: null, action: null }, { ...brief, action: null }]) {
+      reply = completion(JSON.stringify(valid));
+      const res = await post(coach);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual(valid);
+    }
+    const bad = [
+      null, "null given reasons", JSON.stringify(card),
+      ...[{ quote: "Invented source" }, { insight: " " }, { challenge: "" }, { exercise: "e".repeat(601) },
+        { card: action }, { action: card }, { card: none }, { action: { ...action, quote: "invented" } },
+        { explanation: "extra" }, { card: undefined }].map(fields => JSON.stringify({ ...brief, ...fields })),
+    ];
+    for (const raw of bad) {
+      reply = completion(raw ?? "");
+      expect((await post(coach)).status).toBe(502);
+    }
+    expect(seen).toHaveLength(3 + bad.length);
   });
 
   it("rejects malformed, overlong and extra input before spending a Quick request", async () => {

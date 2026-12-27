@@ -23,6 +23,7 @@ import { PlayAll } from "./PlayAll";
 import { removeItem } from "./removing";
 import { SummaryBy } from "./SummaryBy";
 import { backToOpener } from "./focusTrap";
+import "./library.css";
 
 const SORTS: Filters["sort"][] = ["recent", "opened", "title", "progress", "length"];
 
@@ -392,6 +393,7 @@ export function Library({ route }: { route: Route }) {
             <button className="btn only-slim" type="button" onClick={() => actions.open({ kind: "new", parentId: NO_FOLDER })}><Icon name="folder-plus" /><span>New folder</span></button>
           ) : null}
           <PlayAll docs={rows.map((r) => r.d)} />
+          {!scope && docs.length > 0 && <a className="btn primary library-add" href={hrefFor.add()}><Icon name="plus" />Add to library</a>}
           {scope && <a className="btn primary hide-sm" href={hrefFor.add(undefined, folder?.id)}><Icon name="plus" /><span>Add</span></a>}
         </div>
       </div>
@@ -477,7 +479,7 @@ function Item(props: {
       <div className="cells">
         <span className="cell">{d.genre && <span className="genre">{d.genre}</span>}</span>
         <span className="cell len">{lengthLabel(d)}</span>
-        <span className="cell"><StatusPill d={d} /></span>
+        <span className="cell reading-status" style={{ "--progress": Math.round(d.progress * 100) + "%" } as CSSProperties}><StatusPill d={d} /></span>
       </div>
       <div className="right">
         {props.selecting && (

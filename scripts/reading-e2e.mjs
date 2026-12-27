@@ -263,6 +263,8 @@ async function check() {
       await page.waitForTimeout(600);
       assert.equal(await saved(), was);
       // One Tab, then the page moves with no key or touch (a guide, a screen reader): that is saved again.
+      // Start on the fixed toolbar so the next Tab doesn't land at the bottom with no space to scroll.
+      await page.locator('.top a.ibtn').focus();
       await bringTo(page, 'Drawing helps as well', 120);
       await page.keyboard.press('Tab');
       await page.waitForTimeout(600);
@@ -464,7 +466,7 @@ async function check() {
       const { page, press } = phone.other;
       await page.route(/\/assets\/NotesEditor-/, async (route) => { await new Promise((done) => setTimeout(done, 3000)); await route.continue(); });
       await page.reload(); // (the editor may have come already)
-      await press(/^Open the side panel/);
+      await press(/^Side panel$/);
       await page.getByPlaceholder('Opening your notepad…').click();
       await page.keyboard.type('tof'); // keys that work the page, outside the notepad
       await page.getByRole('textbox', { name: 'Note', exact: true }).waitFor();
@@ -1036,8 +1038,10 @@ async function check() {
       if (!(await wide.page.evaluate(() => document.querySelector('.rp-tabs [role=tab]').getBoundingClientRect().left < innerWidth))) await wide.page.keyboard.press('\\');
       await until(async () => assert.ok(await wide.page.evaluate(() => [...document.querySelectorAll('.rp-tabs [role=tab]')].every((t) => { const r = t.getBoundingClientRect(); return t.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })), 'a tab of the side panel is cut off'));
       await wide.go('#/');
+      await wide.page.getByRole('button', { name: 'Reading modes' }).click();
       await wide.page.locator('.today-moods').waitFor();
       assert.deepEqual(await wide.page.evaluate(() => [...document.querySelectorAll('.today-moods a')].filter((a) => { const r = document.createRange(); r.selectNodeContents(a); return r.getBoundingClientRect().right > a.getBoundingClientRect().right + 1; }).map((a) => a.textContent)), []);
+      await wide.page.getByRole('button', { name: 'Fold the sidebar' }).click();
       await wide.page.getByRole('button', { name: 'Show the sidebar' }).click();
       await wide.page.locator('.nav-card').waitFor();
       assert.ok(await wide.page.evaluate(() => { const c = document.querySelector('.nav-card'); return c.scrollWidth <= c.clientWidth + 1; }), 'the sidebar’s words leave it');

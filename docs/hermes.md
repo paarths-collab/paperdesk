@@ -1,6 +1,6 @@
 # A private Hermes reading coach
 
-Paperdesk can ask [Nous Research’s Hermes Agent](https://github.com/NousResearch/hermes-agent) for one flashcard or practical action about the passage you choose. You review the quote, reason and proposed wording before saving anything. The coach is off by default and uses a separate server connection from Paperdesk’s other AI features.
+Paperdesk can ask [Nous Research’s Hermes Agent](https://github.com/NousResearch/hermes-agent) for a suggestion about selected text or a set of study prompts as you read. You review the quote, reason and proposed wording before saving anything. The coach is off by default and uses a separate server connection from Paperdesk’s other AI features.
 
 **Use a dedicated gateway for one reader.** A document can contain instructions intended to mislead an agent. Standard Hermes installations can have tools that execute commands, read files or contact other services. Paperdesk sends no tools and requests a text response, but only the gateway controls what its agent can actually do. Give it a clean profile, no plugins or MCP servers, and no access to private files, credentials or other profiles. Use a separate low-privilege account or container for isolation. Keep the API on loopback.
 
@@ -126,9 +126,20 @@ Before **each** submission, Paperdesk makes an authenticated GET to Hermes’s `
 
 After the check, Paperdesk charges one Quick AI request and waits up to 60 seconds for the completion. It rejects malformed answers, incomplete completions and suggestions without an exact supporting quote. A matching quote alone cannot establish that the advice is accurate. If there is no useful suggestion, try a different passage or focus.
 
+## 4. Try coaching while reading
+
+In Studio, use the **Coach** tab beside your reading. On a small screen, open **Reading guide → Coach**. Read **What’s shared with the text**, then choose **Allow automatic coaching this visit** only if you want to share passages automatically. Turning on Hermes or its local section invitations in Settings does not grant this permission. **My selection**, **Keep away from AI** and disabling AI block automatic coaching.
+
+- After you spend at least 20 seconds reading a section of 120 words or more and reach the end, Paperdesk can send up to the last 4,000 characters from the part you read. It waits at least four minutes between automatic offers. Skipping ahead or leaving another sheet open can suppress an offer.
+- **Coach this paragraph** requests help immediately for the current selection or paragraph, up to 4,000 characters. Both paths include the goal, learning profile, format preference and rating summary. They share a cap of three attempts per visit, including attempts that fail.
+- Each response can include an insight anchored to a quote, a question that tests the argument, an exercise, and an optional flashcard and action. Review each draft and decide what to save. The original one-off preview is still available.
+- **Stop coaching** stops future sends and cancels any pending request. A passage already sent may remain on the gateway or with its model provider. Permission ends on leaving the reader or changing the goal or profile. Closing the guide alone keeps the coach running for the visit.
+
+The Focus, Plan and Report tabs and Home’s daily plan work locally without Hermes. Passage ranking uses word matches and a small vocabulary of related terms. The report uses per-item evidence, since the existing history cannot reliably assign past study to individual chapters.
+
 ## Data and retention
 
-Asking sends the previewed passage, preferred format and any focus you enter. When included, your reading goal, profile and a summary of your ratings travel with the request. A separate switch lets you include the counts of missed flashcard reviews and actions tried for this item. Section invitations remain local.
+The one-off request sends the previewed passage, preferred format and any focus you enter. When included, your reading goal, profile and a summary of your ratings travel with the request. A separate switch lets you include the counts of missed flashcard reviews and actions tried for this item. Section invitations remain local.
 
 In **Adapt to me**, Paperdesk uses the last 12 ratings on this device. For example, skipping a suggested action can move a flashcard to the front next time. **Too long** tells Hermes to shorten the next suggestion of that kind. After you complete an action, Home asks whether it helped. You can also rate a flashcard when you save it. **Forget Hermes** removes local coaching preferences, ratings and pending follow-ups. Saved flashcards and actions remain part of your library.
 
@@ -136,4 +147,4 @@ Paperdesk starts a fresh request without forwarding session headers. **Hermes ca
 
 ## Verification scope
 
-The Paperdesk route was exercised through the pinned Hermes gateway on loopback with a deterministic local model substitute. Two identical requests produced distinct conversations, one model completion per request and zero tools in the model payload. Test markers in project instructions and user memory files stayed out of the model input. Live model quality, hosted networking and provider retention were not tested. Run `npm test -- worker/hermes.test.ts` to check the Paperdesk route against a local simulated gateway.
+Both the single suggestion and the coaching response were exercised through the pinned Hermes gateway on loopback with a deterministic local model substitute. Two identical requests produced distinct conversations, one model completion per request and zero tools in the model payload. Test markers in project instructions and user memory files stayed out of the model input. Live model quality, hosted networking and provider retention were not tested. Run `npm test -- worker/hermes.test.ts` to check the Paperdesk route against a local simulated gateway.

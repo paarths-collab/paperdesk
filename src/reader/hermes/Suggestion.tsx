@@ -7,7 +7,10 @@ import { Group, Seg, Sheet, Toggle } from "../sheet";
 import type { Passage } from "./HermesCoach";
 import { accept, sourceRange } from "./save";
 
-export function Suggestion({ result, passage, back }: { result: HermesSuggestion; passage: Passage; back(kind?: "card" | "action"): void }) {
+export function Suggestion({ result, passage, back, handled }: {
+  result: HermesSuggestion; passage: Passage; back(kind?: "card" | "action"): void;
+  handled?(status: "saved" | "skipped"): void;
+}) {
   const r = useReader(), card = result.kind === "card";
   const [title, setTitle] = useState(result.title), [answer, setAnswer] = useState(result.answer);
   const [when, setWhen] = useState<"today" | "tomorrow">("tomorrow"), [helpful, rate] = useState(false);
@@ -17,7 +20,7 @@ export function Suggestion({ result, passage, back }: { result: HermesSuggestion
     setBusy(true);
     try {
       const undo = await accept(r.doc.id, passage, { ...result, title, answer }, when === "tomorrow", helpful);
-      r.setSheet(null);
+      if (handled) handled("saved"); else r.setSheet(null);
       r.toast(card ? "Flashcard saved for tomorrow" : "Added to your actions", false, {
         label: "Undo", run: () => void undo().catch((e) => r.toast(messageFor(e), true)),
       });
@@ -28,12 +31,12 @@ export function Suggestion({ result, passage, back }: { result: HermesSuggestion
     try {
       await recordHermesFeedback(card ? "card" : "action", rating);
       if (rating === "too-long") { back(card ? "card" : "action"); r.toast("Saved. Include your ratings for a shorter suggestion."); }
-      else { r.setSheet(null); r.toast("Skipped. Hermes will use your feedback."); }
+      else { if (handled) handled("skipped"); else r.setSheet(null); r.toast("Skipped. Hermes will use your feedback."); }
     } catch (e) { fail(messageFor(e)); setBusy(false); }
   };
   const show = () => { r.setSheet(null); r.api?.revealRange(...sourceRange(passage, result.quote)); };
   return (
-    <Sheet id="hermes" title={card ? "A flashcard from Hermes" : "An action from Hermes"} className="hc"
+    <Sheet id={handled ? "learning" : "hermes"} title={card ? "A flashcard from Hermes" : "An action from Hermes"} className="hc"
       lead="AI suggestion · Check the source and edit before saving." mayClose={() => !busy}
       footer={<>
         <button type="button" className="rx-btn is-quiet" disabled={busy} onClick={() => feedback("skip")}>Skip</button>
@@ -60,7 +63,7 @@ export function Suggestion({ result, passage, back }: { result: HermesSuggestion
       <div className="hc-more">
         <button type="button" className="rx-btn is-quiet" onClick={show} disabled={busy}>Show in text</button>
         <button type="button" className="rx-btn is-quiet" onClick={() => feedback("too-long")} disabled={busy}>Too long</button>
-        <button type="button" className="rx-btn is-quiet" onClick={() => back()} disabled={busy}>Change focus</button>
+        <button type="button" className="rx-btn is-quiet" onClick={() => back()} disabled={busy}>{handled ? "Back to guide" : "Change focus"}</button>
       </div>
       {error && <p className="rx-error" role="alert">{error}</p>}
     </Sheet>

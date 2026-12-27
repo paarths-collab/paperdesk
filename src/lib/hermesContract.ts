@@ -15,6 +15,15 @@ export interface HermesSuggestion {
   quote: string;
 }
 
+export interface HermesBrief {
+  insight: string;
+  quote: string;
+  challenge: string;
+  exercise: string;
+  card: HermesSuggestion | null;
+  action: HermesSuggestion | null;
+}
+
 const fits = (value: unknown, max: number): value is string =>
   typeof value === "string" && value.length <= max && !value.includes("\0");
 
@@ -32,4 +41,17 @@ export function readSuggestion(raw: unknown, passage: string): HermesSuggestion 
     if (kind === "card" && !answer.trim()) return null;
   }
   return { kind, title: title.trim(), answer: answer.trim(), why: why.trim(), quote };
+}
+
+/** Only an explicit JSON null means the passage has nothing useful to add.
+ * Undefined means the reply failed verification, including either optional suggestion. */
+export function readBrief(raw: unknown, passage: string): HermesBrief | null | undefined {
+  if (raw === null) return null;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw) || Object.keys(raw).length !== 6) return;
+  const { insight, quote, challenge, exercise, card, action } = raw as Record<string, unknown>;
+  if (!fits(insight, 600) || !insight.trim() || !fits(quote, 400) || !quote.trim() || !passage.includes(quote)
+      || !fits(challenge, 400) || !challenge.trim() || !fits(exercise, 600) || !exercise.trim()) return;
+  const recall = readSuggestion(card, passage), task = readSuggestion(action, passage);
+  if ((card !== null && recall?.kind !== "card") || (action !== null && task?.kind !== "action")) return;
+  return { insight: insight.trim(), quote, challenge: challenge.trim(), exercise: exercise.trim(), card: recall, action: task };
 }

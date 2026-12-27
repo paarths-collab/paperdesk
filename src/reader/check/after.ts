@@ -18,7 +18,7 @@ const LEAST_MS = 20_000, FASTEST = 700;
 const NEAR = 1500;
 
 /** Calls `ended` when someone has read a section to its end and goes on, or has had time to read the last page. */
-export function watchSections(api: KitApi, attention: Attention, ended: (s: Section) => void): () => void {
+export function watchSections(api: KitApi, attention: Attention, ended: (s: Section, from?: number) => void): () => void {
   let here: Section | null = null, from = 0, ms = 0, sawEnd = false, last = 0;
   const words = (a: number, b?: number) => countWords(api.text().slice(a, b));
   const wasRead = (s: Section) => sawEnd && ms >= LEAST_MS && ms >= (words(from, s.end) / FASTEST) * 60_000 && words(s.start, s.end) >= WORDS;
@@ -34,7 +34,7 @@ export function watchSections(api: KitApi, attention: Attention, ended: (s: Sect
     const at = last && last >= (words(top) / (attention.pace() || WPM)) * 60_000 ? api.text().length : top;
     const now = api.sections().find((s) => s.end > at) ?? null;
     if (now?.start !== here?.start) {
-      if (here && at >= here.end && wasRead(here)) ended(here);
+      if (here && at >= here.end && wasRead(here)) ended(here, from);
       here = now; from = at; ms = 0; sawEnd = false;
     }
     ms += 1000;

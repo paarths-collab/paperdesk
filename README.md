@@ -44,11 +44,21 @@ Restart the server after changing settings. The key stays on the server; never p
 
 If port 5173 is occupied, stop your other Paperdesk process or use `READER_PORT=5180 npm start`. **Keep using the same address, port, browser and profile**: `localhost`, `127.0.0.1`, and different ports have separate browser storage. Export a backup before changing them. The server binds only to this computer's loopback address; it is not a phone or public hosting service.
 
+## From reading to practice
+
+On laptops, Studio opens the **Reading guide** beside the text. **Guide** folds it away and remembers your choice on this device. When you need more room, **Focus mode** hides the controls. On smaller screens, use the **Reading guide** button below the title.
+
+1. In **Focus**, write what would make the reading useful. Paperdesk looks for related words in each section on this device. Try the temporary highlights, check the quoted text and keep the passages you want.
+2. In **Plan**, edit the proposed steps and choose a start day and pace. Each scheduled action links to its source. Draft steps use instructions from the text or a practice prompt based on its terms.
+3. In **Report**, check your reading time, questions, reviews and actions for this item. Use **New experiment** to compare a starting measurement with a result after 7 or 30 days. The log stays on this device. A change alone cannot show what caused it.
+4. On **Home**, set the time available in **Daily plan** (**Plan my day** on a phone). The plan fits reading, due cards, actions and measurements into that time. Suggestions for what to read next come from your own library.
+
 ## Hermes reading coach
 
-After [connecting a private Hermes Agent gateway](docs/hermes.md), turn on **Settings → Reading → Learning → Hermes reading coach**. Describe what you want to practise, then select a passage and choose **⋯ → Hermes**. You can also opt into an invitation after a section. With **My selection** enabled, only the selection menu is available.
+After [connecting a private Hermes Agent gateway](docs/hermes.md), turn on **Settings → Reading → Learning → Hermes reading coach**. Add your learning profile. Paperdesk can adapt the preferred format from your last 12 ratings on this device.
 
-Check what will be sent, then press **Ask Hermes**. It suggests one flashcard or action, explains why it matters for your goal, and quotes the source. Edit it before saving. After you complete a suggested action, Home asks whether it helped. Your profile and last 12 ratings guide future suggestions. You can inspect or forget them in Settings on this device.
+- For a single flashcard or action, select a passage, choose **⋯ → Hermes**, review the preview and press **Ask Hermes**. You can opt into local invitations after sections. With **My selection** enabled, only the selection menu is available.
+- For help while reading, choose **Guide → Coach → Allow automatic coaching this visit**. Hermes can return an insight with a quote, a challenge, an exercise and drafts of a flashcard and an action. This permission expires when you leave the reader. You can stop earlier. Review and save each suggestion yourself.
 
 ## Personal notes
 
