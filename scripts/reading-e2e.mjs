@@ -984,10 +984,16 @@ async function check() {
       assert.ok(await small.page.evaluate(() => { const m = document.querySelector('.article-body math'); return m.scrollWidth > m.clientWidth; }), 'the formula can be moved sideways');
       await select(small.page, 'words go on');
       await small.page.locator('.kit-toolbar [data-act="more"]').click();
-      assert.deepEqual(await small.page.evaluate(() => [...document.querySelectorAll('.kit-toolbar button')].filter((b) => b.offsetParent && b.getBoundingClientRect().right > innerWidth).map((b) => b.textContent)), []);
+      assert.deepEqual(await small.page.evaluate(() => { const edge = document.querySelector('.kit-toolbar').getBoundingClientRect().right; return [...document.querySelectorAll('.kit-toolbar button')].filter((b) => b.offsetParent && b.getBoundingClientRect().right > edge + 1).map((b) => b.textContent); }), [], 'words leave the selection toolbar');
+      // With the player at the foot.
+      await small.page.goto(`${small.page.url().split('?')[0]}?do=listen`);
       await small.page.reload();
+      await small.page.setViewportSize({ width: 360, height: 640 });
+      await small.page.locator('.ln-x').waitFor();
       await small.page.locator('.p-more').click();
-      assert.ok(await small.page.evaluate(() => { const m = document.querySelector('.rd-menu'), r = m.getBoundingClientRect(); return r.bottom <= innerHeight && m.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 12)); }), 'the menu lies under a bar');
+      await small.page.locator('.rd-menu [role=menuitem]').last().waitFor();
+      await small.page.waitForTimeout(800); // the player slides in
+      assert.deepEqual(await small.page.evaluate(() => [...document.querySelectorAll('.rd-menu [role=menuitem]')].filter((i) => { i.scrollIntoView({ block: 'nearest' }); const r = i.getBoundingClientRect(), over = document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2); return !i.contains(over) && !over?.closest('.kit-toast'); }).map((i) => i.textContent)), [], 'the menu lies under a bar');
       await small.context.close();
       const wide = await visit({ viewport: { width: 1280, height: 720 } });
       await large(wide.context, wide.page);
