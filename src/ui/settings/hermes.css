@@ -1,0 +1,7 @@
+.ui .set-hermes { overflow-wrap: anywhere; }
+.ui .set-hermes > summary { min-height: 44px; color: var(--ink); }
+.ui .set-hermes > p, .ui .set-hermes-setup { margin: 0 0 14px; max-width: 64ch; font-size: .875rem; }
+.ui .set-hermes .btn { min-height: 44px; }
+.ui .set-hermes .btns { flex-wrap: wrap; }
+.ui .set-hermes p + .btn { margin-top: 10px; }
+.ui .set-hermes .f-control textarea { font-size: 1rem; }

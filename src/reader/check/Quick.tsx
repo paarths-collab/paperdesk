@@ -32,7 +32,8 @@ export function AfterSection({ asked, busy, voice }: { asked: RefObject<Set<numb
     const free = () => !busy && !one && !r.sheet && !r.offers.length;
     if (!api || !attention || !free() || asked.current.has(s.start) || tooSoon(attention)) return;
     const q = await oneAsk(api, r.doc.id, s);
-    if (!q) return;
+    // A section offer (for example Hermes) can arrive while the cards are being read.
+    if (!q || tooSoon(attention)) return;
     const title = s.el ? s.title : "";
     asked.current.add(s.start); offered(attention);
     r.offer({

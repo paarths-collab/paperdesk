@@ -14,7 +14,7 @@ export type CommandId =
   // Listening
   | "listen" | "faster" | "slower" | "podcast"
   // Help and memory
-  | "rescue" | "check" | "teach" | "session" | "recap" | "digest" | "overview" | "actions" | "visual" | "who"
+  | "rescue" | "check" | "teach" | "session" | "recap" | "digest" | "overview" | "hermes" | "actions" | "visual" | "who"
   // The page
   | "pages" | "scan" | "focus" | "text" | "panel" | "shortcuts" | "done" | "talk";
 

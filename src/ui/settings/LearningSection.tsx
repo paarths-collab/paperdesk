@@ -3,6 +3,7 @@ import { DAILY_CHOICES, dailyCount } from "../../lib/daily";
 import type { Settings } from "../../lib/types";
 import { saveSettings } from "../common";
 import { LearnSetting } from "../insights/LearnSetting";
+import { HermesSettings } from "./HermesSettings";
 import { Choice, Row, Section, Switch } from "./parts";
 import "./learning.css";
 
@@ -30,6 +31,7 @@ export function LearningSection({ settings }: { settings: Settings }) {
         <Amount name="Daily reading goal" value={goal.minutes} options={GOALS} text={(n) => (n ? `${n} ${n === 1 ? "minute" : "minutes"}` : "No goal")} onPick={(minutes) => void saveSettings({ goal: { minutes } })} />
       </Row>
       <LearnSetting />
+      <HermesSettings settings={settings} />
     </Section>
   );
 }

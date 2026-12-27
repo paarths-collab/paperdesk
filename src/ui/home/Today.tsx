@@ -10,6 +10,7 @@ import { Cover } from "../Cover";
 import { Icon } from "../icons";
 import { hrefFor } from "../router";
 import { ActionList, Reminders, useActions } from "./Actions";
+import { HermesFollowUp, useHermesFollowUp } from "./HermesFollowUp";
 import { comingUp, countToday, minutesFor } from "../practice/sitting";
 import { nextShort } from "../practice/wording";
 import { goalText, goalToday, moodHref, newestUnread, shareLines, timeLeft, underWay, urgency, type GoalToday } from "./logic";
@@ -84,12 +85,13 @@ export function Today({ docs, data: { now, settings, sessions, tasks, cards }, a
   const next = due ? null : comingUp(cards, perDay, now);
   const goal = goalToday(sessions, settings.goal.minutes, now);
   const actions = useActions(tasks, now);
+  const followUp = useHermesFollowUp(tasks, docs);
   const [lines] = useState(() => linesFor(window.innerWidth, window.innerHeight - above));
   const room = shareLines(lines, { others: Math.min(2, begun.length - 1), actions: actions.today.length, cards: practice ? 1 : 0 });
   const others = begun.slice(1, 1 + room.others);
   const reminders = actions.today.filter((t) => urgency(t, now) === 0).slice(0, REMINDERS);
   const few = actions.today.slice(0, room.actions).filter((t) => !reminders.includes(t));
-  if (!item && !practice && !goal && !actions.all.length) return null;
+  if (!item && !practice && !goal && !actions.all.length && !followUp) return null;
   return (
     <section className="today" aria-label="Today">
       <Reminders list={reminders} actions={actions} />
@@ -108,6 +110,7 @@ export function Today({ docs, data: { now, settings, sessions, tasks, cards }, a
         </a>}
       </div>}
       <ActionList few={few} others={actions.all.filter((t) => !reminders.includes(t))} docs={docs} actions={actions} />
+      {followUp && <HermesFollowUp key={followUp.id} task={followUp} />}
     </section>
   );
 }

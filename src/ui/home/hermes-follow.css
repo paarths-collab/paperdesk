@@ -1,0 +1,3 @@
+.ui .today .hermes-follow h2 { margin: 4px 0 10px; overflow-wrap: anywhere; }
+.ui .hermes-follow > div { display: flex; flex-wrap: wrap; gap: 6px; }
+.ui .hermes-follow .btn { padding: 0 10px; min-width: 44px; height: auto; }

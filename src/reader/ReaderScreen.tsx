@@ -86,12 +86,10 @@ function useLookWidth(width: number, api: React.RefObject<KitApi | null>): numbe
   return crosses ? held : width;
 }
 
-// The reading goal isn't a Doc field yet (it needs `goal?: string` on Doc, the repo and sync). Until it
-// is, it's sent with updateDoc (kept once the repo keeps it) and also kept on this device.
+// Older readers stored the goal only on this device. The document is authoritative once it has a goal.
 const goalKey = (id: string) => `reader:goal:${id}`;
 function readGoal(doc: Doc): string {
-  const g = (doc as Doc & { goal?: unknown }).goal;
-  if (typeof g === "string") return g;
+  if (typeof doc.goal === "string") return doc.goal;
   try { return localStorage.getItem(goalKey(doc.id)) || ""; } catch { return ""; }
 }
 
@@ -109,7 +107,6 @@ export function ReaderScreen({ docId }: { docId: string }) {
   const [engine, setEngine] = useState<KitApi | null>(null);
   const viewport = useStableViewport();
   const width = useLookWidth(deviceWidth(viewport.width), apiRef);
-  const [goalHere, setGoalHere] = useState<string | null>(null);
   const quoted = useLive<Set<string>>(() => quotedHighlightIds(), [], NO_QUOTES);
   const [undo, setUndo] = useState<{ prev: Layouts; label: string; n: number } | null>(null);
   // A link to a place in this item: go there (on opening, and when a ↗ link to this article is followed).
@@ -248,7 +245,7 @@ export function ReaderScreen({ docId }: { docId: string }) {
     return <>{appearance}<div className="rd rd-loading" aria-busy="true"><p>Opening…</p></div></>;
   }
 
-  const doc2: Doc = goalHere !== null ? ({ ...loaded, goal: goalHere } as Doc) : ({ ...loaded, goal: readGoal(loaded) } as Doc);
+  const doc2: Doc = { ...loaded, goal: readGoal(loaded) };
   const saveSettings = (change: Partial<Settings>) => {
     // What a preset set for this visit is changed for this visit; everything else is saved.
     const visit = visitNow.current;
@@ -306,9 +303,7 @@ export function ReaderScreen({ docId }: { docId: string }) {
     },
     onDone: (done) => { loose.keep().then(() => updateDoc(docId, { done })).catch(warn); },
     onGoal: (goal) => {
-      setGoalHere(goal);
-      try { localStorage.setItem(goalKey(docId), goal); } catch { /* private mode */ }
-      updateDoc(docId, { goal } as Partial<Doc>).catch(() => {});
+      void loose.keep().then(() => updateDoc(docId, { goal })).catch(warn);
     },
   };
   const View = look === "pocket" ? PocketView : StudioView;

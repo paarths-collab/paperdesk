@@ -68,6 +68,10 @@ A model on your own computer (Ollama, LM Studio, llama.cpp) or another service t
 
 With another service there is no web search and no price estimate, and nothing is sent to OpenAI except by the paid voice, if you turn it on. A backend hosted on Railway can't reach a model on your computer through `localhost`; run Paperdesk locally for that.
 
+### Optional Hermes reading coach
+
+Follow the [Hermes gateway setup](docs/hermes.md). Give the Paperdesk backend a private, single-reader Hermes Agent endpoint with tools disabled. Set `HERMES_BASE_URL` ending in `/v1`, a matching `HERMES_API_KEY` and optionally `HERMES_MODEL` on the backend only. Each accepted request uses the Quick allowance. The Hermes model provider handles any billing separately.
+
 ### The paid voice
 
 `SPEECH_MODEL` offers OpenAI’s voices for listening and for “Two people talk about it”. It needs `OPENAI_API_KEY`, is off in the app until someone switches it on, and `SPEECH_LIMIT` (default 400 requests, about a sentence or a line each, a day) caps it. As of December 2026 OpenAI has announced that `tts-1`, `tts-1-hd` and `gpt-4o-mini-tts` stop working on 6 January 2027; the replacement is `gpt-realtime-2.1-mini`, which Paperdesk speaks to over its realtime connection ([deprecations](https://developers.openai.com/api/docs/deprecations)). A realtime voice is a conversational model, so it may now and then say a word differently from the page. It costs roughly US$0.25 for 10 minutes of sound ([pricing](https://developers.openai.com/api/docs/pricing)).

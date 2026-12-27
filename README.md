@@ -44,6 +44,12 @@ Restart the server after changing settings. The key stays on the server; never p
 
 If port 5173 is occupied, stop your other Paperdesk process or use `READER_PORT=5180 npm start`. **Keep using the same address, port, browser and profile**: `localhost`, `127.0.0.1`, and different ports have separate browser storage. Export a backup before changing them. The server binds only to this computer's loopback address; it is not a phone or public hosting service.
 
+## Hermes reading coach
+
+After [connecting a private Hermes Agent gateway](docs/hermes.md), turn on **Settings → Reading → Learning → Hermes reading coach**. Describe what you want to practise, then select a passage and choose **⋯ → Hermes**. You can also opt into an invitation after a section. With **My selection** enabled, only the selection menu is available.
+
+Check what will be sent, then press **Ask Hermes**. It suggests one flashcard or action, explains why it matters for your goal, and quotes the source. Edit it before saving. After you complete a suggested action, Home asks whether it helped. Your profile and last 12 ratings guide future suggestions. You can inspect or forget them in Settings on this device.
+
 ## Personal notes
 
 Choose **Notes → New note**, or **Add → Write a personal note**. Type freely; the first line becomes the title and your changes save automatically. The editor supports headings, bold, italics, lists, checklists, tables and links. Pin notes, add tags, search them, import Markdown, or download a note as Markdown. Article notepads and standalone personal notes share the Notes screen.

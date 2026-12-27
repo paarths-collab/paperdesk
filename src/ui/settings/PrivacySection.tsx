@@ -45,7 +45,7 @@ export function PrivacySection({ settings }: { settings: Settings }) {
       </Row>
       <Row col name="Good to know" about={<>
         Reading modes, listening with your device’s voices, highlights, notes, flashcards and search all work without AI and without a connection.
-        Requests go through Paperdesk’s own server to {to.name}{to.openAi ? ", which is asked not to store them" : ""}. {!to.openAi && "Nothing is sent to OpenAI, unless you turn on the paid voice. "}{ai.enabled ? "To send nothing at all, turn AI off above." : ""}
+        General AI requests go through Paperdesk’s own server to {to.name}{to.openAi ? ", which is asked not to store them" : ""}. The optional <a href={hrefFor.settings("learning")}>Hermes reading coach</a> uses a separate gateway and model provider that may retain your preview. With My selection, sharing your goal, profile and ratings is off by default. {ai.enabled ? "To send nothing at all, turn AI off above." : ""}
       </>} />
     </Section>
   );

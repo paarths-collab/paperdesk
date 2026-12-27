@@ -1,6 +1,7 @@
 import { handleSync } from "./librarySync";
 import { overview } from "./aiAccount";
 import { handleAi, handleAiUsage, readJson } from "./ai";
+import { handleHermes } from "./hermes";
 import { AiHttpError } from "./aiErrors";
 import { browserSession, checkAuthConfig, requireUser } from "./auth";
 import { FetchError, type ServerErrorCode } from "./errors";
@@ -50,6 +51,10 @@ export interface Env {
   AI_CONTEXT_CHARS?: string;
   AI_VOICE_URL?: string;
   AI_VOICE_MODEL?: string;
+  /** Optional, isolated Hermes reading coach. Separate from the general AI provider. */
+  HERMES_BASE_URL?: string;
+  HERMES_API_KEY?: string;
+  HERMES_MODEL?: string;
   /** Choosing files from Dropbox and Google Drive (DEPLOYMENT.md). Unset = those buttons stay away. */
   DROPBOX_APP_KEY?: string;
   GOOGLE_CLIENT_ID?: string;
@@ -165,6 +170,10 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
       if (request.method !== "POST") return methodNotAllowed("POST");
       return await handleSpeech(request, env);
     }
+    if (pathname === "/api/hermes") {
+      if (request.method !== "GET" && request.method !== "POST") return methodNotAllowed("GET, POST");
+      return json(await handleHermes(request, env));
+    }
     if (pathname === "/api/ai") {
       if (request.method !== "POST") return methodNotAllowed("POST");
       return await handleAi(request, env);
@@ -191,7 +200,7 @@ export async function handleRequest(request: Request, env: Env = {}): Promise<Re
     if (e instanceof AiHttpError) return json({ error: e.message, code: e.code }, e.status);
     if (e instanceof FetchError) return errorJson(e.code, e.message, e.status);
     console.error("api error", e);
-    if (pathname.startsWith("/api/ai") || pathname === "/api/free-copy" || pathname === "/api/transcribe" || pathname === "/api/speech") {
+    if (pathname.startsWith("/api/ai") || pathname === "/api/hermes" || pathname === "/api/free-copy" || pathname === "/api/transcribe" || pathname === "/api/speech") {
       return json({ error: "The AI request failed because of a problem on the server. Try again.", code: "server" }, 502);
     }
     return errorJson("network", "Couldn't fetch that page because of a problem on the server.", 502);

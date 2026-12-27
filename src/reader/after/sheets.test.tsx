@@ -6,6 +6,7 @@ import { db } from "../../lib/db";
 import { dayStart, daysLater } from "../../lib/recall";
 import { addCard, addTask } from "../../lib/study";
 import type { Card, Task } from "../../lib/types";
+import * as places from "../../ui/actions/places";
 import { useCommand, useReader } from "../reader";
 import { selectWords, showPart, typeInto, type ShowOptions, type Shown } from "../test-reader";
 import { AfterHighlight } from "./AfterHighlight";
@@ -156,6 +157,33 @@ describe("Flashcard", () => {
 });
 
 describe("Action", () => {
+  it("keeps the selected words and offset when an action is rewritten, scheduled and edited again", async () => {
+    const quote = "Put your phone in another room before coding.";
+    await show({ html: `<p>Interruptions cost time and attention. ${quote}</p>` });
+    await use("task", quote);
+    await s!.act(() => typeInto(fields()[0], "Leave the phone in the kitchen"));
+    await s!.press("Tomorrow");
+    await s!.press("Save");
+    const [task] = await tasks();
+    expect(task).toMatchObject({ docId: "d1", highlightId: "", text: "Leave the phone in the kitchen", due: dayMark(daysLater(Date.now(), 1)) });
+    const expected = { offset: s!.api.text().indexOf(quote), snippet: quote };
+    expect((await places.placesOf([task])).get(task.id)).toEqual(expected);
+    await s!.act(() => s!.r.emit("made", { task: task.id }));
+    await s!.act(() => typeInto(fields()[0], "Put phone away at 9"));
+    await s!.press("Save");
+    expect((await places.placesOf(await tasks())).get(task.id)).toEqual(expected);
+  });
+  it("rolls back the action when the passage could not be saved, so retry only creates one", async () => {
+    await show();
+    await use("task", TESTING);
+    const failed = vi.spyOn(places, "keepPlace").mockRejectedValueOnce(new Error("No space"));
+    try { await s!.press("Save"); } finally { failed.mockRestore(); }
+    expect(await tasks()).toEqual([]);
+    expect(sheet()?.textContent).toContain("No space");
+    await s!.press("Save");
+    expect(await tasks()).toHaveLength(1);
+    expect((await places.placesOf(await tasks())).size).toBe(1);
+  });
   it("is one tidy line, some day, unless something else is picked", async () => {
     await show({ html: "<p>Do this. • You should put the phone in another room.</p>" });
     await use("task", "You should put the phone in another room.");

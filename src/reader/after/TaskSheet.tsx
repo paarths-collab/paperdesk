@@ -2,6 +2,7 @@
 // stands in the list of actions.
 import { useId, useState } from "react";
 import { dayKey, dayStart, daysLater } from "../../lib/recall";
+import { write } from "../../lib/repo";
 import { addTask, removeTask, updateTask } from "../../lib/study";
 import { changeRepeat, dayMark, dayOf, firstDay } from "../../lib/tasks";
 import type { Task } from "../../lib/types";
@@ -9,6 +10,7 @@ import { useReader } from "../reader";
 import { useTyped } from "../typed";
 import { Icon } from "../shared";
 import { Sheet } from "../sheet";
+import { keepPlace } from "../../ui/actions/places";
 import { mayLose, useAsksToLeave } from "../../ui/leave";
 import { parseHash } from "../../ui/router";
 import { actionFor } from "./make";
@@ -55,7 +57,16 @@ export function TaskSheet({ about }: { about: Subject }) {
     const row = { text: text.trim().replace(/\s+/g, " "), due: same ? task.due : dayMark(firstDay(due, repeat)), repeat, remind: planned ? remind : "" };
     setBusy(true); setError("");
     try {
-      if (task) await updateTask(task.id, { ...row, ...changeRepeat(task, repeat, Date.now()), ...theirs(task) }); else await addTask({ ...row, docId: r.doc.id, highlightId: h?.id ?? "" });
+      if (task) await updateTask(task.id, { ...row, ...changeRepeat(task, repeat, Date.now()), ...theirs(task) });
+      else if (h) await addTask({ ...row, docId: r.doc.id, highlightId: h.id });
+      else {
+        // A selection has no highlight to jump back to. Keep its original words,
+        // even if the action was rewritten. A failed save must leave no duplicate on retry.
+        await write((d) => d.transaction("rw", [d.tasks, d.kept, d.docs, d.outbox], async () => {
+          const made = await addTask({ ...row, docId: r.doc.id, highlightId: "" });
+          await keepPlace(r.doc.id, made.id, { offset: p.start, snippet: p.text });
+        }));
+      }
       forget();
       r.setSheet(null);
       r.toast(task ? "Action saved" : "Added to your actions");
