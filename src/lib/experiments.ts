@@ -39,6 +39,8 @@ async function list(d: ReaderDB, prefix: string): Promise<Experiment[]> {
 }
 
 export const itemExperiments = (docId: string) => list(db(), experimentPrefix(docId));
+/** Single local scan for Insights. Its caller filters against the live library and tasks. */
+export const allExperiments = () => list(db(), PREFIX);
 
 /** Open results due by the given time, including overdue ones. Hide tasks and items in Trash. */
 export async function dueExperiments(now = Date.now()): Promise<Experiment[]> {

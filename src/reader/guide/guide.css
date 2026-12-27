@@ -67,3 +67,22 @@
 .lg .lg-start .i:last-child { margin-left: auto; color: var(--muted); width: 16px; }
 .lg .lg-start b { font-size: .9375rem; }
 .lg .lg-start small { display: block; color: var(--muted); font-size: .8125rem; margin-top: 3px; }
+
+/* Coaching choices stay close to the request, with the details available on demand. */
+.lg .lg-permission, .lg .lg-level { border-top: 1px solid var(--rule); margin-top: 14px; padding-top: 7px; font-size: .875rem; }
+.lg .lg-permission .rx-seg, .lg .lg-level .rx-seg { margin: 7px 0; }
+.lg .lg-permission .rx-row { margin-bottom: 10px; }
+.lg .lg-permission .rx-note, .lg .lg-adapt .rx-note { margin-bottom: 0; }
+.lg .lg-adapt { margin: 12px 0; font-size: .875rem; }
+.lg .lg-adapt summary { display: flex; align-items: center; gap: 8px; list-style: none; }
+.lg .lg-adapt summary .i { width: 17px; height: 17px; }
+.lg .lg-adapt summary::after { content: "+"; margin-left: auto; }
+.lg .lg-adapt[open] summary::after { content: "−"; }
+.lg .lg-adapt ul { padding-inline-start: 18px; line-height: 1.6; }
+.lg .lg-personal { margin-top: 14px; background: var(--chip); padding: 13px 15px; border-radius: 10px; font-size: .875rem; }
+.lg .lg-personal .lg-link, .lg .lg-personal a, .lg .lg-adapt a { display: inline-flex; align-items: center; min-height: 44px; font-weight: 550; }
+.lg .lg-personal p { margin-bottom: 0; }
+.lg .lg-adapt .rx-words small, .lg .lg-permission .rx-words small { white-space: normal; }
+@media (pointer: coarse) {
+  .lg .lg-permission .rx-seg button, .lg .lg-level .rx-seg button, .lg .lg-session summary, .lg .lg-adapt summary { min-height: 44px; }
+}

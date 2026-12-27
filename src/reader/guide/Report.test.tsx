@@ -67,3 +67,20 @@ it("prompts for a measurement when due and shows an observed change after explic
   expect(page.page.textContent).toContain("5 → 0 (-5)");
   expect(page.page.textContent).toContain("Moved toward your goal");
 });
+
+it("records and clears the reader’s assessment without syncing it or modifying their goal", async () => {
+  const { readGoalOutcome } = await import("../../lib/goalOutcome");
+  const goal = "Finish one draft";
+  await db().docs.update(docId, { goal });
+  const writes = await db().outbox.count();
+  const page = s = patient(await showPart(<Report />, { doc: { goal } }));
+  await page.act(() => {});
+  await page.press("Partly");
+  expect(await readGoalOutcome(docId, goal)).toMatchObject({ status: "partly" });
+  expect(page.page.textContent).toContain("Saved on this device");
+  expect(document.querySelector(".lr-return a")?.getAttribute("href")).toBe("#/insights");
+  await page.press("Clear answer");
+  expect(await readGoalOutcome(docId, goal)).toBeUndefined();
+  expect((await db().docs.get(docId))?.goal).toBe(goal);
+  expect(await db().outbox.count()).toBe(writes);
+});

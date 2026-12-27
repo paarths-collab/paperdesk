@@ -26,6 +26,7 @@ import { DailyLine } from "./highlights/DailyHome";
 import { LettersLine } from "./LettersLine";
 import { forTonight } from "./home/logic";
 import { Today, TodayPlan } from "./home/Today";
+import { Curriculum } from "./home/Curriculum";
 import { usePhone, useWideHome } from "./home/usePhone";
 import { useToday } from "./home/useToday";
 import { HomeSuggestion } from "./insights/HomeSuggestion";
@@ -209,6 +210,7 @@ export function Home() {
       <div className="feed-primary">
         {docs.length ? !asked && <SetupLine /> : wide ? <DeskWelcome asked={asked} /> : <HomeWelcome asked={asked} />}
         <Today docs={docs} data={today} wide={wide} above={docs.length && !asked ? 64 : 0} />
+        <Curriculum docs={docs} cards={today.cards} now={today.now} pace={pace} wide={wide} />
         {docs.length > 0 && <DailyLine />}
         <LettersLine />
         <HomeSuggestion docs={docs} settings={today.settings} sessions={today.sessions} />

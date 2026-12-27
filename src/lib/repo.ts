@@ -1,6 +1,7 @@
 // The library, local-first: every read and write goes to this device's database (db.ts) for the
 // personal library. Every write stamps updatedAt; the outbox makes offline changes durable.
 // Deletes are soft (deleted: true) for recovery; the list functions hide deleted rows.
+import { clearGrants, grantKey } from "./hermesGrants";
 import { isGone } from "./gone";
 import { DEFAULT_COLORS, HL_COLORS, MAX_COLORS, canonColor } from "./palette";
 import { validMeanings } from "./meanings";
@@ -379,6 +380,7 @@ export function saveDoc(input: NewDoc): Promise<Doc> {
         deleted: false,
         apart: undefined, // what is saved here is a whole item
       });
+      if (old) await d.meta.delete(grantKey(doc.id));
       await putDoc(d, doc);
       await queue(d, "docs", doc.id);
       await bumpDocsRev(d);
@@ -397,6 +399,7 @@ export function updateDoc(id: string, patch: Partial<Doc>): Promise<Doc> {
       // Taking the lock off is said as "false", so that the other devices hear of it.
       const lock = "noAi" in patch ? { noAi: !!patch.noAi } : {};
       const doc = normalizeDoc({ ...old, ...patch, ...lock, id, apart: old.apart, updatedAt: stamp(old.updatedAt) });
+      if (doc.noAi || doc.deleted || old.goal !== doc.goal || old.text !== doc.text || old.html !== doc.html) await d.meta.delete(grantKey(id));
       await putDoc(d, doc);
       await queue(d, "docs", id);
       await bumpDocsRev(d);
@@ -421,6 +424,7 @@ export function removeDoc(id: string): Promise<void> {
     d.transaction("rw", d.docs, d.outbox, d.meta, d.files, async () => {
       const old = await d.docs.get(id);
       if (!old || old.deleted) return;
+      await d.meta.delete(grantKey(id));
       // Sound made from it (study.ts) can be made again, and takes a lot of room.
       await d.files.where("docId").startsWith(`sound:${id}:`).delete();
       await d.docs.put({ ...old, deleted: true, updatedAt: stamp(old.updatedAt) });
@@ -797,7 +801,7 @@ export const getSettings = (): Promise<Settings> => readSettings(db());
 
 export function setSettings(patch: Partial<Settings>): Promise<Settings> {
   return write((d) =>
-    d.transaction("rw", d.settings, d.kept, d.outbox, async () => {
+    d.transaction("rw", d.settings, d.kept, d.outbox, d.meta, async () => {
       const row = await d.settings.get("me");
       const cur = await readSettings(d);
       const p = obj(patch);
@@ -811,6 +815,7 @@ export function setSettings(patch: Partial<Settings>): Promise<Settings> {
         layouts: p.layouts && cur.layouts ? Object.fromEntries(SIZES.map((k) => [k, { ...cur.layouts![k], ...obj(obj(p.layouts)[k]) }])) : cur.layouts,
         updatedAt: stamp(row?.updatedAt),
       });
+      if (p.ai && (!merged.ai.enabled || cur.ai.share !== merged.ai.share)) await clearGrants(d);
       // Only a change of this device's own settings writes its row: a choice that goes with the library has its own.
       const changed = !same(ownOf(cur), ownOf(merged));
       if (changed) {
@@ -1046,6 +1051,7 @@ export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positio
           if (old.deleted && !x.deleted) inTrash++;
           continue;
         }
+        if (old) await d.meta.delete(grantKey(x.id));
         await putDoc(d, withReading(old ? keepUnsaid("docs", x, old, raw) : x, await d.positions.get(x.id)));
         await queue(d, "docs", x.id);
         docChanged = true;
@@ -1079,6 +1085,7 @@ export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positio
         const back = bringBack(mine, file, usual);
         if (!old || !same(back.value, mine)) {
           const updatedAt = same(back.value, file) ? Math.max(x.updatedAt, here.updatedAt) : stamp(old?.updatedAt);
+          await clearGrants(d);
           await d.settings.put({ ...(back.value as Omit<Settings, "updatedAt">), updatedAt, key: "me" });
           await queue(d, "settings", "me");
         }
@@ -1101,6 +1108,7 @@ export function mergeRows(input: { docs: Doc[]; highlights: Highlight[]; positio
           if (!x.id || isGone(x)) continue;
           const old = givingWay(x, await d[table].get(x.id));
           if (old && old.updatedAt >= x.updatedAt) continue;
+          if (table === "kept" && x.id === sharedId("privacy")) await clearGrants(d);
           await (d[table] as { put(row: unknown): Promise<unknown> }).put(x);
           await queue(d, table, x.id);
         }

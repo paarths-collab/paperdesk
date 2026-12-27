@@ -79,3 +79,19 @@ describe("Hermes in Learning", () => {
     expect(labelled(el, "Use Hermes")?.getAttribute("aria-pressed")).toBe("false");
   });
 });
+
+it("never shares patterns by default, and removes remembered permissions when sharing changes", async () => {
+  const el = await show();
+  await click(labelled(el, "Use Hermes"));
+  await click(labelled(el, "Learn from study history"));
+  expect(await readHermesMemory()).toMatchObject({ learn: true, shareLearning: false });
+  await act(async () => { await db().meta.put({ key: "hermes:allow:some-book", value: {} }); });
+  await flush();
+  expect(el.textContent).toContain("Stop coaching");
+  await click(labelled(el, "Share study patterns"));
+  expect(await readHermesMemory()).toMatchObject({ shareLearning: true });
+  expect(await db().meta.get("hermes:allow:some-book")).toBeUndefined();
+  await click(labelled(el, "Learn from study history"));
+  expect(await readHermesMemory()).toMatchObject({ learn: false, shareLearning: false });
+  expect(labelled(el, "Share study patterns")).toBeNull();
+});

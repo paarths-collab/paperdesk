@@ -88,3 +88,19 @@
 @media (pointer: coarse) {
   .lr-report .rx-btn, .lr-report .lr-form .rx-seg button { min-height: 44px }
 }
+
+.lr-report .lr-assess { margin-top: 14px }
+.lr-assess legend { padding: 0 0 7px; font-weight: 600 }
+.lr-report .lr-assess .rx-seg button { flex: 1 1 0; min-width: 0; font-size: .84375rem }
+.lr-assess .lr-row { min-height: 31px; gap: 2px 6px }
+.lr-assess .lr-row .lr-clear { font: 500 .8125rem var(--ui-font); background: none; color: var(--accent); border: 0; cursor: pointer; padding: 7px 0 }
+.lr-clear:hover { text-decoration: underline }
+.lr-report .lr-return { border-block: 1px solid var(--rule) }
+.lr-return summary { display: flex; align-items: center; gap: 10px; list-style: none; font-weight: 600 }
+.lr-return summary::-webkit-details-marker { display: none }
+.lr-return summary span { flex: 1; color: var(--ink) }
+.lr-return summary small { display: block; margin-top: 1px; font-size: .8125rem; font-weight: 400; color: var(--muted) }
+.lr-return[open] > summary .i:last-child { transform: rotate(180deg) }
+.lr-return .roi-period { margin: 2px 0 12px }
+.lr-return .roi-evidence .roi-cost b { display: none }
+.lr-report .lr-return > a { display: inline-flex; gap: 5px; align-items: center; color: var(--accent); padding: 10px 0 14px; font-weight: 600; font-size: .8125rem }

@@ -45,7 +45,7 @@ export function PrivacySection({ settings }: { settings: Settings }) {
       </Row>
       <Row col name="Good to know" about={<>
         Reading modes, listening with your device’s voices, highlights, notes, flashcards and search all work without AI and without a connection.
-        General AI requests go through Paperdesk’s own server to {to.name}{to.openAi ? ", which is asked not to store them" : ""}. The optional <a href={hrefFor.settings("learning")}>Hermes reading coach</a> uses a separate gateway and model provider that may retain your requests. If you allow automatic coaching in the reading guide, it sends passages and personal details for that visit. My selection disables automatic coaching and leaves your goal, profile and ratings out by default. {ai.enabled ? "To send nothing at all, turn AI off above." : ""}
+        General AI requests go through Paperdesk’s own server to {to.name}{to.openAi ? ", which is asked not to store them" : ""}. The optional <a href={hrefFor.settings("learning")}>Hermes reading coach</a> uses a separate gateway and model provider that may retain your requests. If you allow automatic coaching in the reading guide, it can send passages and personal details during this visit or future visits to that item, including a study summary if you allow it. Revoke item permissions in Learning settings. My selection disables automatic coaching and leaves your goal, profile and ratings out by default. {ai.enabled ? "To send nothing at all, turn AI off above." : ""}
       </>} />
     </Section>
   );

@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { db, setCurrentUser } from "./db";
 import {
-  clearHermesFeedback, forgetHermesMemory, hermesContext, hermesPreference, HERMES_FOLLOWUPS, PROFILE_LIMIT,
+  clearHermesFeedback, forgetHermesMemory, hermesContext, hermesPreference, longTermFormat, HERMES_FOLLOWUPS, PROFILE_LIMIT,
   readHermesMemory, recordHermesFeedback, saveHermesMemory,
 } from "./hermesMemory";
 
@@ -93,4 +93,22 @@ describe("Hermes memory", () => {
     expect(await d.meta.toArray()).toEqual([{ key: "other-setting", value: true }]);
     expect(await readHermesMemory()).toMatchObject({ enabled: false, prompts: false, profile: "", feedback: [] });
   });
+});
+
+it("keeps optional helpfulness totals beyond the recent window, respects skips and clears totals on opt-out", async () => {
+  await saveHermesMemory({ enabled: true, learn: true });
+  for (let i = 0; i < 8; i++) await recordHermesFeedback("card", "unhelpful");
+  expect(longTermFormat(await readHermesMemory())).toBe("auto");
+  for (let i = 0; i < 13; i++) await recordHermesFeedback("action", "helpful");
+  const m = await readHermesMemory();
+  expect(m.feedback).toHaveLength(12);
+  expect(m.totals?.card.unhelpful).toBe(8);
+  expect(longTermFormat(m)).toBe("action");
+  expect(hermesPreference(m)).toBe("card");
+  await saveHermesMemory({ shareLearning: true });
+  expect(await preferred()).toBe("action");
+  await recordHermesFeedback("action", "skip");
+  expect(await preferred()).toBe("card");
+  await saveHermesMemory({ learn: false });
+  expect((await readHermesMemory()).totals).toBeUndefined();
 });

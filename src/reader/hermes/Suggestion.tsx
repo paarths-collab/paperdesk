@@ -26,7 +26,7 @@ export function Suggestion({ result, passage, back, handled }: {
       });
     } catch (e) { fail(messageFor(e)); setBusy(false); }
   };
-  const feedback = async (rating: "skip" | "too-long") => {
+  const feedback = async (rating: "skip" | "too-long" | "unhelpful") => {
     setBusy(true);
     try {
       await recordHermesFeedback(card ? "card" : "action", rating);
@@ -62,6 +62,7 @@ export function Suggestion({ result, passage, back, handled }: {
       <blockquote dir="auto">{result.quote}</blockquote>
       <div className="hc-more">
         <button type="button" className="rx-btn is-quiet" onClick={show} disabled={busy}>Show in text</button>
+        <button type="button" className="rx-btn is-quiet" onClick={() => feedback("unhelpful")} disabled={busy}>Not useful</button>
         <button type="button" className="rx-btn is-quiet" onClick={() => feedback("too-long")} disabled={busy}>Too long</button>
         <button type="button" className="rx-btn is-quiet" onClick={() => back()} disabled={busy}>{handled ? "Back to guide" : "Change focus"}</button>
       </div>

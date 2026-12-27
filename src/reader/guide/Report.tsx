@@ -10,6 +10,7 @@ import { hrefFor } from "../../ui/router";
 import { useReader } from "../reader";
 import { Icon } from "../shared";
 import { Seg } from "../sheet";
+import { ReportRoi } from "./ReportRoi";
 import "./report.css";
 
 const date = (at: number) => new Date(at).toLocaleDateString(undefined, { month: "short", day: "numeric" });
@@ -89,7 +90,8 @@ function Result({ e }: { e: Experiment }) {
       <b>{e.measure}</b>
       <div>{e.before} → {after}{diff !== 0 && Number.isFinite(diff) && <span> ({diff > 0 ? "+" : ""}{Number(diff.toPrecision(10))})</span>}</div>
       <p>{goal}{decision && " · " + decision}</p>
-      <p className="rx-note">You logged {e.log.length} of {e.days} days. Other factors can also affect the result.</p>
+      <p className="rx-note">{e.log.length ? "You logged " + e.log.length + " of " + e.days + " days. Other factors can also affect the result."
+        : "No days were logged. This result is excluded from the improvement count."}</p>
     </div>
   );
 }
@@ -213,7 +215,7 @@ export function Report() {
               <dd>{tasks.length ? <>{applied.length} / {tasks.length}<small>{tasks.length - applied.length ? (tasks.length - applied.length) + " left to try" : "All tried"}</small></> : <span>No actions yet</span>}</dd>
             </div>
           </dl>}
-        {latest && <p className="lr-muted">You rated your understanding {latest}/5.</p>}
+        {latest && <p className="lr-muted">Last understanding check · {latest}/5.</p>}
         {lastVisit && <p className="lr-muted">Last session · {date(lastVisit.start)} · {duration(lastVisit.ms)}{lastVisit.asked > 0 && <> · {lastVisit.right} of {lastVisit.asked} right</>}</p>}
         {results[0] && <p className="lr-summary">Latest result · <bdi>{results[0].measure}</bdi> · <b>{results[0].before} → {results[0].after}</b> over {results[0].days} days</p>}
         {explanations.length > 0 && <details>
@@ -221,6 +223,7 @@ export function Report() {
           {explanations.slice(0, 3).map((note, i) => <blockquote key={i} dir="auto">{note.section && <b>{note.section} · </b>}{note.text}</blockquote>)}
         </details>}
         {applied.length > 0 && <details><summary>What you put into practice</summary><ul>{applied.map((t) => <li key={t.id}>{t.text}</li>)}</ul></details>}
+        <ReportRoi data={data} now={now} />
       </section>
       {!reminder && practice}
       <section className="lr-experiments">
@@ -232,7 +235,7 @@ export function Report() {
         {reminder && <p>{next}</p>}
         {[...open, ...results].map((e) => <Trial key={e.id} e={e} now={now} task={tasks.find((t) => t.id === e.taskId)} fresh={e.id === startedId} />)}
         {available.length > 0 && <NewExperiment tasks={available} onStart={setStartedId} />}
-        {(tasks.length > 0 || started) && <p className="lr-muted">Experiment logs and results stay on this device.</p>}
+        {(tasks.length > 0 || started) && <p className="lr-muted">Logs and measurements stay on this device. If you opt in to sharing study summaries, Hermes can receive counts.</p>}
       </section>
       {reminder && practice}
     </div>

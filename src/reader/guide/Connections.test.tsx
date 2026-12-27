@@ -37,3 +37,17 @@ it("keeps a private source out of connections", async () => {
   view = await showPart(<Connections />, { doc: { ...source, noAi: true } });
   expect(view.page.querySelector(".rx-group")).toBeNull();
 });
+
+it("compares a matching highlight and lets the reader save the order without copying any notes", async () => {
+  const { normalizeHighlight } = await import("../../lib/repo");
+  await db().highlights.put(normalizeHighlight({ id: "mark", docId: "prior", start: 3, end: 18, text: "Focus starts with a question.", note: "Not a citation" }));
+  view = await showPart(<Connections />, { doc: source });
+  await view.act(() => {});
+  await view.press("Compare ideas");
+  expect(view.page.querySelector(".cx-compare")?.textContent).toContain("Focus starts with a question.");
+  expect(view.page.textContent).not.toContain("Not a citation");
+  expect(view.button("Your highlight in")?.getAttribute("href")).toBe("#/read/prior?h=mark");
+  await view.press("Save path on this device");
+  const { readPathIds } = await import("../../lib/readingPath");
+  expect(await readPathIds()).toEqual([source.id, "unread"]);
+});

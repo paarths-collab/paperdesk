@@ -1,3 +1,4 @@
+import { clearGrants, edition, grantKey } from "./hermesGrants";
 import { type ReaderDB, type OutboxEntry, outboxVersion } from "./db";
 import { keepRevision } from "./recovery";
 import { isGone } from "./gone";
@@ -126,6 +127,11 @@ async function pull(d: ReaderDB, send: Transport) {
         if (pending.v === v) await d.outbox.delete(key);
         continue;
       }
+      // A privacy change or removal received here must not let an earlier
+      // permission spring back to life when the lock or trash is later undone.
+      if (table === "docs" && (row.noAi || row.deleted)) await d.meta.delete(grantKey(id));
+      if (table === "kept" && id === "library:settings:privacy" && (row.deleted || row.data?.share === "passage"))
+        await clearGrants(d);
       const of = (row as { of?: unknown }).of as string | undefined;
       const item = (x: unknown): string => (table === "positions" ? id : (x as { docId?: string } | undefined)?.docId ?? "");
       // An older version can bring a marker back to life as an empty row. It stays a marker.
@@ -209,6 +215,11 @@ async function pull(d: ReaderDB, send: Transport) {
         if (table === "notes") await keepRevision(d, table, previous, "edit");
       }
       if (table === "docs") {
+        // Invalidate even if a different edit later restores the original text.
+        // Hash a large book only for items that were granted permission.
+        const grant = await d.meta.get(grantKey(id));
+        if (grant && (grant.value as { edition?: string } | undefined)?.edition !== edition(joined))
+          await d.meta.delete(grant.key);
         await putDoc(d, withReading(joined, await d.positions.get(id)));
         docsChanged = true;
       } else await (d[table] as { put(row: unknown): Promise<unknown> }).put(joined);

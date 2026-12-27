@@ -95,7 +95,7 @@ function Guide() {
   if (!docked && suggestion) return <>{manual}{suggestion}</>;
   const empty = <p className="rx-note" role="status">{error ? "Couldn’t read this item. Try reopening it." : chapters ? "No sections with usable text." : "Finding steps across the text…"}</p>;
   const pages = <>
-    {page === "focus" && <Focus chapters={chapters ?? []} pending={!chapters && !error} marked={marked} mark={mark} coach={() => pick("coach")} plan={() => pick("plan")} />}
+    {page === "focus" && <Focus patterns={coach.patterns} active={coach.active} chapters={chapters ?? []} pending={!chapters && !error} marked={marked} mark={mark} coach={() => pick("coach")} plan={() => pick("plan")} />}
     {page === "coach" && <CoachTab coach={coach} edit={review} />}
     {(page === "plan" || planned) && <div hidden={page !== "plan"}>
       {chapters?.length ? <Plan chapters={chapters} onReport={() => pick("report")} /> : empty}
@@ -116,7 +116,7 @@ function Guide() {
       }}>
         <header className="lg-heading">
           <h2>Reading guide</h2>
-          {coach.active && page !== "coach" && <button type="button" className="lg-live" onClick={coach.stop}><Icon name="pause" />Pause Hermes</button>}
+          {coach.active && page !== "coach" && <button type="button" className="lg-live" onClick={coach.stop}><Icon name="pause" />Stop Hermes</button>}
           <button type="button" className="lg-close" aria-label="Close reading guide" onClick={close}><Icon name="x" /></button>
         </header>
         <div className="rx-seg lg-tabs" role="group" aria-label="Reading guide">
@@ -133,9 +133,9 @@ function Guide() {
     <>
       {manual}
       <Sheet id="learning" className="lg" title="Reading guide"
-        lead={coach.active ? "Hermes is on for this visit. Open Coach to stop." : doc.title}
+        lead={coach.active ? "Hermes is on. Open Coach to stop." : doc.title}
         footer={<>
-          {coach.active && <button className="rx-btn" type="button" onClick={coach.stop}>Pause Hermes</button>}
+          {coach.active && <button className="rx-btn" type="button" onClick={coach.stop}>Stop Hermes</button>}
           <button className="rx-btn is-main" type="button" onClick={() => setSheet(null)}>Continue reading</button>
         </>}>
         <Seg name="Reading guide" value={page} options={PAGES} onPick={pick} />

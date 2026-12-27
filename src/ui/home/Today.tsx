@@ -88,7 +88,7 @@ function Goal({ g }: { g: GoalToday }) {
 export function TodayPlan({ docs, data: { settings, sessions, tasks, cards, now }, pace }: { docs: Doc[]; data: TodayData; pace: number }) {
   const goal = goalToday(sessions, settings.goal.minutes, now);
   return <>
-    {!!(docs.length || tasks.length || cards.length) && <ReadingPlan wide docs={docs} tasks={tasks} cards={cards} now={now} perDay={settings.recall.perDay}
+    {!!(docs.length || tasks.length || cards.length) && <ReadingPlan ai={settings.ai.enabled} wide docs={docs} tasks={tasks} cards={cards} now={now} perDay={settings.recall.perDay}
       pace={pace} budget={goal && goal.minutes < goal.goal ? goal.goal - goal.minutes : settings.goal.minutes} />}
     {goal && <section className="desk-goal">
       <h2>Reading goal<a className="desk-all" href={hrefFor.insights()}>Insights<Icon name="chevron" /></a></h2>
@@ -117,7 +117,7 @@ export function Today({ docs, data: { now, settings, sessions, tasks, cards }, a
   const few = actions.today.slice(0, wide ? 3 : room.actions).filter((t) => !reminders.includes(t));
   // A finished book can still have an experiment to check, even when all actions are done.
   const plan = !wide && (item || due || tasks.length || docs.some((d) => d.goal && !d.noAi)) ?
-    <ReadingPlan docs={docs} tasks={tasks} cards={cards} now={now} perDay={perDay} pace={pace}
+    <ReadingPlan ai={settings.ai.enabled} docs={docs} tasks={tasks} cards={cards} now={now} perDay={perDay} pace={pace}
       budget={goal && goal.minutes < goal.goal ? goal.goal - goal.minutes : settings.goal.minutes} /> : null;
   if (!item && !practice && !goal && !actions.all.length && !followUp) return plan;
   const underway = others.length > 0 && <ul className="today-others" aria-label="Also under way">

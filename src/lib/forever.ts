@@ -4,7 +4,9 @@
 // another device erases the rows it gets a marker for, and nothing because of an item's marker.
 import { db, mapStorageError, notifyLocalWrite, withRoom, assertCurrentVersion, type ReaderDB, type SyncTable } from "./db";
 import { isGone } from "./gone";
+import { grantKey } from "./hermesGrants";
 import { experimentPrefix } from "./experiments";
+import { goalOutcomeKey } from "./goalOutcome";
 import { normalizeRow } from "./normalizeRow";
 import { bumpDocsRev, queue } from "./repo";
 import { forgetUnsaved, keptIds, readUnsaved } from "./unsavedNotes";
@@ -87,6 +89,8 @@ async function forgetFeedItem(d: ReaderDB, docId: string): Promise<void> {
 
 /** What this device made or was given for an item that isn't a row of its own: its text, files and what was worked out. */
 export async function forgetItem(d: ReaderDB, docId: string): Promise<void> {
+  await d.meta.delete(grantKey(docId));
+  await d.meta.delete(goalOutcomeKey(docId));
   await d.meta.where("key").startsWith(experimentPrefix(docId)).delete();
   await d.contents.delete(docId);
   await d.files.delete(docId);

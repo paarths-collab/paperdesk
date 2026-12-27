@@ -2,9 +2,13 @@
 import "fake-indexeddb/auto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db, setCurrentUser } from "./db";
-import { askCoach } from "./hermes";
+import { readGrant, revokeGrant } from "./hermesGrants";
+import { coachDetails, studyPatterns } from "./hermesLearning";
+import { daysLater } from "./recall";
+import { normalizeCard } from "./studyRows";
+import { allowItem, askCoach, askHermes } from "./hermes";
 import type { HermesInput } from "./hermesContract";
-import { recordHermesFeedback, saveHermesMemory } from "./hermesMemory";
+import { readHermesMemory, recordHermesFeedback, saveHermesMemory } from "./hermesMemory";
 import { DEFAULT_SETTINGS, normalizeDoc, saveDoc, setSettings, updateDoc } from "./repo";
 import { addTask } from "./study";
 import * as workspace from "./workspace";
@@ -132,4 +136,100 @@ describe("coaching for this reading visit", () => {
     reply = () => { setCurrentUser("someone-else"); return Response.json(brief); };
     await expect(ask()).rejects.toThrow("library changed");
   });
+});
+
+describe("remembered permission belongs to one saved item", () => {
+  async function grant() {
+    await allowItem(doc, await readHermesMemory(), 3);
+    const current = (await readGrant(db(), doc.id))!;
+    expect(current.used).toBe(0);
+    expect(JSON.stringify(current)).not.toMatch(/piano|keyboard|ten minutes/i);
+    return current.token;
+  }
+
+  it("does not make a request until reading, rejects unapproved items, stale tokens and replayed breaks", async () => {
+    const token = await grant(), signal = new AbortController().signal;
+    expect(requests).toHaveLength(0);
+    await expect(askCoach(doc, input, signal, { token: "forged" })).rejects.toThrow("permission");
+    await askCoach(doc, input, signal, { token, stop: 48 });
+    await expect(askCoach(doc, input, signal, { token, stop: 48 })).rejects.toThrow("already");
+    expect(requests).toHaveLength(1);
+    expect(String(requests[0].body)).not.toContain(token);
+    expect((await readGrant(db(), doc.id))?.used).toBe(1);
+    expect((await readGrant(db(), doc.id, daysLater(Date.now(), 1)))?.used).toBe(0);
+    await revokeGrant(doc.id);
+    await expect(askCoach(doc, input, signal, { token })).rejects.toThrow("permission");
+    expect(requests).toHaveLength(1);
+  });
+
+  it("reserves one attempt per submission atomically across concurrent tabs", async () => {
+    const token = await grant();
+    const answers = await Promise.allSettled(Array.from({ length: 5 }, () =>
+      askCoach(doc, input, new AbortController().signal, { token })));
+    expect(answers.filter(a => a.status === "fulfilled")).toHaveLength(3);
+    expect(requests).toHaveLength(3);
+    expect((await readGrant(db(), doc.id))?.used).toBe(3);
+  });
+
+  it("keeps permission across progress but revokes it for privacy, content, sharing and profile changes", async () => {
+    await grant();
+    await updateDoc(doc.id, { progress: .45 });
+    expect(await readGrant(db(), doc.id)).not.toBeNull();
+    await updateDoc(doc.id, { noAi: true });
+    expect(await readGrant(db(), doc.id)).toBeNull();
+    await expect(grant()).rejects.toThrow("changed");
+    await updateDoc(doc.id, { noAi: false });
+    await grant();
+    await setSettings({ ai: { ...DEFAULT_SETTINGS.ai, share: "passage" } });
+    expect(await readGrant(db(), doc.id)).toBeNull();
+    await setSettings({ ai: DEFAULT_SETTINGS.ai });
+    await grant();
+    await saveHermesMemory({ learn: true, shareLearning: true });
+    expect(await readGrant(db(), doc.id)).toBeNull();
+    await grant();
+    await saveHermesMemory({ profile: "Changed" });
+    expect(await readGrant(db(), doc.id)).toBeNull();
+    await grant();
+    await updateDoc(doc.id, { goal: "A new goal" });
+    expect(await readGrant(db(), doc.id)).toBeNull();
+    expect(requests).toHaveLength(0);
+  });
+
+  it("shares only the reviewed summary and rechecks the source before dispatch", async () => {
+    const other = { ...doc, id: "other", title: "Other secret" };
+    await db().docs.put(other);
+    const now = Date.now() - 10;
+    await db().cards.bulkPut(["a","b","c"].map(id => normalizeCard({ id, docId: other.id,
+      front: "Secret flashcard", updatedAt: now, last: now, history: [{ at: now, grade: "again" }] })));
+    await saveHermesMemory({ learn: true });
+    await ask();
+    expect(JSON.parse(String(requests[0].body))).toMatchObject(input);
+    await saveHermesMemory({ shareLearning: true });
+    const memory = await readHermesMemory();
+    const personalized = coachDetails(memory, await studyPatterns(memory, doc.id));
+    await ask(personalized);
+    expect(JSON.parse(String(requests[1].body))).toMatchObject({ preferred: "card", memory: expect.stringContaining("Missed 3/3") });
+    expect(String(requests[1].body)).not.toMatch(/secret|other/i);
+    await updateDoc(other.id, { noAi: true });
+    await expect(ask(personalized)).rejects.toThrow("changed");
+    expect(requests).toHaveLength(2);
+  });
+});
+
+it("blocks a manual preview if the underlying source is replaced", async () => {
+  await db().docs.put({ ...doc, text: "New text" });
+  await expect(askHermes(doc, { personal: true, selected: true, counts: false }, input,
+    new AbortController().signal)).rejects.toThrow("changed");
+  expect(requests).toHaveLength(0);
+});
+
+it("binds remembered permission to the older device-local goal", async () => {
+  await db().docs.put({ ...doc, goal: undefined });
+  localStorage.setItem("reader:goal:a", input.goal);
+  await allowItem(doc, await readHermesMemory(), 3);
+  const grant = await readGrant(db(), doc.id);
+  await askCoach(doc, input, new AbortController().signal, { token: grant!.token });
+  localStorage.setItem("reader:goal:a", "Different");
+  await expect(askCoach(doc, input, new AbortController().signal, { token: grant!.token })).rejects.toThrow("changed");
+  expect(requests).toHaveLength(1);
 });

@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
+import type { Patterns } from "../../lib/hermesLearning";
+import { hrefFor } from "../../ui/router";
 import { keepLoose } from "../../lib/feeds/loose";
 import { colorFor, meaningOf } from "../../lib/meanings";
 import { HL_COLORS } from "../../lib/palette";
@@ -74,7 +76,8 @@ export function Source({ source }: { source: Evidence }) {
   );
 }
 
-export function Focus({ chapters, marked, mark, coach, plan, pending }: {
+export function Focus({ chapters, marked, mark, coach, plan, pending, patterns, active }: {
+  patterns?: Patterns | null; active?: boolean;
   chapters: Chapter[]; marked: boolean; mark(v: boolean): void; coach(): void; plan(): void; pending: boolean;
 }) {
   const r = useReader(), hidden = useMarksHidden();
@@ -101,11 +104,18 @@ export function Focus({ chapters, marked, mark, coach, plan, pending }: {
   return (
     <>
       <Goal key={r.doc.goal} onSave={() => mark(true)} />
+      {patterns && <div className="lg-personal">
+        <span className="lg-kicker"><Icon name="sparkles" />Your next step</span>
+        <p>{patterns.reason} {patterns.guidance}</p>
+        {patterns.next === "actions" ? <a href={hrefFor.actions()}>Choose one action</a> :
+          <button className="lg-link" type="button" onClick={() => r.run(patterns.next === "report" ? "report" : "check")}>
+            {patterns.next === "report" ? "Review results" : "Check my recall"}</button>}
+      </div>}
       {!goal ? <>
         <p className="rx-note">Set a goal to find relevant passages and see where to start. Paperdesk looks for matches on this device.</p>
         <div className="lg-start">
           <h3>As you read</h3>
-          <button type="button" onClick={coach}><Icon name="sparkles" /><span><b>Read with Hermes</b><small>Choose when to get suggestions and exercises.</small></span><Icon name="arrow" /></button>
+          <button type="button" onClick={coach}><Icon name="sparkles" /><span><b>{active ? "Open Hermes" : "Read with Hermes"}</b><small>Choose when to get suggestions and exercises.</small></span><Icon name="arrow" /></button>
           <button type="button" onClick={() => r.run("check")}><Icon name="cards" /><span><b>Quick check</b><small>Test your recall of what you just read.</small></span><Icon name="arrow" /></button>
           <button type="button" onClick={plan}><Icon name="task" /><span><b>Make an action plan</b><small>Turn advice into steps you can schedule.</small></span><Icon name="arrow" /></button>
         </div>
@@ -126,7 +136,7 @@ export function Focus({ chapters, marked, mark, coach, plan, pending }: {
             <details><summary>Other matches</summary>{best.filter((c) => c !== first && c !== here).slice(0, 6).map(section)}</details>}
         </>}
       {goal && <div className="lg-row lg-cta">
-        <button type="button" className="rx-btn is-main" onClick={coach}><Icon name="sparkles" />Read with Hermes</button>
+        <button type="button" className="rx-btn is-main" onClick={coach}><Icon name="sparkles" />{active ? "Open Hermes" : "Read with Hermes"}</button>
         <button type="button" className="rx-btn" onClick={() => r.run("check")}><Icon name="cards" />Quick check</button>
       </div>}
       <Connections />

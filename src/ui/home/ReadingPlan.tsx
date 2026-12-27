@@ -1,4 +1,7 @@
 import { useMemo, useState } from "react";
+import { usePatterns } from "../../lib/hermesLearning";
+import { useHermesMemory } from "../../lib/hermesMemory";
+import { usePathFocus } from "../../lib/readingPath";
 import { dueExperiments } from "../../lib/experiments";
 import { allocateTime, connectionsFor, finishedReading, forToday, missedRecently, usable } from "../../lib/readingPlan";
 import { dayStart, daysLater } from "../../lib/recall";
@@ -11,7 +14,7 @@ import { minutesToGo } from "./logic";
 import "./reading-plan.css";
 
 interface Props {
-  docs: Doc[]; cards: Card[]; tasks: Task[]; now: number; pace: number; perDay: number; budget: number; wide?: boolean;
+  docs: Doc[]; cards: Card[]; tasks: Task[]; now: number; pace: number; perDay: number; budget: number; wide?: boolean; ai: boolean;
 }
 const recent = (d: Doc) => d.openedAt || d.addedAt;
 const stage = (d: Doc) => finishedReading(d) ? 2 : d.progress > 0.02 ? 0 : 1;
@@ -27,16 +30,22 @@ export function ReadingPlan(props: Props) {
   );
 }
 
-function Plan({ docs, cards, tasks, now, pace, perDay, budget, wide }: Props) {
-  const [chosen, choose] = useState(""), [minutes, setMinutes] = useState(budget || 15);
+function Plan({ docs, cards, tasks, now, pace, perDay, budget, wide, ai }: Props) {
+  const [chosen, choose] = useState(""), [override, setMinutes] = useState<number | null>(null);
+  const pathId = usePathFocus(docs);
+  const memory = useHermesMemory(), patterns = usePatterns(ai ? memory : { ...memory, enabled: false });
+  const typical = patterns?.minutes ? Math.max(5, patterns.minutes) : 0;
+  const minutes = override ?? Math.min(budget || 15, typical || Infinity);
+  const priority = patterns?.priority;
+  const suggested = priority === "recall" ? patterns?.weakItem : priority === "apply" ? patterns?.openItem : undefined;
   const options = useMemo(() => {
     const items = docs.filter(usable).sort((a, b) => stage(a) - stage(b) || recent(b) - recent(a));
     const goals = items.filter((d) => d.goal?.trim());
     const byId = new Map(items.map((d) => [d.id, d]));
     const weak = missedRecently(cards, now).map((c) => byId.get(c.docId)).find(Boolean);
-    const current = items[0], first = goals.find((d) => !finishedReading(d)) ?? weak ?? current;
+    const current = items[0], first = byId.get(pathId) ?? byId.get(suggested || "") ?? goals.find((d) => !finishedReading(d)) ?? weak ?? current;
     return [...new Set([first, current, ...goals, weak].filter((d): d is Doc => !!d))];
-  }, [docs, cards, now]);
+  }, [docs, cards, now, pathId, suggested]);
   const focus = options.find((d) => d.id === chosen) ?? options[0];
   const related = useMemo(() => focus && connectionsFor(focus, docs, cards, now), [focus, docs, cards, now]);
   const experiments = useLive(() => dueExperiments(daysLater(now, 7)).catch(() => []), [now], []);
@@ -46,10 +55,11 @@ function Plan({ docs, cards, tasks, now, pace, perDay, budget, wide }: Props) {
   const actions = forToday(tasks, docs, focus, now);
   const available = cards.filter((c) => !c.docId || visible.has(c.docId));
   const counted = cards.filter((c) => c.docId && !visible.has(c.docId) && c.last >= dayStart(now)).length;
+  const rank = (c: Card) => Number(c.docId === focus?.id) + (priority === "recall" && c.history.at(-1)?.grade === "again" ? 2 : 0);
   const review = todays(available, perDay - counted, now).cards
-    .sort((a, b) => Number(b.docId === focus?.id) - Number(a.docId === focus?.id));
+    .sort((a, b) => rank(b) - rank(a));
   const read = focus && !finishedReading(focus) ? focus : related?.next?.doc ?? options.find((d) => !finishedReading(d));
-  const time = allocateTime(minutes, read ? (read.words ? minutesToGo(read, pace) : minutes) : 0, review.length, actions.length, due.length);
+  const time = allocateTime(minutes, read ? (read.words ? minutesToGo(read, pace) : minutes) : 0, review.length, actions.length, due.length, priority);
   const later = pending.find((e) => e.due > now);
   const links: { href: string; title: string; minutes: number; icon: string }[] = [];
   for (const e of due.slice(0, time.measure)) links.push({ icon: "chart", href: hrefFor.read(e.docId, { do: "report" }), title: "Record " + e.measure, minutes: 1 });
@@ -57,6 +67,10 @@ function Plan({ docs, cards, tasks, now, pace, perDay, budget, wide }: Props) {
     title: "Review " + time.cards + (time.cards === 1 ? " flashcard" : " flashcards"), minutes: time.review });
   if (read && time.read) links.push({ icon: "book", href: hrefFor.read(read.id, { do: "learning" }), title: "Read “" + read.title + "”", minutes: time.read });
   for (const t of actions.slice(0, time.actionCount)) links.push({ icon: t.repeat ? "refresh" : "task", href: hrefFor.actions(), title: (wide ? "" : t.repeat ? "Practise · " : "Start · ") + t.text, minutes: time.perAction });
+  if (priority === "apply" && time.actionCount) {
+    const firstAction = links.splice(links.length - time.actionCount);
+    links.splice(time.measure, 0, ...firstAction);
+  }
   const next = related?.next;
   return (
     <div className="rp-body">
@@ -72,6 +86,10 @@ function Plan({ docs, cards, tasks, now, pace, perDay, budget, wide }: Props) {
           </select>
         </label>
       </div>
+      {patterns && <div className="rp-adapt">
+        <Icon name="sparkles" /><p>{patterns.reason} {priority === "recall" && review.length ? "Start with review." : priority === "apply" && actions.length ? "Try one small step first." : ""}
+          {override === null && minutes < budget ? ` Plan shortened from ${budget} min.` : ""}</p>
+      </div>}
       {focus?.goal?.trim() && <p className="rp-goal">{wide ? <Icon name="target" /> : "Your goal · "}<bdi>{focus.goal}</bdi></p>}
       {!!links.length && <ol aria-label="Suggested time for each step">
         {links.map((step, i) => <li key={i}><a href={step.href}>

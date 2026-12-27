@@ -4,8 +4,10 @@ import { act } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db, setCurrentUser } from "../../lib/db";
 import * as experiments from "../../lib/experiments";
+import { saveHermesMemory } from "../../lib/hermesMemory";
+import { saveReadingPath } from "../../lib/readingPath";
 import { daysLater } from "../../lib/recall";
-import { normalizeCard, normalizeTask } from "../../lib/studyRows";
+import { normalizeCard, normalizeSession, normalizeTask } from "../../lib/studyRows";
 import { byText, cleanup, click, flush, makeDoc, render, SETTINGS } from "../test-utils";
 import { Today } from "./Today";
 
@@ -78,4 +80,23 @@ describe("Plan my day", () => {
     await flush();
     expect(byText(el, "a", "Record Minutes")?.getAttribute("href")).toBe("#/read/d1?do=report");
   });
+});
+
+it("adapts time from session history without overriding a saved path or explicit budget", async () => {
+  await saveReadingPath([next.id, book.id]);
+  await saveHermesMemory({ enabled: true, learn: true });
+  await db().sessions.bulkPut([5, 8, 50].map((m,i) => {
+    const start = daysLater(Date.now(), -7 + i);
+    return normalizeSession({ id: String(i), docId: book.id, kind: "read", start, ms: m * 60000, end: start + m * 60000 });
+  }));
+  const el = await render(<Today docs={[book, next]} data={data} />);
+  await click(el.querySelector(".reading-plan summary"));
+  await vi.waitFor(async () => { await flush(); expect(el.querySelector(".rp-adapt")?.textContent).toContain("8 minutes"); });
+  const [focus, budget] = el.querySelectorAll<HTMLSelectElement>(".rp-options select");
+  expect(focus.value).toBe(next.id);
+  expect(budget.value).toBe("8");
+  await select(budget, "25");
+  await select(focus, book.id);
+  expect(budget.value).toBe("25");
+  expect(focus.value).toBe(book.id);
 });

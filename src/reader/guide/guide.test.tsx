@@ -171,3 +171,47 @@ it("caps the total even when restarting the coach in one visit", async () => {
   expect(sheet().textContent).toContain("Visit limit reached");
   expect(s.button("Allow automatic")).toBeNull();
 });
+
+it("remembers one item only on explicit opt-in, resumes on reopen and stops immediately on revocation", async () => {
+  await saveHermesMemory({ enabled: true });
+  await show(); await s.run("learning", { text: "coach" });
+  await s.press("Remember for this item");
+  await s.press(/^6$/);
+  expect(calls).toEqual([]);
+  await s.press("Allow automatic coaching for this item");
+  await vi.waitFor(() => expect(sheet().textContent).toContain("Hermes is on for this item"));
+  expect(sheet().textContent).toContain("0 / 6 Quick");
+  await s.close();
+  await show();
+  await vi.waitFor(() => expect(s.button("Stop coaching")).toBeTruthy());
+  expect(calls).toEqual([]);
+  await reach();
+  expect(calls).toHaveLength(1);
+  await s.press("Review");
+  expect(sheet().textContent).toContain("1 / 6 Quick");
+  await s.press("Stop coaching");
+  await s.close(); await show();
+  expect(end).toBeNull();
+  await reach();
+  expect(calls).toHaveLength(1);
+});
+
+it("keeps personal controls separate from coaching and respects a larger visit budget only when selected", async () => {
+  await saveHermesMemory({ enabled: true });
+  await show(); await s.run("learning", { text: "coach" });
+  await s.press("Learn from study history");
+  expect(calls).toEqual([]);
+  await s.press(/^6$/);
+  await s.press("Allow automatic coaching this visit");
+  vi.spyOn(s.r.attention!, "exact").mockReturnValue(s.api.text().indexOf(section));
+  for (let i = 0; i < 4; i++) await s.press("Coach this paragraph");
+  expect(calls).toHaveLength(4);
+  await s.press("Go deeper");
+  await s.press("Coach this paragraph");
+  expect(calls[4].memory).toContain("counterexample");
+  await s.press("Share study patterns");
+  expect(s.button("Stop coaching")).toBeNull();
+  expect(calls).toHaveLength(5);
+  await s.close(); await show();
+  expect(end).toBeNull();
+});

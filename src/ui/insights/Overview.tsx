@@ -11,6 +11,7 @@ import { hrefFor } from "../router";
 import { Columns, dayHref, Key, Numbers, type Column } from "./charts";
 import { FromGoodreads } from "./Goodreads";
 import { Helps } from "./Helps";
+import { ReadingReturns } from "./ReadingReturns";
 import { came, daysCsv, daysToWait, fading, finishing, following, stays, titleMap, week, type Came, type Finishing, type Following, type Fading, type Stays, type Week, since, WEEKS } from "./logic";
 import type { Data } from "./useData";
 import { dateShort, listed, longDay, many, minutesText, shortDay } from "./words";
@@ -145,7 +146,8 @@ export function Overview({ data }: { data: Data }) {
   const download = () => downloadBlob(new Blob([daysCsv(data)], { type: "text/csv" }), `paperdesk-days-${stamp()}.csv`);
   return (
     <>
-      <p className="muted in-lead">What you read, how well you followed it, and what stays.</p>
+      <p className="muted in-lead">What you read, remember and put into practice.</p>
+      {docs.length > 0 && <ReadingReturns data={data} />}
       {read && <ThisWeek w={all.week} goal={settings.goal.minutes} />}
       {rated && <Follow f={follow} />}
       {all.stays.total > 0 && <WhatStays s={all.stays} due={countToday(cards, settings.recall.perDay, now)} />}

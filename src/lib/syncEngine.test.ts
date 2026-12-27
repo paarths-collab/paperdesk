@@ -5,6 +5,7 @@ import { initializeDatabase, closeDatabases, takeDatabaseUsage, readDatabaseUsag
 import { recordSpend, overview } from "../../worker/aiAccount";
 import { handleRequest } from "../../worker";
 import { openUserDB, setCurrentUser, type ReaderDB } from "./db";
+import { edition, grantKey } from "./hermesGrants";
 import { normalizeDoc, normalizeFolder, normalizeHighlight, normalizeNote, normalizePosition, queue } from "./repo";
 import { readAll, synchronize, waitingTooLong, type Transport } from "./syncEngine";
 import type { Page, SyncRequest } from "./syncProtocol";
@@ -577,4 +578,37 @@ it("keeps an item that is too long on its device, tries it again only when it ch
   await synchronize(mac, counting);
   expect(sizes).toEqual([1]);
   expect(await waitingTooLong(mac)).toEqual([]);
+});
+
+it("removes device-local coaching permission when privacy restrictions arrive from another device", async () => {
+  const key = "hermes:allow:book";
+  await mac.meta.put({ key, value: { token: "local" } });
+  await phone.docs.put(normalizeDoc({ id: "book", title: "A book", noAi: true, updatedAt: 1 }));
+  await synchronize(phone, send);
+  await synchronize(mac, send);
+  expect(await mac.meta.get(key)).toBeUndefined();
+  await mac.meta.put({ key, value: { token: "local" } });
+  const id = "library:settings:privacy";
+  await phone.kept.put({ id, kind: "settings", key: "privacy", docId: "", data: { share: "passage" }, by: "", created: 1, updatedAt: 2, deleted: false });
+  await queue(phone, "kept", id);
+  await synchronize(phone, send);
+  await synchronize(mac, send);
+  expect(await mac.meta.get(key)).toBeUndefined();
+  expect(await phone.meta.get(key)).toBeUndefined();
+});
+
+it("keeps permission for a synced title change but invalidates it when the reading goal changes", async () => {
+  const a = normalizeDoc({ id: "guide", title: "A book", goal: "Focus", text: "Start here.", updatedAt: 1 });
+  await phone.docs.put(a);
+  await synchronize(phone, send);
+  await synchronize(mac, send);
+  const key = grantKey(a.id);
+  await mac.meta.put({ key, value: { token: "local", edition: edition((await mac.docs.get(a.id))!) } });
+  for (const [n, goal] of ["Focus", "Exercise"].entries()) {
+    await phone.docs.put({ ...a, title: "Renamed", goal, updatedAt: n + 2 });
+    await queue(phone, "docs", a.id);
+    await synchronize(phone, send);
+    await synchronize(mac, send);
+    expect(!!(await mac.meta.get(key))).toBe(n === 0);
+  }
 });

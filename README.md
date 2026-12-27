@@ -50,15 +50,17 @@ On laptops, Studio opens the **Reading guide** beside the text. **Guide** folds 
 
 1. In **Focus**, write what would make the reading useful. Paperdesk looks for related words in each section on this device. Try the temporary highlights, check the quoted text and keep the passages you want.
 2. In **Plan**, edit the proposed steps and choose a start day and pace. Each scheduled action links to its source. Draft steps use instructions from the text or a practice prompt based on its terms.
-3. In **Report**, check your reading time, questions, reviews and actions for this item. Use **New experiment** to compare a starting measurement with a result after 7 or 30 days. The log stays on this device. A change alone cannot show what caused it.
-4. On **Home**, set the time available in **Daily plan** (**Plan my day** on a phone). The plan fits reading, due cards, actions and measurements into that time. Suggestions for what to read next come from your own library.
+3. In **Report**, check your understanding, later recall and actions. Mark whether you reached your reading goal. Use **New experiment** to compare a starting measurement with a result after 7 or 30 days. The log and goal check-in stay on this device.
+4. On **Home**, open **Reading path** to build a sequence of up to six items from your library. Choose a topic, goal or gap in your recall. Reorder the suggestions and save the path on this device. **Daily plan** (**Plan my day** on a phone) fits the next unfinished item, reviews, actions and measurements into the time you have.
+5. Open **Insights** to see how much reading time went into each item, what you remembered and what you tried. Compare the last 7 or 30 days with the previous period, or choose all time. Treat changes in your results as clues about what to try next.
 
 ## Hermes reading coach
 
-After [connecting a private Hermes Agent gateway](docs/hermes.md), turn on **Settings → Reading → Learning → Hermes reading coach**. Add your learning profile. Paperdesk can adapt the preferred format from your last 12 ratings on this device.
+After [connecting a private Hermes Agent gateway](docs/hermes.md), turn on **Use AI** and **Settings → Reading → Learning → Use Hermes**. Enabling Hermes alone sends no passages.
 
-- For a single flashcard or action, select a passage, choose **⋯ → Hermes**, review the preview and press **Ask Hermes**. You can opt into local invitations after sections. With **My selection** enabled, only the selection menu is available.
-- For help while reading, choose **Guide → Coach → Allow automatic coaching this visit**. Hermes can return an insight with a quote, a challenge, an exercise and drafts of a flashcard and an action. This permission expires when you leave the reader. You can stop earlier. Review and save each suggestion yourself.
+- **Ask once.** Select a passage, choose **⋯ → Hermes**, review the preview and press **Ask Hermes**. With **My selection**, only the selection menu is available.
+- **Personalize.** Turn on **Learn from study history** to adapt your daily plan and guide to recent reviews, study time and outcomes. This stays on the device by default. **Share study patterns** separately lets Hermes use a summary and learned preference on personal requests.
+- **Coach while reading.** In **Guide → Coach**, review what will be shared and allow one visit or turn on **Remember for this item** before allowing. Set a request limit. At reading breaks Hermes can offer a quoted insight, a challenge, an exercise and drafts of a flashcard and an action. You choose what to save. Revoke permission in Coach or Learning settings.
 
 ## Personal notes
 

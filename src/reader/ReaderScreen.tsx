@@ -1,5 +1,6 @@
 // The reading screen: loads one item, picks the Pocket or Studio look, and saves highlights, position,
 // progress and "finished" through the repo. Changes from other tabs and devices arrive through useLive.
+import { savedGoal } from "../lib/readingGoal";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Doc, Highlight, Layouts, Position, Settings } from "../lib/types";
 import { deviceName, dropOtherPlace, getDoc, getPosition, getSettings, listHighlights, markOpened, quotedHighlightIds, setPosition, setSettings, updateDoc } from "../lib/repo";
@@ -84,13 +85,6 @@ function useLookWidth(width: number, api: React.RefObject<KitApi | null>): numbe
     return () => clearTimeout(t);
   }, [width, crosses, api]);
   return crosses ? held : width;
-}
-
-// Older readers stored the goal only on this device. The document is authoritative once it has a goal.
-const goalKey = (id: string) => `reader:goal:${id}`;
-function readGoal(doc: Doc): string {
-  if (typeof doc.goal === "string") return doc.goal;
-  try { return localStorage.getItem(goalKey(doc.id)) || ""; } catch { return ""; }
 }
 
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
@@ -245,7 +239,7 @@ export function ReaderScreen({ docId }: { docId: string }) {
     return <>{appearance}<div className="rd rd-loading" aria-busy="true"><p>Opening…</p></div></>;
   }
 
-  const doc2: Doc = { ...loaded, goal: readGoal(loaded) };
+  const doc2: Doc = { ...loaded, goal: savedGoal(loaded) };
   const saveSettings = (change: Partial<Settings>) => {
     // What a preset set for this visit is changed for this visit; everything else is saved.
     const visit = visitNow.current;

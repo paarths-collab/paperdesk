@@ -1,11 +1,15 @@
-// The reader either submits the preview or opts into coaching for this visit.
+// The reader either submits the preview or opts into coaching for a visit or one saved item.
 // Recheck the library and permissions for every request, including changes from other tabs.
 import { refreshUsage } from "./ai";
 import { aiHold } from "./aiHold";
 import { db } from "./db";
 import { looseDoc } from "./feeds/loose";
 import { readBrief, readSuggestion, type HermesBrief, type HermesInput, type HermesSuggestion } from "./hermesContract";
-import { hermesContext, hermesPreference, readHermesMemory } from "./hermesMemory";
+import { savedGoal } from "./readingGoal";
+import { edition, grantKey, limits, readGrant, reserve, type Booking, type Grant, type Limit } from "./hermesGrants";
+import { coachDetails, studyPatterns } from "./hermesLearning";
+import { readHermesMemory, type HermesMemory } from "./hermesMemory";
+import { dayKey } from "./recall";
 import { isOnline } from "./online";
 import { getDoc, getSettings } from "./repo";
 import { listCards, listTasks } from "./study";
@@ -35,37 +39,53 @@ export function coachMemory(profile: string, signals: string) {
 
 interface Sharing { selected: boolean; personal: boolean; counts: boolean }
 
-// As in ReaderScreen, a goal set by an older reader may exist only on this device.
-function savedGoal(row: Doc): string {
-  if (typeof row.goal === "string") return row.goal;
-  try { return localStorage.getItem(`reader:goal:${row.id}`) ?? ""; } catch { return ""; }
+/** Called only by the explicit "Remember" choice in the reader. */
+export async function allowItem(doc: Doc, shown: HermesMemory, limit: Limit) {
+  const d = db();
+  await d.transaction("rw", [d.docs, d.contents, d.meta, d.settings, d.kept], async () => {
+    const [row, settings, memory] = await Promise.all([getDoc(doc.id), getSettings(), readHermesMemory()]);
+    const current = edition(doc);
+    if (!row || row.deleted || doc.noAi || await aiHold(row) || !settings.ai.enabled || settings.ai.share === "passage" ||
+        !memory.enabled || memory.profile !== shown.profile || memory.shareLearning !== shown.shareLearning ||
+        !limits.includes(limit) || !canOpenWorkspace() || d !== db() || edition(row) !== current) {
+      throw new Error("Reading details changed. Reopen this item to grant permission.");
+    }
+    const previous = await readGrant(d, row.id);
+    if (previous && previous.edition === current) throw new Error("This item already has permission. Refresh the reader.");
+    const value: Grant = { token: crypto.randomUUID(), edition: current, day: dayKey(Date.now()), used: 0, limit, stops: [], last: 0 };
+    await d.meta.put({ key: grantKey(doc.id), value });
+  });
 }
 
-async function requestHermes(doc: Doc, sharing: Sharing | "coach", input: HermesInput, signal: AbortSignal) {
+async function requestHermes(doc: Doc, sharing: Sharing | "coach", input: HermesInput, signal: AbortSignal, booking?: Booking) {
   signal.throwIfAborted();
   if (!isOnline()) throw new Error("You’re offline. Try again when connected.");
-  const { passage, question, preferred } = input;
+  const { passage, goal, question, preferred } = input;
   if (!passage.trim() || passage.length > 4000 || passage.includes("\0"))
     throw new Error("Choose a passage of up to 4,000 characters.");
   const d = db(), coach = sharing === "coach";
   const personal = coach || sharing.personal, selected = !coach && sharing.selected;
-  const signals = !coach && sharing.counts ? await studySignals(doc.id) : "";
   // Read the text, privacy choices and coaching preferences from the same snapshot.
   // Progress changes updatedAt, so compare the actual book content instead.
-  const { row, held, settings, memory } = await d.transaction("r", [d.docs, d.contents, d.meta, d.settings, d.kept], async () => {
-    const row = (coach ? await getDoc(doc.id) : await d.docs.get(doc.id)) ?? await looseDoc(doc.id);
+  await d.transaction(booking ? "rw" : "r", [d.docs, d.contents, d.meta, d.settings, d.kept, d.cards, d.tasks, d.sessions], async () => {
+    const row = await getDoc(doc.id) ?? await looseDoc(doc.id);
     const [held, settings, memory] = await Promise.all([row && aiHold(row), getSettings(), readHermesMemory()]);
-    return { row, held, settings, memory };
+    if (!row || row.deleted || doc.deleted || doc.noAi || held || !canOpenWorkspace() ||
+        !settings.ai.enabled || !memory.enabled || (!selected && settings.ai.share === "passage"))
+      throw new Error("This passage can’t be shared with Hermes. Check your privacy settings.");
+    const signals = !coach && sharing.counts ? await studySignals(doc.id) : "";
+    const approvedGoal = personal ? savedGoal(row).slice(0, 300) : "";
+    const patterns = personal && memory.shareLearning ? await studyPatterns(memory, doc.id) : null;
+    const details = coachDetails(memory, patterns);
+    if (db() !== d || approvedGoal !== goal || input.memory !== coachMemory(personal ? details.memory : "", signals)
+        || row.id !== doc.id || row.text !== doc.text || row.html !== doc.html || row.addedAt !== doc.addedAt
+        || (coach && (question !== "" || preferred !== details.preferred))) {
+      throw new Error("Your reading details changed. Open Hermes again to review them.");
+    }
+    signal.throwIfAborted();
+    if (booking) await reserve(d, row, booking);
   });
-  if (!row || row.deleted || doc.deleted || doc.noAi || held || !canOpenWorkspace() ||
-      !settings.ai.enabled || !memory.enabled || (!selected && settings.ai.share === "passage"))
-    throw new Error("This passage can’t be shared with Hermes. Check your privacy settings.");
-  const goal = personal ? savedGoal(row).slice(0, 300) : "";
-  if (db() !== d || goal !== input.goal || input.memory !== coachMemory(personal ? hermesContext(memory) : "", signals)
-      || (coach && (row.id !== doc.id || row.text !== doc.text || row.html !== doc.html || row.addedAt !== doc.addedAt ||
-        question !== "" || preferred !== hermesPreference(memory)))) {
-    throw new Error("Your reading details changed. Open Hermes again to review them.");
-  }
+  if (db() !== d || !canOpenWorkspace()) throw new Error("The library changed. Open Hermes again.");
   signal.throwIfAborted();
   const body = JSON.stringify({ passage, goal, question, preferred, memory: input.memory, mode: coach ? "coach" : undefined });
   let response: Response;
@@ -94,9 +114,9 @@ export async function askHermes(doc: Doc, sharing: Sharing, input: HermesInput, 
   return suggestion;
 }
 
-/** One visit-authorized passage, without aggregate study counts or a separate focus question. */
-export async function askCoach(doc: Doc, input: HermesInput, signal: AbortSignal): Promise<HermesBrief | null> {
-  const data = await requestHermes(doc, "coach", input, signal);
+/** One approved passage. A remembered permission must also reserve a daily attempt. */
+export async function askCoach(doc: Doc, input: HermesInput, signal: AbortSignal, booking?: Booking): Promise<HermesBrief | null> {
+  const data = await requestHermes(doc, "coach", input, signal, booking);
   const brief = readBrief(data, input.passage);
   if (brief === undefined) throw new Error("Couldn’t verify this coaching response against the passage.");
   return brief;

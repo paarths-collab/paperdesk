@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from "react";
 import { askHermes, coachMemory, studySignals } from "../../lib/hermes";
 import type { HermesInput, HermesSuggestion } from "../../lib/hermesContract";
-import { hermesContext, hermesPreference, type HermesMemory } from "../../lib/hermesMemory";
+import { coachDetails, usePatterns } from "../../lib/hermesLearning";
+import { type HermesMemory } from "../../lib/hermesMemory";
 import { useLive } from "../../lib/useLive";
 import { hrefFor } from "../../ui/router";
 import { useReader } from "../reader";
@@ -20,9 +21,11 @@ export function Preview({ passage, memory }: { passage: Passage; memory: HermesM
   const [busy, setBusy] = useState(false), [error, fail] = useState("");
   const [result, setResult] = useState<HermesSuggestion | null>(null), request = useRef<AbortController | null>(null);
   const signals = useLive(() => studySignals(doc.id).catch(() => ""), [doc.id], "");
-  const preferred = choice ?? (personal ? hermesPreference(memory) : "auto");
+  const patterns = usePatterns(memory, doc.id);
+  const details = coachDetails(memory, patterns);
+  const preferred = choice ?? (personal ? details.preferred : "auto");
   const includeCounts = !!signals && counts;
-  const profile = hermesContext(memory);
+  const profile = details.memory;
   const context = coachMemory(personal ? profile : "", includeCounts ? signals : "");
   const stop = () => { request.current?.abort(); request.current = null; setBusy(false); };
   useEffect(() => () => { request.current?.abort(); }, []);
@@ -67,10 +70,10 @@ export function Preview({ passage, memory }: { passage: Passage; memory: HermesM
         <Group title="What would help here?">
           <Seg name="Suggestion" value={preferred} options={OPTIONS} onPick={choose} />
           {choice === null && memory.preference === "auto" && preferred !== "auto" &&
-            <p className="rx-note">Preselected from your recent ratings. Change it any time.</p>}
+            <p className="rx-note">Based on your coaching preferences. Change it any time.</p>}
         </Group>
-        {(doc.goal || profile) && <Toggle name="Include personal details" about="Your reading goal, profile and rating summary." on={personal} onChange={personalize} />}
-        {personal && profile && <details><summary>Profile and ratings to send</summary><p dir="auto">{profile}</p></details>}
+        {(doc.goal || profile) && <Toggle name="Include personal details" about="Your goal, profile, feedback and any approved patterns." on={personal} onChange={personalize} />}
+        {personal && profile && <details><summary>Personal summary to send</summary><p dir="auto">{profile}</p></details>}
         {signals && <Toggle name="Include my progress on this item" about={signals} on={counts} onChange={include} />}
       </fieldset>
       <p className="rx-note">Asking sends this preview to your Hermes server and its model provider. It uses one quick request. <a href={hrefFor.settings("learning")}>Manage memory</a></p>

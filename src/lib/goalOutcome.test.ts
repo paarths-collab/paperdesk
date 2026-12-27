@@ -1,0 +1,30 @@
+import "fake-indexeddb/auto";
+import { expect, it } from "vitest";
+import { db, setCurrentUser } from "./db";
+import { forgetItem } from "./forever";
+import { goalOutcomeKey, libraryGoalOutcomes, readGoalOutcome, saveGoalOutcome } from "./goalOutcome";
+import { normalizeDoc } from "./repo";
+
+it("keeps an explicit answer on this device, tied to the exact goal, and forgets it on permanent deletion", async () => {
+  const library = crypto.randomUUID();
+  setCurrentUser(library);
+  const goal = "Improve my concentration", id = "read:1";
+  const doc = normalizeDoc({ id, goal, noAi: true });
+  await db().docs.put(doc);
+  await saveGoalOutcome(id, goal, "partly");
+  expect(JSON.stringify(await db().meta.get(goalOutcomeKey(id)))).not.toContain(goal);
+  expect(await readGoalOutcome(id, goal)).toMatchObject({ status: "partly" });
+  expect(await libraryGoalOutcomes([{ ...doc, deleted: true }])).toEqual([]);
+  expect(await libraryGoalOutcomes([{ ...doc, goal: "Different" }])).toEqual([]);
+  await expect(saveGoalOutcome(id, "Different", "yes")).rejects.toThrow("Save this goal");
+  await saveGoalOutcome(id, goal, null);
+  expect(await readGoalOutcome(id, goal)).toBeUndefined();
+  await saveGoalOutcome(id, goal, "yes");
+  expect(await db().outbox.count()).toBe(0);
+  setCurrentUser(crypto.randomUUID());
+  expect(await readGoalOutcome(id, goal)).toBeUndefined();
+  setCurrentUser(library);
+  expect(await libraryGoalOutcomes([doc])).toMatchObject([{ status: "yes" }]);
+  await forgetItem(db(), id);
+  expect(await db().meta.get(goalOutcomeKey(id))).toBeUndefined();
+});
