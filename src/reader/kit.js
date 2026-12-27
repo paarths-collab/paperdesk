@@ -136,8 +136,8 @@ const BASE_CSS = `
 .kit-swatch::before{content:"";display:block;flex:none;width:14px;height:14px;border-radius:50%;background:var(--sw);box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
 .kit-toolbar .kit-end{margin-left:auto}
 .kit-sep{width:1px;align-self:stretch;margin:5px 4px;background:var(--kit-sep,rgba(255,255,255,.2))}
-@media (max-width:560px){.kit-toolbar .kit-acts .kit-label{display:none}.kit-toolbar{max-width:calc(100vw - 16px);box-sizing:border-box}.kit-swatches{display:grid;grid-template-columns:repeat(3,1fr)}.kit-acts,.kit-more{justify-content:space-between;flex-wrap:wrap}.kit-toolbar button{padding:11px 10px;min-height:22px}.kit-toolbar .kit-swatch{padding:11px 8px}}
-@media (max-width:560px){.kit-toolbar > .kit-more:not([hidden]){display:grid;grid-template-columns:1fr 1fr}.kit-more > .kit-more{display:contents}}
+@media (max-width:560px){.kit-toolbar .kit-acts .kit-label{display:none}.kit-toolbar{max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);box-sizing:border-box;overflow-y:auto}.kit-swatches{display:grid;grid-template-columns:repeat(3,1fr)}.kit-acts,.kit-more{justify-content:space-between;flex-wrap:wrap}.kit-toolbar button{padding:11px 10px;min-height:22px}.kit-toolbar .kit-swatch{padding:11px 8px}}
+@media (max-width:560px){.kit-toolbar > .kit-more:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.kit-more > .kit-more{display:contents}.kit-more button{white-space:normal;text-align:start;line-height:1.2;overflow-wrap:anywhere}}
 .kit-pop .kit-tag{font-size:.75rem;color:var(--muted);display:inline-flex;align-items:center;gap:4px}
 .kit-pop .kit-row.wrap{display:grid;grid-template-columns:1fr 1fr;gap:0 4px}
 .kit-pop{position:absolute;z-index:62;width:min(320px,calc(100vw - 24px));max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain;padding:14px;border-radius:12px;background:var(--surface);color:var(--ink);border:1px solid var(--rule);box-shadow:0 18px 50px rgba(0,0,0,.2);font:.875rem/1.45 var(--ui-font);box-sizing:border-box}

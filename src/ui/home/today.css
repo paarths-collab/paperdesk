@@ -76,6 +76,9 @@
   .ui .today-moods a { display: flex; flex-direction: column; justify-content: flex-start; gap: 2px; padding: 8px 2px; }
   .ui .today-moods small { margin-bottom: 0; }
   .ui .today-moods a > span { font-size: 1.25rem; }
+  /* Six don't fit beside each other once the text is large for the card: the names would run into one another. */
+  .ui .today-part:has(.today-moods) { container-type: inline-size; }
+  @container (max-width: 29rem) { .ui .today-moods { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 }
 /* A narrow screen with the browser’s text set large (rem in a media query follows that setting; at the usual 16 px this is under 304 px). */
 @media (max-width: 19rem) { .ui .today-moods { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

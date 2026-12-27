@@ -28,6 +28,8 @@
 .rd-pocket :focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 
 .rd-pocket .top{position:sticky;top:0;z-index:30;display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 12px;padding-top:env(safe-area-inset-top,0px);height:calc(56px + env(safe-area-inset-top,0px));background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);transition:transform .3s}
+/* An open menu lies above the player and the other bars at the foot. */
+.rd-pocket .top:has(.rd-menu){z-index:60}
 [data-autohide="on"][data-scroll="down"] .rd-pocket .top:not(:focus-within){transform:translateY(-100%)}
 /* A button that gets the keyboard is there at once: while it slid in, the browser scrolled the text to reach it. */
 .rd-pocket .top:focus-within{transition:none}

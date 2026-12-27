@@ -88,7 +88,7 @@
   .ui .nav-card { flex: none; margin: 0 12px 14px; padding: 14px; border-radius: 12px; background: color-mix(in oklab, var(--bg) 62%, var(--nav-bg)); font-size: .8125rem; }
   .ui .nav-card b { font-weight: 600; }
   .ui .nav-card p { margin: 3px 0 11px; color: var(--muted); line-height: 1.45; }
-  .ui .nav-card a { text-underline-offset: 2px; white-space: nowrap; }
+  .ui .nav-card a { text-underline-offset: 2px; overflow-wrap: anywhere; }
   .ui .nav-card .btn.wide { height: 36px; font-size: .84375rem; }
 
   /* The slim rail */
@@ -463,6 +463,8 @@
 .ui .look p { margin: 4px 0 0; color: var(--muted); font-size: .8125rem; }
 @media (max-width: 640px) { .ui .looks { grid-template-columns: 1fr; } }
 .ui .btns { display: flex; gap: 10px; flex-wrap: wrap; margin: 10px 0; }
+/* The card that says a screen broke: its buttons' words wrap rather than leave the card, however large the text. */
+.ui [role="alert"] .btns .btn { height: auto; min-height: 44px; padding-block: 6px; white-space: normal; text-align: center; }
 .ui .steps { margin: 6px 0 10px; padding-left: 1.3em; font-size: .875rem; display: flex; flex-direction: column; gap: 8px; list-style: decimal; }
 .ui .code { display: block; margin: 6px 0 2px; padding: 8px 10px; border-radius: 8px; background: var(--chip); font: .75rem/1.45 var(--mono); word-break: break-all; user-select: all; -webkit-user-select: all; }
 .ui .bookmarklet { margin-left: 6px; height: 32px; cursor: grab; background: var(--accent); color: var(--on-accent); border-color: var(--accent); }

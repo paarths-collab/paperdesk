@@ -961,7 +961,48 @@ async function check() {
       await until(async () => assert.equal((await table(page, 'highlights')).length, 1));
       await page.reload();
       await expectMark(page, 'kit-yellow', /^then rest a while$/);
+      await page.evaluate(() => { const p = document.querySelector('.article-body p'), end = p.lastChild; getSelection().setBaseAndExtent(p.firstChild, 0, end, end.length); });
+      await press(/^Highlight Important/);
+      await until(async () => assert.ok((await table(page, 'highlights')).some((h) => h.words === 'Take 1/2 of it, then rest a while.')));
       await context.close();
+    });
+    await step('at the largest browser text nothing is cut off, covered or wider than it should be', async () => {
+      const long = `<math><mrow>${'<mi>a</mi><mo>+</mo>'.repeat(40)}<mi>b</mi></mrow></math>`;
+      const large = async (context, page) => { const cdp = await context.newCDPSession(page); await cdp.send('Page.enable'); await cdp.send('Page.setFontSizes', { fontSizes: { standard: 24, fixed: 24 } }); };
+      const add = async ({ page, go, press }) => {
+        await go('#/add?tab=file');
+        await page.locator('main input[type=file]').first().setInputFiles({ name: 'long.html', mimeType: 'text/html', buffer: Buffer.from(`<html><head><title>A long formula</title></head><body><article><h1>A long formula</h1><p>Then ${long} follows.</p><p>${'Plain words go on for a while here. '.repeat(20)}</p></article></body></html>`) });
+        await page.locator('.result').waitFor();
+        await press('Save & read');
+        await page.waitForURL(/#\/read\//);
+        await page.locator('.article-body math').waitFor();
+      };
+      const small = await visit({ viewport: { width: 360, height: 740 }, hasTouch: true, isMobile: true });
+      await large(small.context, small.page);
+      await add(small);
+      assert.ok(await small.page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), 'a long formula widens the page');
+      assert.ok(await small.page.evaluate(() => { const m = document.querySelector('.article-body math'); return m.scrollWidth > m.clientWidth; }), 'the formula can be moved sideways');
+      await select(small.page, 'words go on');
+      await small.page.locator('.kit-toolbar [data-act="more"]').click();
+      assert.deepEqual(await small.page.evaluate(() => [...document.querySelectorAll('.kit-toolbar button')].filter((b) => b.offsetParent && b.getBoundingClientRect().right > innerWidth).map((b) => b.textContent)), []);
+      await small.page.reload();
+      await small.page.locator('.p-more').click();
+      assert.ok(await small.page.evaluate(() => { const m = document.querySelector('.rd-menu'), r = m.getBoundingClientRect(); return r.bottom <= innerHeight && m.contains(document.elementFromPoint(r.left + r.width / 2, r.bottom - 12)); }), 'the menu lies under a bar');
+      await small.context.close();
+      const wide = await visit({ viewport: { width: 1280, height: 720 } });
+      await large(wide.context, wide.page);
+      await add(wide);
+      const tabs = wide.page.locator('.rp-tabs [role=tab]');
+      await tabs.first().waitFor({ state: 'attached' });
+      if (!(await wide.page.evaluate(() => document.querySelector('.rp-tabs [role=tab]').getBoundingClientRect().left < innerWidth))) await wide.page.keyboard.press('\\');
+      await until(async () => assert.ok(await wide.page.evaluate(() => [...document.querySelectorAll('.rp-tabs [role=tab]')].every((t) => { const r = t.getBoundingClientRect(); return t.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2)); })), 'a tab of the side panel is cut off'));
+      await wide.go('#/');
+      await wide.page.locator('.today-moods').waitFor();
+      assert.deepEqual(await wide.page.evaluate(() => [...document.querySelectorAll('.today-moods a')].filter((a) => { const r = document.createRange(); r.selectNodeContents(a); return r.getBoundingClientRect().right > a.getBoundingClientRect().right + 1; }).map((a) => a.textContent)), []);
+      await wide.page.getByRole('button', { name: 'Show the sidebar' }).click();
+      await wide.page.locator('.nav-card').waitFor();
+      assert.ok(await wide.page.evaluate(() => { const c = document.querySelector('.nav-card'); return c.scrollWidth <= c.clientWidth + 1; }), 'the sidebar’s words leave it');
+      await wide.context.close();
     });
     await step('every screen can be used with a screen reader and with a thumb, light and dark', async () => {
       const read = `#/read/${item}`, settings = ['appearance', 'reading', 'ai', 'backup', 'capture', 'devices'].map((name) => `#/settings?section=${name}`);

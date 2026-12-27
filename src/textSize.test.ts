@@ -13,4 +13,8 @@ describe("text size", () => {
     const fixed = sheets(__dirname).flatMap((file) => readFileSync(file, "utf8").split("}").filter((rule) => PIXELS.test(rule) && !/\.thumb \.tt\b/.test(rule)).map((rule) => `${file}: ${rule.trim().slice(-90)}`));
     expect(fixed).toEqual([]);
   });
+
+  it("leaves the words of the broken-screen card’s buttons room to wrap", () => {
+    expect(readFileSync(join(__dirname, "styles.css"), "utf8")).toMatch(/\[role="alert"\] \.btns \.btn \{[^}]*white-space: normal/);
+  });
 });
