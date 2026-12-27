@@ -213,7 +213,7 @@ export function StudioView(props: ViewProps) {
           <Icon name="layout" /><span className="rl">Layout</span>
         </button>
         <span className="grow" />
-        <button className="rbtn r-aa" title="Reading settings" aria-label="Reading settings" aria-expanded={setOpen} onClick={() => { setSetOpen((o) => !o); setTocOpen(false); }}>
+        <button className="rbtn r-aa" title="Type and reading settings" aria-label="Type and reading settings" aria-expanded={setOpen} onClick={() => { setSetOpen((o) => !o); setTocOpen(false); }}>
           <Icon name="type" /><span className="rl">Type</span>
         </button>
       </nav>
