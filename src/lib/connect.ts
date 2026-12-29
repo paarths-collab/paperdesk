@@ -3,7 +3,7 @@
 // handed to the server while the app is open. Nothing goes out unless it was switched on on this device.
 import { passageWords } from "./highlightWords";
 import { dayKey, dayStart } from "./recall";
-import { allHighlights, createFolder, docLocks, findBySource, getDoc, getSettings, listFolders, listHighlights, listDocs, putHighlight, saveDoc } from "./repo";
+import { allHighlights, createFolder, docLocks, findBySource, getDoc, getSettings, listFolders, listHighlights, listDocs, putHighlights, saveDoc } from "./repo";
 import { allTasks, dueCards, listCards } from "./study";
 import { meaningOf } from "./meanings";
 import { sharedUrl } from "./shareable";
@@ -146,7 +146,8 @@ async function mark(doc: Doc, sent: Sent, id: string): Promise<void> {
   const at = findQuote(text, sent.quote);
   if (!at || (await listHighlights(doc.id)).some((h) => h.id === id)) return;
   const [start, end] = at;
-  await putHighlight({ id, docId: doc.id, color: "yellow", note: sent.note ?? "", start, end, text: text.slice(start, end), prefix: text.slice(Math.max(0, start - 32), start), suffix: text.slice(end, end + 32), tags: [], created: 0, updatedAt: 0, deleted: false });
+  // (Written as every import writes: what arrives under this id is taken in.)
+  await putHighlights([{ id, docId: doc.id, color: "yellow", note: sent.note ?? "", start, end, text: text.slice(start, end), prefix: text.slice(Math.max(0, start - 32), start), suffix: text.slice(end, end + 32), tags: [], created: 0, updatedAt: 0, deleted: false }]);
 }
 
 /** Saves what a file or a message holds. Its ids come from the letter's, so two devices make the same rows. */

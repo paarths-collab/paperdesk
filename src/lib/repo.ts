@@ -2,7 +2,7 @@
 // personal library. Every write stamps updatedAt; the outbox makes offline changes durable.
 // Deletes are soft (deleted: true) for recovery; the list functions hide deleted rows.
 import { clearGrants, grantKey } from "./hermesGrants";
-import { isGone } from "./gone";
+import { GONE, isGone } from "./gone";
 import { DEFAULT_COLORS, HL_COLORS, MAX_COLORS, canonColor } from "./palette";
 import { validMeanings } from "./meanings";
 import { DEFAULT_READING, mergeComfort, mergeGoal, mergeModes, mergeRecall, mergeVoice, validNames, validNeeds } from "./reading";
@@ -596,12 +596,18 @@ async function refuseErased(d: ReaderDB, docIds: string[]): Promise<void> {
   if ((await d.docs.bulkGet([...new Set(docIds)])).some(isGone)) throw new Error("That item isn’t in your library any more.");
 }
 
-/** `spare`: a try in the background, which gives up nothing kept back when the disk is full. */
+/**
+ * One highlight or saved word, as the reader has it. Refused where it was deleted for good: an Undo, or a tab that
+ * still shows it, doesn't bring it back. `spare`: a try in the background, which gives up nothing kept back when
+ * the disk is full.
+ */
 export function putHighlight(h: Highlight, opts: { spare?: boolean } = {}): Promise<void> {
   return write((d) =>
     d.transaction("rw", d.highlights, d.docs, d.outbox, async () => {
       await refuseErased(d, [h.docId]);
-      const row = stored(h, await d.highlights.get(h.id));
+      const old = await d.highlights.get(h.id);
+      if (isGone(old)) throw new Error(GONE);
+      const row = stored(h, old);
       await d.highlights.put(row);
       await queue(d, "highlights", row.id);
     }),

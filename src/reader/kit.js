@@ -767,6 +767,18 @@ export function create(opts) {
   /** Puts a removed highlight back as it was (same id, colour and note). */
   api.putBack = (h) => { if (dead || api.get(h.id)) return; const now = Date.now(); commit({ add: { ...h, updatedAt: now, deleted: false }, id: h.id, at: now }); };
   api.get = (id) => api.highlights.find((h) => h.id === id);
+  /** It can't be saved any more: the highlight or word leaves the page, and there is no Undo that puts it back. */
+  api.forget = (id) => {
+    if (dead) return;
+    const other = (s) => (s.word ? s.word.id : s.id) !== id;
+    undos = undos.filter(other);
+    redos = redos.filter(other);
+    pending = pending.filter(other);
+    wordOps = wordOps.filter(other);
+    adopt(api.highlights.filter((h) => h.id !== id));
+    adoptWords(api.words.filter((w) => w.id !== id));
+    emitChange();
+  };
   api.rectOf = (id) => { const h = api.get(id); const r = h && api.rangeOf(h); if (!r) return null; const b = (r.getClientRects && r.getClientRects()[0]) || r.getBoundingClientRect(); return { top: b.top + win.scrollY, left: b.left + win.scrollX, bottom: b.bottom + win.scrollY, height: b.height }; };
   let flashT = 0; // one timer: the end of one flash must not put out the next
   function flashRange(r) {
@@ -807,7 +819,8 @@ export function create(opts) {
   /** Remembers this place (or the one given) before going somewhere else (a contents entry, a search result, a highlight). */
   api.leave = (p = spotNow()) => {
     parked ||= p;
-    if (trail.length && spotKey(trail[trail.length - 1]) === spotKey(p)) return;
+    // Left before (and since scrolled back to): no second entry, but the way back is offered again.
+    if (trail.length && spotKey(trail[trail.length - 1]) === spotKey(p)) return emitTrail();
     trail.push(p); if (trail.length > 30) trail.shift();
     ahead = []; emitTrail();
   };
