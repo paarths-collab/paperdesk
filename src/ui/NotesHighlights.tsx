@@ -97,7 +97,7 @@ export function HighlightsView({ params }: { params: URLSearchParams }) {
   const [picked, setPicked] = useState<Set<string>>(new Set()), [draft, setDraft] = useState(false), [busy, setBusy] = useState(false);
   const [take, setTake] = useState<Scope | null>(null);
   const [open, setOpen] = useState<Open>(null), { said, say, clear } = useSaid(), { line, run } = useCounting();
-  const putBack = (undo: (told?: Told) => unknown) => () => run("Putting back", async (told) => { await undo(told); });
+  const putBack = (undo: (told?: Told) => Promise<number | void> | void) => () => run("Putting back", async (told) => undo(told));
   const meanings = settings?.meanings ?? DEFAULT_MEANINGS, colors = settings?.colors ?? DEFAULT_COLORS;
   const set = useCallback((patch: Partial<Filters>) => navigate(addressOf({ ...filtersFrom(new URLSearchParams(location.hash.split("?")[1])), ...patch }), { replace: true }), []);
 

@@ -639,6 +639,20 @@ export function putHighlights(list: Highlight[], wrote?: (n: number) => void): P
   );
 }
 
+/**
+ * Puts highlights back as they were, for an Undo: all but those deleted for good meanwhile, in another tab or on
+ * another device. Returns the ids of those.
+ */
+export async function putBackHighlights(list: Highlight[], wrote?: (n: number) => void): Promise<Set<string>> {
+  let gone = new Set<string>();
+  await inOneGo(async () => {
+    const now = await db().highlights.bulkGet(list.map((h) => h.id));
+    gone = new Set(list.filter((_, i) => isGone(now[i])).map((h) => h.id));
+    await putHighlights(gone.size ? list.filter((h) => !gone.has(h.id)) : list, wrote);
+  });
+  return gone;
+}
+
 export function removeHighlights(ids: string[], wrote?: (n: number) => void): Promise<void> {
   return write((d) =>
     d.transaction("rw", d.highlights, d.outbox, async () => {

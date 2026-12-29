@@ -3,14 +3,14 @@
 import type { Meanings } from "../../lib/meanings";
 import { meaningOf } from "../../lib/meanings";
 import type { Card, Highlight, Task } from "../../lib/types";
-import { addMade, askedFor, askedNow, bringBackAll, countMade, make, makeCards, removeMade, rowIds, toMake, toTakeBack } from "../../reader/after/made";
-import { getDoc, inOneGo, listCards, putHighlights, removeHighlights as removeRows, saveCards } from "../notesDeps";
+import { addMade, askedFor, askedNow, bringBackAll, countMade, make, makeCards, removeMade, rowIds, toMake, toTakeBack, type Made } from "../../reader/after/made";
+import { getDoc, inOneGo, listCards, putBackHighlights, putHighlights, removeHighlights as removeRows, saveCards } from "../notesDeps";
 import { passageFrom } from "./passage";
 
 /** How far a change to many has got, in highlights. */
 export type Told = (done: number, total: number) => void;
-/** The way back from a change. It says how far it has got, too. */
-export type Undo = (told?: Told) => Promise<void>;
+/** The way back from a change. It says how far it has got, too, and returns how many stay away because they were deleted for good meanwhile. */
+export type Undo = (told?: Told) => Promise<number | void>;
 /** Counts every row written, and says it in highlights: that is what the person picked. */
 function tally(highlights: number, rows: number, told?: Told) {
   let done = 0;
@@ -26,13 +26,16 @@ function texts() {
   };
 }
 
+/** What highlights had made, without that of those which stay away. */
+const without = (list: Made[], gone: ReadonlySet<string>) => gone.size ? list.filter((m) => !gone.has((m.card ?? m.task)?.highlightId ?? "")) : list;
+
 // Each of these is saved in one go: all of it or nothing, so that leaving part-way leaves nothing half done.
 export async function editHighlights(list: Highlight[], change: (h: Highlight) => Partial<Highlight>, told?: Told): Promise<Undo> {
   const changed = list.map((h) => ({ ...h, ...change(h) }));
   await putHighlights(changed, tally(list.length, list.length, told));
   // The way back names the tags also where there were none before, so that a first tag goes again.
   const before = list.map((h, i) => ("tags" in changed[i] ? { ...h, tags: h.tags ?? [] } : h));
-  return (back) => putHighlights(before, tally(list.length, list.length, back));
+  return async (back) => (await putBackHighlights(before, tally(list.length, list.length, back))).size;
 }
 
 export async function removeHighlights(list: Highlight[], told?: Told): Promise<Undo> {
@@ -40,7 +43,9 @@ export async function removeHighlights(list: Highlight[], told?: Told): Promise<
   await inOneGo(async () => { await removeRows(list.map((h) => h.id), count); await removeMade(taken, count); });
   return async (back) => {
     const again = tally(list.length, list.length + countMade(taken), back);
-    await inOneGo(async () => { await putHighlights(list, again); await bringBackAll(taken, again); });
+    let gone = new Set<string>();
+    await inOneGo(async () => { gone = await putBackHighlights(list, again); await bringBackAll(without(taken, gone), again); });
+    return gone.size;
   };
 }
 
@@ -63,11 +68,13 @@ export async function changeMeaning(list: Highlight[], color: string, meanings: 
     cards: rows.cards.length, tasks: rows.tasks.length,
     undo: async (back) => {
       const fresh = await toTakeBack(rows.made), again = tally(moved.length, moved.length + countMade(fresh) + countMade(taken), back);
+      let gone = new Set<string>();
       await inOneGo(async () => {
         await removeMade(fresh, again);
-        await putHighlights(moved, again);
-        await bringBackAll(taken, again);
+        gone = await putBackHighlights(moved, again);
+        await bringBackAll(without(taken, gone), again);
       });
+      return gone.size;
     },
   };
 }

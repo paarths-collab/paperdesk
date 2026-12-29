@@ -1,12 +1,14 @@
 // "Removed. Undo": one quiet line at the foot of the page after a change, gone by itself after a while.
 import { useCallback, useEffect, useRef, useState } from "react";
+import { GONE } from "../../lib/gone";
 import { messageFor } from "../errors";
 import { Icon } from "../icons";
 import { toast } from "../toast";
 
 export interface Said {
   text: string;
-  undo?: () => Promise<void> | void;
+  /** May say how many stay away, because they were deleted for good meanwhile. */
+  undo?: () => Promise<number | void> | void;
   /** One more thing that makes sense now. */
   more?: { label: string; run(): void };
 }
@@ -28,7 +30,7 @@ export function Undo({ said, clear }: { said: Said & { n: number }; clear(): voi
   }, [said.n, held, clear]);
   const back = async () => {
     clear();
-    try { await said.undo!(); toast("Undone"); } catch (e) { toast(`That couldn’t be undone. ${messageFor(e)}`, true); }
+    try { const gone = await said.undo!(); toast(!gone ? "Undone" : gone === 1 ? `${GONE}, so it didn’t come back` : `${gone} highlights were deleted for good, so they didn’t come back`); } catch (e) { toast(`That couldn’t be undone. ${messageFor(e)}`, true); }
   };
   return (
     <div className="hl-undo" onPointerEnter={() => setHeld(true)} onPointerLeave={() => setHeld(false)} onFocus={() => setHeld(true)} onBlur={() => setHeld(false)}>

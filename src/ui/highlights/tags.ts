@@ -2,7 +2,7 @@
 // joins them. Every change comes with the way back.
 import { fold } from "../../lib/search";
 import type { Doc, Highlight } from "../../lib/types";
-import { allHighlights, listDocs, putHighlights, updateDoc } from "../notesDeps";
+import { allHighlights, listDocs, putBackHighlights, putHighlights, updateDoc } from "../notesDeps";
 import type { Told, Undo } from "./changes";
 
 export const TAG_MAX = 40;
@@ -50,8 +50,9 @@ export async function retag(from: string, to: string, told?: Told): Promise<{ ch
   return {
     changed: highlights.length + items.length,
     undo: async (back) => {
-      await putHighlights(highlights, counting(back));
+      const gone = await putBackHighlights(highlights, counting(back));
       for (const d of items) await updateDoc(d.id, { tags: d.tags, userSet: d.userSet });
+      return gone.size;
     },
   };
 }

@@ -117,11 +117,13 @@ describe("one long text", () => {
 
   it("takes going through it piece by piece, and a long name for the whole, as the whole", () => {
     for (const q of ["Summarise this article section by section", "Explain this text paragraph by paragraph", "Summarise this very long article",
+      "Summarise this article section-by-section", "Summarise all of this", "Give me a summary of all of it", "Summarise the whole of this", "Give me a summary of this as a whole",
       "Give me a summary of this book", "What is the main point of this article?"]) expect(asksForAll(q), q).toBe(true);
   });
 
   it("keeps the passage when “this” or “that” stands for it", () => {
     for (const q of ["Give me a summary of this", "What is the main point of this?", "Sum this up", "What’s the gist of that?", "What does this mean in the article?", "Why is this important in the book?",
+      "What does it mean in the article?", "Why is this so important in the book?", "What do these mean in the article?",
       "Explain this paragraph sentence by sentence"]) expect(asksForAll(q), q).toBe(false);
   });
 

@@ -3,6 +3,7 @@ import "fake-indexeddb/auto";
 import { act, useSyncExternalStore } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../../lib/db";
+import { deleteForGood } from "../../lib/forever";
 import { allHighlights, setSettings } from "../../lib/repo";
 import { listCards } from "../../lib/study";
 import { listTasks } from "../../lib/study";
@@ -16,6 +17,9 @@ import { filterHighlights, grouped, kindOf, kindsIn, rowsOf } from "./model";
 import { arrange, draw, wrap } from "./picture";
 import { passageFrom } from "./passage";
 import { renamed, retag, withTags } from "./tags";
+
+const said = vi.hoisted(() => vi.fn());
+vi.mock("../toast", async (real) => ({ ...await real<typeof import("../toast")>(), toast: said }));
 
 const NOW = Date.now(), DAY = 86_400_000;
 const hl = (id: string, over: Partial<Highlight> = {}): Highlight => ({ id, docId: "d1", start: 0, end: 10, text: `Passage number ${id} about attention`, prefix: "", suffix: "", color: "yellow", note: "", created: NOW - 40 * DAY, updatedAt: 1, deleted: false, section: "Focus", ...over });
@@ -126,6 +130,32 @@ describe("what can be done with a highlight", () => {
     await press(el, "Undo");
     expect((await db().highlights.get("a"))).toMatchObject({ deleted: false, note: "Read again" });
     expect(ids(el)).toContain("a");
+  });
+
+  it("doesn’t bring back with Undo what was deleted for good in another tab, nor what it had made", async () => {
+    await seed(SET);
+    const undo = await removeHighlights(SET);
+    await deleteForGood([{ table: "highlights", id: "a" }]);
+    expect(await undo()).toBe(1);
+    expect((await allHighlights()).map((h) => h.id).sort()).toEqual(["b", "c", "d"]);
+    expect(await db().highlights.get("a")).toMatchObject({ text: "", deleted: true, gone: true });
+
+    const list = await allHighlights(), tagged = await editHighlights(list, () => ({ tags: ["exam"] })), seen = await retag("exam", "test");
+    const changed = await changeMeaning([list.find((h) => h.id === "b")!], "blue", { coral: { does: "new", label: "" }, blue: { does: "confusing", label: "" } });
+    await db().highlights.update("b", { deleted: true });
+    await deleteForGood([{ table: "highlights", id: "b" }]);
+    expect([await changed.undo(), await seen.undo(), await tagged()]).toEqual([1, 1, 1]);
+    expect((await allHighlights()).map((h) => h.id).sort()).toEqual(["c", "d"]);
+  });
+
+  it("says so when Undo comes too late", async () => {
+    await seed(SET);
+    const el = await show();
+    await menuOf(el, "a", "Remove");
+    await deleteForGood([{ table: "highlights", id: "a" }]);
+    await press(el.querySelector(".hl-undo")!, "Undo");
+    expect(ids(el)).toEqual(["b", "c", "d"]);
+    expect(said).toHaveBeenLastCalledWith("That was deleted for good, so it didn’t come back");
   });
 
   it("edits the note and tags, suggesting tags in use", async () => {

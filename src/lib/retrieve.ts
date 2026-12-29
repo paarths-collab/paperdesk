@@ -84,22 +84,23 @@ const POINTS = new RegExp([
   "\\b(?:this|that|these|those)\\s+(?:[\\p{L}-]+\\s+)?(?:paragraph|sentence|passage|page|word|section|line|part|bit)s?\\b",
   "\\bthe\\s+(?:(?:last|next|previous|first|second|above)\\s+)?(?:paragraph|sentence|passage|page|word|section|line|part|bit)\\b",
   "\\bhere\\b",
-  `\\b(?:summari[sz]e|sum up|recap|of)\\s+(?:this|that|it)\\b(?!${NAMING})`,
+  // ("All of this", "the whole of it" and "this as a whole" ask for everything.)
+  `\\b(?:summari[sz]e|sum up|recap|(?<!\\b(?:all|whole|entirety)\\s)of)\\s+(?:this|that|it)\\b(?!${NAMING}|\\s+(?:as a whole|in full)\\b)`,
   "\\bsum\\s+(?:this|that|it)\\s+up\\b",
   // "What does this mean in the article?": "this" stands for something there, and the rest says where.
-  "\\b(?:does|did|is|was)\\s+(?:this|that)\\s+(?:mean|matter|important|significant|relevant)\\b",
+  "\\b(?:does|did|do|would|is|was|are)\\s+(?:this|that|it|these|those)\\s+(?:(?:so|really|actually|very)\\s+)?(?:mean|matter|important|significant|relevant)\\b",
   "(?:इस|उस) (?:पैराग्रा|अनुच्छेद|वाक्य|पन्ने|पृष्ठ|शब्द|हिस्से|भाग)", "यहाँ|यहां",
 ].join("|"), "iu");
 /** "In the story" says where something is, not that the whole of it is asked about. */
 const WITHIN = /\b(?:in|from|within)\s+(?:the|this|that)\s+(?:text|story)\b/gi;
 
 /** "Section by section" says how to go through it, not which section. */
-const EACH = /\b(paragraph|sentence|section|page|line|part|chapter)\s+by\s+\1\b/gi;
+const EACH = /\b(paragraph|sentence|section|page|line|part|chapter)[\s-]+by[\s-]+\1\b/gi;
 
 /** Does the question name the whole text and nothing in particular in it? */
 export function asksForAll(text: string, lang?: string): boolean {
   const asked = text.replace(EACH, " ");
-  if (!aboutAll(text, lang) || POINTS.test(asked)) return false;
+  if (!aboutAll(asked, lang) || POINTS.test(asked)) return false;
   const said = asked.replace(WITHIN, " ");
   return words(said, lang).some(([a, b]) => THE_WHOLE.has(fold(bare(said.slice(a, b)))));
 }
