@@ -408,6 +408,15 @@ describe("putting highlights into the book itself", () => {
     expect((await putIntoBook(id, book.id)).found).toBe(2);
   });
 
+  it("puts a highlight into the book over a saved word, which marks nothing", async () => {
+    const { docIds: [id] } = await bring(entry(10, FIRST));
+    const book = await own();
+    const text = new DOMParser().parseFromString((await getDoc(book.id))!.html, "text/html").body.textContent!, at = text.indexOf("comfortable");
+    await putHighlight({ id: "w", docId: book.id, color: "yellow", note: "", start: at, end: at + 11, text: "comfortable", prefix: "", suffix: "", created: 1, updatedAt: 1, deleted: false, lookup: { meaning: "At ease.", sentence: "" } });
+    expect(await putIntoBook(id, book.id)).toMatchObject({ found: 1, of: 1 });
+    expect(await listHighlights(book.id)).toHaveLength(1);
+  });
+
   it("still has them when the book is removed: back to the list, or into a better copy", async () => {
     const { docIds: [id] } = await bring(entry(10, FIRST) + entry(30, SECOND));
     const first = await own();

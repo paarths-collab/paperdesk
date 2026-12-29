@@ -2,6 +2,7 @@
 // The Ask tab: answers that show their passages, long books, spoilers, kept chats, one's own questions and privacy.
 // The AI's server is a stand-in; what would be sent to it is read from the request's body.
 import "fake-indexeddb/auto";
+import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { db } from "../../lib/db";
 import { listChats, MAX_CHATS, removeChat, restoreChat, saveChat, trimmed, type Turn } from "../../lib/chats";
@@ -37,17 +38,18 @@ vi.mock("../../lib/workspace", async (orig) => ({
 // The database and the real engine are slow when the machine is busy.
 vi.setConfig({ testTimeout: 30_000 });
 let s: Shown | null = null, jumps = 0, clipped: string[] = [];
-function Tab({ passage = null }: { passage?: Passage | null }) {
-  const r = useReader();
-  return <AskTab doc={r.doc} articleText={() => r.api?.text() ?? ""} place={() => 0} passage={passage} onClearPassage={() => {}} request={null}
+/** `clears`: a passage goes out of the box once it has been asked about, as in the reader. */
+function Tab({ passage: first = null, clears }: { passage?: Passage | null; clears?: boolean }) {
+  const r = useReader(), [passage, setPassage] = useState(first);
+  return <AskTab doc={r.doc} articleText={() => r.api?.text() ?? ""} place={() => 0} passage={passage} onClearPassage={() => { if (clears) setPassage(null); }} request={null}
     clip={async (md) => { clipped.push(md); }} toast={(m) => r.toast(m)} onJump={() => jumps++} clipText={(x) => `${x.question}\n\n${x.answer}`} />;
 }
 let nth = 0;
 /** The tab for an item of its own, so that no chat of one test is there in the next. */
-async function open(o: ShowOptions & { passage?: Passage; share?: Settings["ai"]["share"] } = {}) {
+async function open(o: ShowOptions & { passage?: Passage; clears?: boolean; share?: Settings["ai"]["share"] } = {}) {
   const share = o.share ?? "all";
   await setSettings({ ai: { ...DEFAULT_SETTINGS.ai, share } });
-  s = await showPart(<Tab passage={o.passage ?? null} />, { ...o, doc: { id: `doc${++nth}`, ...o.doc }, settings: { ai: { ...DEFAULT_SETTINGS.ai, share }, ...o.settings } });
+  s = await showPart(<Tab passage={o.passage ?? null} clears={o.clears} />, { ...o, doc: { id: `doc${++nth}`, ...o.doc }, settings: { ai: { ...DEFAULT_SETTINGS.ai, share }, ...o.settings } });
   await s.act(() => new Promise((ok) => setTimeout(ok, 30)));
   return s;
 }
@@ -194,6 +196,21 @@ describe("privacy", () => {
     expect(material()).toEqual([expect.objectContaining({ label: "Selected passage", text: "spotlight" })]);
     expect(sentText()).not.toContain("Working memory");
     expect(q(".cite")).toBeNull();
+  });
+
+  it.each(["all", "part"] as const)("after a passage, a question about the whole book or a place read on to isn’t tied to it (%s)", async (share) => {
+    await open({ share, html: BOOK });
+    const at = s!.api.text().indexOf("brass key");
+    await s!.close(); forgetAsk(`doc${nth}`);
+    await open({ share, html: BOOK, passage: { text: "brass key", start: at }, clears: true });
+    const sent = () => material().map((c) => c.text).join("\n"), facts = () => FACTS.filter(([f]) => sent().includes(f)).length;
+    await send("What does this mean?");
+    expect(sent()).toContain(FACTS[2][0]);
+    await send("What are the main ideas of this book?");
+    if (share === "all") expect(facts()).toBeGreaterThan(2);
+    else expect(sent()).toContain(FACTS[0][0]); // the part being read, at the start
+    await send("Why?");
+    if (share === "part") expect(sent()).not.toContain(FACTS[2][0]);
   });
 
   it("with the part around, no passages from far away", async () => {

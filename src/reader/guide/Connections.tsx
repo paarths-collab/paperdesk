@@ -31,9 +31,9 @@ function Compare({ match, passage }: { match: Match; passage: string }) {
     try {
       const source = await db().docs.get(doc.id);
       if (!source || !usable(source)) return null;
-      const marks = await db().highlights.where("docId").equals(doc.id).reverse().limit(60).toArray();
+      // (A saved word isn’t a highlight: it is left out before the 60 are counted.)
+      const marks = await db().highlights.where("docId").equals(doc.id).reverse().filter((h) => !h.deleted && !h.lookup).limit(60).toArray();
       for (const h of marks) {
-        if (h.deleted || h.lookup) continue; // a saved word isn’t a highlight
         const hit = mention(h.text.slice(0, 1000), keys, doc.lang);
         if (hit) return { id: h.id, snippet: h.text.slice(...hit) };
       }

@@ -31,6 +31,7 @@ describe("the rules for marked text", () => {
     await later();
     expect(colour(sheet(), "yellow")).toBeUndefined(); // no rule, no colour
     expect(colour(sheet(), "note")).toBe("text-decoration-line:none");
+    expect(colour(sheet(), "meaning")).toBe("text-decoration-line:none"); // saved words too
     delete html.dataset.marks;
     await later();
     expect(colour(sheet(), "yellow")).toBe(`background-color:${hlTone("ember", "yellow").fill}`);

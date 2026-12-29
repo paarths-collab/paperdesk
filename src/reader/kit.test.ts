@@ -422,6 +422,10 @@ describe("selection menu", () => {
     tap(btn("more").querySelector(".kit-label")!);
     expect(moreOpen()).toBe(true);
     expect(window.getSelection()!.toString()).toBe("printing press");
+    // A menu taller than the window scrolls under the finger, and a tap on it still counts once.
+    const tall = vi.spyOn(bar(), "scrollHeight", "get").mockReturnValue(500);
+    expect(touch(btn("ask"), "touchstart").defaultPrevented).toBe(false);
+    tall.mockRestore();
     // Sliding off a button is not a tap.
     touch(btn("ask"), "touchstart");
     touch(btn("ask"), "touchend", 60, 60);
@@ -500,7 +504,7 @@ describe("meanings", () => {
     answer(saved(ask, "A machine <img src=x onerror=alert(1)> that prints books."));
     await settle();
     expect(card()!.querySelector("img")).toBeNull();
-    expect(said()).toBe("A machine <img src=x onerror=alert(1)> that prints books. Saved to My WordsRemove");
+    expect(said()).toBe("A machine <img src=x onerror=alert(1)> that prints books. Written by AI. It can be wrong. Saved to My WordsRemove");
     expect(card()!.querySelector("a")!.getAttribute("href")).toBe("#/notes?view=words");
   });
 
@@ -533,7 +537,7 @@ describe("meanings", () => {
     mount({ onMeaning });
     tapMeaning("paperback");
     await settle();
-    expect(said()).toBe("Cheap book. This word wasn’t saved.");
+    expect(said()).toBe("Cheap book. Written by AI. It can be wrong. This word wasn’t saved.");
     onMeaning.mockRejectedValueOnce(new Error("boom"));
     tapMeaning("photocopier");
     await settle();
@@ -631,6 +635,43 @@ describe("meanings", () => {
     a.setWords([{ ...back, updatedAt: back.updatedAt + 1 }]); // then Undo
     a.setWords([]); // removed on another device
     expect(a.words).toEqual([]);
+  });
+
+  it("the undo key takes back the removal of a word, not an older highlight", () => {
+    const onWordsChange = vi.fn(), w = word("printing press", "A machine.");
+    const a = mount({ words: [w], onWordsChange, onMeaning: vi.fn() });
+    a.add(a.anchorFrom(a.rangeAt(a.text().indexOf("paperback"), a.text().indexOf("paperback") + 9)!)!);
+    tapMeaning("printing press");
+    x("remove").click();
+    a.run("undo");
+    expect(a.words.map((v) => v.id)).toEqual([w.id]);
+    expect(a.highlights.map((h) => h.text)).toEqual(["paperback"]);
+    expect(document.querySelector(".kit-toast")!.textContent).toBe("Word restored");
+    a.run("redo");
+    expect(a.words).toEqual([]);
+    expect(document.querySelector(".kit-toast")!.textContent).toBe("Word removed");
+    a.run("undo");
+    a.run("undo");
+    expect(a.highlights).toEqual([]);
+    expect(a.words).toHaveLength(1);
+  });
+
+  it("writes formulas out in what it sends, saves and shows", async () => {
+    root.querySelectorAll("p")[1].innerHTML = "Rest well. Take <math><mfrac><mn>1</mn><mn>2</mn></mfrac></math> of the pill daily, because <math><msup><mi>x</mi><mn>2</mn></msup></math> grows quickly. Then stop.";
+    const onMeaning = vi.fn(async (_: MeaningAsk): Promise<MeaningAnswer> => ({ ok: true, meaning: "x", word: null }));
+    const a = mount({ onMeaning });
+    const from = a.text().indexOf("Take"), to = a.text().indexOf(" of the");
+    window.getSelection()!.removeAllRanges();
+    window.getSelection()!.addRange(a.rangeAt(from, to)!);
+    document.querySelector<HTMLButtonElement>('.kit-toolbar [data-act="meaning"]')!.click();
+    const said = "Take 1/2 of the pill daily, because x² grows quickly.";
+    expect(onMeaning.mock.calls[0][0].sentence).toBe(said);
+    expect(onMeaning.mock.calls[0][0].paragraph).toBe(`Rest well. ${said} Then stop.`);
+    expect(card()!.querySelector(".kit-asked")!.textContent).toBe("Take 1/2");
+    api!.closePopover();
+    // Words after a formula still find their own sentence.
+    tapMeaning("stop");
+    expect(onMeaning.mock.calls[1][0].sentence).toBe("Then stop.");
   });
 
   it("scrollTo finds highlights and words, and says when the place is gone", () => {

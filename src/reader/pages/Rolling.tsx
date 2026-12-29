@@ -22,7 +22,7 @@ function Roll() {
     let frame = 0, last = performance.now(), owed = 0;
     const step = (now: number) => {
       // It waits while something lies over the page, such as the settings it was started from.
-      if (!document.querySelector(".rd .sheet.is-open, .rx-scrim, .rx-full, .kit-pop.is-open, .rd-menu")) owed += (Math.min(100, now - last) / 1000) * perSecond;
+      if (!document.querySelector(".rd .sheet.is-open, .rx-scrim, .rx-full, .kit-pop, .rd-menu")) owed += (Math.min(100, now - last) / 1000) * perSecond;
       last = now;
       if (owed >= 1) {
         const by = Math.floor(owed), was = window.scrollY;

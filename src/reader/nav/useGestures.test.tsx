@@ -104,6 +104,12 @@ describe("gestures in the article", () => {
     await swipe(paragraph("Everyone"), { ...over("loses the"), x: 250 }, -120);
     expect(did.map(([id]) => id)).toEqual(["bookmark"]);
   });
+  it("leaves a tap on a saved word to the word", async () => {
+    await open();
+    await part.act(() => part.api.setWords([{ id: "w1", docId: "d1", color: "yellow", note: "", start: 0, end: 13, text: "Everyone lose", prefix: "", suffix: "", section: "", created: 1, updatedAt: 1, deleted: false, lookup: { meaning: "m", sentence: "" } }]));
+    await double(paragraph("Everyone"), over("loses the"));
+    expect(did).toEqual([]);
+  });
   it("does nothing while words are selected, with a pen, or under a sheet", async () => {
     await open();
     selectWords(part.page, "spotlight");

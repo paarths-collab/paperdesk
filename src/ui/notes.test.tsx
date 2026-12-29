@@ -365,6 +365,32 @@ describe("tags, article notepads, the Highlights view and My Words", () => {
     expect([...el.querySelectorAll(".word-row")].map((r) => r.querySelector(".hl-note")?.textContent)).toEqual([undefined, "my own thought"]);
   });
 
+  it("lists the word cards made with “Add to my words” too, and names what the AI wrote", async () => {
+    vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "d1", title: "First book" })]);
+    const card = (over: object) => ({ id: "c1", kind: "word", docId: "d1", highlightId: "h9", front: "limited", back: "Not much of it.", context: "Time is limited.", source: "me", created: 5, updatedAt: 1, ...over });
+    vi.mocked(deps.allCards).mockResolvedValue([card({}), card({ id: "c2", front: "scarce", back: "Rare.", source: "ai", highlightId: "", created: 1 }), card({ id: "c3", kind: "basic", front: "A question" })] as never);
+    await putHighlight(word({ id: "w1", text: "genial", created: 3 }));
+    const el = await render(<Screen />);
+    await go("#/notes?view=words");
+    expect([...el.querySelectorAll(".word-text")].map((x) => x.textContent)).toEqual(["limited", "genial", "scarce"]);
+    const rows = [...el.querySelectorAll(".word-row")];
+    expect(rows.map((r) => r.querySelector("a")!.getAttribute("href"))).toEqual(["#/read/d1?h=h9", "#/read/d1?h=w1", "#/read/d1"]);
+    expect(rows[0].textContent).toContain("Not much of it.");
+    expect(el.textContent).toContain("Explanations from Meaning are written by AI. They can be wrong.");
+    expect(rows.map((r) => r.textContent!.includes("Written by AI. It can be wrong."))).toEqual([false, false, true]);
+    await click(el.querySelector('button[aria-label="Remove limited"]'));
+    expect(deps.removeCard).toHaveBeenCalledWith("c1");
+    vi.mocked(deps.allCards).mockResolvedValue([]); // (the stand-ins keep what they were told from test to test)
+  });
+
+  it("writes a saved word’s formula out", async () => {
+    vi.mocked(deps.listDocs).mockResolvedValue([]);
+    await putHighlight(word({ id: "w1", text: "12 a pill", words: "1/2 a pill", wordsFor: "12 a pill" }));
+    const el = await render(<Screen />);
+    await go("#/notes?view=words");
+    expect(el.querySelector(".word-text")?.textContent).toBe("1/2 a pill");
+  });
+
   it("says how to save a first word when there are none", async () => {
     const el = await render(<Screen />);
     await go("#/notes?view=words");

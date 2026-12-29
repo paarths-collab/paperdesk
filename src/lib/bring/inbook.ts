@@ -172,7 +172,7 @@ export async function putIntoBook(docId: string, bookId: string, onProgress?: (p
   const found = place(marks, exact, at);
   for (const [m, spot] of place(marks, rough, at)) found.set(m, spot);
 
-  const there = (await db().highlights.where("docId").equals(bookId).toArray()).filter((h) => !h.deleted);
+  const there = (await db().highlights.where("docId").equals(bookId).toArray()).filter((h) => !h.deleted && !h.lookup); // a saved word marks nothing
   const moves: [Highlight, Spot][] = [], back: Highlight[] = [];
   for (const m of waiting) {
     const h = rows.get(m.hl!)!, spot = found.get(m);

@@ -372,6 +372,15 @@ describe("the way back", () => {
     await part.act(() => { window.dispatchEvent(new Event("pointermove")); vi.advanceTimersByTime(20_000); });
     expect(pill()).toBeNull();
   });
+  it("stays while a place further on is still being kept", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 20 });
+    await open({ html: chapters(6) });
+    vi.spyOn(part.api, "placeHeld").mockReturnValue(true);
+    await part.act(() => part.api.leave());
+    await part.act(() => page.scroll(3000));
+    for (let i = 0; i < 3; i++) await part.act(() => { window.dispatchEvent(new Event("pointermove")); vi.advanceTimersByTime(20_000); });
+    expect(pill()).not.toBeNull();
+  });
   it("goes when someone scrolls back by themselves", async () => {
     await open({ html: chapters(6) });
     await part.act(() => page.scroll(1500));

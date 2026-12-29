@@ -73,6 +73,15 @@ export function aboutAll(text: string, lang?: string): boolean {
   return telling.every(general);
 }
 
+/** Words that name the text as a whole. "Why?" and "What does this mean?" are general too, but are about what came before. */
+const THE_WHOLE = new Set(("summarise summarize summarised summarized summarising summarizing summary summaries sum overview gist recap main points ideas theme themes takeaway takeaways message moral topics lessons " +
+  "book article text story paper essay chapters sections सारांश संक्षेप सार मुख्य किताब लेख कहानी").split(" ").map(fold));
+
+/** Does the question name the whole text and nothing in particular in it? */
+export function asksForAll(text: string, lang?: string): boolean {
+  return aboutAll(text, lang) && words(text, lang).some(([a, b]) => THE_WHOLE.has(fold(bare(text.slice(a, b)))));
+}
+
 // ── The passages of a text ──
 
 /** Characters in a passage: about 200 words. */

@@ -140,10 +140,10 @@ const BASE_CSS = `
 .kit-toolbar .kit-extra button{white-space:normal;text-align:start;line-height:1.2;overflow-wrap:anywhere}
 .kit-toolbar .kit-colors{grid-column:1/-1;display:flex;flex-direction:column;gap:2px;padding:4px 0}
 .kit-colors > .kit-label{padding:0 8px;font-size:.75rem;opacity:.75}
-.kit-swatches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px}
+.kit-swatches{display:grid;grid-template-columns:repeat(3,auto);gap:1px}
 .kit-swatch::before{content:"";display:block;flex:none;width:14px;height:14px;border-radius:50%;background:var(--sw);box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
 @media (max-width:560px),(pointer:coarse){.kit-toolbar button{min-height:44px;box-sizing:border-box}}
-@media (max-width:560px){.kit-toolbar .kit-main button{flex-direction:column;gap:5px;padding:6px 8px;min-width:68px}}
+@media (max-width:560px){.kit-main{flex-wrap:wrap}.kit-toolbar .kit-main button{flex:1 0 auto;flex-direction:column;gap:5px;padding:6px 4px;min-width:68px}}
 .kit-pop .kit-tag{font-size:.75rem;color:var(--muted);display:inline-flex;align-items:center;gap:4px}
 .kit-pop .kit-row.wrap{display:grid;grid-template-columns:1fr 1fr;gap:0 4px}
 .kit-pop{position:absolute;z-index:62;width:min(320px,calc(100vw - 24px));max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain;padding:14px;border-radius:12px;background:var(--surface);color:var(--ink);border:1px solid var(--rule);box-shadow:0 18px 50px rgba(0,0,0,.2);font:.875rem/1.45 var(--ui-font);box-sizing:border-box}
@@ -565,6 +565,13 @@ export function create(opts) {
   }
   function step(from, to, by) {
     for (let op; (op = from.pop());) {
+      // A saved word removed (`back`: put it in again) or put back. Skipped when it is that way already.
+      if (op.word) {
+        if (api.words.some((w) => w.id === op.word.id) === op.back) continue;
+        (op.back ? putBackWord : removeWord)(op.word);
+        to.push({ word: op.word, back: !op.back });
+        return op.back ? "wordBack" : "wordGone";
+      }
       // Skip what no longer applies: changed here, then removed on another device (or the other way round).
       if (op.add ? api.get(op.id) : !api.get(op.id)) continue;
       const at = Date.now();
@@ -695,15 +702,29 @@ export function create(opts) {
     r.setStartAfter(a); r.setEndBefore(b);
     return !!r.cloneContents().querySelector("br");
   }
-  /** The text of [from, to) with a space where a new line starts, and `at` to find an offset of the article in it. */
+  /** The text of [from, to) with a space where a new line starts and formulas written out, and `at` to find an offset of the article in it. */
   function spaced(from, to) {
-    const { nodes, starts, ends, text } = textIndex(), added = [];
-    let out = "";
+    const { nodes, starts, ends, text } = textIndex();
+    // Where it differs from the article: a space put in (no letters there, one here), or a formula written out.
+    const edits = [];
+    let out = "", formula = null;
+    const edit = (page, cut, words) => { edits.push({ page, cut, put: words.length, here: out.length }); out += words; };
     for (let k = firstWhere(0, nodes.length, (i) => ends[i] > from); k < nodes.length && starts[k] < to; k++) {
-      if (out && lineBetween(nodes[k - 1], nodes[k])) { added.push(starts[k]); out += " "; }
-      out += text.slice(Math.max(from, starts[k]), Math.min(to, ends[k]));
+      const math = nodes[k].parentElement.closest("math");
+      if (math && math === formula) continue;
+      formula = math;
+      if (out && lineBetween(nodes[k - 1], nodes[k])) edit(starts[k], 0, " ");
+      if (math) edit(api.offsetOf(math, 0), math.textContent.length, flatFormula(math));
+      else out += text.slice(Math.max(from, starts[k]), Math.min(to, ends[k]));
     }
-    return { text: out, at: (o) => o - from + added.filter((x) => x <= o).length };
+    return {
+      text: out,
+      at(o) {
+        const e = edits.findLast((x) => x.page <= o);
+        if (!e) return o - from;
+        return o < e.page + e.cut ? e.here + (o === e.page ? 0 : e.put - 1) : e.here + e.put + o - e.page - e.cut;
+      },
+    };
   }
   /** The sentence and paragraph holding [start, end), on one line each. */
   function sentenceAt(start, end) {
@@ -790,6 +811,8 @@ export function create(opts) {
   };
   /** Someone has settled where they are now, or wants to stay: from here on this is their place. */
   api.settled = () => { if (!parked) return; parked = null; cancel(saveT); saveT = later(savePlace, 300); };
+  /** Is an earlier place still being kept for them (they went back to a highlight or a word)? */
+  api.placeHeld = () => !!opts.placeHeld?.();
   /** They said so ("Stay here"): also where Tab left the page is theirs now. (Waiting there says no such thing.) */
   api.stay = () => { opts.onStay?.(); tabDone(); tabY = -1; onScroll(); api.settled(); };
   const goBack = (from, to) => {
@@ -927,7 +950,8 @@ export function create(opts) {
   on(toolbar, "pointerdown", keepSelection);
   on(toolbar, "mousedown", keepSelection);
   let tapFrom = null, tappedAt = 0;
-  on(toolbar, "touchstart", (e) => { keepSelection(e); const t = e.touches[0]; tapFrom = t ? [t.clientX, t.clientY] : null; }, { passive: false });
+  // A menu taller than the window is left to the finger to scroll: the tap is still taken on touchend.
+  on(toolbar, "touchstart", (e) => { if (toolbar.scrollHeight <= toolbar.clientHeight) keepSelection(e); const t = e.touches[0]; tapFrom = t ? [t.clientX, t.clientY] : null; }, { passive: false });
   on(toolbar, "touchend", (e) => {
     const b = e.target.closest?.("button"), t = e.changedTouches[0];
     if (!b || !t || !tapFrom) return;
@@ -1126,7 +1150,7 @@ export function create(opts) {
     closePop();
     if (hasHL) { const active = new Highlight(r); active.priority = 1; CSS.highlights.set("kit-active", active); }
     const card = pop = el(doc, `<div class="kit-pop kit-meaning" role="dialog" aria-label="Meaning" tabindex="-1">
-      <p class="kit-asked">${esc(at.text)}</p>
+      <p class="kit-asked">${esc(passageWords(at))}</p>
       <div class="kit-answer" aria-live="polite"></div>
     </div>`);
     doc.body.append(card);
@@ -1138,6 +1162,7 @@ export function create(opts) {
       if (box && box.bottom > 0 && box.top < win.innerHeight) place(card, box);
     };
     const showMeaning = (meaning) => show(`<p class="kit-said">${esc(meaning)}</p>
+      <p class="kit-tag">Written by AI. It can be wrong.</p>
       ${word?.note?.trim() ? `<p class="kit-own">${esc(word.note)}</p>` : ""}
       ${word ? `<div class="kit-row"><a class="kit-btn" href="#/notes?view=words">${icon("check")}Saved to My Words</a><span class="kit-spacer"></span><button class="kit-btn danger" data-x="remove">${icon("trash")}Remove</button></div>`
         : `<p class="kit-tag">This word wasn’t saved.</p>`}`);
@@ -1171,6 +1196,7 @@ export function create(opts) {
       if (x === "remove") {
         const gone = plain(word);
         closePop(false); removeWord(gone);
+        undos.push({ word: gone, back: true }); if (undos.length > 100) undos.shift(); redos = [];
         toast("Word removed", false, { label: "Undo", run: () => { putBackWord(gone); toast("Word restored"); } });
       }
     });
@@ -1279,7 +1305,7 @@ export function create(opts) {
 
   // Keyboard shortcuts (the list, and the person's own keys: lib/commands.ts). What isn't done here goes to
   // opts.onCommand, which returns false when nothing took it.
-  const UNDONE = { add: "Highlight restored", update: "Change undone", remove: "Highlight undone" }, REDONE = { add: "Highlighted again", update: "Change made again", remove: "Highlight removed" };
+  const UNDONE = { add: "Highlight restored", update: "Change undone", remove: "Highlight undone", wordBack: "Word restored", wordGone: "Word removed" }, REDONE = { add: "Highlighted again", update: "Change made again", remove: "Highlight removed", wordBack: "Word restored", wordGone: "Word removed" };
   /** Does one command. With words selected, `mark` and `highlight` can be given a colour. */
   api.run = (id, arg) => {
     if (id === "undo" || id === "redo") {

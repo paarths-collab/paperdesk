@@ -1019,6 +1019,7 @@ async function check() {
       await select(page, 'talent');
       await page.locator('.kit-toolbar [data-act="meaning"]').click();
       await page.getByText('Saved to My Words').waitFor();
+      await page.locator('.kit-pop').getByText('Written by AI. It can be wrong.').waitFor();
       await until(async () => assert.deepEqual((await table(page, 'highlights')).map((h) => [h.text, h.lookup?.meaning]), [['talent', meaning]]));
       await page.reload();
       await expectMark(page, 'kit-meaning', /^talent$/);
@@ -1052,6 +1053,9 @@ async function check() {
       await select(small.page, 'words go on');
       await small.page.locator('.kit-toolbar [data-act="more"]').click();
       assert.deepEqual(await small.page.evaluate(() => { const edge = document.querySelector('.kit-toolbar').getBoundingClientRect().right; return [...document.querySelectorAll('.kit-toolbar button')].filter((b) => b.offsetParent && b.getBoundingClientRect().right > edge + 1).map((b) => b.textContent); }), [], 'words leave the selection toolbar');
+      // No word of a button or a colour is broken in two.
+      assert.deepEqual(await small.page.evaluate(() => [...document.querySelectorAll('.kit-toolbar .kit-label, .kit-toolbar .kit-swatch')].filter((e) => e.offsetParent).flatMap((e) => [...e.childNodes].filter((n) => n.nodeType === 3).flatMap((n) => [...n.data.matchAll(/\S+/g)].filter((m) => { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); return r.getClientRects().length > 1; }).map((m) => m[0])))), [], 'a word of the selection toolbar is broken');
+      assert.ok(await small.page.evaluate(() => { const b = [...document.querySelectorAll('.kit-toolbar .kit-main .kit-label')].map((l) => l.getBoundingClientRect()); return b.every((x, i) => b.every((y, j) => i === j || x.right + 4 <= y.left || y.right + 4 <= x.left || x.bottom <= y.top || y.bottom <= x.top)); }), 'the words of the main buttons run into each other');
       // With the player at the foot.
       await small.page.goto(`${small.page.url().split('?')[0]}?do=listen`);
       await small.page.reload();

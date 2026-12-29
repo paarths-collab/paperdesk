@@ -171,6 +171,8 @@ export interface CreateOptions {
   positionNote?: string;
   /** They said they stay where they are (the way back's "Stay here", or the voice asked to read from somewhere). */
   onStay?(): void;
+  /** Is a place further on still being kept as theirs? The way back stays while it is. */
+  placeHeld?(): boolean;
 }
 
 /** A button for a selected passage or an open highlight, from another part of the reader (api.setActions). */
@@ -309,6 +311,8 @@ export interface KitApi {
   settled(): void;
   /** The person pressed "Stay here": as settled(), also where Tab took the page. */
   stay(): void;
+  /** Is a place further on still being kept as theirs (see CreateOptions.placeHeld)? */
+  placeHeld(): boolean;
   /** Set by the reader: how much longer the voice takes at a place (1 to 1⅓), when it is to slow down over hard passages. */
   slow?(offset: number): number;
   /** Set by the reader: what a guide or a window marks as being read, else null. */

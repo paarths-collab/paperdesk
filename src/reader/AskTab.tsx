@@ -6,12 +6,13 @@
 import { useTyped } from "./typed";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Doc } from "../lib/types";
-import { articleContext, CHECKING, canSpoil, sharedNote, WHOLE_MAX } from "../lib/aiContext";
+import { articleContext, CHECKING, canSpoil, PART_MAX, sharedNote, WHOLE_MAX } from "../lib/aiContext";
 import { updateDoc } from "../lib/repo";
 import { askAi, AiError, copyForChatGpt, OFFLINE_MESSAGE, useAiSettings, useAiUsage, type AiContext, type AiErrorCode, type AiModel, type AiTask } from "../lib/ai";
 import { chooseOnlyRead, withinShare, type Part, type Passage, type Turn } from "../lib/chats";
 import { withoutMarks } from "../lib/cited";
 import { keyTerms } from "../lib/gist";
+import { asksForAll } from "../lib/retrieve";
 import { listKept } from "../lib/study";
 import { useOnline } from "../lib/online";
 import { wordsOfHtml } from "../lib/words";
@@ -80,14 +81,22 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
   const formRef = useRef<HTMLFormElement>(null);
   const busy = turns.some((t) => t.state === "asking");
   const lastTurn = turns[turns.length - 1];
-  /** Where the passage is that the conversation is about. A button's question, about the item, ends that. */
+  /** Where the passage is that the conversation is about. A question about the whole item, or a button's, ends that. */
   const aboutAt = () => {
     for (let i = talk.turns.length - 1; i >= 0; i--) {
       const t = talk.turns[i];
       if (t.passage) return t.passage.start;
-      if (t.byButton) return undefined;
+      if (t.byButton || asksForAll(t.question, doc.lang)) return undefined;
     }
     return undefined;
+  };
+  /**
+   * That place, for a question typed about no passage of its own. None for one about the whole item. When only the
+   * part being read is sent, none either once that is somewhere else.
+   */
+  const stillAbout = (question: string) => {
+    const at = asksForAll(question, doc.lang) ? undefined : aboutAt();
+    return at !== undefined && help.share === "part" && Math.abs(lookingAt(r) - at) > PART_MAX ? undefined : at;
   };
   const saved = r.settings.questions ?? [];
   // A later page can spoil an earlier one in a book or a story; the person says whether to keep to what they've read.
@@ -129,7 +138,7 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
     const quote = opts.passage === undefined ? passage : opts.passage;
     const choice = opts.options ?? options;
     // A question typed about no passage of its own stays in the part of the item the last one was about.
-    const nearAt = quote?.start ?? (opts.byButton ? undefined : aboutAt());
+    const nearAt = quote?.start ?? (opts.byButton ? undefined : stillAbout(q));
     const w = opts.web ?? web;
     const goes = help.share !== "passage" && hasText;
     // With nothing of the item to go on (and no web, no earlier answer) an answer could only be made up, and would still count.

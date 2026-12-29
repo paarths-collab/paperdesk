@@ -31,7 +31,8 @@ export function WayBack() {
   const places = t.places.length, had = useRef(0);
   useEffect(() => { if (had.current && !places) api?.settled(); had.current = places; }, [api, places]);
   const shown = showsBack(t);
-  useEffect(() => (shown ? attention?.on(() => tell({ type: "read" })) : undefined), [shown, attention]);
+  // Reading on settles someone in the new place, unless a place further on is still theirs: then the way there stays.
+  useEffect(() => (shown ? attention?.on(() => { if (!api?.placeHeld()) tell({ type: "read" }); }) : undefined), [shown, attention, api]);
   if (!shown) return null;
   return (
     <InDock place="back">

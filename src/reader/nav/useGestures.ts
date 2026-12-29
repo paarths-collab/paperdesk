@@ -34,7 +34,7 @@ function slides(el: Element, root: Element): boolean {
 function free(api: KitApi, target: EventTarget | null): boolean {
   return target instanceof Element && api.root.contains(target) && !target.closest(CONTROLS) && !slides(target, api.root) && !selecting() && !document.querySelector(".kit-pop");
 }
-const onHighlight = (api: KitApi, offset: number) => offset >= 0 && api.highlights.some((h) => h._pos && h._pos[0] <= offset && offset < h._pos[1]);
+const onHighlight = (api: KitApi, offset: number) => offset >= 0 && [...api.highlights, ...api.words].some((h) => h._pos && h._pos[0] <= offset && offset < h._pos[1]);
 
 const finger = (t: Touch): Finger => ({ id: t.identifier, x: t.clientX, y: t.clientY });
 

@@ -313,11 +313,14 @@ async function rescue(d: ReaderDB, table: Collection, row: any, base?: Hashes): 
   await tell(d, RECOVERED, title);
 }
 
-/** Before a row's earlier versions go: words that lost a clash here are in them and nowhere else. A note already has its copy. */
-async function rescueLosers(d: ReaderDB, table: Collection, id: string) {
+/**
+ * Before a row's earlier versions go: words that lost a clash here are in them and nowhere else. A note already has its copy.
+ * `unsaid`: an older version wrote them without saying which side lost, so each may hold the only copy.
+ */
+async function rescueLosers(d: ReaderDB, table: Collection, id: string, unsaid = false) {
   if (table === "notes") return;
   for (const r of await d.revisions.where("[table+rowId]").equals([table, id]).toArray()) {
-    if (r.reason === "sync-conflict" && r.won?.some((field) => WORDS[table]?.includes(field.split(".")[0]))) await rescue(d, table, r.row);
+    if (r.reason === "sync-conflict" && (r.won ? r.won.some((field) => WORDS[table]?.includes(field.split(".")[0])) : unsaid)) await rescue(d, table, r.row);
   }
 }
 
@@ -380,13 +383,20 @@ async function sweep(d: ReaderDB) {
  */
 async function fill(d: ReaderDB, table: Collection, id: string, row: any, has: Hashes, base: Version) {
   const stored = await d[table].get(id) as any;
-  if (!stored) return false;
+  // A marker is as empty as it is meant to be: an older row must not put anything back in it.
+  if (!stored || isGone(stored)) return false;
   const filled = keepUnsaid(table, stored, row, stored) as any;
   // Tags given to a highlight before what the server has was known join the server's, they don't replace them.
   if (table === "highlights" && !base.base && row.tags && await d.outbox.get(table + ":" + id))
     filled.tags = [...new Set([...row.tags, ...(filled.tags ?? [])])];
   await d.meta.put({ key: versionKey(table + ":" + id), value: { ...base, base: base.base ?? has } });
   if (identical(filled, stored)) return false;
+  // An older version blanked a row that was deleted for good but kept what it held in its earlier versions.
+  if (isGone(filled)) {
+    await rescueLosers(d, table, id, true);
+    await forgetEarlier(d, table, id);
+    await d.meta.put({ key: ERASED, value: true });
+  }
   await (d[table] as { put(row: unknown): Promise<unknown> }).put(filled);
   return true;
 }

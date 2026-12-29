@@ -36,7 +36,7 @@ export function markRules(theme: string, { strong = false, hidden = false } = {}
   const page = theme in HL_PAGES ? theme : "paper", aid = AIDS[page];
   const rule = (name: string, look: string) => `::highlight(kit-${name}){${look}}`;
   const own = hidden
-    ? ["note", "innotes"].map((name) => rule(name, "text-decoration-line:none"))
+    ? ["note", "innotes", "meaning"].map((name) => rule(name, "text-decoration-line:none"))
     : HL_COLORS.map(({ id }) => rule(id, `background-color:${hlTone(page, id).fill}`));
   // The aids are for the screen: on paper everything is printed as it was written.
   const aids = [

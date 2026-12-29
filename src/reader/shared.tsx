@@ -72,6 +72,8 @@ export interface ViewProps {
   onJumped?(): void;
   /** They said they stay where they are now. */
   onStay?(): void;
+  /** Where they had read to is still being kept (see onJumped). */
+  placeHeld?(): boolean;
 }
 
 /** The layout for this view's screen size, with defaults when none were passed (tests). */
@@ -90,7 +92,7 @@ export const docDate = (doc: Doc) => {
 /** The reading goal isn't in the shared Doc type yet (see the report): read it if it's there. */
 export const docGoal = (doc: Doc) => String((doc as Doc & { goal?: unknown }).goal || "");
 
-type Handlers = Omit<CreateOptions, "root" | "highlights" | "words" | "onWordsChange" | "onMeaning" | "onStay" | "position" | "settings" | "docId" | "article" | "positionNote">;
+type Handlers = Omit<CreateOptions, "root" | "highlights" | "words" | "onWordsChange" | "onMeaning" | "onStay" | "placeHeld" | "position" | "settings" | "docId" | "article" | "positionNote">;
 
 /**
  * Creates the engine on the article element once its HTML is in, and destroys it on unmount (or when
@@ -135,6 +137,7 @@ export function useEngine(rootRef: RefObject<HTMLElement | null>, props: ViewPro
       onCommand: call("onCommand"),
       positionNote: p.positionNote,
       onStay: () => latest.current.props.onStay?.(),
+      placeHeld: () => !!latest.current.props.placeHeld?.(),
     });
     setApi(a);
     return () => { a.destroy(); setApi(null); };

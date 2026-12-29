@@ -173,7 +173,7 @@ function Turn() {
       const to = by > 0 ? nextTop(lines, top, height) : top <= 0 ? null : previousTop(lines, top, height);
       if (to != null) { apply.current(to, by); r.emit("turned", Math.max(0, at.current.offset)); }
     };
-    const covered = () => !!document.querySelector(".rd .sheet.is-open, .rx-scrim, .rx-full, .kit-pop.is-open, .rd-menu, .lay-scrim, .bs-scrim");
+    const covered = () => !!document.querySelector(".rd .sheet.is-open, .rx-scrim, .rx-full, .kit-pop, .rd-menu, .lay-scrim, .bs-scrim");
     // Home and End: the first page and the last one with anything on it (not the empty room below, which would count as read).
     const jumpEnd = (end: boolean) => {
       const book = pages.current!, f = frame(root), height = f.bottom - f.top;
@@ -220,7 +220,8 @@ function Turn() {
       const t = e.target as Element;
       if (Date.now() - swiped < 400 || selecting() || covered() || e.defaultPrevented || t.closest(OWN) || !t.closest(".rd")) return;
       const offset = api.offsetAt(e.clientX, e.clientY);
-      if (offset >= 0 && api.highlights.some((h) => h._pos && offset >= h._pos[0] && offset < h._pos[1])) return;
+      // A highlight or a saved word has a press of its own.
+      if (offset >= 0 && [...api.highlights, ...api.words].some((h) => h._pos && offset >= h._pos[0] && offset < h._pos[1])) return;
       // The edges of what is read: with another text beside it, that is left of the divider.
       const x = e.clientX / (document.querySelector(".bs")?.getBoundingClientRect().left ?? window.innerWidth);
       if (x < 0.22) turn(-1); else if (x > 0.78) turn(1);

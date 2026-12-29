@@ -4,6 +4,7 @@ import { startTestPostgres } from "../../scripts/test-postgres.mjs";
 import { initializeDatabase, closeDatabases, takeDatabaseUsage, readDatabaseUsage } from "../../worker/postgres";
 import { recordSpend, overview } from "../../worker/aiAccount";
 import { handleRequest } from "../../worker";
+import { markerOf } from "./forever";
 import { openUserDB, setCurrentUser, type ReaderDB } from "./db";
 import { edition, grantKey } from "./hermesGrants";
 import { normalizeDoc, normalizeFolder, normalizeHighlight, normalizeNote, normalizePosition, queue } from "./repo";
@@ -129,15 +130,23 @@ async function word(d: ReaderDB, id = "w", over: object = {}) {
 }
 const savedCursor = async (d: ReaderDB) => (await d.meta.get(CURSOR))?.value as { library: string; after: number; all?: boolean };
 /** What older code leaves behind: rows without the meaning, recorded as up to date, and a cursor that says nothing of having read all. */
-async function oldPull(d: ReaderDB) {
+async function oldPull(d: ReaderDB, alsoDrops: string[] = []) {
   const { library = "", after = 0 } = (await savedCursor(d)) ?? {};
   const page = await send({ action: "pull", library, after }) as Page;
   for (const change of page.changes) {
-    const { lookup: _dropped, ...row } = await unpackRow(change);
+    const { lookup: _dropped, ...row } = await unpackRow(change) as Record<string, unknown>;
+    for (const field of alsoDrops) delete row[field];
     await (d[change.table] as any).put(row);
     await d.meta.put({ key: "sync:v1:row:" + change.table + ":" + change.id, value: { rev: change.rev } });
   }
   await d.meta.put({ key: CURSOR, value: { library: page.library, after: page.changes.at(-1)?.rev ?? after } });
+}
+/** The word removed and then deleted for good, on this device. */
+async function forget(d: ReaderDB, id: string) {
+  await d.highlights.update(id, { deleted: true, updatedAt: 5 });
+  await queue(d, "highlights", id);
+  await d.highlights.put(markerOf("highlights", id, 6) as never);
+  await queue(d, "highlights", id);
 }
 /** Runs a sync and counts its requests. */
 async function counted(d: ReaderDB) {
@@ -259,6 +268,36 @@ it("leaves a device alone when its server is an older copy or another library", 
   await expect(synchronize(phone, send)).rejects.toThrow("409");
   expect(await savedCursor(phone)).toEqual({ library, after: 99 });
   expect([await phone.highlights.toArray(), await phone.notes.toArray(), await phone.outbox.toArray()]).toEqual(before);
+});
+
+it("puts nothing back into a word deleted for good before the first sync after an update", async () => {
+  await word(mac);
+  await synchronize(mac, send);
+  await oldPull(phone);
+  await forget(phone, "w");
+  await synchronize(phone, send);
+  await synchronize(mac, send);
+  for (const d of [phone, mac]) {
+    const row = await d.highlights.get("w");
+    expect(row).toMatchObject({ gone: true });
+    expect(row).not.toHaveProperty("lookup");
+  }
+});
+it("clears the earlier copies an older version kept of a word deleted for good, and keeps the unsent words", async () => {
+  await word(mac);
+  await synchronize(mac, send);
+  await synchronize(phone, send);
+  // The older version kept this device's losing row, without saying which side had lost.
+  await phone.revisions.add({ id: "r1", table: "highlights", rowId: "w", reason: "sync-conflict", savedAt: 1, row: { ...(await phone.highlights.get("w"))!, note: "a remark of mine" } } as never);
+  await forget(mac, "w");
+  await synchronize(mac, send);
+  // It blanked the row on receiving the marker, and knows nothing of `gone`.
+  await oldPull(phone, ["gone"]);
+  await synchronize(phone, send);
+  expect(await phone.highlights.get("w")).toMatchObject({ gone: true });
+  expect(await phone.revisions.where("[table+rowId]").equals(["highlights", "w"]).count()).toBe(0);
+  expect(JSON.stringify(await Promise.all(phone.tables.map((t) => t.toArray())))).not.toContain(lookup.meaning);
+  expect((await phone.notes.toArray()).map((n) => n.text).join()).toContain("a remark of mine");
 });
 
 it("claims daily allowances atomically across concurrent requests", async () => {

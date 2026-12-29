@@ -330,6 +330,7 @@ export function ReaderScreen({ docId }: { docId: string }) {
     // A second jump keeps the first one's place: the current spot is only where that jump went.
     onJumped: () => { readTo.current ??= positionRef.current?.offset ?? null; },
     onStay: () => { readTo.current = null; },
+    placeHeld: () => readTo.current != null,
     onHighlightsChange: (_list: Highlight[], op: HighlightOp) => {
       const h = { ...op.highlight, docId };
       if (op.type === "remove") dropHighlight(h.id).catch(warn);

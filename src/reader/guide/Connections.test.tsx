@@ -51,3 +51,13 @@ it("compares a matching highlight and lets the reader save the order without cop
   const { readPathIds } = await import("../../lib/readingPath");
   expect(await readPathIds()).toEqual([source.id, "unread"]);
 });
+
+it("still finds a highlight in an item with more saved words than it looks through", async () => {
+  const { normalizeHighlight } = await import("../../lib/repo");
+  await db().highlights.put(normalizeHighlight({ id: "00mark", docId: "prior", start: 3, end: 18, text: "Focus starts with a question." }));
+  await db().highlights.bulkPut(Array.from({ length: 60 }, (_, i) => normalizeHighlight({ id: `word${i}`, docId: "prior", start: 0, end: 4, text: "word", lookup: { meaning: "m", sentence: "" } })));
+  view = await showPart(<Connections />, { doc: source });
+  await view.act(() => {});
+  await view.press("Compare ideas");
+  expect(view.page.querySelector(".cx-compare")?.textContent).toContain("Focus starts with a question.");
+});
