@@ -10,6 +10,7 @@ import { defaultLayouts } from "./layouts";
 const repo = vi.hoisted(() => ({
   getDoc: vi.fn(),
   listHighlights: vi.fn(),
+  listWords: vi.fn(),
   getSettings: vi.fn(),
   setSettings: vi.fn(),
   getPosition: vi.fn(),
@@ -159,6 +160,7 @@ beforeEach(() => {
   Object.values(repo).forEach((f) => f.mockReset());
   repo.getDoc.mockResolvedValue(DOC);
   repo.listHighlights.mockResolvedValue([HL]);
+  repo.listWords.mockResolvedValue([]);
   repo.getSettings.mockResolvedValue(SETTINGS);
   repo.setSettings.mockImplementation(async (p: Partial<Settings>) => ({ ...SETTINGS, ...p }));
   repo.getPosition.mockResolvedValue(undefined);
@@ -436,6 +438,305 @@ describe("Notepad", () => {
   });
 });
 
+describe("Jumping to a highlight or a saved word", () => {
+  // Offsets in the text: "small sound" 11, "sound" 17, "pencil" 25, "Margins" 38, "Scribes" 45, "left" 53.
+  const WORD: Highlight = { ...HL, id: "w1", start: 25, end: 31, text: "pencil", prefix: "small sound a ", suffix: " makes.", lookup: { meaning: "A thing to write with.", sentence: "There is a small sound a pencil makes." } };
+  const EARLY = { ...HL, id: "h1" };
+  const SAVED = { docId: "d1", offset: 45, snippet: "Scribes left notes.", updatedAt: 1 };
+  const scrolls = () => (window.scrollTo as ReturnType<typeof vi.fn>).mock.calls;
+  /** Smooth scrolls are jumps; going back to a kept place scrolls straight there. */
+  const jumps = () => scrolls().filter((c) => typeof c[0] === "object").length;
+  const offsets = () => repo.setPosition.mock.calls.map((c) => c[0].offset);
+  const progresses = () => repo.updateDoc.mock.calls.map((c) => c[1].progress).filter((p) => p !== undefined);
+  const wait = (ms: number) => act(async () => { await settle(ms); });
+  async function follow(id: string) {
+    history.replaceState(null, "", `#/read/d1?h=${id}`);
+    await act(async () => { window.dispatchEvent(new HashChangeEvent("hashchange")); await settle(150); });
+  }
+  /** Scroll until these words are the ones just under the header, and wait for the place to be saved. */
+  async function readAt(words: string) {
+    const article = q(".article-body")!, walk = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
+    let node = walk.nextNode() as Text;
+    while (!node.data.includes(words)) node = walk.nextNode() as Text;
+    const offset = node.data.indexOf(words), top = -20 * article.textContent!.indexOf(words) - 100;
+    article.getBoundingClientRect = () => ({ top, bottom: top + 3000, left: 0, right: 600, width: 600, height: 3000, x: 0, y: top, toJSON() {} });
+    (document as unknown as { caretPositionFromPoint: unknown }).caretPositionFromPoint = () => ({ offsetNode: node, offset });
+    await act(async () => { window.dispatchEvent(new Event("scroll")); await settle(400); });
+  }
+  beforeEach(() => {
+    repo.getPosition.mockResolvedValue(SAVED);
+    repo.listHighlights.mockResolvedValue([EARLY]);
+    repo.listWords.mockResolvedValue([WORD]);
+  });
+  afterEach(() => { delete (document as unknown as { caretPositionFromPoint?: unknown }).caretPositionFromPoint; });
+
+  it("goes to a saved word, clears the address, and the same link works again in the open book", async () => {
+    history.replaceState(null, "", "#/read/d1?h=w1");
+    await render(<ReaderScreen docId="d1" />);
+    await wait(150);
+    expect(jumps()).toBe(1);
+    expect(toastText()).toBe("");
+    await wait(1500);
+    expect(location.hash).toBe("#/read/d1");
+    await follow("w1");
+    expect(jumps()).toBe(2);
+    await wait(1500);
+    expect(location.hash).toBe("#/read/d1");
+    expect(jumps()).toBe(2);
+  });
+
+  it.each([
+    ["it was removed", "gone"],
+    ["its text has gone", "lost"],
+  ])("says so when the place can't be found: %s", async (_why, id) => {
+    repo.listWords.mockResolvedValue([{ ...WORD, id: "lost", text: "nowhere in the book" }]);
+    await render(<ReaderScreen docId="d1" />);
+    await follow(id);
+    expect(toastText()).toBe("Couldn’t find that place in the book any more");
+    expect(jumps()).toBe(0);
+    // Nothing moved, so scrolling back is saved as usual.
+    await readAt("small sound");
+    expect(offsets()).toEqual([11]);
+  });
+
+  it.each([["a saved word", "w1"], ["a highlight", "h1"]])("an early jump to %s keeps the saved place and progress until you read past it", async (_what, id) => {
+    history.replaceState(null, "", `#/read/d1?h=${id}`);
+    await render(<ReaderScreen docId="d1" />);
+    await wait(150);
+    await readAt("small sound");
+    await readAt("Margins");
+    expect(offsets()).toEqual([]);
+    expect(progresses()).toEqual([]);
+    await readAt("left");
+    expect(offsets()).toEqual([53]);
+    expect(progresses()).toHaveLength(1);
+    // From here on it saves as usual, backwards too.
+    await readAt("small sound");
+    expect(offsets()).toEqual([53, 11]);
+  });
+
+  it("jumping in an open book keeps the place you had read to, even after a second jump", async () => {
+    await render(<ReaderScreen docId="d1" />);
+    await readAt("left");
+    expect(offsets()).toEqual([53]);
+    await follow("h1");
+    await readAt("small sound");
+    await follow("w1");
+    await readAt("pencil");
+    await readAt("Scribes");
+    expect(offsets()).toEqual([53]);
+    await readAt("notes.");
+    expect(offsets()).toEqual([53, 58]);
+  });
+
+  it("a rebuilt view stays at the current spot and does not jump again", async () => {
+    Range.prototype.getClientRects = function () {
+      const top = 1000 + this.startOffset * 10;
+      return [{ top, bottom: top + 20, left: 0, right: 10, width: 10, height: 20, x: 0, y: top, toJSON() {} }] as unknown as DOMRectList;
+    };
+    history.replaceState(null, "", "#/read/d1?h=w1");
+    await render(<ReaderScreen docId="d1" />);
+    await wait(150);
+    await readAt("sound a");
+    expect(jumps()).toBe(1);
+    (window.scrollTo as ReturnType<typeof vi.fn>).mockClear();
+    await resize(375);
+    await wait(150);
+    expect(q(".rd-pocket")).not.toBeNull();
+    expect(scrolls()).toEqual([[0, 1000 + 17 * 10 - 72]]);
+    expect(offsets()).toEqual([]);
+  });
+
+  it("with no saved place, and with no link, places are saved as usual", async () => {
+    repo.getPosition.mockResolvedValue(undefined);
+    history.replaceState(null, "", "#/read/d1?h=w1");
+    await render(<ReaderScreen docId="d1" />);
+    await wait(150);
+    await readAt("pencil");
+    expect(offsets()).toEqual([25]);
+    await unmount();
+
+    repo.setPosition.mockClear();
+    repo.getPosition.mockResolvedValue(SAVED);
+    history.replaceState(null, "", "#/read/d1");
+    await render(<ReaderScreen docId="d1" />);
+    await readAt("small sound");
+    expect(offsets()).toEqual([11]);
+  });
+});
+
+describe("Meaning", () => {
+  const WORD: Highlight = { ...HL, id: "w1", start: 25, end: 31, text: "pencil", prefix: "small sound a ", suffix: " makes.", lookup: { meaning: "A thing to write with.", sentence: "There is a small sound a pencil makes." } };
+  const card = () => document.querySelector<HTMLElement>(".kit-meaning");
+  const tapMeaning = async (text: string) => {
+    select(text);
+    await act(async () => { document.querySelector<HTMLElement>('.kit-toolbar [data-act="meaning"]')!.click(); await settle(); });
+  };
+  /** askAi answers only when told to. */
+  function heldAnswers() {
+    const waiting: { resolve(v: unknown): void; reject(e: unknown): void }[] = [];
+    ai.askAi.mockImplementation(() => new Promise((resolve, reject) => { waiting.push({ resolve, reject }); }));
+    return waiting;
+  }
+  const ANSWER = { text: "To say what you really think.", sources: [], engine: "openai", modelName: "Quick" };
+
+  it("explains the words and saves them once with their sentence, and keeps them out of the highlights", async () => {
+    ai.askAi.mockResolvedValue(ANSWER);
+    await render(<ReaderScreen docId="d1" />);
+    await tapMeaning("pencil");
+    expect(card()!.textContent).toContain("To say what you really think.");
+    expect(card()!.textContent).toContain("Saved to My Words");
+    expect(ai.askAi).toHaveBeenCalledTimes(1);
+    expect(ai.askAi.mock.calls[0][0].context).toEqual([
+      { label: "Selected words", text: "pencil" },
+      { label: "Sentence", text: "There is a small sound a pencil makes." },
+      { label: "Paragraph", title: DOC.title, text: "There is a small sound a pencil makes." },
+    ]);
+    expect(repo.putHighlight).toHaveBeenCalledTimes(1);
+    expect(repo.putHighlight.mock.calls[0][0]).toMatchObject({
+      docId: "d1", text: "pencil", start: 25, end: 31, note: "", deleted: false,
+      lookup: { meaning: "To say what you really think.", sentence: "There is a small sound a pencil makes." },
+    });
+    await click(tab("Highlights"));
+    expect(container.querySelectorAll(".rp-note")).toHaveLength(1);
+  });
+
+  it("asks and saves once when Meaning is tapped again, before or just after the answer", async () => {
+    const waiting = heldAnswers();
+    await render(<ReaderScreen docId="d1" />);
+    await tapMeaning("pencil");
+    await tapMeaning("pencil");
+    expect(waiting).toHaveLength(1);
+    await act(async () => { waiting[0].resolve(ANSWER); await settle(); });
+    expect(card()!.textContent).toContain("To say what you really think.");
+    await tapMeaning("pencil"); // the list of words hasn't caught up here
+    expect(card()!.textContent).toContain("To say what you really think.");
+    expect(ai.askAi).toHaveBeenCalledTimes(1);
+    expect(repo.putHighlight).toHaveBeenCalledTimes(1);
+  });
+
+  it("still saves when the card was closed or the view was rebuilt before the answer", async () => {
+    const waiting = heldAnswers();
+    await render(<ReaderScreen docId="d1" />);
+    await tapMeaning("pencil");
+    await resize(375);
+    expect(q(".rd-pocket")).not.toBeNull();
+    expect(card()).toBeNull();
+    await tapMeaning("pencil"); // joins the lookup the old view started
+    expect(waiting).toHaveLength(1);
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    expect(card()).toBeNull();
+    await act(async () => { waiting[0].resolve(ANSWER); await settle(); });
+    expect(repo.putHighlight).toHaveBeenCalledTimes(1);
+  });
+
+  it("joins the running lookup when the book is closed and opened again before the answer", async () => {
+    const waiting = heldAnswers();
+    await render(<ReaderScreen docId="d1" />);
+    await tapMeaning("pencil");
+    await unmount();
+    await render(<ReaderScreen docId="d1" />);
+    await tapMeaning("pencil");
+    expect(waiting).toHaveLength(1);
+    await act(async () => { waiting[0].resolve(ANSWER); await settle(); });
+    expect(card()!.textContent).toContain("Saved to My Words");
+    expect(repo.putHighlight).toHaveBeenCalledTimes(1);
+  });
+
+  it("saves a word after the book was closed, and looks it up afresh if it was removed before coming back", async () => {
+    const waiting = heldAnswers();
+    await render(<ReaderScreen docId="d1" />);
+    await tapMeaning("pencil");
+    await unmount();
+    await act(async () => { waiting[0].resolve(ANSWER); await settle(); });
+    expect(repo.putHighlight).toHaveBeenCalledTimes(1);
+    await render(<ReaderScreen docId="d1" />); // the list of words is empty: it was removed in My Words
+    await tapMeaning("pencil");
+    expect(waiting).toHaveLength(2);
+    await act(async () => { waiting[1].resolve(ANSWER); await settle(); });
+    expect(repo.putHighlight).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps the word another tab saved at the same place meanwhile, instead of saving a second one", async () => {
+    const waiting = heldAnswers();
+    await render(<ReaderScreen docId="d1" />);
+    await tapMeaning("pencil");
+    repo.listWords.mockResolvedValue([WORD]);
+    await act(async () => { waiting[0].resolve(ANSWER); await settle(); });
+    expect(repo.putHighlight).not.toHaveBeenCalled();
+    expect(card()!.textContent).toContain("A thing to write with.");
+    await act(async () => { card()!.querySelector<HTMLElement>('[data-x="remove"]')!.click(); await settle(); });
+    expect(repo.removeHighlight).toHaveBeenCalledWith("w1");
+  });
+
+  it("saves nothing when it fails or is cut short, and Try again asks again", async () => {
+    ai.askAi.mockRejectedValueOnce(new ai.AiError("network", ""));
+    ai.askAi.mockResolvedValueOnce({ ...ANSWER, incomplete: true });
+    ai.askAi.mockResolvedValueOnce(ANSWER);
+    await render(<ReaderScreen docId="d1" />);
+    await tapMeaning("pencil");
+    const again = async () => act(async () => { card()!.querySelector<HTMLElement>('[data-x="retry"]')!.click(); await settle(); });
+    await again();
+    expect(repo.putHighlight).not.toHaveBeenCalled();
+    await again();
+    expect(ai.askAi).toHaveBeenCalledTimes(3);
+    expect(card()!.textContent).toContain("To say what you really think.");
+    expect(repo.putHighlight).toHaveBeenCalledTimes(1);
+  });
+
+  it("still shows the meaning when saving fails, and says the word wasn't saved", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    ai.askAi.mockResolvedValue(ANSWER);
+    repo.putHighlight.mockRejectedValueOnce(new Error("Couldn’t save: storage is full."));
+    await render(<ReaderScreen docId="d1" />);
+    await tapMeaning("pencil");
+    expect(card()!.textContent).toContain("To say what you really think.");
+    expect(card()!.textContent).toContain("wasn’t saved");
+    expect(card()!.textContent).not.toContain("Saved to My Words");
+    await tapMeaning("pencil");
+    expect(repo.putHighlight).toHaveBeenCalledTimes(2);
+    expect(card()!.textContent).toContain("Saved to My Words");
+  });
+
+  it("opens a saved word without asking; Remove and Undo go through the repo with its meaning", async () => {
+    repo.listWords.mockResolvedValue([WORD]);
+    await render(<ReaderScreen docId="d1" />);
+    await tapMeaning("pencil");
+    expect(card()!.textContent).toContain("A thing to write with.");
+    expect(ai.askAi).not.toHaveBeenCalled();
+    await act(async () => { card()!.querySelector<HTMLElement>('[data-x="remove"]')!.click(); await settle(); });
+    expect(repo.removeHighlight).toHaveBeenCalledWith("w1");
+    await act(async () => { document.querySelector<HTMLElement>(".kit-toast button")!.click(); await settle(); });
+    expect(repo.putHighlight.mock.calls[0][0]).toMatchObject({ id: "w1", docId: "d1", lookup: WORD.lookup, deleted: false });
+  });
+
+  it("a word removed straight after it was saved is looked up afresh next time", async () => {
+    ai.askAi.mockResolvedValue(ANSWER);
+    await render(<ReaderScreen docId="d1" />);
+    await tapMeaning("pencil");
+    await act(async () => { card()!.querySelector<HTMLElement>('[data-x="remove"]')!.click(); await settle(); });
+    expect(repo.removeHighlight).toHaveBeenCalledWith(repo.putHighlight.mock.calls[0][0].id);
+    await tapMeaning("pencil");
+    expect(ai.askAi).toHaveBeenCalledTimes(2);
+    expect(repo.putHighlight).toHaveBeenCalledTimes(2);
+  });
+
+  it("Esc closes the card and leaves an open side panel alone", async () => {
+    repo.listWords.mockResolvedValue([WORD]);
+    setWidth(375);
+    await render(<ReaderScreen docId="d1" />);
+    await act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "\\", bubbles: true })); });
+    expect(q(".rp-host.is-open")).not.toBeNull();
+    await tapMeaning("pencil");
+    const esc = () => act(async () => { document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true })); });
+    await esc();
+    expect(card()).toBeNull();
+    expect(q(".rp-host.is-open")).not.toBeNull();
+    await esc();
+    expect(q(".rp-host.is-open")).toBeNull();
+  });
+});
+
 describe("Ask AI", () => {
   const openAsk = async () => { await click(tab("Ask AI")); };
 
@@ -458,7 +759,7 @@ describe("Ask AI", () => {
     await act(async () => { q<HTMLFormElement>(".rp-composer")!.requestSubmit(); await settle(); });
     const req = ai.askAi.mock.calls[0][0];
     expect(req).toMatchObject({ task: "ask", prompt: "Why?", model: "deeper", web: true });
-    expect(req.context).toEqual([expect.objectContaining({ label: "Article" }), { label: "Selected passage", title: "Introduction", text: "pencil" }]);
+    expect(req.context).toEqual([{ label: "Selected passage", title: "Introduction", text: "pencil" }, expect.objectContaining({ label: "Article" })]);
     expect(q(".rp-answer")!.textContent).toBe("Pencils make a sound.");
     expect(q(".rp-engine")!.textContent).toBe("GPT-6 Luna · OpenAI key · web search");
     const links = [...container.querySelectorAll<HTMLAnchorElement>(".rp-sources a")];
@@ -492,6 +793,39 @@ describe("Ask AI", () => {
     await act(async () => { await settle(); });
     expect(abort?.aborted).toBe(true);
     expect(container.textContent).toContain("Stopped.");
+  });
+
+  it("in a long book, whole-article buttons ignore the picked passage; questions and follow-ups stay around it", async () => {
+    const filler = "Nothing much happens here. ".repeat(3_000);
+    repo.getDoc.mockResolvedValue({ ...DOC, html: `<p>candour again. The very start. ${filler}</p><p>${filler} The late candour line. ${filler}</p>` });
+    ai.askAi.mockResolvedValue({ text: "Answer.", sources: [], engine: "openai", modelName: "GPT-6 Luna" });
+    const send = async (text: string) => {
+      await type(q<HTMLTextAreaElement>("#rp-ask-input")!, text);
+      await act(async () => { q<HTMLFormElement>(".rp-composer")!.requestSubmit(); await settle(); });
+      return ai.askAi.mock.calls.at(-1)![0].context as { label: string; text: string }[];
+    };
+    await render(<ReaderScreen docId="d1" />);
+    const late = container.querySelectorAll(".article-body p")[1].firstChild as Text;
+    const r = document.createRange();
+    r.setStart(late, late.data.indexOf("candour")); r.setEnd(late, late.data.indexOf("candour") + "candour".length);
+    window.getSelection()!.removeAllRanges(); window.getSelection()!.addRange(r);
+    await act(async () => { document.querySelector<HTMLElement>('.kit-toolbar [data-act="ask"]')!.click(); await settle(); });
+
+    await act(async () => { byText(".rp-chip", "Summarise")!.click(); await settle(); });
+    const whole = ai.askAi.mock.calls[0][0].context;
+    expect(whole).toEqual([expect.objectContaining({ label: "Article", text: expect.stringMatching(/^candour again\. The very start\./) })]);
+    expect(q(".rp-passage")!.textContent).toContain("candour");
+
+    const asked = await send("What does this mean?");
+    expect(asked.map((c) => c.label)).toEqual(["Selected passage", "Part of the article, around the selected passage"]);
+    expect(asked[1].text).toContain("The late candour line.");
+    expect(q(".rp-passage")).toBeNull();
+
+    // Two follow-ups on, it is still about the same part of the book.
+    await send("Why?");
+    const followUp = await send("And then?");
+    expect(followUp.map((c) => c.label)).toEqual(["Part of the article, around the selected passage"]);
+    expect(followUp[0].text).toContain("The late candour line.");
   });
 
   it.each([

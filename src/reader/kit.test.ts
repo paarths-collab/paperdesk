@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Highlight } from "../lib/types";
-import { create, type KitApi, type CreateOptions } from "./kit";
+import { create, type KitApi, type CreateOptions, type MeaningAnswer, type MeaningAsk } from "./kit";
 import { toggleColor, validColors } from "../lib/palette";
 import { installDomStubs, installHighlightAPI, removeHighlightAPI, settle, type FakeHighlight } from "./test-env";
 
@@ -245,6 +245,552 @@ describe("highlights", () => {
     const ids = [...document.querySelectorAll<HTMLElement>(".kit-toolbar [data-color]")].map((b) => b.dataset.color);
     expect(ids).toEqual(["coral", "lime"]);
     expect(a.colors()).toEqual(["coral", "lime"]);
+  });
+});
+
+describe("selection menu", () => {
+  const bar = () => document.querySelector<HTMLElement>(".kit-toolbar")!;
+  const btn = (act: string) => bar().querySelector<HTMLButtonElement>(`[data-act="${act}"]`)!;
+  const shown = () => [...bar().querySelectorAll<HTMLButtonElement>("button")].filter((b) => !b.closest("[hidden]"));
+  const labels = () => shown().map((b) => b.textContent);
+  const isOpen = () => bar().classList.contains("is-open");
+  const moreOpen = () => btn("more").getAttribute("aria-expanded") === "true" && !bar().querySelector<HTMLElement>(".kit-extra")!.hidden;
+  /** Selects text and waits for the toolbar, the way a selection made on the page does. */
+  async function select(text: string, wait = 220) {
+    const s = api!.text().indexOf(text);
+    const sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(api!.rangeAt(s, s + text.length)!);
+    document.dispatchEvent(new Event("selectionchange"));
+    await settle(wait);
+  }
+  function touch(target: Element, type: string, x = 5, y = 5) {
+    const e = new Event(type, { bubbles: true, cancelable: true });
+    const at = [{ clientX: x, clientY: y }];
+    Object.assign(e, { touches: type === "touchend" ? [] : at, changedTouches: at });
+    target.dispatchEvent(e);
+    return e;
+  }
+  const all = () => ({
+    onMeaning: vi.fn(async () => ({ ok: true as const, meaning: "", word: null })),
+    onAsk: vi.fn(), onSearch: vi.fn(), onToNotepad: vi.fn(), onSendToNote: vi.fn(), onChart: vi.fn(), onHighlightsChange: vi.fn(),
+  });
+
+  it("shows only Meaning, Highlight, Note and More at first", async () => {
+    mount(all());
+    await select("printing press");
+    expect(isOpen()).toBe(true);
+    expect(labels()).toEqual(["Meaning", "Highlight", "Note", "More"]);
+    expect(moreOpen()).toBe(false);
+  });
+
+  it("hides Meaning when nothing handles it", async () => {
+    mount();
+    await select("printing press");
+    expect(labels()).toEqual(["Highlight", "Note", "More"]);
+  });
+
+  it("More shows everything else with a visible label, as buttons the keyboard can reach", async () => {
+    mount(all());
+    await select("printing press");
+    btn("more").click();
+    expect(moreOpen()).toBe(true);
+    expect(labels().filter(Boolean)).toEqual(["Meaning", "Highlight", "Note", "More", "Ask AI", "To notepad", "Send to note…", "Search", "Listen", "Copy"]);
+    expect(bar().querySelector(".kit-colors")!.textContent).toBe("Colours");
+    for (const b of shown()) {
+      expect(b.tabIndex).toBe(0);
+      expect(b.getAttribute("aria-label") || b.textContent).toBeTruthy();
+      b.focus();
+      expect(document.activeElement).toBe(b);
+    }
+  });
+
+  it("Highlight uses the first chosen colour, like the H key", async () => {
+    const o = all();
+    const a = mount({ ...o, settings: { colors: ["pink", "blue"] } });
+    await select("printing press");
+    btn("highlight").click();
+    expect(o.onHighlightsChange.mock.calls[0][1]).toMatchObject({ type: "add", highlight: { color: "pink", text: "printing press" } });
+    expect(window.getSelection()!.isCollapsed).toBe(true);
+    expect(isOpen()).toBe(false);
+    a.setSettings({ colors: ["lime"] });
+    await select("paperback");
+    btn("highlight").click();
+    expect(o.onHighlightsChange.mock.calls[1][1]).toMatchObject({ type: "add", highlight: { color: "lime", text: "paperback" } });
+  });
+
+  it("More keeps the selection, places the menu again and closes on a second press", async () => {
+    mount(all());
+    await select("printing press");
+    const measured = vi.spyOn(Range.prototype, "getBoundingClientRect");
+    btn("more").click();
+    expect(measured).toHaveBeenCalledTimes(1);
+    expect(window.getSelection()!.toString()).toBe("printing press");
+    expect(isOpen()).toBe(true);
+    btn("more").click();
+    expect(measured).toHaveBeenCalledTimes(2);
+    expect(moreOpen()).toBe(false);
+    expect(window.getSelection()!.toString()).toBe("printing press");
+  });
+
+  it("More stays open through the delayed refresh and closes for a new selection", async () => {
+    mount(all());
+    await select("printing press");
+    btn("more").click();
+    document.dispatchEvent(new Event("selectionchange"));
+    await settle(220);
+    expect(moreOpen()).toBe(true);
+    await select("paperback");
+    expect(isOpen()).toBe(true);
+    expect(moreOpen()).toBe(false);
+  });
+
+  it("opens with More closed after the menu was closed, even for the same words", async () => {
+    mount(all());
+    await select("printing press");
+    btn("more").click();
+    api!.hideToolbar();
+    await select("printing press");
+    expect(isOpen()).toBe(true);
+    expect(moreOpen()).toBe(false);
+  });
+
+  it("closing More takes the keyboard back to its button", async () => {
+    mount(all());
+    await select("printing press");
+    btn("more").click();
+    btn("copy").focus();
+    await select("paperback");
+    expect(document.activeElement).toBe(btn("more"));
+  });
+
+  it("every action under More still works", async () => {
+    const writeText = vi.fn(async () => {});
+    Object.defineProperty(navigator, "clipboard", { configurable: true, value: { writeText } });
+    try {
+      const o = all();
+      const a = mount(o);
+      const playFrom = vi.spyOn(a.narrator, "playFrom").mockImplementation(() => {});
+      const run = async (press: () => void) => {
+        await select("printing press");
+        btn("more").click();
+        press();
+        expect(isOpen()).toBe(false);
+        expect(window.getSelection()!.isCollapsed).toBe(true);
+      };
+      await run(() => btn("ask").click());
+      expect(o.onAsk.mock.calls[0][0]).toMatchObject({ text: "printing press" });
+      await run(() => btn("search").click());
+      expect(o.onSearch.mock.calls[0][0]).toMatchObject({ text: "printing press" });
+      await run(() => btn("listen").click());
+      expect(playFrom).toHaveBeenCalledTimes(1);
+      await run(() => btn("copy").click());
+      expect(writeText).toHaveBeenCalledWith("“printing press”\n— Mara, The Long Way");
+      await run(() => btn("tonotepad").click());
+      expect(o.onToNotepad.mock.calls[0][0]).toMatchObject({ text: "printing press" });
+      await run(() => btn("sendnote").click());
+      expect(o.onSendToNote.mock.calls[0][0]).toMatchObject({ text: "printing press" });
+      await run(() => bar().querySelector<HTMLButtonElement>('[data-color="blue"]')!.click());
+      expect(a.highlights.map((h) => h.color)).toEqual(["blue"]);
+    } finally {
+      delete (navigator as unknown as { clipboard?: unknown }).clipboard;
+    }
+  });
+
+  it("offers Chart under More only inside a table", async () => {
+    root.insertAdjacentHTML("beforeend", "<table><tr><th>Year</th><th>Books</th></tr><tr><td>1936</td><td>12</td></tr></table>");
+    const o = all();
+    mount(o);
+    await select("printing press");
+    btn("more").click();
+    expect(labels()).not.toContain("Chart");
+    await select("1936");
+    btn("more").click();
+    expect(labels()).toContain("Chart");
+    btn("chart").click();
+    expect(o.onChart.mock.calls[0][0]).toMatchObject({ labels: ["1936"], series: [{ name: "Books", values: [12] }] });
+  });
+
+  it("works by touch: a tap runs once, even when a click follows, and keeps the selection for More", async () => {
+    const o = all();
+    mount(o);
+    await select("printing press");
+    const tap = (b: Element) => { expect(touch(b, "touchstart").defaultPrevented).toBe(true); touch(b, "touchend"); (b as HTMLElement).click(); };
+    tap(btn("more").querySelector(".kit-label")!);
+    expect(moreOpen()).toBe(true);
+    expect(window.getSelection()!.toString()).toBe("printing press");
+    // Sliding off a button is not a tap.
+    touch(btn("ask"), "touchstart");
+    touch(btn("ask"), "touchend", 60, 60);
+    expect(o.onAsk).not.toHaveBeenCalled();
+    tap(btn("ask"));
+    expect(o.onAsk).toHaveBeenCalledTimes(1);
+    await select("paperback");
+    tap(btn("highlight"));
+    expect(o.onHighlightsChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("H, N and A still work, with More open or closed", async () => {
+    const o = all();
+    const a = mount(o);
+    const press = (key: string) => document.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true }));
+    await select("printing press");
+    press("h");
+    expect(a.highlights.map((h) => [h.text, h.color])).toEqual([["printing press", "yellow"]]);
+    await select("paperback");
+    btn("more").click();
+    press("a");
+    expect(o.onAsk.mock.calls[0][0]).toMatchObject({ text: "paperback" });
+    await select("photocopier");
+    btn("more").click();
+    press("n");
+    expect(document.querySelector(".kit-pop .kit-quote")!.textContent).toBe("“photocopier”");
+  });
+});
+
+describe("meanings", () => {
+  const card = () => document.querySelector<HTMLElement>(".kit-meaning");
+  const said = () => card()?.querySelector(".kit-answer")?.textContent?.replace(/\s+/g, " ").trim();
+  const x = (name: string) => card()!.querySelector<HTMLButtonElement>(`[data-x="${name}"]`)!;
+  const word = (text: string, meaning = "A plain meaning.", extra: Partial<Highlight> = {}) => hl(text, { id: "w-" + text, lookup: { meaning, sentence: text }, ...extra });
+  const saved = (s: MeaningAsk, meaning: string): MeaningAnswer => ({ ok: true, meaning, word: { ...hl(s.anchor.text), ...s.anchor, id: "new", lookup: { meaning, sentence: s.sentence } } });
+  function pick(text: string) {
+    const s = api!.text().indexOf(text), sel = window.getSelection()!;
+    sel.removeAllRanges();
+    sel.addRange(api!.rangeAt(s, s + text.length)!);
+  }
+  function tapMeaning(text: string) {
+    pick(text);
+    document.querySelector<HTMLButtonElement>('.kit-toolbar [data-act="meaning"]')!.click();
+  }
+  /** Ranges measure as one box of this height at this place in the window. */
+  function boxAt(top: number, left = 100, width = 60) {
+    const b = { top, bottom: top + 20, left, right: left + width, width, height: 20 };
+    Range.prototype.getBoundingClientRect = () => b as DOMRect;
+    Range.prototype.getClientRects = () => [b] as unknown as DOMRectList;
+  }
+  /** Taps the article where the caret would land at this offset. */
+  async function tapAt(offset: number, x = 110, y = 110) {
+    (document as unknown as { caretPositionFromPoint: unknown }).caretPositionFromPoint = () => { const r = api!.rangeAt(offset, offset + 1)!; return { offsetNode: r.startContainer, offset: r.startOffset }; };
+    try {
+      para(0).dispatchEvent(new MouseEvent("pointerdown", { bubbles: true }));
+      para(0).dispatchEvent(new MouseEvent("pointerup", { bubbles: true, clientX: x, clientY: y }));
+      await settle();
+    } finally { delete (document as unknown as { caretPositionFromPoint?: unknown }).caretPositionFromPoint; }
+  }
+
+  it("shows that it's looking, then the meaning as plain text, with a link to My Words", async () => {
+    let answer!: (a: MeaningAnswer) => void;
+    const onMeaning = vi.fn((_: MeaningAsk) => new Promise<MeaningAnswer>((r) => { answer = r; }));
+    const a = mount({ onMeaning });
+    tapMeaning("printing press");
+    expect(window.getSelection()!.isCollapsed).toBe(true);
+    expect(card()!.querySelector(".kit-asked")!.textContent).toBe("printing press");
+    expect(said()).toBe("Finding the meaning…");
+    expect(card()!.querySelector("textarea, input")).toBeNull();
+    const ask = onMeaning.mock.calls[0][0];
+    expect(ask).toEqual({
+      anchor: a.anchorFrom(a.rangeAt(ask.anchor.start, ask.anchor.end)!),
+      sentence: "That habit survived the printing press, the paperback and the photocopier.",
+      paragraph: "That habit survived the printing press, the paperback and the photocopier.",
+    });
+    answer(saved(ask, "A machine <img src=x onerror=alert(1)> that prints books."));
+    await settle();
+    expect(card()!.querySelector("img")).toBeNull();
+    expect(said()).toBe("A machine <img src=x onerror=alert(1)> that prints books. Saved to My WordsRemove");
+    expect(card()!.querySelector("a")!.getAttribute("href")).toBe("#/notes?view=words");
+  });
+
+  it("shows a problem in plain text, with Try again or Open Settings where that helps", async () => {
+    const answers: MeaningAnswer[] = [
+      { ok: false, code: "network", message: "Couldn’t reach the AI.", retry: true },
+      { ok: false, code: "off", message: "AI is <b>off</b>.", retry: false },
+      { ok: false, code: "too-long", message: "Use Ask AI under More.", retry: false },
+    ];
+    const onMeaning = vi.fn(async (_: MeaningAsk) => answers.shift()!);
+    mount({ onMeaning });
+    tapMeaning("printing press");
+    await settle();
+    expect(said()).toBe("Couldn’t reach the AI. Try again");
+    x("retry").click();
+    expect(said()).toBe("Finding the meaning…");
+    await settle();
+    expect(onMeaning).toHaveBeenCalledTimes(2);
+    expect(onMeaning.mock.calls[1][0]).toEqual(onMeaning.mock.calls[0][0]);
+    expect(said()).toBe("AI is <b>off</b>. Open Settings");
+    expect(card()!.querySelector("a")!.getAttribute("href")).toBe("#/settings");
+    tapMeaning("paperback");
+    await settle();
+    expect(said()).toBe("Use Ask AI under More.");
+    expect(card()!.querySelector("a, button")).toBeNull();
+  });
+
+  it("says so when the word couldn't be saved, or when the lookup itself breaks", async () => {
+    const onMeaning = vi.fn(async (_: MeaningAsk): Promise<MeaningAnswer> => ({ ok: true, meaning: "Cheap book.", word: null }));
+    mount({ onMeaning });
+    tapMeaning("paperback");
+    await settle();
+    expect(said()).toBe("Cheap book. This word wasn’t saved.");
+    onMeaning.mockRejectedValueOnce(new Error("boom"));
+    tapMeaning("photocopier");
+    await settle();
+    expect(said()).toContain("Couldn’t find the meaning.");
+    expect(x("retry")).not.toBeNull();
+  });
+
+  it("opens a saved word without asking, also when it's selected with a comma or quote marks", async () => {
+    root.querySelectorAll("p")[1].textContent = "He said “be candid,” and left.";
+    const onMeaning = vi.fn();
+    mount({ onMeaning, words: [word("candid", "Honest."), word("printing press", "A machine.")] });
+    for (const text of ["candid", "candid,”", " candid,"]) {
+      tapMeaning(text);
+      expect(card()!.querySelector(".kit-asked")!.textContent).toBe("candid");
+      expect(said()).toContain("Honest.");
+      api!.closePopover();
+    }
+    tapMeaning("printing press,");
+    expect(said()).toContain("A machine.");
+    expect(onMeaning).not.toHaveBeenCalled();
+  });
+
+  it("trims punctuation for Meaning only, and keeps a selection that is nothing else", async () => {
+    root.querySelectorAll("p")[1].textContent = "(“Don’t be a well-to-do fool!”) … he said.";
+    const onMeaning = vi.fn(async (_: MeaningAsk): Promise<MeaningAnswer> => ({ ok: true, meaning: "x", word: null }));
+    const a = mount({ onMeaning });
+    tapMeaning("(“Don’t be a well-to-do fool!”)");
+    tapMeaning("…");
+    expect(onMeaning.mock.calls.map((c) => c[0].anchor.text)).toEqual(["Don’t be a well-to-do fool", "…"]);
+    const { anchor } = onMeaning.mock.calls[0][0];
+    expect(a.text().slice(anchor.start, anchor.end)).toBe(anchor.text);
+    expect(anchor.prefix.endsWith("(“")).toBe(true);
+    pick("fool!”");
+    document.querySelector<HTMLButtonElement>('.kit-toolbar [data-act="highlight"]')!.click();
+    expect(a.highlights[0].text).toBe("fool!”");
+  });
+
+  it("ignores an answer that comes after the card was closed", async () => {
+    let answer!: (a: MeaningAnswer) => void;
+    const onMeaning = vi.fn((_: MeaningAsk) => new Promise<MeaningAnswer>((r) => { answer = r; }));
+    const a = mount({ onMeaning, words: [word("small sound", "A quiet noise.")] });
+    tapMeaning("printing press");
+    a.closePopover();
+    tapMeaning("small sound");
+    answer(saved(onMeaning.mock.calls[0][0], "Late."));
+    await settle();
+    expect(said()).toContain("A quiet noise.");
+  });
+
+  it("moves the card when the answer arrives only if the word is still on screen", async () => {
+    let answer!: (a: MeaningAnswer) => void;
+    const onMeaning = vi.fn((_: MeaningAsk) => new Promise<MeaningAnswer>((r) => { answer = r; }));
+    mount({ onMeaning });
+    for (const [scrolledTo, moves] of [[300, true], [-60, false], [window.innerHeight + 5, false]] as const) {
+      boxAt(100);
+      tapMeaning("printing press");
+      const before = card()!.style.top;
+      boxAt(scrolledTo);
+      answer(saved(onMeaning.mock.calls.at(-1)![0], "A machine."));
+      await settle();
+      expect(said()).toContain("A machine.");
+      expect(card()!.style.top !== before).toBe(moves);
+    }
+  });
+
+  it("keeps the card on screen for a word near the bottom", () => {
+    vi.spyOn(HTMLElement.prototype, "offsetHeight", "get").mockReturnValue(200);
+    mount({ words: [word("small sound")], onMeaning: vi.fn() });
+    boxAt(window.innerHeight - 30);
+    tapMeaning("small sound");
+    const top = parseFloat(card()!.style.top);
+    expect(top).toBeGreaterThanOrEqual(8);
+    expect(top + 200).toBeLessThanOrEqual(window.innerHeight - 8);
+  });
+
+  it("Remove takes the word away at once and Undo brings all of it back", async () => {
+    const onWordsChange = vi.fn(), w = word("printing press", "A machine.");
+    const a = mount({ words: [w], onWordsChange, onMeaning: vi.fn() });
+    tapMeaning("printing press");
+    x("remove").click();
+    expect(card()).toBeNull();
+    expect(a.words).toEqual([]);
+    a.setWords([w]); // the list from before the save landed
+    expect(a.words).toEqual([]);
+    const toastEl = document.querySelector(".kit-toast")!;
+    expect(toastEl.textContent).toContain("Word removed");
+    toastEl.querySelector("button")!.click();
+    expect(a.words.map((v) => v.id)).toEqual([w.id]);
+    a.setWords([]); // the removal lands first
+    expect(a.words.map((v) => v.id)).toEqual([w.id]);
+    const back = onWordsChange.mock.calls[1][0].highlight;
+    expect(onWordsChange.mock.calls.map((c) => c[0].type)).toEqual(["remove", "add"]);
+    expect(back).toMatchObject({ id: w.id, lookup: w.lookup, deleted: false });
+    expect("_pos" in back).toBe(false);
+    a.setWords([{ ...back, updatedAt: back.updatedAt + 1 }]); // then Undo
+    a.setWords([]); // removed on another device
+    expect(a.words).toEqual([]);
+  });
+
+  it("scrollTo finds highlights and words, and says when the place is gone", () => {
+    const a = mount({ highlights: [hl("real test", { id: "h" })], words: [word("small sound", "x", { id: "w" }), word("gone", "x", { id: "g", start: 0, end: 4, text: "nowhere" })] });
+    expect(a.scrollTo("h")).toBe(true);
+    expect(a.scrollTo("w")).toBe(true);
+    expect(window.scrollTo).toHaveBeenCalledTimes(2);
+    expect(a.scrollTo("g")).toBe(false);
+    expect(a.scrollTo("never")).toBe(false);
+    expect(window.scrollTo).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps words out of highlights and underlines only the place each was read", () => {
+    const reg = installHighlightAPI();
+    const onChange = vi.fn();
+    const a = mount({ highlights: [hl("real test")], words: [word("small sound"), word("gone", "x", { start: 0, end: 4, text: "nowhere" })], onChange });
+    const ranges = (name: string) => (reg.get(name) as FakeHighlight | undefined)?.ranges.map((r) => r.toString());
+    expect(ranges("kit-meaning")).toEqual(["small sound"]);
+    expect(ranges("kit-yellow")).toEqual(["real test"]);
+    expect(a.highlights.map((h) => h.text)).toEqual(["real test"]);
+    expect(a.markdown()).not.toContain("small sound");
+    onChange.mockClear();
+    a.setWords([word("paperback")]);
+    expect(ranges("kit-meaning")).toEqual(["paperback"]);
+    expect(onChange).not.toHaveBeenCalled();
+    a.destroy();
+    api = null;
+    expect([...reg.keys()].filter((k) => k.startsWith("kit-"))).toEqual([]);
+  });
+
+  it("tapping opens the word inside a highlighted line, the highlight elsewhere, and the word on a tie", async () => {
+    boxAt(100);
+    const line = "That habit survived the printing press";
+    const a = mount({ highlights: [hl(line), hl("small sound")], words: [word("printing", "Putting ink on paper."), word("small sound", "A quiet noise.")] });
+    const at = (t: string) => a.text().indexOf(t);
+    await tapAt(at("printing") + 3);
+    expect(said()).toContain("Putting ink on paper.");
+    await tapAt(at("printing") + 8); // just past its last letter
+    expect(said()).toContain("Putting ink on paper.");
+    await tapAt(at("habit"));
+    expect(document.querySelector(".kit-pop")!.getAttribute("aria-label")).toBe("Highlight");
+    await tapAt(at("small"));
+    expect(said()).toContain("A quiet noise.");
+    // The empty space after the end of a line reads as the same spot, but isn't on the word.
+    await tapAt(at("small sound") + 11, 400);
+    expect(document.querySelector(".kit-pop")).toBeNull();
+  });
+
+  /** A finger at this spot of the page. */
+  const finger = (type: string, target: Element = para(0)) =>
+    target.dispatchEvent(Object.assign(new MouseEvent(type, { bubbles: true, cancelable: true, clientX: 110, clientY: 110 }), { pointerType: "touch" }));
+
+  it("the tap that opens a saved word's card can't also press what comes up under the finger", async () => {
+    boxAt(100);
+    const onWordsChange = vi.fn();
+    const a = mount({ words: [word("small sound", "A quiet noise.")], onWordsChange, onMeaning: vi.fn() });
+    await tapAt(a.text().indexOf("small sound") + 2);
+    const click = (target: Element) => { const e = new MouseEvent("click", { bubbles: true, cancelable: true }); target.dispatchEvent(e); return e; };
+    expect(click(card()!.querySelector("a")!).defaultPrevented).toBe(true);
+    click(x("remove"));
+    expect(onWordsChange).not.toHaveBeenCalled();
+    expect(card()).not.toBeNull();
+    // A moment later the buttons work.
+    await settle(520);
+    expect(click(card()!.querySelector("a")!).defaultPrevented).toBe(false);
+    click(x("remove"));
+    expect(onWordsChange).toHaveBeenCalledTimes(1);
+  });
+
+  it("scrolling by touch while waiting keeps the card, and a tap outside closes it", async () => {
+    let answer!: (a: MeaningAnswer) => void;
+    const onMeaning = vi.fn((_: MeaningAsk) => new Promise<MeaningAnswer>((r) => { answer = r; }));
+    mount({ onMeaning });
+    tapMeaning("printing press");
+    finger("pointerdown");
+    finger("pointercancel"); // the browser took the finger over for a scroll
+    answer(saved(onMeaning.mock.calls[0][0], "A machine."));
+    await settle();
+    expect(said()).toContain("A machine.");
+    finger("pointerdown", card()!); finger("pointerup", card()!);
+    expect(card()).not.toBeNull();
+    finger("pointerdown"); finger("pointerup");
+    expect(card()).toBeNull();
+  });
+
+  it("shows a note of your own on a saved word, as plain text", () => {
+    mount({ words: [word("small sound", "A quiet noise.", { note: "My <b>own</b> thought" }), word("paperback")], onMeaning: vi.fn() });
+    tapMeaning("small sound");
+    expect(card()!.querySelector(".kit-own")!.textContent).toBe("My <b>own</b> thought");
+    tapMeaning("paperback");
+    expect(card()!.querySelector(".kit-own")).toBeNull();
+  });
+
+  it("Esc closes only the card, then only More, then does what it did before", async () => {
+    const onEscape = vi.fn();
+    mount({ onEscape, words: [word("small sound")], onMeaning: vi.fn() });
+    const esc = () => document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true }));
+    tapMeaning("small sound");
+    esc();
+    expect(card()).toBeNull();
+    expect(onEscape).not.toHaveBeenCalled();
+    pick("printing press");
+    document.dispatchEvent(new Event("selectionchange"));
+    await settle(220);
+    const bar = document.querySelector<HTMLElement>(".kit-toolbar")!, extra = bar.querySelector<HTMLElement>(".kit-extra")!;
+    bar.querySelector<HTMLButtonElement>('[data-act="more"]')!.click();
+    expect(extra.hidden).toBe(false);
+    esc();
+    expect(extra.hidden).toBe(true);
+    expect(bar.classList.contains("is-open")).toBe(true);
+    expect(onEscape).not.toHaveBeenCalled();
+    esc();
+    expect(bar.classList.contains("is-open")).toBe(false);
+    expect(onEscape).toHaveBeenCalledTimes(1);
+  });
+
+  describe("the sentence", () => {
+    function sentence(html: string, text: string) {
+      root.innerHTML = html;
+      const onMeaning = vi.fn(async (_: MeaningAsk): Promise<MeaningAnswer> => ({ ok: true, meaning: "x", word: null }));
+      mount({ onMeaning });
+      tapMeaning(text);
+      return onMeaning.mock.calls[0][0];
+    }
+    it("keeps Mr. and Dr. with their names, and line breaks out", () => {
+      const s = sentence("<p>It rained. Mr. Carnegie\n   met Dr. Smith. They talked.</p><p>Next.</p>", "met");
+      expect(s.sentence).toBe("Mr. Carnegie met Dr. Smith.");
+      expect(s.paragraph).toBe("It rained. Mr. Carnegie met Dr. Smith. They talked.");
+    });
+    it("never runs into the next paragraph or a nested list", () => {
+      expect(sentence("<p>No full stop here</p><p>Next one.</p>", "stop")).toMatchObject({ sentence: "No full stop here", paragraph: "No full stop here" });
+      api!.destroy();
+      expect(sentence("<ul><li>Outer words<ul><li>Inner words</li></ul></li></ul>", "Outer").sentence).toBe("Outer words");
+    });
+    it("takes every sentence a selection touches", () => {
+      expect(sentence("<p>One. Two is here. Three is too. Four.</p>", "here. Three").sentence).toBe("Two is here. Three is too.");
+    });
+    it("uses the selection itself across paragraphs, readable", () => {
+      expect(sentence("<p>It ended here.</p><p>Then it began again.</p>", "ended here.Then it")).toMatchObject({ sentence: "ended here. Then it", paragraph: "ended here. Then it" });
+    });
+    it("puts a space where a line break separates two lines", () => {
+      const poem = { sentence: "Roses are red Violets are blue Sugar is sweet", paragraph: "Roses are red Violets are blue Sugar is sweet" };
+      const html = "<p>Roses are red<br>Violets are <i>blu</i>e<br/><b>Sugar</b> is sweet</p>";
+      for (const words of ["Roses", "Violets", "sweet", "redViolets"]) { expect(sentence(html, words)).toMatchObject(poem); api!.destroy(); }
+      // The added spaces don't shift which sentence the words are in.
+      expect(sentence("<p>One<br>two<br>three. Four is here. Five.</p>", "Four").sentence).toBe("Four is here.");
+      api!.destroy();
+      expect(sentence("<p>One<br>two<br>three. Four is here.<br>Five.</p>", "here.").sentence).toBe("Four is here.");
+      api!.destroy();
+      expect(sentence("<p>First line<br>ends here.</p><p>Then more.</p>", "lineends here.Then")).toMatchObject({ sentence: "line ends here. Then" });
+    });
+    it("cuts a very long sentence around the words, between words", () => {
+      const s = sentence(`<p>${"many words ".repeat(100)}candid ${"more words ".repeat(100)}end.</p>`, "candid").sentence;
+      expect(s.length).toBeLessThanOrEqual(400);
+      expect(s.length).toBeGreaterThan(300);
+      expect(s).toMatch(/^(many|words) .* candid .* (more|words)$/);
+    });
+    it("still gives a usable one for text in no paragraph", () => {
+      const s = sentence(`${"far away text ".repeat(40)}. He was candid with us. <p>Next paragraph.</p>`, "candid");
+      expect(s.sentence).toBe("He was candid with us.");
+      expect(s.paragraph).not.toContain("Next paragraph");
+      expect(s.paragraph.length).toBeLessThan(300);
+    });
   });
 });
 

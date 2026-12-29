@@ -320,5 +320,16 @@
 .ui .hl-draft input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent); }
 @media (min-width: 640px) { .ui .hl-bar { bottom: 24px; left: calc(50% + var(--side) / 2); } }
 
+/* ── My Words view: the Highlights rows without a colour ── */
+.ui .word-row { --q: var(--rule); }
+.ui .word-row .hl-body { display: block; background: var(--surface); color: var(--ink); text-decoration: none; }
+.ui .word-row a.hl-body:hover { background: var(--chip); }
+.ui .word-row a.hl-body:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ui .word-text { display: block; font-family: var(--read-font); font-size: 18px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
+.ui .word-meaning { margin: 4px 0 0; font-size: 15px; line-height: 1.5; overflow-wrap: anywhere; }
+.ui .word-row blockquote { margin: 6px 0 0; font-size: 15px; color: var(--muted); }
+.ui .word-go { flex: none; font-style: normal; font-size: 16px; line-height: 1; color: var(--ink); }
+.ui .word-remove { flex: none; width: 44px; height: 44px; padding: 0; color: var(--muted); }
+
 @media (prefers-reduced-motion: no-preference) { .ui .note-tool, .ui .note-row { transition: background-color .12s; } }
 @media (prefers-reduced-motion: reduce) { .ui .note-prose .note-fold-toggle::before { transition: none; } }

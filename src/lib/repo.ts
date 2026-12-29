@@ -113,6 +113,7 @@ export function normalizeHighlight(x: unknown): Highlight {
     deleted: bool(h.deleted),
   };
   if (typeof h.section === "string") out.section = h.section;
+  if (h.lookup && typeof h.lookup === "object") out.lookup = { meaning: str(h.lookup.meaning), sentence: str(h.lookup.sentence) };
   return out;
 }
 
@@ -427,10 +428,19 @@ export function moveDocs(ids: string[], folderId: string): Promise<number> {
   );
 }
 
-// ── Highlights ────────────────────────────────────────────────────────
+// ── Highlights and saved words ────────────────────────────────────────
+// A saved word is a highlight row with a `lookup`. The highlight lists leave words out, and the word lists hold only words.
+const inTextOrder = (a: Highlight, b: Highlight) => a.start - b.start || a.created - b.created;
+
 export async function listHighlights(docId: string): Promise<Highlight[]> {
   const rows = await db().highlights.where("docId").equals(docId).toArray();
-  return rows.filter((h) => !h.deleted).sort((a, b) => a.start - b.start || a.created - b.created);
+  return rows.filter((h) => !h.deleted && !h.lookup).sort(inTextOrder);
+}
+
+/** The words saved in one item, in reading order. Save and remove them with putHighlight and removeHighlight. */
+export async function listWords(docId: string): Promise<Highlight[]> {
+  const rows = await db().highlights.where("docId").equals(docId).toArray();
+  return rows.filter((h) => !h.deleted && h.lookup).sort(inTextOrder);
 }
 
 export function putHighlight(h: Highlight): Promise<void> {
@@ -459,7 +469,13 @@ export function removeHighlight(id: string): Promise<void> {
 /** Every live highlight, newest first. */
 export async function allHighlights(): Promise<Highlight[]> {
   const rows = await db().highlights.toArray();
-  return rows.filter((h) => !h.deleted).sort((a, b) => b.created - a.created);
+  return rows.filter((h) => !h.deleted && !h.lookup).sort((a, b) => b.created - a.created);
+}
+
+/** Every live saved word, newest first. */
+export async function allWords(): Promise<Highlight[]> {
+  const rows = await db().highlights.toArray();
+  return rows.filter((h) => !h.deleted && h.lookup).sort((a, b) => b.created - a.created);
 }
 
 // ── Positions ─────────────────────────────────────────────────────────
