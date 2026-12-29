@@ -272,6 +272,8 @@ export interface KitApi {
   update(id: string, patch: Partial<Highlight>): EngineHighlight | undefined;
   remove(id: string): void;
   get(id: string): EngineHighlight | undefined;
+  /** A highlight or word that can't be saved any more leaves the page, and Undo doesn't put it back. */
+  forget(id: string): void;
   setHighlights(list: Highlight[]): void;
   setWords(list: Highlight[]): void;
   setSettings(s: Partial<Settings>): void;

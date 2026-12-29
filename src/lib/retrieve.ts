@@ -77,21 +77,30 @@ export function aboutAll(text: string, lang?: string): boolean {
 const THE_WHOLE = new Set(("summarise summarize summarised summarized summarising summarizing summary summaries sum overview gist recap main points ideas theme themes takeaway takeaways message moral topics lessons " +
   "book article text story paper essay chapters sections सारांश संक्षेप सार मुख्य किताब लेख कहानी").split(" ").map(fold));
 
-/** A question that points at something: "this paragraph", "the last sentence", "here", "summarise this". */
+/** After "this", "that" or "it": it goes on to name the whole ("this very long article", "it all"). */
+const NAMING = "\\s+(?:(?!(?:for|in|from|of|about|on|at|to|with|within|by|and|or|the|a|an|as)\\b)[\\p{L}’'-]+\\s+){0,3}?(?:all|whole|entire|book|article|text|story|essay|paper|chapter|document|piece)\\b";
+/** A question that points at something: "this paragraph", "the last sentence", "here", "summarise this", "the gist of that". */
 const POINTS = new RegExp([
   "\\b(?:this|that|these|those)\\s+(?:[\\p{L}-]+\\s+)?(?:paragraph|sentence|passage|page|word|section|line|part|bit)s?\\b",
   "\\bthe\\s+(?:(?:last|next|previous|first|second|above)\\s+)?(?:paragraph|sentence|passage|page|word|section|line|part|bit)\\b",
   "\\bhere\\b",
-  "\\b(?:summari[sz]e|sum up|recap)\\s+(?:this|that|it)\\b(?!\\s+(?:(?!for\\b|in\\b)[\\p{L}-]+\\s+)?(?:all|whole|book|article|text|story|essay|paper|chapter)\\b)",
+  `\\b(?:summari[sz]e|sum up|recap|of)\\s+(?:this|that|it)\\b(?!${NAMING})`,
+  "\\bsum\\s+(?:this|that|it)\\s+up\\b",
+  // "What does this mean in the article?": "this" stands for something there, and the rest says where.
+  "\\b(?:does|did|is|was)\\s+(?:this|that)\\s+(?:mean|matter|important|significant|relevant)\\b",
   "(?:इस|उस) (?:पैराग्रा|अनुच्छेद|वाक्य|पन्ने|पृष्ठ|शब्द|हिस्से|भाग)", "यहाँ|यहां",
 ].join("|"), "iu");
 /** "In the story" says where something is, not that the whole of it is asked about. */
 const WITHIN = /\b(?:in|from|within)\s+(?:the|this|that)\s+(?:text|story)\b/gi;
 
+/** "Section by section" says how to go through it, not which section. */
+const EACH = /\b(paragraph|sentence|section|page|line|part|chapter)\s+by\s+\1\b/gi;
+
 /** Does the question name the whole text and nothing in particular in it? */
 export function asksForAll(text: string, lang?: string): boolean {
-  if (!aboutAll(text, lang) || POINTS.test(text)) return false;
-  const said = text.replace(WITHIN, " ");
+  const asked = text.replace(EACH, " ");
+  if (!aboutAll(text, lang) || POINTS.test(asked)) return false;
+  const said = asked.replace(WITHIN, " ");
   return words(said, lang).some(([a, b]) => THE_WHOLE.has(fold(bare(said.slice(a, b)))));
 }
 

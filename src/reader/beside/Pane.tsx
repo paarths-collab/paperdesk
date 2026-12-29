@@ -17,6 +17,7 @@ import { quoteCards } from "../../ui/quoteCard";
 import { usePictures } from "../assets";
 import { directed } from "../direction";
 import { dropHighlight, saveHighlight } from "../highlightSaves";
+import { GONE } from "../../lib/gone";
 import { short, type KitApi } from "../kit";
 import { Icon } from "../shared";
 import { closeBeside, hrefBeside, openBeside, targetOfLink, type Target } from "./open";
@@ -334,7 +335,7 @@ function ItemSide({ item, main, engine, target, together: joined, spot }: ItemPr
   };
   const remove = (h: Highlight) => {
     setOpen("");
-    void dropHighlight(h.id).then(() => say("Highlight removed", { label: "Undo", run: () => { void saveHighlight({ ...h, updatedAt: Date.now() }).catch(() => {}); } }));
+    void dropHighlight(h.id).then(() => say("Highlight removed", { label: "Undo", run: () => { void saveHighlight({ ...h, updatedAt: Date.now() }).catch((e) => engine?.toast(e instanceof Error && e.message === GONE ? `${GONE}.` : "This highlight couldn’t be saved.", true)); } }));
   };
   const copy = () => {
     const h = chosen, at = picked;

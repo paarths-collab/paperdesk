@@ -25,7 +25,8 @@ export const SETTLED = 30;
 const AWAY = 0.75, BACK = 0.35;
 
 export function trip(t: Trip, e: TripEvent): Trip {
-  if (e.type === "left") return { places: [...t.places, e.from], away: false, read: 0 };
+  // (The same place twice in a row is one place.)
+  if (e.type === "left") return t.places[t.places.length - 1] === e.from ? t : { places: [...t.places, e.from], away: false, read: 0 };
   if (e.type === "dismissed") return HOME;
   if (!t.places.length) return t;
   const before: Trip = { places: t.places.slice(0, -1), away: false, read: 0 };

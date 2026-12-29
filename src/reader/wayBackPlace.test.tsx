@@ -12,7 +12,8 @@ import { chapters, layOut } from "./nav/test-page";
 import { installDomStubs, installHighlightAPI, settle } from "./test-env";
 
 // The real engine, given a shape as soon as it is made (jsdom has no layout) and then put at the saved place.
-const shaped = vi.hoisted(() => ({ api: null as KitApi | null, page: null as ReturnType<typeof import("./nav/test-page").layOut> | null }));
+// (`above`: how far above the saved place the page first stands, as a turned page that holds it mid-way does.)
+const shaped = vi.hoisted(() => ({ above: 0, api: null as KitApi | null, page: null as ReturnType<typeof import("./nav/test-page").layOut> | null }));
 vi.mock("./kit", async (original) => {
   const kit = await original<typeof import("./kit")>();
   return {
@@ -21,7 +22,10 @@ vi.mock("./kit", async (original) => {
       const api = kit.create(o);
       shaped.api = api;
       shaped.page = layOut(api);
+      // (A page has a height: the screen asks whether the held place is in sight.)
+      Object.defineProperty(api.root, "clientHeight", { configurable: true, get: () => 1000 });
       if (o.position) api.restore(o.position);
+      if (shaped.above) shaped.page.scroll(shaped.page.y - shaped.above);
       return api;
     },
   };
@@ -47,16 +51,19 @@ const html = chapters(6);
 const plain = new DOMParser().parseFromString(html, "text/html").body.textContent!;
 const chapter = (n: number) => plain.indexOf(`Chapter ${n}`);
 
-async function open(savedAt: number, target: number) {
+async function open(savedAt: number, target: number, far = true) {
   await setPosition({ docId: "d1", offset: savedAt, snippet: plain.slice(savedAt, savedAt + 40), progress: 0.2, updatedAt: Date.now() });
   await putHighlight({ id: "w1", docId: "d1", color: "yellow", note: "", start: target, end: target + 14, text: plain.slice(target, target + 14), prefix: plain.slice(target - 32, target), suffix: plain.slice(target + 14, target + 46), section: "", created: 1, updatedAt: 1, deleted: false });
   history.replaceState(null, "", "#/read/d1?h=w1");
   await act(async () => { root.render(<ReaderScreen docId="d1" />); });
-  for (let i = 0; i < 40 && !pill(); i++) await wait(100);
-  expect(pill()).not.toBeNull();
+  for (let i = 0; i < 40 && !(far ? pill() : shaped.page!.y && !location.hash.includes("?")); i++) await wait(100);
+  if (far) expect(pill()).not.toBeNull();
+  else { await wait(500); expect(pill()).toBeNull(); }
 }
+const backUp = () => press([...document.querySelectorAll(".nv-back button")].find((b) => b.textContent!.includes("Back to where you were")));
 
 beforeEach(async () => {
+  shaped.above = 0;
   vi.useFakeTimers({ shouldAdvanceTime: true, advanceTimeDelta: 20, toFake: ["setTimeout", "clearTimeout", "setInterval", "clearInterval", "Date"] });
   installDomStubs();
   installHighlightAPI();
@@ -128,5 +135,37 @@ describe("reading on after a jump", () => {
     await wait(500);
     expect(pill()).toBeNull();
     expect(Math.abs((await saved()) - was)).toBeLessThan(200);
+  });
+
+  it.each([["before", -200], ["after", 200]])("a word close %s the place needs no way back, and reading further back is saved", async (_side, by) => {
+    const was = chapter(4) + 1300;
+    await open(was, was + by, false);
+    await scroll(shaped.page!.y - 2500);
+    expect(pill()).toBeNull();
+    expect(await saved()).toBeLessThan(was - 1800);
+  });
+
+  it("after going back, a little up keeps the place; further back is saved", async () => {
+    const was = chapter(3) + 300;
+    shaped.above = 300;
+    await open(was, chapter(5) + 400);
+    await backUp();
+    expect(pill()).toBeNull();
+    // Back on a page that begins above the place: it is in sight there, and still the saved one.
+    expect(await saved()).toBe(was);
+    await scroll(shaped.page!.y - 2000);
+    expect(await saved()).toBeLessThan(was - 1800);
+  });
+
+  it("the same link again after scrolling back by hand offers the way back again", async () => {
+    const was = chapter(2) + 300;
+    await open(was, chapter(5) + 400);
+    // (To the very line it was left from: the title is 200 high, and the line lies 72 down.)
+    await scroll(200 + was - 72);
+    expect(pill()).toBeNull();
+    await act(async () => { location.hash = "#/read/d1?h=w1"; window.dispatchEvent(new Event("hashchange")); });
+    for (let i = 0; i < 40 && !pill(); i++) await wait(100);
+    expect(pill()).not.toBeNull();
+    expect(Math.abs((await saved()) - was)).toBeLessThan(10);
   });
 });

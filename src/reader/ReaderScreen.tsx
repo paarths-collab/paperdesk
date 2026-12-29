@@ -25,6 +25,7 @@ import type { Visit } from "../lib/presets";
 import { deviceWidth, layoutsOf, sizeFor } from "./layouts";
 import { usePictures } from "./assets";
 import { dropHighlight, saveHighlight } from "./highlightSaves";
+import { GONE } from "../lib/gone";
 import { looseDoc } from "../lib/feeds/loose";
 import { useLooseItem } from "./loose";
 import { errorCode } from "../ui/errors";
@@ -121,7 +122,8 @@ export function ReaderScreen({ docId }: { docId: string }) {
   const visitNow = useRef<Visit | null>(null);
   const setVisit = (v: Visit | null) => { visitNow.current = v; showVisit(v); };
   // Where you had read to before going to a highlight or a saved word. Until you reach it again, or say that you
-  // stay where you are, the saved place stays there.
+  // stay where you are, the saved place stays there: but only while the way back, or that place itself, is in front
+  // of you (see onPosition).
   const readTo = useRef<number | null>(null);
   useEffect(() => {
     const onHash = () => {
@@ -244,7 +246,12 @@ export function ReaderScreen({ docId }: { docId: string }) {
   const warn = (e: unknown) => {
     const msg = e instanceof Error && e.message ? e.message : "Couldn't save on this device.";
     console.error("Paperdesk: save failed", e);
-    apiRef.current?.toast(msg.startsWith("Couldn") ? msg : `Couldn't save: ${msg}`, true);
+    apiRef.current?.toast(msg === GONE ? `${GONE}.` : msg.startsWith("Couldn") ? msg : `Couldn't save: ${msg}`, true);
+  };
+  // A highlight or a word that was deleted for good elsewhere, and put back here (Undo): it leaves the page again.
+  const refused = (id: string) => (e: unknown) => {
+    if (e instanceof Error && e.message === GONE) apiRef.current?.forget(id);
+    warn(e);
   };
 
   // A finished lookup stays until its word is in `words`, so nothing is saved twice. One saved before this
@@ -336,14 +343,14 @@ export function ReaderScreen({ docId }: { docId: string }) {
       const h = { ...op.highlight, docId };
       if (op.type === "remove") dropHighlight(h.id).catch(warn);
       else (loose.on ? loose.keep().then(() => saveHighlight(h)) : saveHighlight(h)).catch((e) => {
-        if (errorCode(e) !== "quota") warn(e);
+        if (errorCode(e) !== "quota") refused(h.id)(e);
         else apiRef.current?.toast("This highlight isn’t saved yet: the storage is full. Paperdesk keeps trying while it is open.", true);
       });
     },
     words,
     onWordsChange: ({ type, highlight }) => {
       if (type === "remove") forgetLookup(highlight.id);
-      (type === "remove" ? removeHighlight(highlight.id) : putHighlight(highlight)).catch(warn);
+      (type === "remove" ? removeHighlight(highlight.id) : putHighlight(highlight)).catch(refused(highlight.id));
     },
     onMeaning,
     onPosition: (p: SavedSpot & { progress: number }) => {
@@ -352,7 +359,9 @@ export function ReaderScreen({ docId }: { docId: string }) {
       const aside = elsewhere.unanswered.current;
       if (aside && readFurther({ ...pos, by: deviceName() }, { ...aside, docId })) pos.other = { offset: aside.offset, snippet: aside.snippet, progress: aside.progress, by: aside.by, updatedAt: aside.updatedAt };
       positionRef.current = pos; // always, so a rebuilt view comes back to this spot
-      if (readTo.current != null && pos.offset < readTo.current) return;
+      // The place is never held with nothing on screen to say so: once the button has gone (used, or never there
+      // after a short jump) and the held words are out of sight, where they are reading is their place.
+      if (readTo.current != null && pos.offset < readTo.current && (document.querySelector(".nv-back") || !outOfSight(apiRef.current, readTo.current))) return;
       readTo.current = null;
       setPosition(pos).then(() => loose.moved(pos.offset)).catch(warn);
     },
@@ -399,6 +408,9 @@ function onScreen(api: KitApi, offset: number): boolean {
   const y = api.root.clientHeight ? api.yOf(offset) : null;
   return y !== null && y >= window.scrollY && y < window.scrollY + window.innerHeight;
 }
+
+/** Can it be told that this place is not in the window? (Not before the page has a shape.) */
+const outOfSight = (api: KitApi | null, offset: number): boolean => !!api && api.root.clientHeight > 0 && !onScreen(api, offset);
 
 /** After this long, or once the page was touched, a place from another device is offered instead of gone to. */
 const FRESH_MS = 8000;

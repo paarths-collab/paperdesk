@@ -102,7 +102,16 @@ export function useEffects(open: OpenMade): void {
     if (offered.current === h.id) r.withdraw(OFFER);
     const next = (job: () => Promise<void>) => { work.current = work.current.then(job).catch(() => {}); };
     if (type === "remove" || !api) { gone.current.add(h.id); next(async () => { await take(h); }); return; }
-    if (by !== "you" || (type === "add" && gone.current.has(h.id))) { next(async () => { if (type === "update") await take(h); await giveBack(h, does); }); return; }
+    if (by !== "you" || (type === "add" && gone.current.has(h.id))) {
+      // Asked at once, while the save is under way: a highlight that is refused gets nothing back.
+      const stored = highlightStored(h.id);
+      next(async () => {
+        if (type === "update") await take(h);
+        if (await stored) await giveBack(h, does);
+        else whenStored(h.id, () => next(() => giveBack(h, does)));
+      });
+      return;
+    }
 
     const p = passageOf(api, h), makes = rowIds(h, does).length > 0;
     // Said at once: what a button says after highlighting ("Added to your notepad") may take its place.
