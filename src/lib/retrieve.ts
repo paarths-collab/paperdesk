@@ -37,7 +37,7 @@ function beginning(said: string, key: string): string {
 /** Words of questions about the whole, which say nothing about where to look: "What is this about?", "Summarise the chapter so far". */
 const ABOUT_ALL = new Set(("summarise summarize summarised summarized summarising summarizing summary summaries sum overview gist recap main point points idea ideas key important importance message moral takeaway takeaways lesson lessons " +
   "topic topics theme themes subject content contents chapter chapters section sections book article text story paper essay page pages author writer far happened happens happen happening explain explained describe described " +
-  "remember learn learned learnt understand mean means meaning please brief briefly short simple simply plain word words sentence sentences paragraph paragraphs " +
+  "remember learn learned learnt understand mean means meaning please whole entire brief briefly short simple simply plain word words sentence sentences paragraph paragraphs " +
   "सारांश संक्षेप सार मुख्य विचार बात बातें अध्याय किताब लेख कहानी बताओ बताइए बताएं समझाओ समझाइए समझाएं हुआ").split(" ").map(fold));
 const general = (w: string) => ABOUT_ALL.has(fold(w));
 
@@ -77,9 +77,22 @@ export function aboutAll(text: string, lang?: string): boolean {
 const THE_WHOLE = new Set(("summarise summarize summarised summarized summarising summarizing summary summaries sum overview gist recap main points ideas theme themes takeaway takeaways message moral topics lessons " +
   "book article text story paper essay chapters sections सारांश संक्षेप सार मुख्य किताब लेख कहानी").split(" ").map(fold));
 
+/** A question that points at something: "this paragraph", "the last sentence", "here", "summarise this". */
+const POINTS = new RegExp([
+  "\\b(?:this|that|these|those)\\s+(?:[\\p{L}-]+\\s+)?(?:paragraph|sentence|passage|page|word|section|line|part|bit)s?\\b",
+  "\\bthe\\s+(?:(?:last|next|previous|first|second|above)\\s+)?(?:paragraph|sentence|passage|page|word|section|line|part|bit)\\b",
+  "\\bhere\\b",
+  "\\b(?:summari[sz]e|sum up|recap)\\s+(?:this|that|it)\\b(?!\\s+(?:(?!for\\b|in\\b)[\\p{L}-]+\\s+)?(?:all|whole|book|article|text|story|essay|paper|chapter)\\b)",
+  "(?:इस|उस) (?:पैराग्रा|अनुच्छेद|वाक्य|पन्ने|पृष्ठ|शब्द|हिस्से|भाग)", "यहाँ|यहां",
+].join("|"), "iu");
+/** "In the story" says where something is, not that the whole of it is asked about. */
+const WITHIN = /\b(?:in|from|within)\s+(?:the|this|that)\s+(?:text|story)\b/gi;
+
 /** Does the question name the whole text and nothing in particular in it? */
 export function asksForAll(text: string, lang?: string): boolean {
-  return aboutAll(text, lang) && words(text, lang).some(([a, b]) => THE_WHOLE.has(fold(bare(text.slice(a, b)))));
+  if (!aboutAll(text, lang) || POINTS.test(text)) return false;
+  const said = text.replace(WITHIN, " ");
+  return words(said, lang).some(([a, b]) => THE_WHOLE.has(fold(bare(said.slice(a, b)))));
 }
 
 // ── The passages of a text ──

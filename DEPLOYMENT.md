@@ -192,6 +192,8 @@ Deploy the backend first (see above), then update each device.
 
 An older copy of the app may not know about meanings and can drop them on its own device. The updated app fetches them again when it syncs. If an older copy edits a saved word itself, that meaning can be lost for good.
 
+After the update, a note called “Recovered: …” may appear in Notes holding a remark you had already deleted for good. The older version did not record which of two clashing versions had lost, so the app keeps them all rather than risk losing words that only one device had. If you don’t want it, delete the note for good.
+
 ### What gets shared
 
 Paperdesk sends articles and the text of books and documents, folders, standalone notes, article notepads, highlights, saved words with their meanings, flashcards, actions and habits, reading sessions, bookmarks, presets, kept answers, reading positions, the hearts on Home and Trash. Of the settings it shares what is yours rather than the device’s: what the colours mean, the daily goal, the learning plan, the setup answers and what AI may see. The other settings, original EPUB and PDF files, copies of pictures, recordings, transcript recovery copies, local version history and snapshots stay local. (On a second device, pictures from a book come back once you add the same file there.) Edits queue while offline and resume on reconnect or next launch. Keep the app open until the last sync time updates before relying on a change elsewhere.

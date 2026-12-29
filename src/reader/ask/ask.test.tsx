@@ -213,6 +213,28 @@ describe("privacy", () => {
     if (share === "part") expect(sent()).not.toContain(FACTS[2][0]);
   });
 
+  it.each([
+    ["a little further on", 2_000, true], ["past what is sent after it", 3_200, false],
+    ["a little back", -3_000, true], ["back past what is sent before it", -4_500, false],
+  ])("with the part around, an earlier passage goes on only while they read inside its part: %s", async (_where, away, kept) => {
+    // Every sentence its own, so a part can be told from any other.
+    const html = Array.from({ length: 90 }, (_, p) => `<p>${Array.from({ length: 5 }, (_, i) => `Entry ${p * 5 + i} records what the clerk saw that day.`).join(" ")}</p>`).join("");
+    await open({ share: "part", html });
+    const at = s!.api.text().indexOf("Entry 225 ");
+    await s!.close(); forgetAsk(`doc${nth}`);
+    await open({ share: "part", html, passage: { text: "Entry 225", start: at }, clears: true });
+    const place = vi.spyOn(s!.api, "openedAt").mockReturnValue(at);
+    await send("What does this mean?");
+    const first = material().at(-1)!.text;
+    expect(first).toContain("Entry 225 ");
+    place.mockReturnValue(at + away);
+    await send("Why?");
+    const reading = s!.api.text().slice(at + away).match(/Entry \d+ /)![0];
+    expect(material().at(-1)!.text).toContain(reading);
+    if (kept) expect(material().at(-1)!.text).toBe(first);
+    else expect(material().at(-1)!.text).not.toBe(first);
+  });
+
   it("with the part around, no passages from far away", async () => {
     await open({ share: "part", html: BOOK });
     await send("Where is the brass key hidden?");

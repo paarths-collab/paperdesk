@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { aboutAll, cut, look, PASSAGE, question, rank, retrieve, spread } from "./retrieve";
+import { aboutAll, asksForAll, cut, look, PASSAGE, question, rank, retrieve, spread } from "./retrieve";
 
 // A small library. Many of its texts use the same everyday words, as real ones do.
 const LIBRARY: Record<string, string> = {
@@ -106,6 +106,13 @@ describe("one long text", () => {
     const at = book.indexOf("Chapter 2"), [t] = await retrieve(book, "the ropes in the lost chart", { titles: [{ at: 0, text: "Storm" }, { at, text: "The lost chart" }, { at: book.indexOf("Chapter 3"), text: "The cook" }] });
     expect(t.start).toBeGreaterThanOrEqual(at);
     expect(t.start).toBeLessThan(book.indexOf("Chapter 3"));
+  });
+
+  it("tells a question about the whole from one that points at something in it", () => {
+    for (const q of ["Summarise this book", "Summarise this article", "Summarize the whole text", "Summarise this whole thing", "What are the main ideas of this book?", "What is this story about?",
+      "What are the themes in the text?", "Summarise it all", "Summarise this whole essay", "इस किताब का सारांश बताओ"]) expect(asksForAll(q), q).toBe(true);
+    for (const q of ["Summarise this paragraph", "Summarise this", "Summarise this for me", "Can you recap that?", "What is the main point here?", "What does this word mean in the text?",
+      "Why is that important in the story?", "Summarise the last page", "Main points of these two paragraphs?", "What is the message of the passage?", "Summarise this section", "इस पैराग्राफ़ का सारांश बताओ"]) expect(asksForAll(q), q).toBe(false);
   });
 
   it("knows a question about the whole, and answers it with pieces from everywhere", () => {

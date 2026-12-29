@@ -95,6 +95,8 @@ export interface Asked {
   /** The place being read, and where the words asked about start (places on the page). */
   at: number;
   passageAt?: number;
+  /** `passageAt` comes from an earlier question: it was not picked for this one. */
+  earlier?: boolean;
   /** Nothing from here on may go (a place on the page); undefined for anything. */
   upTo?: number;
   scope?: "section";
@@ -157,7 +159,11 @@ export async function materialFor(o: Asked): Promise<Material> {
   let places: Place[], digests: Digest[] = [], partial = false;
   const section = o.scope === "section" ? o.sections.filter((s) => s.start <= o.at).at(-1) : undefined;
   if (share === "part") {
-    const piece = pieceAround(lines.text.slice(0, end), Math.min(lines.line(o.passageAt ?? o.at), end), Math.min(PART_MAX, budget));
+    const around = (place: number) => pieceAround(lines.text.slice(0, end), Math.min(lines.line(place), end), Math.min(PART_MAX, budget));
+    let piece = around(o.passageAt ?? o.at);
+    // An earlier question's passage only goes on while they are reading inside what would be sent for it.
+    const here = Math.min(lines.line(o.at), end);
+    if (o.earlier && (here < piece.start || here > piece.end)) piece = around(o.at);
     places = cut(lines.text, PASSAGE, piece.start, piece.end);
   } else {
     const from = section ? lines.line(section.start) : 0, to = section ? Math.min(end, lines.line(section.end)) : end;

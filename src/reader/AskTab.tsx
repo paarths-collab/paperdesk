@@ -6,7 +6,7 @@
 import { useTyped } from "./typed";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Doc } from "../lib/types";
-import { articleContext, CHECKING, canSpoil, PART_MAX, sharedNote, WHOLE_MAX } from "../lib/aiContext";
+import { articleContext, CHECKING, canSpoil, sharedNote, WHOLE_MAX } from "../lib/aiContext";
 import { updateDoc } from "../lib/repo";
 import { askAi, AiError, copyForChatGpt, OFFLINE_MESSAGE, useAiSettings, useAiUsage, type AiContext, type AiErrorCode, type AiModel, type AiTask } from "../lib/ai";
 import { chooseOnlyRead, withinShare, type Part, type Passage, type Turn } from "../lib/chats";
@@ -91,13 +91,10 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
     return undefined;
   };
   /**
-   * That place, for a question typed about no passage of its own. None for one about the whole item. When only the
-   * part being read is sent, none either once that is somewhere else.
+   * That place, for a question typed about no passage of its own. None for one about the whole item. (When only the
+   * part being read is sent, ask/material.ts lets go of it once they are reading outside that part.)
    */
-  const stillAbout = (question: string) => {
-    const at = asksForAll(question, doc.lang) ? undefined : aboutAt();
-    return at !== undefined && help.share === "part" && Math.abs(lookingAt(r) - at) > PART_MAX ? undefined : at;
-  };
+  const stillAbout = (question: string) => (asksForAll(question, doc.lang) ? undefined : aboutAt());
   const saved = r.settings.questions ?? [];
   // A later page can spoil an earlier one in a book or a story; the person says whether to keep to what they've read.
   const story = doc.kind === "book" || doc.genre === "Fiction", onlyRead = story && (talk.onlyRead ?? canSpoil(doc));
@@ -176,7 +173,7 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
           const used = prompt.length + history.reduce((n, h) => n + h.text.length, 0) + context.reduce((n, c) => n + c.text.length, 0);
           const sent = await materialFor({
             api, lines: linesOf(api), share: help.share, title: doc.title, question: q, before: before.at(-1)?.question, lang: doc.lang, scope: opts.scope,
-            at: lookingAt(r), passageAt: nearAt, upTo, sections: api.sections(), digests: await listKept(doc.id, "digest").catch(() => []), budget: ROOM - used,
+            at: lookingAt(r), passageAt: nearAt, earlier: !quote, upTo, sections: api.sections(), digests: await listKept(doc.id, "digest").catch(() => []), budget: ROOM - used,
           });
           context.push(...sent.context);
           ({ parts, partial } = sent);
