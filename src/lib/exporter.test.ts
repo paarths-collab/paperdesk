@@ -2,7 +2,7 @@ import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach } from "vitest";
 import { db, setCurrentUser, type Revision } from "./db";
 import {
-  DEFAULT_SETTINGS, getDoc, getPosition, getSettings, listDocs, listHighlights, putHighlight, removeDoc, saveDoc, setPosition, setSettings, updateDoc, type NewDoc,
+  DEFAULT_SETTINGS, getDoc, getPosition, getSettings, listDocs, listHighlights, listWords, putHighlight, removeDoc, saveDoc, setPosition, setSettings, updateDoc, type NewDoc,
 } from "./repo";
 import { exportAll, exportNotesMarkdown, htmlToText, importAll, importPrototype, prototypeSettings } from "./exporter";
 
@@ -48,6 +48,18 @@ describe("backup", () => {
     expect(await getDoc(gone.id)).toBeUndefined();
     // Importing the same file again changes nothing.
     expect(await importAll(fileOf(json))).toEqual({ docs: 0, highlights: 0, notes: 0 });
+  });
+
+  it("carries saved words with their meaning into another library", async () => {
+    const a = await saveDoc(newDoc());
+    const lookup = { meaning: "Not loud.", sentence: "Small sounds matter." };
+    await putHighlight({ id: "w1", docId: a.id, color: "yellow", note: "", start: 0, end: 5, text: "Small", prefix: "", suffix: " sounds", lookup, created: 11, updatedAt: 0, deleted: false });
+    const before = await listWords(a.id);
+    const json = JSON.parse(await (await exportAll()).text());
+    setCurrentUser(`exp-words-${n++}`);
+    expect(await importAll(fileOf(json))).toEqual({ docs: 1, highlights: 1, notes: 0 });
+    expect(await listWords(a.id)).toEqual(before);
+    expect(before[0].lookup).toEqual(lookup);
   });
 
   it("imports backups from before the Paperdesk rename without changing their checksum", async () => {
@@ -96,6 +108,13 @@ describe("backup", () => {
     expect(md).toContain("**Note:** My thought");
     expect(md).toContain("*Part I*");
     expect(md.indexOf("first line")).toBeLessThan(md.indexOf("second passage"));
+    expect(md).not.toContain("**Meaning:**");
+  });
+
+  it("writes a saved word with its meaning", async () => {
+    const a = await saveDoc(newDoc());
+    await putHighlight({ id: "w1", docId: a.id, color: "yellow", note: "", start: 0, end: 5, text: "Small", prefix: "", suffix: "", lookup: { meaning: "Not loud.", sentence: "Small sounds matter." }, created: 1, updatedAt: 0, deleted: false });
+    expect(await (await exportNotesMarkdown()).text()).toContain("> Small\n\n**Meaning:** Not loud.\n");
   });
 });
 

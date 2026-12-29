@@ -43,6 +43,7 @@ Notes need no article, account, network, API key or cloud database. Earlier note
 
 - Import an article link, paste captured page content, or upload a PDF.
 - Highlight passages, add article notes, and resume your reading position.
+- Select text to see **Meaning**, **Highlight**, **Note** and **More**. Highlight colours, Ask AI, sending to a note, web search, Listen and Copy are under **More**.
 - Each item has its own page (**Details** in the library) with its facts, highlights and notepad. Its **Edit** tab changes the title, author, cover, genre, folder, tags and summary.
 - Tap the microphone in a new note, a note editor or an AI question. The glyphs react to your voice. Stopping sends the saved recording for transcription. You can edit a dictated question before sending it. The plus button uploads audio.
 - On **Home**, tap the orange sparkle button beside Search or above the phone navigation to open **Paperdesk AI**. Choose a saved article or note to include its text with your question. Follow-ups include recent messages. Minimize and reopen the card to continue chatting. Chats are cleared when you leave Home or reload. Use **Save as note** to keep a reply.
@@ -50,6 +51,12 @@ Notes need no article, account, network, API key or cloud database. Earlier note
 - Recordings stop at two minutes or 1 MB, and uploaded audio must be two minutes or shorter. Audio and transcript copies remain in Recovery on this device for retry/download.
 - Only audio you submit for transcription and content you send to AI go to OpenAI; saving ordinary notes does not send them to OpenAI.
 - Cached articles and notes work offline. OpenAI and new article downloads need the server and internet.
+
+### Meaning and My Words
+
+Select a word or phrase you don't understand and tap **Meaning**. A small card explains it in simple English, right beside the text. The word is saved for you with a light underline, so tapping it later shows the same meaning without asking AI again. Every saved word is listed in **Notes → My Words** with its meaning, the sentence it came from and the book. Tap one to go back to that spot. Until you read past the place you had reached, Paperdesk keeps that later place.
+
+Meaning needs AI switched on, an OpenAI key and a connection. It sends the words, their sentence, part of the paragraph and the title, never the whole book. Each new lookup counts towards the Quick daily limit. AI can be wrong, so check a meaning that seems odd. Saved words sync, export and restore with your library.
 
 ## Protect your library
 

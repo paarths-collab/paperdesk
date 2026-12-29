@@ -73,6 +73,7 @@ export async function exportNotesMarkdown(): Promise<Blob> {
     for (const h of hs.sort((a, b) => a.start - b.start)) {
       if (h.section) out.push(`*${h.section}*`, "");
       out.push(quoteLines(h.text || ""), "");
+      if (h.lookup?.meaning.trim()) out.push(`**Meaning:** ${h.lookup.meaning.trim()}`, "");
       if (h.note.trim()) out.push(`**Note:** ${h.note.trim()}`, "");
     }
   }

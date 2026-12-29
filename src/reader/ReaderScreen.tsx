@@ -2,11 +2,12 @@
 // progress and "finished" through the repo. Changes from other tabs and devices arrive through useLive.
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Doc, Highlight, Layouts, Position, Settings } from "../lib/types";
-import { getDoc, getPosition, getSettings, listHighlights, putHighlight, quotedHighlightIds, removeHighlight, setPosition, setSettings, updateDoc } from "../lib/repo";
+import { getDoc, getPosition, getSettings, listHighlights, listWords, putHighlight, quotedHighlightIds, removeHighlight, setPosition, setSettings, updateDoc } from "../lib/repo";
 import { useLive } from "../lib/useLive";
 import { sanitizeArticle } from "../lib/extract/index";
 import { applyAppearance, mirrorAppearance, pickLook } from "./appearance";
-import { esc, type HighlightOp, type KitApi, type SavedSpot } from "./kit";
+import { esc, type HighlightOp, type KitApi, type MeaningAnswer, type MeaningAsk, type SavedSpot } from "./kit";
+import { explainMeaning } from "./meaning";
 import { PocketView } from "./PocketView";
 import { StudioView } from "./StudioView";
 import type { ViewProps } from "./shared";
@@ -18,6 +19,11 @@ export const STABLE_MS = 1000;
 /** How long "Reset" can be undone. */
 export const UNDO_MS = 10_000;
 const NO_QUOTES = new Set<string>();
+
+/** Meanings being looked up, by item and place in the text. Kept outside the screen, so asking again joins
+ *  the same lookup even after the view was rebuilt or the book was closed and opened again. */
+const lookups = new Map<string, { id: string; docId: string; saved: boolean; answer: Promise<MeaningAnswer> }>();
+const forgetLookup = (id: string) => { for (const [k, l] of lookups) if (l.id === id) lookups.delete(k); };
 
 /** The window size, updated only once it has stayed the same for STABLE_MS. */
 function useStableViewport() {
@@ -35,7 +41,7 @@ function useStableViewport() {
   return vp;
 }
 
-/** The highlight asked for in #/read/<id>?h=<highlightId>. */
+/** The highlight or saved word asked for in #/read/<id>?h=<its id>. */
 function hashHighlight(): string | null {
   const h = location.hash, q = h.indexOf("?");
   return q >= 0 ? new URLSearchParams(h.slice(q + 1)).get("h") : null;
@@ -60,6 +66,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 export function ReaderScreen({ docId }: { docId: string }) {
   const doc = useLive<Doc | "missing" | null>(async () => (await getDoc(docId)) ?? "missing", [docId], null);
   const highlights = useLive<Highlight[] | null>(() => listHighlights(docId), [docId], null);
+  const words = useLive<Highlight[] | null>(() => listWords(docId), [docId], null);
   const liveSettings = useLive<Settings | null>(() => getSettings(), [], null);
   const [position, setPos] = useState<Position | null | undefined>(undefined);
   const positionRef = useRef<Position | null>(null);
@@ -70,9 +77,13 @@ export function ReaderScreen({ docId }: { docId: string }) {
   const [goalHere, setGoalHere] = useState<string | null>(null);
   const quoted = useLive<Set<string>>(() => quotedHighlightIds(), [], NO_QUOTES);
   const [undo, setUndo] = useState<{ prev: Layouts; label: string; n: number } | null>(null);
-  // #/read/<id>?h=<highlight>: jump there (on opening, and when a ↗ link to this article is followed).
+  // #/read/<id>?h=<highlight or word>: jump there (on opening, and when a ↗ link to this article is followed).
   const firstJump = useRef(hashHighlight());
   const [jump, setJump] = useState<{ id: string; n: number } | null>(() => (firstJump.current ? { id: firstJump.current, n: 1 } : null));
+  // The last jump that has run: a rebuilt view (a rotated tablet, say) doesn't get it again.
+  const jumped = useRef(0);
+  // Where you had read to before jumping. Until you reach it again, the saved place stays there.
+  const readTo = useRef<number | null>(null);
   useEffect(() => {
     const onHash = () => {
       const id = hashHighlight();
@@ -108,7 +119,12 @@ export function ReaderScreen({ docId }: { docId: string }) {
     setPos(undefined);
     getPosition(docId).then(
       // Opening at a highlight (?h=) goes there instead of where you stopped.
-      (p) => { if (!live) return; positionRef.current = firstJump.current ? null : p ?? null; setPos(p ?? null); },
+      (p) => {
+        if (!live) return;
+        positionRef.current = firstJump.current ? null : p ?? null;
+        readTo.current = firstJump.current ? p?.offset ?? null : null;
+        setPos(p ?? null);
+      },
       () => { if (live) setPos(null); },
     );
     return () => { live = false; };
@@ -178,8 +194,38 @@ export function ReaderScreen({ docId }: { docId: string }) {
     apiRef.current?.toast(msg.startsWith("Couldn") ? msg : `Couldn't save: ${msg}`, true);
   };
 
+  // A finished lookup stays until its word is in `words`, so nothing is saved twice. One saved before this
+  // screen opened isn't needed: `words` is read after it, and the word may have been removed since.
+  useEffect(() => { for (const l of [...lookups.values()]) if (l.docId === docId && l.saved) forgetLookup(l.id); }, [docId]);
+  useEffect(() => { words?.forEach((w) => forgetLookup(w.id)); }, [words]);
+  const onMeaning = ({ anchor, sentence, paragraph }: MeaningAsk): Promise<MeaningAnswer> => {
+    const key = `${docId}:${anchor.start}:${anchor.end}`;
+    const running = lookups.get(key);
+    if (running) return running.answer;
+    const id = crypto.randomUUID();
+    const find = async (): Promise<MeaningAnswer> => {
+      const found = await explainMeaning({ text: anchor.text.replace(/\s+/g, " "), sentence, paragraph, title: loaded?.title ?? "" });
+      if (!found.ok) return found;
+      const now = Date.now();
+      const word: Highlight = { ...anchor, id, docId, color: "yellow", note: "", created: now, updatedAt: now, deleted: false, lookup: { meaning: found.meaning, sentence } };
+      try {
+        // Another tab or device may have saved these words meanwhile: keep that one.
+        const there = (await listWords(docId)).find((w) => w.start === anchor.start && w.end === anchor.end);
+        if (there?.lookup) return { ok: true, meaning: there.lookup.meaning, word: there };
+        await putHighlight(word);
+      } catch (e) { warn(e); return { ...found, word: null }; }
+      return { ...found, word };
+    };
+    const lookup = { id, docId, saved: false, answer: find().then((a) => {
+      if (a.ok && a.word?.id === id) lookup.saved = true; else forgetLookup(id);
+      return a;
+    }) };
+    lookups.set(key, lookup);
+    return lookup.answer;
+  };
+
   if (doc === "missing") return <Missing />;
-  if (!loaded || !highlights || !settings || position === undefined || !look) {
+  if (!loaded || !highlights || !words || !settings || position === undefined || !look) {
     return <div className="rd rd-loading" aria-busy="true"><p>Opening…</p></div>;
   }
 
@@ -196,7 +242,12 @@ export function ReaderScreen({ docId }: { docId: string }) {
     viewport,
     layouts,
     quoted,
-    jump,
+    jump: jump && jump.n > jumped.current ? jump : null,
+    onJumped: (n, found) => {
+      jumped.current = n;
+      // A second jump keeps the first one's place: the current spot is only where that jump went.
+      if (found) readTo.current ??= positionRef.current?.offset ?? null;
+    },
     onLayouts: (next, label) => {
       if (label) setUndo((u) => ({ prev: layouts, label, n: (u?.n ?? 0) + 1 }));
       saveSettings({ layouts: next });
@@ -213,9 +264,17 @@ export function ReaderScreen({ docId }: { docId: string }) {
       const h = { ...op.highlight, docId };
       (op.type === "remove" ? removeHighlight(h.id) : putHighlight(h)).catch(warn);
     },
+    words,
+    onWordsChange: ({ type, highlight }) => {
+      if (type === "remove") forgetLookup(highlight.id);
+      (type === "remove" ? removeHighlight(highlight.id) : putHighlight(highlight)).catch(warn);
+    },
+    onMeaning,
     onPosition: (p: SavedSpot & { progress: number }) => {
       const pos: Position = { docId, offset: p.offset, snippet: p.snippet, updatedAt: Date.now() };
-      positionRef.current = pos;
+      positionRef.current = pos; // always, so a rebuilt view comes back to this spot
+      if (readTo.current != null && pos.offset < readTo.current) return;
+      readTo.current = null;
       setPosition(pos).catch(warn);
       const last = lastProgress.current;
       if (last == null || Math.abs(p.progress - last) >= 0.01 || (p.progress >= 0.98 && last < 0.98)) {

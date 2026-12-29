@@ -2,7 +2,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { Doc, Highlight, Layouts, Position, ScreenLayout, ScreenSize, Settings } from "../lib/types";
 import { defaultLayouts } from "./layouts";
-import { create, ICONS, FILLED_ICONS, type KitApi, type CreateOptions, type HighlightOp, type SavedSpot } from "./kit";
+import { create, ICONS, FILLED_ICONS, type KitApi, type CreateOptions, type HighlightOp, type MeaningAnswer, type MeaningAsk, type SavedSpot } from "./kit";
 
 export function Icon({ name, className = "" }: { name: string; className?: string }) {
   const filled = FILLED_ICONS.has(name);
@@ -31,6 +31,11 @@ export interface ViewProps {
   settings: Settings;
   onSettings(patch: Partial<Settings>): void;
   onHighlightsChange(list: Highlight[], op: HighlightOp): void;
+  /** The words saved in this item, with their meanings. */
+  words?: Highlight[];
+  onWordsChange?(op: HighlightOp): void;
+  /** Explains the selected words and saves them. Without it there's no Meaning button. */
+  onMeaning?(s: MeaningAsk): Promise<MeaningAnswer>;
   onPosition(p: SavedSpot & { progress: number }): void;
   onDone(done: boolean): void;
   onGoal(goal: string): void;
@@ -47,8 +52,10 @@ export interface ViewProps {
   onLayouts?(next: Layouts, undo?: string): void;
   /** Highlight ids quoted in notes ("In notes" marker). */
   quoted?: Set<string>;
-  /** #/read/<id>?h=<highlight>: scroll to that highlight and flash it (n changes for each request). */
+  /** #/read/<id>?h=<id>: scroll to that highlight or saved word and flash it (n changes for each request). */
   jump?: { id: string; n: number } | null;
+  /** That jump has run, so it isn't asked for again. `found` is false when its place isn't in the text. */
+  onJumped?(n: number, found: boolean): void;
 }
 
 /** The layout for this view's screen size, with defaults when none were passed (tests). */
@@ -67,7 +74,7 @@ export const docDate = (doc: Doc) => {
 /** The reading goal isn't in the shared Doc type yet (see the report): read it if it's there. */
 export const docGoal = (doc: Doc) => String((doc as Doc & { goal?: unknown }).goal || "");
 
-type Handlers = Omit<CreateOptions, "root" | "highlights" | "position" | "settings" | "docId" | "article">;
+type Handlers = Omit<CreateOptions, "root" | "highlights" | "words" | "onWordsChange" | "onMeaning" | "position" | "settings" | "docId" | "article">;
 
 /**
  * Creates the engine on the article element once its HTML is in, and destroys it on unmount (or when
@@ -92,6 +99,10 @@ export function useEngine(rootRef: RefObject<HTMLElement | null>, props: ViewPro
       position: p.position,
       settings: p.settings,
       onHighlightsChange: (list, op) => latest.current.props.onHighlightsChange(list, op),
+      words: p.words,
+      onWordsChange: (op) => latest.current.props.onWordsChange?.(op),
+      // Its answer is waited for, so it can't go through call().
+      onMeaning: p.onMeaning ? (s) => latest.current.props.onMeaning!(s) : undefined,
       onPosition: (pos) => latest.current.props.onPosition(pos),
       onChange: call("onChange"),
       onProgress: call("onProgress"),
@@ -111,6 +122,7 @@ export function useEngine(rootRef: RefObject<HTMLElement | null>, props: ViewPro
   }, [rootRef, props.html, props.doc.id]);
   useEffect(() => { latest.current.props.onReady?.(api); }, [api]);
   useEffect(() => { api?.setHighlights(props.highlights); }, [api, props.highlights]);
+  useEffect(() => { api?.setWords(props.words ?? []); }, [api, props.words]);
   useEffect(() => { api?.setSettings(props.settings); }, [api, props.settings]);
   return api;
 }

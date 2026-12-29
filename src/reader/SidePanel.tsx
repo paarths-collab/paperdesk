@@ -138,7 +138,7 @@ function HighlightsList({ api, highlights, quoted, onJump, meta, toast, toNotepa
     return (
       <>
         <p className="rp-label">Highlights</p>
-        <p className="rp-empty">Highlights and notes you make show up here, in reading order. Select text and pick a colour, or press H.</p>
+        <p className="rp-empty">Highlights and notes you make show up here, in reading order. Select text and tap Highlight, or press H.</p>
       </>
     );
   const copy = () => {
@@ -215,7 +215,7 @@ function Charts({ charts, onJump }: { charts: ChartItem[]; onJump(): void }) {
     return (
       <>
         <p className="rp-label">Charts</p>
-        <p className="rp-empty">Select numbers in a table and choose the chart button to draw it here.</p>
+        <p className="rp-empty">Select numbers in a table, tap More, then Chart to draw it here.</p>
       </>
     );
   return (

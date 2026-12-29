@@ -12,6 +12,8 @@ The canonical IndexedDB remains `reader-local`; existing on-device data is not c
 
 Standalone notes have an empty `docId`; article notepads reference an article. The rich editor autosaves locally and keeps recovery versions. A stale editor save creates a recovered note instead of overwriting newer content. `#/notes?new=1` creates an unsaved personal draft; typing persists it. Empty drafts are not added to the library.
 
+A saved word is a highlight row with an optional `lookup: { meaning, sentence }`; `note` remains the reader's own text. `listHighlights`, `allHighlights` and library search leave words out; `listWords` and `allWords` return only words. Backup, import, sync, Trash and recovery treat them as highlights. Versions of the app from before this field drop it when they sync. The sync cursor therefore carries a `format` number that those versions do not write: when it is missing, the next sync reads the library again from the start and puts missing meanings back, without changing anything else in a row or replacing unsent edits. A meaning is lost for good only if an old version edits the word and uploads it.
+
 Trash preserves content. Backup import validates input and creates a safety snapshot before changes. Local recovery retains up to 25 versions per item and five snapshots within size limits. JSON exports include Trash and revisions, with checksums for corruption detection rather than encryption/authentication. Raw dictation audio is not included in exports.
 
 ## Server routes

@@ -7,10 +7,11 @@ import type { Doc } from "../lib/types";
 import { askAi, AiError, copyForChatGpt, engineName, useAiSettings, useAiUsage, type AiErrorCode, type AiModel, type AiResult, type AiTask } from "../lib/ai";
 import { Answer } from "../ui/Answer";
 import { ChatInput, useChatOptions, type ChatOptions } from "../ui/ChatInput";
+import { askContext, type AskPassage } from "./askContext";
 import { short } from "./kit";
 import { Icon } from "./shared";
 
-export interface Passage { text: string; section?: string }
+export type Passage = AskPassage;
 /** A question sent from elsewhere (goal card, highlight popover): asked as soon as it arrives. */
 export interface AskRequest { n: number; prompt: string; task: AiTask; passage?: Passage | null }
 
@@ -19,6 +20,8 @@ interface Turn {
   question: string;
   task: AiTask;
   passage?: Passage | null;
+  /** The passage the conversation is about: this turn's own, or the one a follow-up carries on from. */
+  near?: Passage | null;
   options: ChatOptions;
   web: boolean;
   engine?: "openai";
@@ -28,9 +31,8 @@ interface Turn {
   error?: { code: AiErrorCode; message: string };
 }
 
-/** The article text sent as context (the server trims further if it must). */
-const ARTICLE_MAX = 100_000;
 const SETTINGS_HREF = "#/settings";
+const EXPLAIN = "Explain this passage";
 
 interface Props {
   doc: Doc;
@@ -65,12 +67,14 @@ export function AskTab({ doc, articleText, passage, onClearPassage, request, cli
 
   const patch = (id: number, p: Partial<Turn>) => setTurns((ts) => ts.map((t) => (t.id === id ? { ...t, ...p } : t)));
 
-  async function ask(question: string, opts: { task?: AiTask; passage?: Passage | null; options?: ChatOptions; web?: boolean; engine?: "openai" } = {}) {
+  async function ask(question: string, opts: { task?: AiTask; passage?: Passage | null; near?: Passage | null; options?: ChatOptions; web?: boolean; engine?: "openai" } = {}) {
     const q = question.trim();
     if (!q) return;
     if (busy) { toast("Wait for the current answer"); return; }
     const task = opts.task ?? "ask";
     const quote = opts.passage === undefined ? passage : opts.passage;
+    // A typed follow-up stays in the part of the article the last question was about.
+    const near = quote ?? (opts.passage === undefined ? lastTurn?.near : opts.near) ?? null;
     const choice = opts.options ?? options;
     const w = opts.web ?? web;
     const id = ++ids.current;
@@ -79,14 +83,12 @@ export function AskTab({ doc, articleText, passage, onClearPassage, request, cli
       { role: "user" as const, text: t.passage ? `${t.question}\n\n(About this passage: “${short(t.passage.text, 400)}”)` : t.question },
       { role: "assistant" as const, text: t.result!.text },
     ]);
-    setTurns((ts) => [...ts, { id, question: q, task, passage: quote, options: choice, web: w, engine: opts.engine, state: "asking", text: "" }]);
+    setTurns((ts) => [...ts, { id, question: q, task, passage: quote, near, options: choice, web: w, engine: opts.engine, state: "asking", text: "" }]);
     setDraft("");
     if (quote && opts.passage === undefined) onClearPassage();
     const ctl = new AbortController();
     running.current = ctl;
-    const context = [{ label: "Article", title: doc.title || "Untitled", text: articleText().slice(0, ARTICLE_MAX) }];
-    if (quote) context.push({ label: "Selected passage", title: quote.section || "", text: quote.text });
-    if (task === "goal" && doc.goal) context.push({ label: "My reading goal", title: "", text: doc.goal });
+    const context = askContext({ title: doc.title || "Untitled", article: articleText(), passage: quote, goal: task === "goal" ? doc.goal : undefined, near });
     try {
       const result = await askAi({ task, prompt: q, context, history, ...choice, web: w, signal: ctl.signal, ...(opts.engine ? { engine: opts.engine } : {}) }, (soFar) => {
         if (!ctl.signal.aborted) patch(id, { text: soFar });
@@ -110,7 +112,7 @@ export function AskTab({ doc, articleText, passage, onClearPassage, request, cli
   }, [request]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const retry = (t: Turn, p: { model?: AiModel; engine?: "openai" } = {}) =>
-    void ask(t.question, { task: t.task, passage: t.passage ?? null, options: p.model ? { model: p.model, effort: t.options.effort } : t.options, web: t.web, engine: p.engine ?? t.engine });
+    void ask(t.question, { task: t.task, passage: t.passage ?? null, near: t.near, options: p.model ? { model: p.model, effort: t.options.effort } : t.options, web: t.web, engine: p.engine ?? t.engine });
 
   const copyChatGpt = () => {
     copyForChatGpt({ title: doc.title || "Untitled", url: doc.url || undefined, text: articleText(), question: draft.trim() || undefined }).then(
@@ -119,8 +121,9 @@ export function AskTab({ doc, articleText, passage, onClearPassage, request, cli
     );
   };
 
+  // Only "Explain this passage" uses the picked passage; the others are about the whole article and leave it in the box.
   const suggestions: [string, string, AiTask][] = [];
-  if (passage) suggestions.push(["Explain this passage", "Explain this passage in plain words.", "ask"]);
+  if (passage) suggestions.push([EXPLAIN, "Explain this passage in plain words.", "ask"]);
   suggestions.push(["Summarise", "Summarise this article in a few short paragraphs.", "ask"], ["Key points", "List the key points of this article.", "goal"]);
   if (doc.goal) suggestions.push(["Am I on track?", `Am I on track for my goal: ${doc.goal}`, "goal"]);
 
@@ -192,7 +195,7 @@ export function AskTab({ doc, articleText, passage, onClearPassage, request, cli
         {turns.length === 0 && ai.enabled && (
           <div className="rp-chips">
             {suggestions.map(([label, prompt, task]) => (
-              <button key={label} type="button" className="rp-chip" disabled={busy} onClick={() => void ask(prompt, { task })}>{label}</button>
+              <button key={label} type="button" className="rp-chip" disabled={busy} onClick={() => void ask(prompt, label === EXPLAIN ? { task } : { task, passage: null })}>{label}</button>
             ))}
           </div>
         )}

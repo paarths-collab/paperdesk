@@ -140,9 +140,19 @@ If the OpenAI key was exposed as well, revoke it in the OpenAI dashboard and set
 4. Sign in on your phone and select **Turn on sync**. Use the same browser profile on each device for future visits. A standalone home screen app may need its own setup.
 5. Open Paperdesk on both devices. Add a note on one and a highlight on the other. Check that both changes appear within about 20 seconds. **Sync now** requests an immediate check. The Mac can be off while your phone uses the hosted site.
 
+### Updating to the version with Meaning and My Words
+
+Only the app changes. The backend, database and variables stay as they are.
+
+1. When Paperdesk says **Update available**, tap **Reload**. Do this on every device before you save your first word.
+2. Close all other Paperdesk tabs. Reload only updates the tab you press it in.
+3. Open Paperdesk on each device and wait for the last sync time to update. The first sync after the update downloads the library again once, so it can take longer than usual.
+
+An older copy of the app doesn't know about meanings and can drop them on its own device. The updated app fetches them again when it syncs. If an older copy edits a saved word itself, that meaning can be lost for good.
+
 ### What gets shared
 
-Paperdesk sends articles and extracted PDF content, folders, standalone notes, article notepads, highlights, reading positions and Trash. Device settings, likes, recordings, transcript recovery copies, local version history and snapshots stay local. Edits queue while offline and resume on reconnect or next launch. Keep the app open until the last sync time updates before relying on a change elsewhere.
+Paperdesk sends articles and extracted PDF content, folders, standalone notes, article notepads, highlights, saved words with their meanings, reading positions and Trash. Device settings, likes, recordings, transcript recovery copies, local version history and snapshots stay local. Edits queue while offline and resume on reconnect or next launch. Keep the app open until the last sync time updates before relying on a change elsewhere.
 
 A server revision guards each item. Concurrent edits to the same item keep the first accepted version and preserve the competing version under **Recovery** on the editing device. A conflicting note body also becomes a separate recovered note. Changes to independent items merge. Deletions and restores propagate, so keep independent exports. Each item must fit within 24 MiB of JSON and 4,000,000 base64 characters after compression. Oversized items remain local with a warning.
 

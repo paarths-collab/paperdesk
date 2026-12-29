@@ -31,7 +31,7 @@ export interface Panel {
   /** Esc: closes the picker, or a panel that covers the text. True if something closed. */
   escape(): boolean;
   handlers: {
-    onAsk(s: { text: string; section?: string }): void;
+    onAsk(s: { text: string; section?: string; anchor?: { start: number } }): void;
     onToNotepad(h: Highlight): void;
     onSendToNote(h: Highlight): void;
     onChart(data: TableData, table: HTMLTableElement): void;
@@ -99,7 +99,7 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
   }, [openPanel]);
 
   const handlers: Panel["handlers"] = {
-    onAsk: (s) => { setPassage({ text: s.text, section: s.section }); openPanel("ask"); },
+    onAsk: (s) => { setPassage({ text: s.text, section: s.section, start: s.anchor?.start }); openPanel("ask"); },
     onToNotepad: (h) => {
       openPanel("notepad");
       const go = () => notepadRef.current ? notepadRef.current.quote(h).then(() => toast("Added to your notepad"), () => toast("Couldn’t add it to the notepad")) : setTimeout(go, 50);
@@ -145,7 +145,7 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
   // "In notes" markers in the article.
   useEffect(() => { api?.setMarked(props.quoted ?? EMPTY); }, [api, props.quoted]);
 
-  // #/read/<id>?h=<highlight>: once the page has settled, scroll there and flash it.
+  // #/read/<id>?h=<highlight or word>: once the page has settled, scroll there and flash it.
   useEffect(() => {
     const j = props.jump;
     if (!j || !api) return;
@@ -153,9 +153,9 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
     const fonts = (document as Document & { fonts?: { ready?: Promise<unknown> } }).fonts?.ready ?? Promise.resolve();
     fonts.then(() => setTimeout(() => {
       if (!live || api.isDestroyed()) return;
-      if (!api.get(j.id)) { toast("That highlight isn’t in this article any more"); return; }
-      onJump();
-      api.scrollTo(j.id);
+      const found = api.scrollTo(j.id);
+      if (found) onJump(); else toast("Couldn’t find that place in the book any more");
+      props.onJumped?.(j.n, found);
     }, 80));
     return () => { live = false; };
   }, [props.jump?.n, api]); // eslint-disable-line react-hooks/exhaustive-deps

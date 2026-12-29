@@ -8,7 +8,10 @@ import { COLLECTIONS, MAX_BATCH, MAX_PAYLOAD, validItem, validNumber, type Chang
 export type Transport = (request: SyncRequest) => Promise<unknown>;
 const CURSOR = "sync:v1:cursor";
 const versionKey = (key: string) => "sync:v1:row:" + key;
-type Cursor = { library: string; after: number };
+// Goes up when highlights gain a field that older code would drop. Older code saves the cursor without
+// it, so a missing number means this device's rows may have lost something the server still has.
+const FORMAT = 1;
+type Cursor = { library: string; after: number; format?: number };
 type Version = { rev: number; sending?: string };
 const cursor = async (d: ReaderDB): Promise<Cursor> => (await d.meta.get(CURSOR))?.value as Cursor ?? { library: "", after: 0 };
 const version = async (d: ReaderDB, key: string): Promise<Version> => (await d.meta.get(versionKey(key)))?.value as Version ?? { rev: 0 };
@@ -24,12 +27,23 @@ async function enroll(d: ReaderDB, library: string) {
     await d.outbox.bulkPut(ids.filter(id => !existing.has(table + ":" + id)).map(id =>
       ({ key: table + ":" + id, table, id, v: outboxVersion() })));
   }
-  await d.meta.put({ key: CURSOR, value: { library, after: 0 } });
+  await d.meta.put({ key: CURSOR, value: { library, after: 0, format: FORMAT } });
+}
+
+// Start reading the library again from the beginning when older code has been at work here. Every row keeps
+// its version, so the only effect is that pull() puts back what is missing (see there).
+async function repair(d: ReaderDB): Promise<boolean> {
+  return d.transaction("rw", d.meta, async () => {
+    const { library, format } = await cursor(d);
+    if (!library || format === FORMAT) return false;
+    await d.meta.put({ key: CURSOR, value: { library, after: 0, format: FORMAT } });
+    return true;
+  });
 }
 
 async function pull(d: ReaderDB, send: Transport) {
   const start = await cursor(d);
-  const page = await send({ action: "pull", ...start }) as Page;
+  const page = await send({ action: "pull", library: start.library, after: start.after }) as Page;
   if (!page || typeof page.library !== "string" || !page.library || (start.library && start.library !== page.library) ||
       !Array.isArray(page.changes) || page.changes.length > MAX_BATCH || typeof page.more !== "boolean" || (page.more && !page.changes.length)) throw invalid();
 
@@ -54,6 +68,12 @@ async function pull(d: ReaderDB, send: Transport) {
       const { table, id, rev, v } = change;
       const key = table + ":" + id;
       const base = await version(d, key);
+      if (base.rev === rev && table === "highlights" && row.lookup) {
+        // The same version we already have, but older code saved it here without its meaning. Add only that,
+        // so an edit still waiting to be sent stays exactly as it is.
+        const mine = await d.highlights.get(id);
+        if (mine && !mine.lookup) await d.highlights.put({ ...mine, lookup: row.lookup });
+      }
       if (base.rev >= rev) continue;
       const pending = await d.outbox.get(key);
       const previous = await d[table].get(id);
@@ -79,7 +99,7 @@ async function pull(d: ReaderDB, send: Transport) {
       await d.meta.put({ key: versionKey(key), value: { rev } });
     }
     if (docsChanged) await bumpDocsRev(d);
-    await d.meta.put({ key: CURSOR, value: { library: page.library, after } });
+    await d.meta.put({ key: CURSOR, value: { ...await cursor(d), library: page.library, after } });
     return { more: page.more, conflicts };
   });
 }
@@ -138,6 +158,8 @@ export async function synchronize(d: ReaderDB, send: Transport) {
     const page = await pull(d, send);
     conflicts += page.conflicts;
     if (page.more) continue;
+    // Only after a normal pull, so the server has confirmed this is still the same library, and before any push.
+    if (await repair(d)) continue;
     const entries = await d.outbox.where("table").anyOf([...COLLECTIONS]).filter(e => !skipped.has(e.key)).limit(MAX_BATCH).toArray();
     if (!entries.length) return { conflicts, skipped: skipped.size };
     const stale = await push(d, send, entries, skipped);
