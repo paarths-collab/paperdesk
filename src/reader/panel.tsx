@@ -38,7 +38,7 @@ export interface Panel {
   /** Esc: closes the picker, or a panel that covers the text. True if something closed. */
   escape(): boolean;
   handlers: {
-    onAsk(s: { text: string; section?: string; start?: number }): void;
+    onAsk(s: { text: string; section?: string; start?: number; anchor?: { start: number } }): void;
     onToNotepad(h: Highlight): void;
     onSendToNote(h: Highlight): void;
     onChart(data: TableData, table: HTMLTableElement): void;
@@ -127,7 +127,7 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
   }, [openPanel]);
 
   const handlers: Panel["handlers"] = {
-    onAsk: (s) => { setPassage({ text: s.text, section: s.section, start: s.start }); question(); },
+    onAsk: (s) => { setPassage({ text: s.text, section: s.section, start: s.start ?? s.anchor?.start }); question(); },
     onToNotepad: (h) => {
       openPanel("notepad");
       const go = () => notepadRef.current ? notepadRef.current.quote(h).then(() => toast("Added to your notepad"), () => toast("Couldn’t add it to the notepad")) : setTimeout(go, 50);
@@ -183,7 +183,7 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
   // "In notes" markers in the article.
   useEffect(() => { api?.setMarked(props.quoted ?? EMPTY); }, [api, props.quoted]);
 
-  // A link to a highlight or a passage: once the page has settled, scroll there and flash it.
+  // A link to a highlight, a saved word or a passage: once the page has settled, scroll there and flash it.
   useEffect(() => {
     const j = props.jump;
     // Followed once: a view built again (another look) has the same link, and the person has read on since.
@@ -200,9 +200,11 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
         return;
       }
       if (!j.id) return;
-      if (!api.get(j.id)) { toast("That highlight isn’t in this article any more"); return; }
+      const there = api.get(j.id) ?? api.words.find((w) => w.id === j.id);
+      if (!there || !api.rangeOf(there)) { toast("Couldn’t find that place in the book any more"); return; }
       onJump();
       api.scrollTo(j.id);
+      props.onJumped?.();
     }, 80));
     return () => { live = false; };
   }, [props.jump?.n, api]); // eslint-disable-line react-hooks/exhaustive-deps

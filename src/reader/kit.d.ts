@@ -113,6 +113,18 @@ export interface Narrator {
   destroy(): void;
 }
 
+/** The selected words to explain, with where they were read. `sentence` and `paragraph` have single spaces only. */
+export interface MeaningAsk {
+  /** Without quotes, brackets or punctuation at the ends. */
+  anchor: Anchor;
+  sentence: string;
+  paragraph: string;
+}
+/** `word` is the saved word, or null when the meaning came back but couldn't be saved. `retry`: trying again may help. */
+export type MeaningAnswer =
+  | { ok: true; meaning: string; word: Highlight | null }
+  | { ok: false; code: string; message: string; retry: boolean };
+
 export interface CreateOptions {
   /** The element holding the article's HTML. */
   root: HTMLElement;
@@ -121,6 +133,10 @@ export interface CreateOptions {
   article?: ArticleMeta;
   /** The saved highlights (deleted ones are ignored). */
   highlights?: Highlight[];
+  /** The saved words (highlights with a `lookup`): underlined, and kept out of `highlights`. */
+  words?: Highlight[];
+  /** A word removed on its card, or put back with Undo: to be saved. */
+  onWordsChange?(op: HighlightOp): void;
   /** A change made here, to be saved (repo.putHighlight / removeHighlight). */
   onHighlightsChange?(list: Highlight[], op: HighlightOp): void;
   /** Any change to the list on screen (made here or arriving through setHighlights), in reading order. */
@@ -134,6 +150,8 @@ export interface CreateOptions {
   onProgress?(pct: number, minutesLeft: number): void;
   onNarration?(s: NarrationState): void;
   onAsk?(s: { text: string; section?: string; anchor: Anchor | Highlight }): void;
+  /** "Meaning" on the toolbar: explains the words and saves them. Without it the button is hidden. */
+  onMeaning?(s: MeaningAsk): Promise<MeaningAnswer>;
   onSearch?(s: { text: string; anchor: Anchor }): void;
   /** "To notepad" (toolbar or highlight popover): the passage is a saved highlight by now. Without it the button is hidden. */
   onToNotepad?(h: Highlight): void;
@@ -151,6 +169,8 @@ export interface CreateOptions {
   onCommand?(id: CommandId, arg?: CommandArg): boolean | void;
   /** What to say on going back to `position`, instead of "Picked up where you left off". "" says nothing. */
   positionNote?: string;
+  /** They said they stay where they are (the way back's "Stay here", or the voice asked to read from somewhere). */
+  onStay?(): void;
 }
 
 /** A button for a selected passage or an open highlight, from another part of the reader (api.setActions). */
@@ -203,6 +223,7 @@ export interface KitApi {
   root: HTMLElement;
   /** In reading order. */
   highlights: EngineHighlight[];
+  words: EngineHighlight[];
   progress: number;
   totalWords: number;
   totalMinutes: number;
@@ -250,6 +271,7 @@ export interface KitApi {
   remove(id: string): void;
   get(id: string): EngineHighlight | undefined;
   setHighlights(list: Highlight[]): void;
+  setWords(list: Highlight[]): void;
   setSettings(s: Partial<Settings>): void;
   colors(): string[];
   refresh(): void;
@@ -262,7 +284,8 @@ export interface KitApi {
   sectionAt(offset: number): string;
   rectOf(id: string): { top: number; left: number; bottom: number; height: number } | null;
   flash(h: Highlight): void;
-  scrollTo(id: string): void;
+  /** Scroll to a highlight or a saved word and flash it. False if its place can't be found. */
+  scrollTo(id: string): boolean;
   /** Highlights quoted in a note get the "In notes" marker. */
   setMarked(ids: Iterable<string>): void;
   isMarked(id: string): boolean;

@@ -220,6 +220,7 @@ async function check() {
     await step('a highlight makes a flashcard; undo takes both away, redo brings them back', async () => {
       const kept = async () => [(await table(page, 'highlights')).length, (await table(page, 'cards')).length];
       await select(page, 'What it has met a hundred times it no longer shows us');
+      await page.locator('.kit-toolbar [data-act="more"]').click();
       await press(/^Highlight New knowledge/);
       await until(async () => assert.deepEqual(await kept(), [1, 1]));
       await expectMark(page, 'kit-blue', /^What it has met a hundred times/);
@@ -758,6 +759,7 @@ async function check() {
         // In the low window, words picked after that are brought into view with what can be asked about them.
         if (wide) {
           await select(page, 'a hundred times');
+          await page.locator('.kit-toolbar [data-act="more"]').click();
           await press('Ask AI');
           await until(async () => assert.ok(await page.getByRole('button', { name: 'Explain this passage' }).evaluate((e) => { const b = e.getBoundingClientRect(); return e.contains(document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)); }), 'the picked words can be asked about'));
         }
@@ -992,13 +994,43 @@ async function check() {
       const [top, under] = await page.evaluate(() => [...document.querySelectorAll('article mfrac > mn')].map((e) => e.getBoundingClientRect().top));
       assert.ok(under > top + 5, `one number stands over the other: ${top} and ${under}`);
       await select(page, 'then rest a while');
+      await page.locator('.kit-toolbar [data-act="more"]').click();
       await press(/^Highlight Important/);
       await until(async () => assert.equal((await table(page, 'highlights')).length, 1));
       await page.reload();
       await expectMark(page, 'kit-yellow', /^then rest a while$/);
       await page.evaluate(() => { const p = document.querySelector('.article-body p'), end = p.lastChild; getSelection().setBaseAndExtent(p.firstChild, 0, end, end.length); });
+      await page.locator('.kit-toolbar [data-act="more"]').click();
       await press(/^Highlight Important/);
       await until(async () => assert.ok((await table(page, 'highlights')).some((h) => h.words === 'Take 1/2 of it, then rest a while.')));
+      await context.close();
+    });
+    await step('a word’s meaning is asked for once, kept, opened again and listed in My Words', async () => {
+      const { context, page, go, press } = await visit({ viewport: PHONE, hasTouch: true, isMobile: true });
+      const meaning = 'A natural skill at doing something.';
+      let asked = 0;
+      await page.route('**/api/ai', (r) => { asked++; return r.fulfill({ contentType: 'text/event-stream', body: `data: ${JSON.stringify({ t: meaning })}\n\ndata: ${JSON.stringify({ done: true, sources: [], model: 'Stand-in' })}\n\n` }); });
+      await go('#/add?tab=file');
+      await page.locator('main input[type=file]').first().setInputFiles({ name: 'noticing.md', mimeType: 'text/markdown', buffer: Buffer.from(HABIT) });
+      await page.locator('.result').waitFor();
+      await press('Save & read');
+      await page.waitForURL(/#\/read\//);
+      await page.locator('article p').first().waitFor();
+      await select(page, 'talent');
+      await page.locator('.kit-toolbar [data-act="meaning"]').click();
+      await page.getByText('Saved to My Words').waitFor();
+      await until(async () => assert.deepEqual((await table(page, 'highlights')).map((h) => [h.text, h.lookup?.meaning]), [['talent', meaning]]));
+      await page.reload();
+      await expectMark(page, 'kit-meaning', /^talent$/);
+      const word = await page.evaluate(() => { const r = [...CSS.highlights.get('kit-meaning')][0]; r.startContainer.parentElement.scrollIntoView({ block: 'center' }); const b = r.getBoundingClientRect(); return [b.left + b.width / 2, b.top + b.height / 2]; });
+      await page.touchscreen.tap(...word);
+      await page.locator('.kit-pop').getByText(meaning).waitFor();
+      assert.equal(asked, 1, 'a saved word is not asked for again');
+      await go('#/notes?view=words');
+      await page.locator('.word-row').getByText(meaning).waitFor();
+      await page.locator('.word-row a').click();
+      await page.waitForURL(/#\/read\//);
+      await expectMark(page, 'kit-meaning', /^talent$/);
       await context.close();
     });
     await step('at the largest browser text nothing is cut off, covered or wider than it should be', async () => {

@@ -249,6 +249,8 @@ export async function exportNotesMarkdown(): Promise<Blob> {
     for (const h of hs.sort((a, b) => a.start - b.start)) {
       if (h.section) out.push(`*${h.section}*`, "");
       out.push(mdQuote(passageWords(h) || ""), "");
+      // A saved word is kept in this copy with what it means.
+      if (h.lookup?.meaning.trim()) out.push(`**Meaning:** ${mdRemark(h.lookup.meaning)}`, "");
       if (h.note.trim()) out.push(`**Note:** ${mdRemark(h.note)}`, "");
     }
   }

@@ -3,14 +3,16 @@
 import { savedGoal } from "../lib/readingGoal";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Doc, Highlight, Layouts, Position, Settings } from "../lib/types";
-import { deviceName, dropOtherPlace, getDoc, getPosition, getSettings, listHighlights, markOpened, quotedHighlightIds, setPosition, setSettings, updateDoc } from "../lib/repo";
+import { deviceName, dropOtherPlace, getDoc, getPosition, getSettings, listHighlights, listWords, markOpened, putHighlight, quotedHighlightIds, removeHighlight, setPosition, setSettings, updateDoc } from "../lib/repo";
 import { useLive } from "../lib/useLive";
 import { isLater } from "../lib/bring/lists/mark";
 import { NotYet } from "../ui/later/NotYet";
 import { readFurther } from "../lib/joinRows";
 import { applyAppearance, mirrorAppearance, pickLook, POCKET_BELOW } from "./appearance";
-import { type HighlightOp, type KitApi, type SavedSpot } from "./kit";
+import { type HighlightOp, type KitApi, type MeaningAnswer, type MeaningAsk, type SavedSpot } from "./kit";
 import { Notices, type Offer } from "./dock";
+import { askMeaning } from "./meaning";
+import { passageWords } from "../lib/highlightWords";
 import { PocketView } from "./PocketView";
 import { StudioView } from "./StudioView";
 import { forgetAsk } from "./ask/talk";
@@ -36,6 +38,11 @@ export const STABLE_MS = 1000;
 /** How long "Reset" can be undone. */
 export const UNDO_MS = 10_000;
 const NO_QUOTES = new Set<string>();
+
+/** Meanings being looked up, by item and place in the text. Kept outside the screen, so asking again joins
+ *  the same lookup even after the view was rebuilt or the book was closed and opened again. */
+const lookups = new Map<string, { id: string; docId: string; saved: boolean; answer: Promise<MeaningAnswer> }>();
+const forgetLookup = (id: string) => { for (const [k, l] of lookups) if (l.id === id) lookups.delete(k); };
 
 /** The window size, updated only once it has stayed the same for STABLE_MS. */
 function useStableViewport() {
@@ -92,6 +99,7 @@ const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b)
 export function ReaderScreen({ docId }: { docId: string }) {
   const doc = useLive<Doc | "missing" | null>(async () => (await getDoc(docId)) ?? (await looseDoc(docId)) ?? "missing", [docId], null);
   const highlights = useLive<Highlight[] | null>(() => listHighlights(docId), [docId], null);
+  const words = useLive<Highlight[] | null>(() => listWords(docId), [docId], null);
   const liveSettings = useLive<Settings | null>(() => getSettings(), [], null);
   const [position, setPos] = useState<Position | null | undefined>(undefined);
   const positionRef = useRef<Position | null>(null);
@@ -112,6 +120,9 @@ export function ReaderScreen({ docId }: { docId: string }) {
   const [visit, showVisit] = useState<Visit | null>(null);
   const visitNow = useRef<Visit | null>(null);
   const setVisit = (v: Visit | null) => { visitNow.current = v; showVisit(v); };
+  // Where you had read to before going to a highlight or a saved word. Until you reach it again, or say that you
+  // stay where you are, the saved place stays there.
+  const readTo = useRef<number | null>(null);
   useEffect(() => {
     const onHash = () => {
       if (!location.hash.startsWith(`#/read/${encodeURIComponent(docId)}`)) return;
@@ -149,7 +160,12 @@ export function ReaderScreen({ docId }: { docId: string }) {
     getPosition(docId).then(
       // (Also with a link to a highlight or a passage: the page opens at the place, goes on to the passage, and
       // has a way back.)
-      (p) => { if (!live) return; positionRef.current = p ?? null; setPos(p ?? null); },
+      (p) => {
+        if (!live) return;
+        positionRef.current = p ?? null;
+        readTo.current = new URLSearchParams(location.hash.split("?")[1] ?? "").has("h") && p && !p.restart ? p.offset : null;
+        setPos(p ?? null);
+      },
       () => { if (live) setPos(null); },
     );
     return () => { live = false; };
@@ -231,11 +247,43 @@ export function ReaderScreen({ docId }: { docId: string }) {
     apiRef.current?.toast(msg.startsWith("Couldn") ? msg : `Couldn't save: ${msg}`, true);
   };
 
+  // A finished lookup stays until its word is in `words`, so nothing is saved twice. One saved before this
+  // screen opened isn't needed: `words` is read after it, and the word may have been removed since.
+  useEffect(() => { for (const l of [...lookups.values()]) if (l.docId === docId && l.saved) forgetLookup(l.id); }, [docId]);
+  useEffect(() => { words?.forEach((w) => forgetLookup(w.id)); }, [words]);
+  const onMeaning = ({ anchor, sentence, paragraph }: MeaningAsk): Promise<MeaningAnswer> => {
+    const key = `${docId}:${anchor.start}:${anchor.end}`;
+    const running = lookups.get(key);
+    if (running) return running.answer;
+    const id = crypto.randomUUID();
+    const find = async (): Promise<MeaningAnswer> => {
+      const found = await askMeaning(docId, { text: passageWords(anchor).replace(/\s+/g, " "), sentence, paragraph, section: anchor.section });
+      if (!found.ok) return found;
+      const now = Date.now();
+      const word: Highlight = { ...anchor, id, docId, color: "yellow", note: "", created: now, updatedAt: now, deleted: false, lookup: { meaning: found.meaning, sentence } };
+      try {
+        // Something made of an item that isn't in the library yet keeps it.
+        await loose.keep();
+        // Another tab or device may have saved these words meanwhile: keep that one.
+        const there = (await listWords(docId)).find((w) => w.start === anchor.start && w.end === anchor.end);
+        if (there?.lookup) return { ok: true, meaning: there.lookup.meaning, word: there };
+        await putHighlight(word);
+      } catch (e) { warn(e); return { ...found, word: null }; }
+      return { ...found, word };
+    };
+    const lookup = { id, docId, saved: false, answer: find().then((a) => {
+      if (a.ok && a.word?.id === id) lookup.saved = true; else forgetLookup(id);
+      return a;
+    }) };
+    lookups.set(key, lookup);
+    return lookup.answer;
+  };
+
   if (doc === "missing") return <Missing docId={docId} />;
   if (doc && isLater(doc)) return <NotYet doc={doc} />;
   // Before the view in the tree, so that its effect comes first: the engine measures the page the way it is going to look.
   const appearance = settings && look ? <Appearance settings={settings} look={look} visit={visit} api={apiRef} /> : null;
-  if (!loaded || !highlights || !settings || position === undefined || !look) {
+  if (!loaded || !highlights || !words || !settings || position === undefined || !look) {
     return <>{appearance}<div className="rd rd-loading" aria-busy="true"><p>Opening…</p></div></>;
   }
 
@@ -279,6 +327,9 @@ export function ReaderScreen({ docId }: { docId: string }) {
     visit,
     onVisit: setVisit,
     start,
+    // A second jump keeps the first one's place: the current spot is only where that jump went.
+    onJumped: () => { readTo.current ??= positionRef.current?.offset ?? null; },
+    onStay: () => { readTo.current = null; },
     onHighlightsChange: (_list: Highlight[], op: HighlightOp) => {
       const h = { ...op.highlight, docId };
       if (op.type === "remove") dropHighlight(h.id).catch(warn);
@@ -287,12 +338,20 @@ export function ReaderScreen({ docId }: { docId: string }) {
         else apiRef.current?.toast("This highlight isn’t saved yet: the storage is full. Paperdesk keeps trying while it is open.", true);
       });
     },
+    words,
+    onWordsChange: ({ type, highlight }) => {
+      if (type === "remove") forgetLookup(highlight.id);
+      (type === "remove" ? removeHighlight(highlight.id) : putHighlight(highlight)).catch(warn);
+    },
+    onMeaning,
     onPosition: (p: SavedSpot & { progress: number }) => {
       const pos: Position = { docId, offset: p.offset, snippet: p.snippet, progress: p.progress, updatedAt: Date.now() };
       // Still offered and not answered, and further on than here: it goes along, so this doesn't write over it.
       const aside = elsewhere.unanswered.current;
       if (aside && readFurther({ ...pos, by: deviceName() }, { ...aside, docId })) pos.other = { offset: aside.offset, snippet: aside.snippet, progress: aside.progress, by: aside.by, updatedAt: aside.updatedAt };
-      positionRef.current = pos;
+      positionRef.current = pos; // always, so a rebuilt view comes back to this spot
+      if (readTo.current != null && pos.offset < readTo.current) return;
+      readTo.current = null;
       setPosition(pos).then(() => loose.moved(pos.offset)).catch(warn);
     },
     onDone: (done) => { loose.keep().then(() => updateDoc(docId, { done })).catch(warn); },

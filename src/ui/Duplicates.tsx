@@ -23,7 +23,7 @@ const REASON: Record<Why, string> = { same: "The same file or link", title: "The
 interface One { doc: Doc; traces: Traces }
 interface Shown { key: string; why: Why; items: One[]; best: string; because: string }
 
-const total = (t: Traces) => t.highlights + t.notes + t.cards + t.tasks;
+const total = (t: Traces) => t.highlights + (t.words ?? 0) + t.notes + t.cards + t.tasks;
 /** The one with more in it, and why. Nothing when they are alike. */
 function richer(items: One[]): { best: string; because: string } {
   const ways: [(o: One) => number, string][] = [

@@ -160,7 +160,7 @@ async function check() {
       await page.mouse.down();
       await page.mouse.move(box.x + 260, box.y + line / 2, { steps: 8 });
       await page.mouse.up();
-      await page.locator('.kit-toolbar .kit-swatch').first().click();
+      await page.locator('.kit-toolbar [data-act="highlight"]').click();
       await go(`#/item/${item}`);
       await page.locator('.d-marks').getByText('The keeper left forty').waitFor();
     });

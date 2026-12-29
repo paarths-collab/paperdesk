@@ -33,6 +33,7 @@ export const ICONS = {
   "sentence-back": '<path d="M19 5.6v12.8a1 1 0 0 1-1.56.83L8 12.83a1 1 0 0 1 0-1.66l9.44-6.4A1 1 0 0 1 19 5.6z"/><rect x="4" y="4.8" width="2.4" height="14.4" rx="1"/>',
   "sentence-on": '<path d="M5 5.6v12.8a1 1 0 0 0 1.56.83L16 12.83a1 1 0 0 0 0-1.66l-9.44-6.4A1 1 0 0 0 5 5.6z"/><rect x="17.6" y="4.8" width="2.4" height="14.4" rx="1"/>',
   sparkles: '<path d="M12 3l1.9 5.1L19 10l-5.1 1.9L12 17l-1.9-5.1L5 10l5.1-1.9z"/><path d="M19 15l.7 1.8 1.8.7-1.8.7L19 20l-.7-1.8-1.8-.7 1.8-.7z"/>',
+  highlight: '<path d="m9 11-6 6v3h9l3-3"/><path d="m22 12-4.6 4.6a2 2 0 0 1-2.8 0l-5.2-5.2a2 2 0 0 1 0-2.8L14 4"/>',
   note: '<path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/>',
   chart: '<path d="M3 3v18h18"/><path d="M8 17v-5M13 17V8M18 17v-3"/>',
   copy: '<rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/>',
@@ -123,21 +124,26 @@ const BASE_CSS = `
 :root{--chart-1:var(--accent);--chart-2:var(--sw-mint);--chart-3:var(--sw-orange);--chart-4:var(--sw-pink);--chart-5:var(--sw-cyan);--chart-6:var(--sw-purple)}
 ::selection{background-color:color-mix(in srgb,var(--accent) 24%,transparent);color:inherit}
 .i{width:18px;height:18px;flex:none;display:block}
-.kit-toolbar{position:absolute;z-index:60;display:flex;flex-direction:column;gap:3px;padding:4px;border-radius:var(--kit-radius,10px);background:var(--kit-bg);color:var(--kit-fg);box-shadow:var(--kit-shadow,0 12px 32px rgba(0,0,0,.28));border:1px solid var(--kit-border,transparent);font:500 .8125rem/1 var(--ui-font,system-ui);white-space:nowrap;opacity:0;visibility:hidden;transform:translateY(4px);transition:opacity .14s,transform .14s,visibility 0s .14s;pointer-events:none;user-select:none;-webkit-user-select:none}
+.kit-toolbar{position:absolute;z-index:60;display:flex;flex-direction:column;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain;box-sizing:border-box;padding:4px;border-radius:var(--kit-radius,10px);background:var(--kit-bg);color:var(--kit-fg);box-shadow:var(--kit-shadow,0 12px 32px rgba(0,0,0,.28));border:1px solid var(--kit-border,transparent);font:500 .8125rem/1 var(--ui-font,system-ui);white-space:nowrap;opacity:0;visibility:hidden;transform:translateY(4px);transition:opacity .14s,transform .14s,visibility 0s .14s;pointer-events:none;user-select:none;-webkit-user-select:none}
 .kit-toolbar.is-open{opacity:1;visibility:visible;transform:none;transition-delay:0s;pointer-events:auto}
 .kit-toolbar button{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:7px 9px;border-radius:calc(var(--kit-radius,10px) - 4px)}
 .kit-toolbar button[hidden]{display:none}
-.kit-toolbar button:hover,.kit-toolbar button:focus-visible{background:var(--kit-hover,rgba(255,255,255,.13))}
+.kit-toolbar button:hover,.kit-toolbar button:focus-visible,.kit-toolbar button[aria-expanded=true]{background:var(--kit-hover,rgba(255,255,255,.13))}
+.kit-toolbar button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 .kit-toolbar .i{width:16px;height:16px}
 .kit-toolbar .kit-swatch{padding:7px 8px;font-size:.78125rem}
-.kit-swatches,.kit-acts,.kit-more{display:flex;align-items:center;gap:1px}
-.kit-more[hidden]{display:none}
-.kit-swatches{padding-bottom:3px;border-bottom:1px solid var(--kit-sep,rgba(255,255,255,.2))}
+.kit-main{display:flex;align-items:center;gap:1px}
+.kit-toolbar .kit-main button{flex:1;justify-content:center}
+.kit-extra{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:1px;margin-top:4px;padding-top:4px;border-top:1px solid var(--kit-sep,rgba(255,255,255,.2))}
+.kit-extra[hidden]{display:none}
+.kit-extra [data-extra]{display:contents}
+.kit-toolbar .kit-extra button{white-space:normal;text-align:start;line-height:1.2;overflow-wrap:anywhere}
+.kit-toolbar .kit-colors{grid-column:1/-1;display:flex;flex-direction:column;gap:2px;padding:4px 0}
+.kit-colors > .kit-label{padding:0 8px;font-size:.75rem;opacity:.75}
+.kit-swatches{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:1px}
 .kit-swatch::before{content:"";display:block;flex:none;width:14px;height:14px;border-radius:50%;background:var(--sw);box-shadow:inset 0 0 0 1px rgba(0,0,0,.12)}
-.kit-toolbar .kit-end{margin-left:auto}
-.kit-sep{width:1px;align-self:stretch;margin:5px 4px;background:var(--kit-sep,rgba(255,255,255,.2))}
-@media (max-width:560px){.kit-toolbar .kit-acts .kit-label{display:none}.kit-toolbar{max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);box-sizing:border-box;overflow-y:auto}.kit-swatches{display:grid;grid-template-columns:repeat(3,1fr)}.kit-acts,.kit-more{justify-content:space-between;flex-wrap:wrap}.kit-toolbar button{padding:11px 10px;min-height:22px}.kit-toolbar .kit-swatch{padding:11px 8px}}
-@media (max-width:560px){.kit-toolbar > .kit-more:not([hidden]){display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.kit-more > .kit-more{display:contents}.kit-more button{white-space:normal;text-align:start;line-height:1.2;overflow-wrap:anywhere}}
+@media (max-width:560px),(pointer:coarse){.kit-toolbar button{min-height:44px;box-sizing:border-box}}
+@media (max-width:560px){.kit-toolbar .kit-main button{flex-direction:column;gap:5px;padding:6px 8px;min-width:68px}}
 .kit-pop .kit-tag{font-size:.75rem;color:var(--muted);display:inline-flex;align-items:center;gap:4px}
 .kit-pop .kit-row.wrap{display:grid;grid-template-columns:1fr 1fr;gap:0 4px}
 .kit-pop{position:absolute;z-index:62;width:min(320px,calc(100vw - 24px));max-height:calc(100vh - 16px);max-height:calc(100dvh - 16px);overflow-y:auto;overscroll-behavior:contain;padding:14px;border-radius:12px;background:var(--surface);color:var(--ink);border:1px solid var(--rule);box-shadow:0 18px 50px rgba(0,0,0,.2);font:.875rem/1.45 var(--ui-font);box-sizing:border-box}
@@ -149,6 +155,15 @@ const BASE_CSS = `
 .kit-pop .kit-swatch span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .kit-pop .kit-swatch:hover,.kit-pop .kit-swatch:focus-visible{background:color-mix(in srgb,var(--ink) 7%,transparent)}
 .kit-pop .kit-swatch[aria-pressed=true]{border-color:var(--ink)}
+.kit-pop.kit-meaning{max-height:min(420px,calc(100vh - 16px));overflow:auto;overscroll-behavior:contain;outline:none}
+.kit-meaning .kit-asked{margin:0 0 8px;font:600 1.0625rem/1.3 var(--read-font);display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}
+.kit-meaning .kit-said{margin:0;font-size:.9375rem;line-height:1.5;white-space:pre-line;overflow-wrap:anywhere}
+.kit-meaning .kit-own{margin:8px 0 0;font-size:.875rem;opacity:.85;white-space:pre-line;overflow-wrap:anywhere}
+.kit-meaning .kit-wait{margin:0;color:var(--muted)}
+.kit-meaning .kit-tag{margin:8px 0 0}
+.kit-meaning .kit-row{margin:8px -11px -6px}
+.kit-meaning .kit-btn:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
+@media (max-width:560px),(pointer:coarse){.kit-meaning .kit-btn{min-height:44px;box-sizing:border-box}}
 .kit-btn{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;padding:8px 11px;border-radius:8px;font:500 .8125rem/1 var(--ui-font);color:var(--ink)}
 .kit-btn:hover,.kit-btn:focus-visible{background:color-mix(in srgb,var(--ink) 8%,transparent)}
 .kit-btn.primary,.kit-btn.primary:hover{background:var(--accent);color:var(--on-accent)}
@@ -164,6 +179,7 @@ const BASE_CSS = `
 .kit-toast button:hover{background:var(--kit-hover,rgba(255,255,255,.13))}
 .kit-toast button:focus-visible{outline:2px solid currentColor;outline-offset:-2px}
 ::highlight(kit-note){text-decoration:underline dotted;text-underline-offset:5px}
+::highlight(kit-meaning){text-decoration-line:underline;text-decoration-style:solid;text-decoration-thickness:1px;text-decoration-color:color-mix(in srgb,var(--ink) 50%,transparent);text-underline-offset:3px}
 ::highlight(kit-active){background-color:color-mix(in srgb,var(--ink) 14%,transparent);text-decoration-line:underline;text-decoration-style:solid;text-decoration-thickness:2px;text-decoration-color:var(--ink);text-underline-offset:5px}
 ::highlight(kit-flash){background-color:color-mix(in srgb,var(--accent) 34%,transparent)}
 ::highlight(kit-innotes){text-decoration-line:underline;text-decoration-style:solid;text-decoration-thickness:2px;text-decoration-color:var(--accent);text-underline-offset:7px}
@@ -260,8 +276,41 @@ export function barChart(d, { width = 380, height = 240 } = {}) {
   return `<svg class="kit-chart" viewBox="0 0 ${width} ${height}" role="img" aria-label="Bar chart. ${esc(summary)}">${legend}${g}</svg>`;
 }
 
+// ── The sentence around some words (for their meaning) ───────────────
+const SENTENCE = 400;
+const TITLE_END = /(?:^|[^\p{L}])(?:Mr|Mrs|Ms|Dr|St)\.$/u;
+// Moves a cut at i to a gap between words close by, in direction dir and never past stop.
+function toGap(text, i, dir, stop) {
+  for (let k = i, n = 0; n <= 30; k += dir, n++) {
+    if (k <= 0 || k >= text.length || /\s/.test(text[k - 1]) || /\s/.test(text[k])) return k;
+    if (k === stop) break;
+  }
+  return i;
+}
+// Its own, plain cutting: the reading one (lib/sentences.ts) also splits a sentence that never ends into short
+// lines, and here as much as fits around the words is wanted.
+function plainEnds(text, lang) {
+  try { return [...new Intl.Segmenter(lang || undefined, { granularity: "sentence" }).segment(text)].map((s) => s.index + s.segment.length); }
+  catch { return [...text.matchAll(/[.!?…]+["'”’)\]]*\s+/g)].map((m) => m.index + m[0].length).concat(text.length); }
+}
+/** The sentence (or sentences) holding [s, e), as [start, end). A very long one is cut around those words. */
+function sentenceAround(text, s, e, lang) {
+  let from = 0, to = text.length;
+  for (const end of plainEnds(text, lang)) {
+    if (TITLE_END.test(text.slice(0, end).trimEnd().slice(-5))) continue; // "Mr. " doesn't end a sentence
+    if (end <= s) from = end;
+    else if (end >= e) { to = end; break; }
+  }
+  if (to - from > SENTENCE) {
+    const side = Math.max(0, (SENTENCE - (e - s)) >> 1);
+    if (s - from > side) from = toGap(text, Math.min(s - side, Math.max(from, to - SENTENCE)), 1, s);
+    if (to - from > SENTENCE) to = toGap(text, Math.max(e, from + SENTENCE), -1, e);
+  }
+  return [from, to];
+}
+
 // ── The reader: highlights, notes, toolbar, progress ─────────────────
-const HL_NAMES = ["note", "active", "flash", "said", "word", "innotes", "find", "find-now", ...HL_COLORS.map((c) => c.id)].map((n) => "kit-" + n);
+const HL_NAMES = ["note", "meaning", "active", "flash", "said", "word", "innotes", "find", "find-now", ...HL_COLORS.map((c) => c.id)].map((n) => "kit-" + n);
 
 export function create(opts) {
   const root = opts.root;
@@ -315,7 +364,7 @@ export function create(opts) {
 
   let chosen = validColors(opts.settings && opts.settings.colors);
   let meanings = (opts.settings && opts.settings.meanings) || DEFAULT_MEANINGS, ownKeys = (opts.settings && opts.settings.keys) || {};
-  const api = { root, highlights: [], icon, toast, progress: 0 };
+  const api = { root, highlights: [], words: [], icon, toast, progress: 0 };
 
   // ── Events: parts of the reader outside this file follow along with api.on(name, fn) ──
   const subs = new Map();
@@ -458,6 +507,10 @@ export function create(opts) {
       else if (end > from) group.push(api.rangeAt(from, end));
     });
     for (const [c, rs] of Object.entries(groups)) CSS.highlights.set("kit-" + c, new Highlight(...rs));
+    paintWords();
+  }
+  function paintWords() {
+    if (hasHL && !dead) CSS.highlights.set("kit-meaning", new Highlight(...api.words.map(api.rangeOf).filter(Boolean)));
   }
   api.paint = paint;
   /** Highlights quoted in a note (the "In notes" marker). */
@@ -578,6 +631,41 @@ export function create(opts) {
     const words = out.replace(/[^\S\n]*\n\s*/g, "\n").replace(/[^\S\n]+/g, " ").trim();
     return formula ? { words, wordsFor: textIndex().text.slice(start, end) } : { words };
   }
+
+  // Saved words are highlights with a meaning (h.lookup), kept in their own list so highlight counts,
+  // map marks and exports leave them out. A word removed or put back here stays that way on screen
+  // until the store's list says the same; only its latest change counts.
+  let wordOps = [];
+  function adoptWords(list) {
+    api.words = list;
+    list.forEach((w) => { w._pos = locate(w); }); // tapping needs these even when nothing can be drawn
+    paintWords();
+  }
+  function commitWord(op, word) {
+    wordOps = [...wordOps.filter((o) => o.id !== op.id), op];
+    adoptWords(applyOp(api.words, op));
+    if (opts.onWordsChange) opts.onWordsChange({ type: op.add ? "add" : "remove", highlight: word });
+  }
+  function removeWord(w) {
+    const at = Date.now();
+    commitWord({ id: w.id, remove: true, at }, { ...w, deleted: true, updatedAt: at });
+  }
+  function putBackWord(w) {
+    const at = Date.now(), word = { ...w, deleted: false, updatedAt: at };
+    commitWord({ id: w.id, add: word, at }, word);
+  }
+  /** The saved words changed (here, or in another tab or device): show them. */
+  api.setWords = (list) => {
+    if (dead) return;
+    const incoming = (Array.isArray(list) ? list : []).filter((w) => w && !w.deleted).map((w) => ({ ...w }));
+    wordOps = wordOps.filter((op) => !confirmed(op, incoming));
+    adoptWords(wordOps.reduce(applyOp, incoming));
+  };
+
+  function anchorAt(s, e) {
+    const text = textIndex().text;
+    return { start: s, end: e, text: text.slice(s, e), ...readAs(s, e), prefix: text.slice(Math.max(0, s - 32), s), suffix: text.slice(e, e + 32), section: api.sectionAt(s) };
+  }
   function anchorFrom(range) {
     const r = range.cloneRange();
     if (!root.contains(r.startContainer)) r.setStart(root, 0);
@@ -587,9 +675,62 @@ export function create(opts) {
     while (s < e && /\s/.test(text[s])) s++;
     while (e > s && /\s/.test(text[e - 1])) e--;
     if (s < 0 || e <= s) return null;
-    return { start: s, end: e, text: text.slice(s, e), ...readAs(s, e), prefix: text.slice(Math.max(0, s - 32), s), suffix: text.slice(e, e + 32), section: api.sectionAt(s) };
+    return anchorAt(s, e);
   }
   api.anchorFrom = anchorFrom;
+  // For meanings only: "candid," and “candid” are the same word, so punctuation at the ends is left out.
+  const EDGE = /[\s\p{Ps}\p{Pe}\p{Pi}\p{Pf}"'`.,;:!?…–—¿¡、。，！？]/u;
+  function withoutEdges(a) {
+    let i = 0, j = a.text.length;
+    while (i < j && EDGE.test(a.text[i])) i++;
+    while (j > i && EDGE.test(a.text[j - 1])) j--;
+    return i === j || j - i === a.text.length ? a : anchorAt(a.start + i, a.start + j);
+  }
+  const TEXT_BLOCKS = "p, div, h1, h2, h3, h4, h5, h6, li, blockquote, td, th, dt, dd, figcaption, caption, pre";
+  const blockOf = (node) => { const b = node.parentElement?.closest(TEXT_BLOCKS); return b && root.contains(b) ? b : root; };
+  // Two pieces of text that sit on separate lines: in different paragraphs, or with a <br> between them.
+  function lineBetween(a, b) {
+    if (blockOf(a) !== blockOf(b)) return true;
+    const r = doc.createRange();
+    r.setStartAfter(a); r.setEndBefore(b);
+    return !!r.cloneContents().querySelector("br");
+  }
+  /** The text of [from, to) with a space where a new line starts, and `at` to find an offset of the article in it. */
+  function spaced(from, to) {
+    const { nodes, starts, ends, text } = textIndex(), added = [];
+    let out = "";
+    for (let k = firstWhere(0, nodes.length, (i) => ends[i] > from); k < nodes.length && starts[k] < to; k++) {
+      if (out && lineBetween(nodes[k - 1], nodes[k])) { added.push(starts[k]); out += " "; }
+      out += text.slice(Math.max(from, starts[k]), Math.min(to, ends[k]));
+    }
+    return { text: out, at: (o) => o - from + added.filter((x) => x <= o).length };
+  }
+  /** The sentence and paragraph holding [start, end), on one line each. */
+  function sentenceAt(start, end) {
+    const { nodes, ends, text } = textIndex();
+    const oneLine = (s) => s.replace(/\s+/g, " ").trim();
+    const first = firstWhere(0, nodes.length, (k) => ends[k] > start), last = firstWhere(first, nodes.length, (k) => ends[k] >= end);
+    const block = blockOf(nodes[first]);
+    // Across paragraphs: just the selection.
+    if (blockOf(nodes[last]) !== block) {
+      const own = oneLine(spaced(start, end).text);
+      return { sentence: own, paragraph: own };
+    }
+    // Its own text only: a list or paragraph nested inside it, before or after the words, is left out.
+    let from = api.offsetOf(block, 0), to = from + block.textContent.length;
+    for (const b of block.querySelectorAll(TEXT_BLOCKS)) {
+      const a = api.offsetOf(b, 0), z = a + b.textContent.length;
+      if (z <= start) from = Math.max(from, z);
+      else if (a >= end) { to = Math.min(to, a); break; }
+    }
+    // Text in no paragraph at all: the words just around the selection.
+    const reach = block === root ? 200 : 1500;
+    if (start - from > reach) from = toGap(text, start - reach, 1, start);
+    if (to - end > reach) to = toGap(text, end + reach, -1, end);
+    const own = spaced(from, to), near = own.text.replace(/\s/g, " "); // a line break in a PDF isn't the end of a sentence
+    const [a, z] = sentenceAround(near, own.at(start), own.at(end - 1) + 1, root.closest("[lang]")?.lang);
+    return { sentence: oneLine(near.slice(a, z)), paragraph: oneLine(near) };
+  }
   // With the browser's own page translation on, places in the text are not the item's own: nothing is saved at them.
   const changed = () => translatedByBrowser(root) && (toast("Your browser has translated this page, so nothing can be highlighted. Turn its translation off first.", true), true);
   api.add = (anchor, patch = {}) => {
@@ -650,7 +791,7 @@ export function create(opts) {
   /** Someone has settled where they are now, or wants to stay: from here on this is their place. */
   api.settled = () => { if (!parked) return; parked = null; cancel(saveT); saveT = later(savePlace, 300); };
   /** They said so ("Stay here"): also where Tab left the page is theirs now. (Waiting there says no such thing.) */
-  api.stay = () => { tabDone(); tabY = -1; onScroll(); api.settled(); };
+  api.stay = () => { opts.onStay?.(); tabDone(); tabY = -1; onScroll(); api.settled(); };
   const goBack = (from, to) => {
     const p = from.pop();
     if (!p) return false;
@@ -666,12 +807,15 @@ export function create(opts) {
   /** Is this rectangle far enough away that going there needs a way back? */
   const distant = (r) => { if (!r) return false; const b = r.getBoundingClientRect(); return b.bottom < -win.innerHeight * 0.5 || b.top > win.innerHeight * 1.5; };
 
+  /** Scroll to a highlight or a saved word and flash it. False if its place can't be found. */
   api.scrollTo = (id) => {
-    const h = api.get(id), find = () => { const x = api.get(id); return x ? api.rangeOf(x) : null; }, r = h && find();
-    if (!r) return;
+    const find = () => { const x = api.get(id) || api.words.find((w) => w.id === id); return x ? api.rangeOf(x) : null; };
+    const h = api.get(id) || api.words.find((w) => w.id === id), r = h && find();
+    if (!r) return false;
     if (distant(r)) api.leave();
     bring(find, 0.32);
     later(() => api.flash(h), 350);
+    return true;
   };
 
   /** Scroll to a passage by its text offsets and flash it (search results, links to a passage). */
@@ -740,29 +884,36 @@ export function create(opts) {
   let actions = [];
   const actionHTML = (more) => actions.filter((a) => !!a.more === more).map((a) => `<button data-act="${esc(a.id)}" title="${esc(a.title || a.label)}">${icon(a.icon)}<span class="kit-label">${esc(a.label)}</span></button>`).join("");
   const toolbar = el(doc, `<div class="kit-toolbar" role="toolbar" aria-label="Selection actions">
-    <span class="kit-swatches">${swatchHTML()}</span>
-    <span class="kit-acts">
-      <button data-act="note" title="Add a note (N)" aria-label="Note">${icon("note")}<span class="kit-label">Note</span></button>
-      <span class="kit-acts" data-extra="main"></span>
-      <button data-act="ask" title="Ask AI (A)" aria-label="Ask AI">${icon("sparkles")}<span class="kit-label">Ask AI</span></button>
-      <button data-act="tonotepad" title="To notepad" aria-label="To notepad"${opts.onToNotepad ? "" : " hidden"}>${icon("notepad")}<span class="kit-label">To notepad</span></button>
-      <button data-act="chart" title="Chart this table" aria-label="Chart this table" hidden>${icon("chart")}</button>
-      <button data-act="listen" title="Listen from here" aria-label="Listen from here">${icon("headphones")}</button>
-      <button data-act="more" class="kit-end" title="More" aria-label="More" aria-expanded="false">${icon("more")}</button>
-    </span>
-    <span class="kit-more" hidden>
-      <span class="kit-more" data-extra="more"></span>
-      <button data-act="sendnote" title="Send to note…" aria-label="Send to note…"${opts.onSendToNote ? "" : " hidden"}>${icon("sendnote")}<span class="kit-label">Send to note…</span></button>
-      <button data-act="search" title="Search the web" aria-label="Search the web">${icon("search")}<span class="kit-label">Search the web</span></button>
+    <div class="kit-main">
+      <button data-act="meaning" title="What does this mean?"${opts.onMeaning ? "" : " hidden"}>${icon("book")}<span class="kit-label">Meaning</span></button>
+      <button data-act="highlight" title="Highlight (H)">${icon("highlight")}<span class="kit-label">Highlight</span></button>
+      <button data-act="note" title="Add a note (N)">${icon("note")}<span class="kit-label">Note</span></button>
+      <button data-act="more" title="More actions" aria-expanded="false" aria-controls="kit-extra">${icon("more")}<span class="kit-label">More</span></button>
+    </div>
+    <div class="kit-extra" id="kit-extra" role="group" aria-label="More actions" hidden>
+      <div class="kit-colors"><span class="kit-label">Colours</span><span class="kit-swatches">${swatchHTML()}</span></div>
+      <span data-extra="main"></span>
+      <span data-extra="more"></span>
+      <button data-act="ask" title="Ask AI (A)">${icon("sparkles")}<span class="kit-label">Ask AI</span></button>
+      <button data-act="tonotepad" title="To notepad"${opts.onToNotepad ? "" : " hidden"}>${icon("notepad")}<span class="kit-label">To notepad</span></button>
+      <button data-act="sendnote" title="Send to note…"${opts.onSendToNote ? "" : " hidden"}>${icon("sendnote")}<span class="kit-label">Send to note…</span></button>
+      <button data-act="search" title="Search the web" aria-label="Search the web">${icon("search")}<span class="kit-label">Search</span></button>
+      <button data-act="chart" title="Chart this table" aria-label="Chart this table" hidden>${icon("chart")}<span class="kit-label">Chart</span></button>
+      <button data-act="listen" title="Listen from here" aria-label="Listen from here">${icon("headphones")}<span class="kit-label">Listen</span></button>
       <button data-act="copy" title="Copy with citation" aria-label="Copy with citation">${icon("copy")}<span class="kit-label">Copy</span></button>
-    </span>
+    </div>
   </div>`);
   doc.body.append(toolbar);
-  const moreRow = toolbar.querySelector(".kit-more"), moreButton = toolbar.querySelector('[data-act="more"]');
-  const showMore = (open) => { moreRow.hidden = !open; moreButton.setAttribute("aria-expanded", String(open)); };
+  // Everything but the four main buttons sits under More, in the same toolbar.
+  const moreBtn = toolbar.querySelector('[data-act="more"]'), extra = toolbar.querySelector(".kit-extra");
+  function setMore(open) {
+    if (!open && extra.contains(doc.activeElement)) moreBtn.focus(); // don't leave the keyboard on a hidden button
+    extra.hidden = !open;
+    moreBtn.setAttribute("aria-expanded", String(open));
+  }
   /**
    * Buttons for a selected passage from other parts of the reader: { id, label, icon, title?, more?, run(anchor, highlight) }.
-   * With `more` they are in the second row, behind the ⋯ button. The same ids work as keyboard commands.
+   * They are under More; those with `more` come after the others. The same ids work as keyboard commands.
    */
   api.setActions = (list) => {
     actions = [...(list || [])];
@@ -825,14 +976,16 @@ export function create(opts) {
     if (toolbar.contains(r.commonAncestorContainer)) return null;
     return r;
   }
+  const sameRange = (a, b) => !!a && !!b && a.startContainer === b.startContainer && a.startOffset === b.startOffset && a.endContainer === b.endContainer && a.endOffset === b.endOffset;
   function updateToolbar() {
     const r = currentRange();
     if (!r) { toolbar.classList.remove("is-open"); selRange = null; return; }
+    // This runs again shortly after a selection is made: More closes only for a new one.
+    if (!toolbar.classList.contains("is-open") || !sameRange(r, selRange)) setMore(false);
     selRange = r.cloneRange();
     const inTable = (r.startContainer.parentElement || r.startContainer).closest?.("table");
     toolbar.querySelector('[data-act="chart"]').hidden = !inTable;
     closePop();
-    if (!toolbar.classList.contains("is-open")) showMore(false);
     place(toolbar, r.getBoundingClientRect());
     toolbar.classList.add("is-open");
   }
@@ -841,11 +994,13 @@ export function create(opts) {
   on(doc, "pointerdown", (e) => {
     touchy = e.pointerType === "touch" || e.pointerType === "pen";
     pointerDown = true;
-    if (pop && !pop.contains(e.target)) closePop();
+    // A finger on the page may be the start of a scroll, so the meaning card waits to see if it was a tap.
+    if (pop && !pop.contains(e.target) && !(touchy && pop.classList.contains("kit-meaning"))) closePop();
   });
   on(doc, "pointerup", (e) => {
     pointerDown = false;
     if (toolbar.contains(e.target)) return; // a press on the toolbar: its click (or touchend) runs it
+    if (touchy && pop && !pop.contains(e.target)) closePop(); // a tap outside the meaning card (a scroll ends in a cancel)
     later(() => {
       if (currentRange()) { if (!touchy) updateToolbar(); return; }
       toolbar.classList.remove("is-open");
@@ -878,11 +1033,12 @@ export function create(opts) {
   function doAction(act, color) {
     const r = selRange || currentRange();
     if (!r) return;
-    if (act === "more") { showMore(moreRow.hidden); place(toolbar, r.getBoundingClientRect()); return; }
+    if (act === "more") { setMore(extra.hidden); place(toolbar, r.getBoundingClientRect()); return; } // taller or shorter now
+    if (act === "highlight") color = chosen[0];
     const anchor = anchorFrom(r);
     if (!anchor) return;
     const clear = () => { win.getSelection()?.removeAllRanges(); toolbar.classList.remove("is-open"); selRange = null; };
-    if ((color || act === "note" || act === "tonotepad" || act === "sendnote") && changed()) { clear(); return; }
+    if ((color || act === "meaning" || act === "note" || act === "tonotepad" || act === "sendnote") && changed()) { clear(); return; }
     // Same words again: change the colour instead of stacking a second highlight.
     const same = api.highlights.find((h) => h._pos && h._pos[0] === anchor.start && h._pos[1] === anchor.end);
     if (color) {
@@ -904,6 +1060,12 @@ export function create(opts) {
       if (fn) fn(plain(h));
       return;
     }
+    if (act === "meaning") {
+      clear();
+      const a = withoutEdges(anchor);
+      openMeaning(a, api.words.find((w) => w._pos && w._pos[0] === a.start && w._pos[1] === a.end));
+      return;
+    }
     if (act === "note") { const rect = r.getBoundingClientRect(); clear(); openNote(anchor, rect); }
     if (act === "ask") { clear(); opts.onAsk && opts.onAsk({ text: passageWords(anchor), section: anchor.section, anchor }); }
     if (act === "search") { clear(); opts.onSearch && opts.onSearch({ text: anchor.text, anchor }); }
@@ -916,8 +1078,8 @@ export function create(opts) {
       if (p) p.then(() => toast("Copied with citation"), () => toast("Copy blocked by the browser")); else toast("Copy blocked by the browser");
       clear();
     }
-    const extra = actions.find((x) => x.id === act);
-    if (extra) { clear(); extra.run(anchor, same ? plain(same) : null); }
+    const added = actions.find((x) => x.id === act);
+    if (added) { clear(); added.run(anchor, same ? plain(same) : null); }
   }
   on(toolbar, "click", (e) => {
     const b = e.target.closest("button"); if (!b || Date.now() - tappedAt < 800) return; // a tap already ran it
@@ -954,7 +1116,70 @@ export function create(opts) {
   }
   api.openNote = (anchor, rect) => openNote(anchor, rect || { top: 0, bottom: 0, left: 0, width: 0 });
 
-  // Clicking an existing highlight
+  // The meaning card. A saved word opens at once; for other words it asks the page, which saves them
+  // too, even if this card is closed first. It has no text box, so a phone's keyboard stays down.
+  const AI_SETTINGS = { off: "#/settings?section=ai", "not-set-up": "#/settings?section=ai", unauthorized: "#/settings?section=devices" };
+  function openMeaning(at, word, tapped) {
+    const rangeNow = () => { const p = locate(at); return p && api.rangeAt(p[0], p[1]); };
+    const r = rangeNow();
+    if (!r) return;
+    closePop();
+    if (hasHL) { const active = new Highlight(r); active.priority = 1; CSS.highlights.set("kit-active", active); }
+    const card = pop = el(doc, `<div class="kit-pop kit-meaning" role="dialog" aria-label="Meaning" tabindex="-1">
+      <p class="kit-asked">${esc(at.text)}</p>
+      <div class="kit-answer" aria-live="polite"></div>
+    </div>`);
+    doc.body.append(card);
+    const answer = card.querySelector(".kit-answer");
+    // The card changes size with its text, so it's placed again, but it never jumps over what you scrolled on to.
+    const show = (inner) => {
+      answer.innerHTML = inner;
+      const box = rangeNow()?.getBoundingClientRect();
+      if (box && box.bottom > 0 && box.top < win.innerHeight) place(card, box);
+    };
+    const showMeaning = (meaning) => show(`<p class="kit-said">${esc(meaning)}</p>
+      ${word?.note?.trim() ? `<p class="kit-own">${esc(word.note)}</p>` : ""}
+      ${word ? `<div class="kit-row"><a class="kit-btn" href="#/notes?view=words">${icon("check")}Saved to My Words</a><span class="kit-spacer"></span><button class="kit-btn danger" data-x="remove">${icon("trash")}Remove</button></div>`
+        : `<p class="kit-tag">This word wasn’t saved.</p>`}`);
+    // Without an answer the dictionary (Look up, after/) can still be asked, if the reader has it.
+    const lookUp = () => actions.find((a) => a.id === "define");
+    const showProblem = ({ code, message, retry }) => {
+      const first = retry ? `<button class="kit-btn" data-x="retry">Try again</button>` : AI_SETTINGS[code] ? `<a class="kit-btn" href="${AI_SETTINGS[code]}">Open Settings</a>` : "";
+      const also = code !== "too-long" && lookUp() ? `<button class="kit-btn" data-x="define">Look up</button>` : "";
+      show(`<p class="kit-said">${esc(message)}</p>
+      ${first || also ? `<div class="kit-row">${first}${also}</div>` : ""}`);
+    };
+    const ask = () => {
+      show(`<p class="kit-wait">Finding the meaning…</p>`);
+      opts.onMeaning({ anchor: at, ...sentenceAt(at.start, at.end) })
+        .catch(() => ({ ok: false, code: "server", message: "Couldn’t find the meaning. Try again in a moment.", retry: true }))
+        .then((got) => {
+          if (pop !== card) return; // closed meanwhile
+          if (!got.ok) { showProblem(got); return; }
+          word = got.word;
+          showMeaning(got.meaning);
+        });
+    };
+    // Opened by a tap on the page, the card can come up under the finger. That same tap's click then
+    // lands on it, just after, and must not press anything.
+    const openedAt = Date.now();
+    if (tapped) card.addEventListener("click", (e) => { if (Date.now() - openedAt < 500) { e.preventDefault(); e.stopPropagation(); } }, true);
+    card.addEventListener("click", (e) => {
+      const x = e.target.closest("[data-x]")?.dataset.x;
+      if (x === "retry") { ask(); card.focus({ preventScroll: true }); }
+      if (x === "define") { const a = lookUp(); closePop(); a?.run(at, null); }
+      if (x === "remove") {
+        const gone = plain(word);
+        closePop(false); removeWord(gone);
+        toast("Word removed", false, { label: "Undo", run: () => { putBackWord(gone); toast("Word restored"); } });
+      }
+    });
+    place(card, r.getBoundingClientRect());
+    if (word) showMeaning(word.lookup.meaning); else ask();
+    card.focus({ preventScroll: true });
+  }
+
+  // Clicking a saved word or an existing highlight
   function caretOffset(x, y) {
     // In the empty space below a page Chrome answers with text from somewhere else (it forgets the scrolling).
     if (doc.elementFromPoint?.(x, y) === doc.documentElement) return -1;
@@ -993,9 +1218,15 @@ export function create(opts) {
     if (html.dataset.marks === "off") return; // highlights are out of sight (after/hide.ts), so nothing here says it can be pressed
     const o = caretOffset(x, y);
     if (o < 0) return;
-    // Of highlights inside one another, the shortest at this place.
-    const [h] = api.highlights.filter((h) => h._pos && h._pos[0] <= o && o < h._pos[1]).sort((a, b) => a._pos[1] - a._pos[0] - (b._pos[1] - b._pos[0]));
-    if (h) api.openHighlight(h.id);
+    // The right half of a last letter reads as the spot just after it, and so does the empty space
+    // past the end of a line, so there the tap must also be on the words themselves.
+    const onWords = (a, b) => [...(api.rangeAt(a, b)?.getClientRects() || [])].some((q) => x >= q.left - 8 && x <= q.right + 8 && y >= q.top - 8 && y <= q.bottom + 8);
+    // A word inside a highlighted line wins there: the shortest passage opens, and on a tie the word.
+    const [hit] = [...api.words, ...api.highlights]
+      .filter(({ _pos: p }) => p && p[0] <= o && (o < p[1] || (o === p[1] && onWords(p[0], p[1]))))
+      .sort((a, b) => a._pos[1] - a._pos[0] - (b._pos[1] - b._pos[0]));
+    if (!hit) return;
+    if (hit.lookup) openMeaning(hit, hit, true); else api.openHighlight(hit.id);
   }
   api.openHighlight = (id) => {
     const h = api.get(id); const r = h && api.rangeOf(h); if (!r) return;
@@ -1079,7 +1310,12 @@ export function create(opts) {
     const t = e.target instanceof Element ? e.target : null;
     if (e.defaultPrevented) return;
     if (t && t.closest("input, textarea, select, [contenteditable=true], [contenteditable='']")) { if (e.key === "Escape") { if (pop && pop.contains(t)) closePop(); else t.blur(); } return; }
-    if (e.key === "Escape" && !(e.metaKey || e.ctrlKey || e.altKey)) { closePop(); toolbar.classList.remove("is-open"); opts.onEscape && opts.onEscape(); return; }
+    if (e.key === "Escape" && !(e.metaKey || e.ctrlKey || e.altKey)) {
+      // One thing at a time: an open card, then More, then the toolbar and whatever the page closes.
+      if (pop) { closePop(); return; }
+      if (selRange && !extra.hidden && toolbar.classList.contains("is-open")) { setMore(false); place(toolbar, selRange.getBoundingClientRect()); return; }
+      toolbar.classList.remove("is-open"); opts.onEscape && opts.onEscape(); return;
+    }
     // An open window or menu keeps the keys to itself: nothing happens unseen on the page behind it. (Closed sheets stay
     // in the page as inert. The desktop's small card of reading settings lies beside the page, so it isn't one of these.)
     if (doc.querySelector('[aria-modal="true"]:not([inert]), [role=menu], .kit-pop, dialog[open]')) return;
@@ -1260,6 +1496,8 @@ export function create(opts) {
     cancel(saveT); saveT = 0; savedAt = Date.now();
     // (Heard: they asked for the voice there, so that is their place wherever they came from.)
     if (!speaking && elsewhere()) return;
+    // A voice asked for here says this is where they are, as "Stay here" does.
+    if (speaking) opts.onStay?.();
     const heardNow = heardAt(), theirs = heardNow >= 0 ? heardNow : inView();
     // Tab moved the page here: from there, only a sentence they hear or chose is saved.
     if ((tabbed || win.scrollY === tabY) && theirs == null) return;
@@ -1370,6 +1608,7 @@ export function create(opts) {
   });
   fitParts(root);
   adopt((opts.highlights || []).filter((h) => h && !h.deleted).map((h) => ({ ...h })));
+  api.setWords(opts.words);
   resume(opts.position);
   (doc.fonts && doc.fonts.ready ? doc.fonts.ready : Promise.resolve()).then(() => {
     if (dead) return;

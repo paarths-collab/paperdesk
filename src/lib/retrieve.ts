@@ -101,6 +101,7 @@ export function cut(text: string, size = PASSAGE, from = 0, to = text.length): P
       let end = 0;
       for (const m of piece.matchAll(/[.!?…।。！？]["'”’)\]]*(?:\s+|$)/g)) { if (m.index > size * 0.4) end = m.index + m[0].length; if (end >= size) break; }
       if (!end) end = piece.lastIndexOf(" ") + 1 || piece.length;
+      if (/[\uD800-\uDBFF]/.test(piece[end - 1])) end--; // never half a character such as an emoji
       if (a < 0) a = x;
       b = x + piece.slice(0, end).trimEnd().length;
       close();

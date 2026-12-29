@@ -75,6 +75,7 @@ Every way to read has its own switch and can be combined with the others.
 | One small question after a section | ✅ | all of it | Switched off until you want it. |
 | "The story so far" when coming back | ✅ | what you marked and the sentences that said the most | AI can write a recap on request, only from what was read. |
 | Look up a word, with its sentence | ✅ | dictionary and your own meaning | See also milestone 3. |
+| **Meaning**: the selected words explained in their sentence, saved in **Notes → My Words** | 🟡 | the dictionary (**Look up**); saved words open and are listed | Selecting shows Meaning, Highlight, Note and More. Off with AI off, for items kept away and offline; with “only what I select” only the words go. Tried with a stand-in, not with a real AI. A saved word isn't a highlight: it is in backups, sync, Trash and the Markdown of highlights and notes, not in the other exports, the daily highlights or search. |
 | Bookmarks, the way back after a jump | ✅ | all of it | |
 
 ### Keep going

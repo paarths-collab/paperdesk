@@ -144,7 +144,7 @@ function Charts({ charts, onJump }: { charts: ChartItem[]; onJump(): void }) {
     return (
       <>
         <p className="rp-label">Charts</p>
-        <p className="rp-empty">Select numbers in a table and choose the chart button to draw it here.</p>
+        <p className="rp-empty">Select numbers in a table, tap More, then Chart to draw it here.</p>
       </>
     );
   return (

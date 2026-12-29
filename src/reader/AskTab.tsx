@@ -80,6 +80,15 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
   const formRef = useRef<HTMLFormElement>(null);
   const busy = turns.some((t) => t.state === "asking");
   const lastTurn = turns[turns.length - 1];
+  /** Where the passage is that the conversation is about. A button's question, about the item, ends that. */
+  const aboutAt = () => {
+    for (let i = talk.turns.length - 1; i >= 0; i--) {
+      const t = talk.turns[i];
+      if (t.passage) return t.passage.start;
+      if (t.byButton) return undefined;
+    }
+    return undefined;
+  };
   const saved = r.settings.questions ?? [];
   // A later page can spoil an earlier one in a book or a story; the person says whether to keep to what they've read.
   const story = doc.kind === "book" || doc.genre === "Fiction", onlyRead = story && (talk.onlyRead ?? canSpoil(doc));
@@ -119,6 +128,8 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
     const task = opts.task ?? "ask";
     const quote = opts.passage === undefined ? passage : opts.passage;
     const choice = opts.options ?? options;
+    // A question typed about no passage of its own stays in the part of the item the last one was about.
+    const nearAt = quote?.start ?? (opts.byButton ? undefined : aboutAt());
     const w = opts.web ?? web;
     const goes = help.share !== "passage" && hasText;
     // With nothing of the item to go on (and no web, no earlier answer) an answer could only be made up, and would still count.
@@ -156,7 +167,7 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
           const used = prompt.length + history.reduce((n, h) => n + h.text.length, 0) + context.reduce((n, c) => n + c.text.length, 0);
           const sent = await materialFor({
             api, lines: linesOf(api), share: help.share, title: doc.title, question: q, before: before.at(-1)?.question, lang: doc.lang, scope: opts.scope,
-            at: lookingAt(r), passageAt: quote?.start, upTo, sections: api.sections(), digests: await listKept(doc.id, "digest").catch(() => []), budget: ROOM - used,
+            at: lookingAt(r), passageAt: nearAt, upTo, sections: api.sections(), digests: await listKept(doc.id, "digest").catch(() => []), budget: ROOM - used,
           });
           context.push(...sent.context);
           ({ parts, partial } = sent);
@@ -213,7 +224,8 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
   const starting = !turns.length && whole;
   // (Worked out again when the place has moved on, not at every letter typed.)
   const starters = useMemo(() => (starting ? startersFor(r, doc, onlyRead) : []), [starting, onlyRead, r.api, r.progress.pct, doc.goal]); // eslint-disable-line react-hooks/exhaustive-deps
-  const chip = (s: Starter) => <button key={s.label} type="button" className="rp-chip" disabled={busy} onClick={() => void ask(s.prompt, { task: s.task, scope: s.scope, byButton: true })}>{s.label}</button>;
+  // A starter is about the item or a section of it: words that have been picked stay in the box for the next question.
+  const chip = (s: Starter, about?: null) => <button key={s.label} type="button" className="rp-chip" disabled={busy} onClick={() => void ask(s.prompt, { task: s.task, scope: s.scope, byButton: true, passage: about })}>{s.label}</button>;
   const own = saved.map((q) => <button key={q.id} type="button" className="rp-chip" disabled={busy} title={q.ask} onClick={() => void ask(q.ask)}>{q.name}</button>);
 
   /** What goes along, in one line. */
@@ -253,7 +265,7 @@ export function AskTab({ doc, articleText, place, passage, onClearPassage, reque
           <p className="rp-label">Ask about this article</p>
           <p className="rp-empty">{goesNote}{web ? " Web search is on." : ""} {help.share !== "all" && hasText && <a href="#/settings?section=privacy">Change this</a>}
             {" "}Something private? <button type="button" className="rp-link" onClick={() => keepAway(true)}>Keep this item away from AI</button></p>
-          {(starters.length > 0 || own.length > 0) && <div className="rp-chips rp-starters">{own}{starters.map(chip)}</div>}
+          {(starters.length > 0 || own.length > 0) && <div className="rp-chips rp-starters">{own}{starters.map((s) => chip(s, null))}</div>}
         </>
       )}
 

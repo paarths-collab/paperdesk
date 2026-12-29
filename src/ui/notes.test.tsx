@@ -44,13 +44,14 @@ vi.mock("./NotesEditor", async () => {
 });
 import { act } from "react";
 import { db, setCurrentUser } from "../lib/db";
-import { listNotes, saveNote } from "../lib/repo";
+import { listNotes, putHighlight, saveNote } from "../lib/repo";
 import Notes, { allTags, filterNotes, parseTags, sortNotes, whenEdited } from "./Notes";
 import { filterHighlights, noteFromHighlights } from "./NotesHighlights";
 import * as deps from "./deps";
 import { docToMarkdown } from "../lib/notesMarkdown";
 import type { Highlight } from "../lib/types";
 import { cleanHref } from "../lib/notesMarkdown";
+import { restoreFromTrash } from "../lib/trash";
 import { useRoute } from "./router";
 import { byText, cleanup, click, flush, makeDoc, makeNote, render, SETTINGS, submit, type } from "./test-utils";
 
@@ -199,8 +200,9 @@ describe("the Notes screen", () => {
 });
 
 const hl = (over: Partial<Highlight> = {}): Highlight => ({ id: "h1", docId: "d1", color: "yellow", note: "", start: 0, end: 5, text: "words", prefix: "", suffix: "", created: 1, updatedAt: 1, deleted: false, ...over });
+const word = (over: Partial<Highlight> = {}) => hl({ lookup: { meaning: "What it means.", sentence: "The sentence." }, ...over });
 
-describe("tags, article notepads and the Highlights view", () => {
+describe("tags, article notepads, the Highlights view and My Words", () => {
   it("adds and removes tags, filters by tag, and finds notes by tag", async () => {
     await store("t1", "Groceries", "milk");
     await new Promise((r) => setTimeout(r, 3));
@@ -331,6 +333,75 @@ describe("tags, article notepads and the Highlights view", () => {
     expect(n()).toBe(100); // another list starts from the top
     await click(byText(el, "button", "Select all shown"));
     expect(el.querySelector(".hl-bar")?.textContent).toContain("115 selected");
+  });
+
+  it("lists saved words newest first, with the meaning, the sentence and a link to the place in the book", async () => {
+    vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "d1", title: "First book" })]);
+    await putHighlight(word({ id: "w1", text: "genial", created: 1, lookup: { meaning: "Friendly and warm.", sentence: "He was a genial host." } }));
+    await putHighlight(word({ id: "w2", text: "cut no ice", created: 2, lookup: { meaning: "Had no effect.", sentence: "It cut no ice with her." } }));
+    await putHighlight(hl({ id: "x", text: "An ordinary highlight", created: 3 }));
+    const el = await render(<Screen />);
+    await settle();
+    await click(byText(el, ".note-views a", "My Words"));
+    await go("#/notes?view=words");
+    expect(el.querySelector('.note-views a[aria-current="page"]')?.textContent).toBe("My Words");
+    expect([...el.querySelectorAll(".word-text")].map((x) => x.textContent)).toEqual(["cut no ice", "genial"]);
+    const link = el.querySelectorAll<HTMLAnchorElement>(".word-row a")[1];
+    expect(link.getAttribute("href")).toBe("#/read/d1?h=w1");
+    for (const part of ["Friendly and warm.", "He was a genial host.", "First book"]) expect(link.textContent).toContain(part);
+    expect(link.querySelector("button")).toBeNull();
+    // Highlights and notes are still their own views.
+    await go("#/notes?view=highlights");
+    expect(el.querySelector(".word-row")).toBeNull();
+    expect(el.querySelector('.note-views a[aria-current="page"]')?.textContent).toBe("Highlights");
+  });
+
+  it("shows a note of your own on a saved word", async () => {
+    vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "d1", title: "First book" })]);
+    await putHighlight(word({ id: "w1", text: "genial", created: 1, note: "my own thought" }));
+    await putHighlight(word({ id: "w2", text: "cut no ice", created: 2 }));
+    const el = await render(<Screen />);
+    await go("#/notes?view=words");
+    expect([...el.querySelectorAll(".word-row")].map((r) => r.querySelector(".hl-note")?.textContent)).toEqual([undefined, "my own thought"]);
+  });
+
+  it("says how to save a first word when there are none", async () => {
+    const el = await render(<Screen />);
+    await go("#/notes?view=words");
+    expect(el.querySelector(".empty")?.textContent).toBe("No words yet.Select a word while you read and tap Meaning.");
+  });
+
+  it("keeps a word whose book was removed, without a link, and waits for the books before saying so", async () => {
+    let loaded!: (docs: ReturnType<typeof makeDoc>[]) => void;
+    vi.mocked(deps.listDocs).mockReturnValue(new Promise((r) => { loaded = r; }));
+    await putHighlight(word({ id: "w1", docId: "gone", text: "genial", lookup: { meaning: "Friendly and warm.", sentence: "He was a genial host." } }));
+    const el = await render(<Screen />);
+    await go("#/notes?view=words");
+    expect(el.textContent).not.toContain("Book removed");
+    expect(el.querySelector('.hl-view[aria-busy="true"]')).not.toBeNull();
+    await act(async () => loaded([makeDoc({ id: "d1", title: "First book" })]));
+    await settle();
+    const row = el.querySelector(".word-row")!;
+    for (const part of ["genial", "Friendly and warm.", "He was a genial host.", "Book removed"]) expect(row.textContent).toContain(part);
+    expect(row.querySelector("a")).toBeNull();
+    expect(row.querySelector('button[aria-label="Remove genial"]')).not.toBeNull();
+  });
+
+  it("removes a word, which can then be restored from Trash with its meaning", async () => {
+    vi.mocked(deps.listDocs).mockResolvedValue([makeDoc({ id: "d1", title: "First book" })]);
+    await putHighlight(word({ id: "w1", text: "genial", created: 1 }));
+    await putHighlight(word({ id: "w2", text: "cut no ice", created: 2 }));
+    const el = await render(<Screen />);
+    await go("#/notes?view=words");
+    await click(el.querySelector('button[aria-label="Remove genial"]'));
+    await settle();
+    const texts = () => [...el.querySelectorAll(".word-text")].map((x) => x.textContent);
+    expect(texts()).toEqual(["cut no ice"]);
+    expect(location.hash).toBe("#/notes?view=words");
+    await act(async () => { await restoreFromTrash("highlights", "w1"); });
+    await settle();
+    expect(texts()).toEqual(["cut no ice", "genial"]);
+    expect(el.querySelectorAll(".word-meaning")[1].textContent).toBe("What it means.");
   });
 
   it("Ask this note sends the note to the AI and shows the answer", async () => {

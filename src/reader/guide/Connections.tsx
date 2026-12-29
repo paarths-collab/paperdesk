@@ -33,7 +33,7 @@ function Compare({ match, passage }: { match: Match; passage: string }) {
       if (!source || !usable(source)) return null;
       const marks = await db().highlights.where("docId").equals(doc.id).reverse().limit(60).toArray();
       for (const h of marks) {
-        if (h.deleted) continue;
+        if (h.deleted || h.lookup) continue; // a saved word isn’t a highlight
         const hit = mention(h.text.slice(0, 1000), keys, doc.lang);
         if (hit) return { id: h.id, snippet: h.text.slice(...hit) };
       }

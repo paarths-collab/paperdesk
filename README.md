@@ -73,7 +73,7 @@ Notes need no article, account, network, API key or cloud database. Earlier note
 - Import an article link, paste captured page content, or upload files: EPUB, PDF, Word (.docx), Markdown, plain text and saved web pages, one or many at once, or drop them anywhere in the window. Books keep their chapters, footnotes and pictures. They are read on your device. Copy-protected books can’t be opened; the Add screen explains what is possible with books from Kindle, Kobo and Google Play.
 - Paperdesk says so when something looks like an item you already have. **Settings → Backup and storage → Look for doubles** goes through the whole library.
 - Save the page you are looking at with one press: the browser extension for Chrome, Edge, Brave and Firefox ([extension/README.md](./extension/README.md)), a bookmark button, or the Share menu of a phone. **Settings → Capture** has the steps.
-- Select words to highlight them, look them up, explain them, or make a flashcard or an action of them. What each colour means and does is yours to choose in **Settings → Appearance**.
+- Select words to see **Meaning**, **Highlight**, **Note** and **More**. **Meaning** explains them by AI in their sentence and saves them in **Notes → My Words**; a saved word opens its meaning again without asking anything. **More** holds the colours, **Look up** (the dictionary), Explain, flashcards and actions, translating, Ask AI, the notepad, searching, listening and copying. What each colour means and does is yours to choose in **Settings → Appearance**.
 - **Ways to read** (key **W**) holds every reading aid. **?** opens the list of keys, and **Settings → Reading** lets you change them, the touch gestures and the learning plan.
 - Listening uses the voices of your device. A voice that sends the text over the internet only speaks if you choose it.
 - Each item has its own page (**Details** in the library) with its facts, highlights and notepad. Its **Edit** tab changes the title, author, cover, genre, folder, tags and summary.
@@ -83,6 +83,12 @@ Notes need no article, account, network, API key or cloud database. Earlier note
 - Recordings stop at two minutes or 1 MB, and uploaded audio must be two minutes or shorter. Audio and transcript copies remain in Recovery on this device for retry/download.
 - Only audio you submit for transcription and content you send to AI go to OpenAI; saving ordinary notes does not send them to OpenAI.
 - Everything in your library works offline, pictures included. AI, saving a link, sync, and pictures that aren’t on the device yet need a connection.
+
+### Meaning and My Words
+
+Select a word or phrase you don't understand and tap **Meaning**. A small card explains it in simple English, right beside the text. The word is saved for you with a light underline, so tapping it later shows the same meaning without asking AI again. Every saved word is listed in **Notes → My Words** with its meaning, the sentence it came from and the book. Tap one to go back to that spot. Until you read past the place you had reached, Paperdesk keeps that later place.
+
+Meaning needs AI switched on, AI set up on your Paperdesk server and a connection. It follows **Settings → Privacy** like the rest of the AI: it sends the words, their sentence, part of the paragraph and the title, never the whole book, and with **My selection** only the words under their heading or title. For an item you keep away from AI nothing is sent; **Look up** still asks the dictionary. Each new lookup counts towards the Quick daily limit. AI can be wrong, so check a meaning that seems odd. Saved words sync, export and restore with your library.
 
 ## Protect your library
 

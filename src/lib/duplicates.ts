@@ -5,7 +5,7 @@ import { isGone } from "./gone";
 import { db } from "./db";
 import { sourceKeyForUrl } from "./extract/url";
 import { startWork, type Progress, type Work } from "./import/steps";
-import { getArticleNote, listHighlights } from "./repo";
+import { getArticleNote, listHighlights, listWords } from "./repo";
 import { listCards, listTasks } from "./study";
 import type { Doc } from "./types";
 
@@ -192,11 +192,11 @@ export async function findGroups(not: Set<string>, { onProgress, signal }: { onP
 
 // ── What each one has ──
 /** What a person did with an item. */
-export interface Traces { highlights: number; notes: number; cards: number; tasks: number }
+export interface Traces { highlights: number; words?: number; notes: number; cards: number; tasks: number }
 export async function tracesOf(id: string): Promise<Traces> {
-  const [marks, pad, cards, tasks] = await Promise.all([listHighlights(id), getArticleNote(id), listCards(id), listTasks(id)]);
-  return { highlights: marks.length, notes: marks.filter((h) => h.note).length + (pad?.text.trim() ? 1 : 0), cards: cards.length, tasks: tasks.length };
+  const [marks, words, pad, cards, tasks] = await Promise.all([listHighlights(id), listWords(id), getArticleNote(id), listCards(id), listTasks(id)]);
+  return { highlights: marks.length, ...(words.length ? { words: words.length } : {}), notes: [...marks, ...words].filter((h) => h.note).length + (pad?.text.trim() ? 1 : 0), cards: cards.length, tasks: tasks.length };
 }
 /** "3 highlights, 1 note", or "". */
-export const saidTraces = (t: Traces) => ([[t.highlights, "highlight"], [t.notes, "note"], [t.cards, "flashcard"], [t.tasks, "action"]] as const).filter(([n]) => n).map(([n, w]) => `${n} ${w}${n === 1 ? "" : "s"}`).join(", ");
+export const saidTraces = (t: Traces) => ([[t.highlights, "highlight"], [t.words ?? 0, "saved word"], [t.notes, "note"], [t.cards, "flashcard"], [t.tasks, "action"]] as const).filter(([n]) => n).map(([n, w]) => `${n} ${w}${n === 1 ? "" : "s"}`).join(", ");
 export const saidProgress = (d: Pick<Doc, "progress" | "done">) => (d.done ? "finished" : d.progress >= 0.01 ? `${Math.round(d.progress * 100)}% read` : "");

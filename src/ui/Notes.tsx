@@ -1,5 +1,5 @@
 // The Notes tab: a list of notes ("Notes" and "From articles") and the note that is open, plus the
-// Highlights view. On a phone the note takes the whole screen; from 900px the list sits beside it, and
+// Highlights and My Words views. On a phone the note takes the whole screen; from 900px the list sits beside it, and
 // from 1100px "Ask this note" can sit beside the note. The layout is in notes.css; the editor is in NotesEditor.tsx.
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { Doc, Note } from "../lib/types";
@@ -12,6 +12,7 @@ import { LinkedHere } from "./map/LinkedHere";
 import { NotesEditor, whenSaved, type NotesEditorHandle } from "./NotesEditor";
 import { aboutNote, AskPanel, useAiOn } from "./NotesAiUi";
 import { HighlightsView } from "./NotesHighlights";
+import { WordsView } from "./WordsView";
 import { downloadBlob } from "./download";
 import { toast } from "./toast";
 import { Icon } from "./icons";
@@ -76,7 +77,8 @@ export default function Notes({ route }: { route: Route }) {
     finally { setImporting(false); }
   }
   const id = route.id || "";
-  const view = !id && route.params.get("view") === "highlights" ? "highlights" : "notes";
+  const asked = id ? "" : route.params.get("view");
+  const view: View = asked === "highlights" || asked === "words" ? asked : "notes";
   const autoDraft = !!id && route.params.get("draft") === "1";
   const stored = useLive(() => listNotes(), [], undefined as Note[] | undefined);
   const loading = stored === undefined;
@@ -189,15 +191,15 @@ export default function Notes({ route }: { route: Route }) {
     </li>
   );
 
-  if (view === "highlights") {
+  if (view !== "notes") {
     return (
       <main className="notes is-highlights">
-        <section className="notes-list hl-page" aria-label="Your highlights">
+        <section className="notes-list hl-page" aria-label={view === "words" ? "Your words" : "Your highlights"}>
           <div className="notes-top">
             <h1>Notes</h1>
           </div>
-          <ViewTabs view="highlights" />
-          <HighlightsView params={route.params} />
+          <ViewTabs view={view} />
+          {view === "words" ? <WordsView /> : <HighlightsView params={route.params} />}
         </section>
       </main>
     );
@@ -297,11 +299,14 @@ export default function Notes({ route }: { route: Route }) {
   );
 }
 
-function ViewTabs({ view }: { view: "notes" | "highlights" }) {
+type View = "notes" | "highlights" | "words";
+
+function ViewTabs({ view }: { view: View }) {
   return (
-    <nav className="note-views" aria-label="Notes or highlights">
+    <nav className="note-views" aria-label="Notes, highlights or words">
       <a href={hrefFor.notes()} aria-current={view === "notes" ? "page" : undefined}>Notes</a>
       <a href={`${hrefFor.notes()}?view=highlights`} aria-current={view === "highlights" ? "page" : undefined}>Highlights</a>
+      <a href={`${hrefFor.notes()}?view=words`} aria-current={view === "words" ? "page" : undefined}>My Words</a>
     </nav>
   );
 }

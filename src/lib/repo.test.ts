@@ -2,9 +2,11 @@ import "fake-indexeddb/auto";
 import { describe, it, expect, beforeEach, vi } from "vitest";
 import { db, dbNameFor, isQuotaError, mapStorageError, onLocalWrite, QUOTA_MESSAGE, setCurrentUser } from "./db";
 import {
-  DEFAULT_SETTINGS, allHighlights, docFolders, findBySource, getDoc, getPosition, getSettings, listDocs, listHighlights,
+  DEFAULT_SETTINGS, allHighlights, allWords, docFolders, findBySource, getDoc, getPosition, getSettings, listDocs, listHighlights, listWords,
   createFolder, dropOtherPlace, moveDocs, putHighlight, removeDoc, removeHighlight, saveDoc, searchAll, setPosition, setSettings, updateDoc, type NewDoc,
 } from "./repo";
+import { restoreSnapshot, snapshotLibrary } from "./recovery";
+import { restoreFromTrash } from "./trash";
 import { ReaderError, type Highlight } from "./types";
 
 let n = 0;
@@ -180,6 +182,52 @@ describe("the further place kept beside a position", () => {
     expect((await getPosition("d1"))!.other).toBeUndefined();
     await setPosition({ docId: "d1", offset: 8500, snippet: "nearly", updatedAt: 0, other });
     expect((await getPosition("d1"))!.other).toBeUndefined();
+  });
+});
+
+describe("saved words", () => {
+  const lookup = { meaning: "A quiet noise.", sentence: "Small sounds matter." };
+
+  it("keeps the meaning, and keeps words and highlights in separate lists", async () => {
+    const doc = await saveDoc(newDoc());
+    const late = hl({ docId: doc.id, start: 30, end: 36, text: "sounds", lookup, created: 1 });
+    const early = hl({ docId: doc.id, start: 3, end: 8, text: "Small", lookup, created: 2 });
+    const other = hl({ docId: "d2", text: "Small", lookup, created: 3 });
+    const mark = hl({ docId: doc.id, start: 10, end: 15, text: "Small", created: 4 });
+    for (const h of [late, early, other, mark]) await putHighlight(h);
+    expect((await listWords(doc.id)).map((h) => h.id)).toEqual([early.id, late.id]);
+    expect((await listWords(doc.id))[0].lookup).toEqual(lookup);
+    expect((await allWords()).map((h) => h.id)).toEqual([other.id, early.id, late.id]);
+    expect((await listHighlights(doc.id)).map((h) => h.id)).toEqual([mark.id]);
+    expect((await allHighlights()).map((h) => h.id)).toEqual([mark.id]);
+    expect((await searchAll("small")).highlights.map((h) => h.id)).toEqual([mark.id]);
+    expect(await db().highlights.get(mark.id)).not.toHaveProperty("lookup");
+  });
+
+  it("stores only text in the meaning and sentence", async () => {
+    const odd = hl({ lookup: { meaning: 5, sentence: "Kept.", extra: "dropped" } as any });
+    await putHighlight(odd);
+    expect((await listWords("d1"))[0].lookup).toEqual({ meaning: "", sentence: "Kept." });
+  });
+
+  it("brings a removed word back from Trash with its meaning", async () => {
+    const word = hl({ lookup });
+    await putHighlight(word);
+    await removeHighlight(word.id);
+    expect(await listWords("d1")).toEqual([]);
+    expect(await allWords()).toEqual([]);
+    await restoreFromTrash("highlights", word.id);
+    expect((await listWords("d1"))[0]).toMatchObject({ id: word.id, lookup });
+  });
+
+  it("comes back with its meaning when a recovery snapshot is restored", async () => {
+    const word = hl({ lookup });
+    await putHighlight(word);
+    expect((await snapshotLibrary(true)).saved).toBe(true);
+    const [snapshot] = await db().snapshots.toArray();
+    await putHighlight({ ...word, lookup: { ...lookup, meaning: "Changed" } });
+    await restoreSnapshot(snapshot.id);
+    expect((await listWords("d1"))[0]).toMatchObject({ id: word.id, lookup });
   });
 });
 

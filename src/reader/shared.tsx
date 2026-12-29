@@ -4,7 +4,7 @@ import type { Doc, Highlight, Layouts, Position, ScreenLayout, ScreenSize, Setti
 import type { Visit } from "../lib/presets";
 import { defaultLayouts } from "./layouts";
 import type { Start } from "./reader";
-import { create, ICONS, FILLED_ICONS, type KitApi, type CreateOptions, type HighlightOp, type SavedSpot } from "./kit";
+import { create, ICONS, FILLED_ICONS, type KitApi, type CreateOptions, type HighlightOp, type MeaningAnswer, type MeaningAsk, type SavedSpot } from "./kit";
 
 export function Icon({ name, className = "" }: { name: string; className?: string }) {
   const filled = FILLED_ICONS.has(name);
@@ -36,6 +36,11 @@ export interface ViewProps {
   settings: Settings;
   onSettings(patch: Partial<Settings>): void;
   onHighlightsChange(list: Highlight[], op: HighlightOp): void;
+  /** The words saved in this item, with their meanings. */
+  words?: Highlight[];
+  onWordsChange?(op: HighlightOp): void;
+  /** Explains the selected words and saves them. Without it there's no Meaning button. */
+  onMeaning?(s: MeaningAsk): Promise<MeaningAnswer>;
   onPosition(p: SavedSpot & { progress: number }): void;
   onDone(done: boolean): void;
   onGoal(goal: string): void;
@@ -63,6 +68,10 @@ export interface ViewProps {
   start?: Start | null;
   /** What to say on going back to `position`, instead of "Picked up where you left off". "" says nothing. */
   positionNote?: string;
+  /** A highlight or a saved word asked for by a link has been found: where one had read to is kept until it is reached again. */
+  onJumped?(): void;
+  /** They said they stay where they are now. */
+  onStay?(): void;
 }
 
 /** The layout for this view's screen size, with defaults when none were passed (tests). */
@@ -81,7 +90,7 @@ export const docDate = (doc: Doc) => {
 /** The reading goal isn't in the shared Doc type yet (see the report): read it if it's there. */
 export const docGoal = (doc: Doc) => String((doc as Doc & { goal?: unknown }).goal || "");
 
-type Handlers = Omit<CreateOptions, "root" | "highlights" | "position" | "settings" | "docId" | "article" | "positionNote">;
+type Handlers = Omit<CreateOptions, "root" | "highlights" | "words" | "onWordsChange" | "onMeaning" | "onStay" | "position" | "settings" | "docId" | "article" | "positionNote">;
 
 /**
  * Creates the engine on the article element once its HTML is in, and destroys it on unmount (or when
@@ -106,6 +115,10 @@ export function useEngine(rootRef: RefObject<HTMLElement | null>, props: ViewPro
       position: p.position,
       settings: p.settings,
       onHighlightsChange: (list, op) => latest.current.props.onHighlightsChange(list, op),
+      words: p.words,
+      onWordsChange: (op) => latest.current.props.onWordsChange?.(op),
+      // Its answer is waited for, so it can't go through call().
+      onMeaning: p.onMeaning ? (s) => latest.current.props.onMeaning!(s) : undefined,
       onPosition: (pos) => latest.current.props.onPosition(pos),
       onChange: call("onChange"),
       onProgress: call("onProgress"),
@@ -121,12 +134,14 @@ export function useEngine(rootRef: RefObject<HTMLElement | null>, props: ViewPro
       line: latest.current.handlers.line,
       onCommand: call("onCommand"),
       positionNote: p.positionNote,
+      onStay: () => latest.current.props.onStay?.(),
     });
     setApi(a);
     return () => { a.destroy(); setApi(null); };
   }, [rootRef, props.html, props.doc.id]);
   useEffect(() => { latest.current.props.onReady?.(api); }, [api]);
   useEffect(() => { api?.setHighlights(props.highlights); }, [api, props.highlights]);
+  useEffect(() => { api?.setWords(props.words ?? []); }, [api, props.words]);
   useEffect(() => { api?.setSettings(props.settings); }, [api, props.settings]);
   return api;
 }

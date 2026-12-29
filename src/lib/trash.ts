@@ -4,7 +4,7 @@ import { isGone } from "./gone";
 import { hideGap } from "./recall";
 
 export type TrashTable = "docs" | "notes" | "highlights" | "cards" | "tasks";
-export interface TrashItem { table: TrashTable; id: string; title: string; deletedAt: number; canRestore: boolean; }
+export interface TrashItem { table: TrashTable; id: string; title: string; deletedAt: number; canRestore: boolean; /** A saved word, which is kept as a highlight. */ word?: boolean; }
 /** An item from a version that didn't keep the text in Trash can only come back by adding it again. */
 const restorable = (table: TrashTable, r: any) => table !== "docs" || !!(r.apart || r.html || r.text);
 
@@ -27,7 +27,7 @@ export async function listTrash(): Promise<TrashItem[]> {
       if (table === "highlights") {
         for (const [t, kind] of MADE) if (wentWith(await (d[t] as any).get(`${row.id}:${kind}`), row)) along.add(`${t}:${row.id}:${kind}`);
       }
-      result.push({ table, id: row.id, title: row.title || hideGap(row.front || "") || row.text?.slice(0, 100) || "Untitled", deletedAt: row.updatedAt, canRestore: restorable(table, row) });
+      result.push({ table, id: row.id, title: row.title || hideGap(row.front || "") || row.text?.slice(0, 100) || "Untitled", deletedAt: row.updatedAt, canRestore: restorable(table, row), ...(table === "highlights" && row.lookup ? { word: true } : {}) });
     }
   }
   return result.sort((a, b) => b.deletedAt - a.deletedAt);

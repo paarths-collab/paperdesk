@@ -166,7 +166,7 @@ export class Shelf {
     });
     this.places = new Map(places.map((p) => [p.docId, p]));
     this.tree = buildTree(folders.map(folderRow));
-    if (made.highlights) this.highlights = rows(made.highlights, highlightRow, (h) => [h.text, h.note, ...h.tags].join("\n"));
+    if (made.highlights) this.highlights = rows(made.highlights.filter((h) => !h.lookup), highlightRow, (h) => [h.text, h.note, ...h.tags].join("\n"));
     if (made.notes) this.notes = rows(made.notes, noteRow, (n) => [n.text.startsWith(n.title) ? "" : n.title, n.text, ...n.tags].filter(Boolean).join("\n"));
     if (made.cards) this.cards = rows(made.cards, normalizeCard, cardText);
     if (made.tasks) this.tasks = rows(made.tasks, normalizeTask, (t) => t.text);

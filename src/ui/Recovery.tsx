@@ -76,7 +76,7 @@ export function Recovery() {
     <DictationRecovery />
     <section className="card panel"><h2 ref={heading} tabIndex={-1}>Trash</h2>
       {!trash.length ? <p className="muted">Nothing in Trash.</p> : <ul className="recovery-list">{trash.map((item) => <li key={`${item.table}:${item.id}`}>
-        <div><b>{item.title}</b><p className="muted small">{KIND[item.table]} · {new Date(item.deletedAt).toLocaleString()}</p>
+        <div><b>{item.title}</b><p className="muted small">{item.word ? "Saved word" : KIND[item.table]} · {new Date(item.deletedAt).toLocaleString()}</p>
           {!item.canRestore && <p className="muted small">This older deletion has no saved article text. Reimport the original to recover its kept highlights.</p>}</div>
         <div className="recovery-actions">
           <button className="btn" disabled={busy || !item.canRestore} onClick={() => void run(async () => { await restoreFromTrash(item.table, item.id); toast("Restored from Trash"); })}>Restore</button>

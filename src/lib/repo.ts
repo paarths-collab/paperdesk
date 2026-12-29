@@ -132,7 +132,8 @@ export function normalizeHighlight(x: unknown): Highlight {
   if (typeof h.section === "string") out.section = h.section;
   // As with the lock: a row without tags stays without, until tags are given to it.
   if (Array.isArray(h.tags)) out.tags = [...new Set(h.tags.filter((t: unknown): t is string => typeof t === "string").map((t) => t.trim()).filter(Boolean))] as string[];
-  return Object.assign(out, unknown(h, out, ["section", "tags"]));
+  if (h.lookup && typeof h.lookup === "object") out.lookup = { meaning: str(h.lookup.meaning), sentence: str(h.lookup.sentence) };
+  return Object.assign(out, unknown(h, out, ["section", "tags", "lookup"]));
 }
 
 /** A place set aside (Position.other). */
@@ -560,7 +561,10 @@ export function moveDocs(ids: string[], folderId: string): Promise<number> {
   );
 }
 
-// ── Highlights ────────────────────────────────────────────────────────
+// ── Highlights and saved words ────────────────────────────────────────
+// A saved word is a highlight row with a `lookup`. The highlight lists leave words out, and the word lists hold only words.
+const inTextOrder = (a: Highlight, b: Highlight) => a.start - b.start || a.created - b.created;
+
 /** A highlight by its id alone, whichever item it is in now; nothing once removed. */
 export async function getHighlight(id: string): Promise<Highlight | undefined> {
   const h = await db().highlights.get(id);
@@ -569,7 +573,13 @@ export async function getHighlight(id: string): Promise<Highlight | undefined> {
 
 export async function listHighlights(docId: string): Promise<Highlight[]> {
   const rows = await db().highlights.where("docId").equals(docId).toArray();
-  return rows.filter((h) => !h.deleted).sort((a, b) => a.start - b.start || a.created - b.created);
+  return rows.filter((h) => !h.deleted && !h.lookup).sort(inTextOrder);
+}
+
+/** The words saved in one item, in reading order. Save and remove them with putHighlight and removeHighlight. */
+export async function listWords(docId: string): Promise<Highlight[]> {
+  const rows = await db().highlights.where("docId").equals(docId).toArray();
+  return rows.filter((h) => !h.deleted && h.lookup).sort(inTextOrder);
 }
 
 /** A highlight as it is stored, over what is there under its id. */
@@ -643,7 +653,13 @@ export const inOneGo = (work: () => Promise<void>): Promise<void> => write((d) =
 /** Every live highlight, newest first. */
 export async function allHighlights(): Promise<Highlight[]> {
   const rows = await db().highlights.toArray();
-  return rows.filter((h) => !h.deleted).sort((a, b) => b.created - a.created);
+  return rows.filter((h) => !h.deleted && !h.lookup).sort((a, b) => b.created - a.created);
+}
+
+/** Every live saved word, newest first. */
+export async function allWords(): Promise<Highlight[]> {
+  const rows = await db().highlights.toArray();
+  return rows.filter((h) => !h.deleted && h.lookup).sort((a, b) => b.created - a.created);
 }
 
 // ── Positions ─────────────────────────────────────────────────────────

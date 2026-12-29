@@ -174,7 +174,7 @@ async function forgetLeftOvers(d: ReaderDB, docs: Set<string>): Promise<void> {
   }
 }
 
-export interface Loss { names: string[]; items: number; highlights: number; notes: number; cards: number; actions: number; /** The person's notes on these items, which stay. */ stays?: number; /** There are files a backup wouldn't hold. */ files?: boolean }
+export interface Loss { names: string[]; items: number; highlights: number; /** Saved words, which aren't counted with the highlights. */ words?: number; notes: number; cards: number; actions: number; /** The person's notes on these items, which stay. */ stays?: number; /** There are files a backup wouldn't hold. */ files?: boolean }
 
 const nameOf = (row: any) => row.title || row.front || row.text?.slice(0, 80) || "Untitled";
 
@@ -209,5 +209,6 @@ export async function whatGoes(targets: Target[]): Promise<Loss> {
     }
   }
   counted.set(targets, new Set(COUNTED.flatMap((t) => [...found[t], ...(t === "notes" ? stays : [])].map((id) => `${t}:${id}`))));
-  return { names, items: found.docs.size, highlights: found.highlights.size, notes: found.notes.size, cards: found.cards.size, actions: found.tasks.size, stays: stays.size, files };
+  const words = (await d.highlights.bulkGet([...found.highlights])).filter((h) => h?.lookup).length;
+  return { names, items: found.docs.size, highlights: found.highlights.size - words, ...(words ? { words } : {}), notes: found.notes.size, cards: found.cards.size, actions: found.tasks.size, stays: stays.size, files };
 }

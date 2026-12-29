@@ -9,6 +9,7 @@ import { edition, grantKey } from "./hermesGrants";
 import { normalizeDoc, normalizeFolder, normalizeHighlight, normalizeNote, normalizePosition, queue } from "./repo";
 import { readAll, synchronize, waitingTooLong, type Transport } from "./syncEngine";
 import type { Page, SyncRequest } from "./syncProtocol";
+import { unpackRow } from "./wire";
 
 let mac: ReaderDB, phone: ReaderDB, connection: string;
 let cluster: Awaited<ReturnType<typeof startTestPostgres>>;
@@ -117,6 +118,147 @@ it("pages large libraries, never commits a corrupt page, and pins its server ID"
     if (response.status === 409) throw new Error("different library");
     return response.json();
   })).rejects.toThrow(/different library/);
+});
+
+// ── Saved words, and versions of the app from before they existed ──
+const CURSOR = "sync:v1:cursor";
+const lookup = { meaning: "Turned down.", sentence: "He was rebuffed." };
+async function word(d: ReaderDB, id = "w", over: object = {}) {
+  await d.highlights.put(normalizeHighlight({ id, docId: "d", text: "rebuffed", start: 4, end: 12, lookup, updatedAt: 1, ...over }));
+  await queue(d, "highlights", id);
+}
+const savedCursor = async (d: ReaderDB) => (await d.meta.get(CURSOR))?.value as { library: string; after: number; all?: boolean };
+/** What older code leaves behind: rows without the meaning, recorded as up to date, and a cursor that says nothing of having read all. */
+async function oldPull(d: ReaderDB) {
+  const { library = "", after = 0 } = (await savedCursor(d)) ?? {};
+  const page = await send({ action: "pull", library, after }) as Page;
+  for (const change of page.changes) {
+    const { lookup: _dropped, ...row } = await unpackRow(change);
+    await (d[change.table] as any).put(row);
+    await d.meta.put({ key: "sync:v1:row:" + change.table + ":" + change.id, value: { rev: change.rev } });
+  }
+  await d.meta.put({ key: CURSOR, value: { library: page.library, after: page.changes.at(-1)?.rev ?? after } });
+}
+/** Runs a sync and counts its requests. */
+async function counted(d: ReaderDB) {
+  const pulls: number[] = []; let pushes = 0;
+  const result = await synchronize(d, input => {
+    if (input.action === "pull") { pulls.push(input.after); expect(Object.keys(input).sort()).toEqual(["action", "after", "collections", "library"]); }
+    else pushes++;
+    return send(input);
+  });
+  return { ...result, pulls, pushes };
+}
+
+it("syncs a saved word's meaning between two devices", async () => {
+  await word(mac);
+  await synchronize(mac, send);
+  await synchronize(phone, send);
+  expect(await phone.highlights.get("w")).toEqual(await mac.highlights.get("w"));
+  expect((await phone.highlights.get("w"))?.lookup).toEqual(lookup);
+});
+it("puts back meanings an older version dropped, once, and again after an old tab interferes", async () => {
+  await word(mac);
+  await mac.highlights.put(normalizeHighlight({ id: "plain", docId: "d", text: "line", note: "mine", updatedAt: 1 }));
+  await queue(mac, "highlights", "plain");
+  await synchronize(mac, send);
+  await oldPull(phone);
+  expect(await phone.highlights.get("w")).not.toHaveProperty("lookup");
+
+  const first = await counted(phone);
+  expect(first).toMatchObject({ conflicts: 0, pushes: 0 });
+  expect(first.pulls).toContain(0);
+  expect(await phone.highlights.toArray()).toEqual(await mac.highlights.toArray());
+  // Settled: the next sync asks once, from where it got to.
+  expect((await counted(phone)).pulls).toEqual([2]);
+
+  await word(mac, "w2");
+  await synchronize(mac, send);
+  await oldPull(phone);
+  expect(await phone.highlights.get("w2")).not.toHaveProperty("lookup");
+  expect(await counted(phone)).toMatchObject({ conflicts: 0, pushes: 0 });
+  expect((await phone.highlights.get("w2"))?.lookup).toEqual(lookup);
+  expect((await counted(phone)).pulls).toEqual([3]);
+});
+it("keeps every unsent edit through the repair, without a conflict", async () => {
+  await word(mac);
+  await word(mac, "gone");
+  await edit(mac, "start");
+  await synchronize(mac, send);
+  await oldPull(phone);
+  // Waiting to be sent from a device that has just been updated.
+  const stripped = (await phone.highlights.get("w"))!;
+  await phone.highlights.put({ ...stripped, note: "my own thought", updatedAt: 5 });
+  await queue(phone, "highlights", "w");
+  await phone.highlights.put({ ...(await phone.highlights.get("gone"))!, deleted: true, updatedAt: 5 });
+  await queue(phone, "highlights", "gone");
+  await phone.highlights.put(normalizeHighlight({ id: "new", docId: "d", text: "added offline", updatedAt: 5 }));
+  await queue(phone, "highlights", "new");
+  await edit(phone, "typed offline");
+
+  expect(await counted(phone)).toMatchObject({ conflicts: 0, skipped: 0 });
+  expect(await phone.outbox.count()).toBe(0);
+  expect(await phone.revisions.count()).toBe(0);
+  await synchronize(mac, send);
+  for (const d of [phone, mac]) {
+    expect(await d.highlights.get("w")).toMatchObject({ note: "my own thought", updatedAt: 5, lookup });
+    expect(await d.highlights.get("gone")).toMatchObject({ deleted: true, lookup });
+    expect((await d.highlights.get("new"))?.text).toBe("added offline");
+    expect((await d.notes.toArray()).map(n => n.text)).toEqual(["typed offline"]);
+  }
+});
+it("keeps an edit made while the library is being read again, and carries on after a lost connection", async () => {
+  await mac.highlights.bulkPut(Array.from({ length: 70 }, (_, i) => normalizeHighlight({ id: String(i), docId: "d", text: "line " + i, updatedAt: 1 })));
+  await synchronize(mac, send);
+  await word(mac);
+  await synchronize(mac, send);
+  await oldPull(phone);
+  await oldPull(phone);
+  let calls = 0;
+  await expect(synchronize(phone, async input => {
+    // The check at the old place, then the first page from the start. The word is on the page after that.
+    if (++calls === 3) {
+      await phone.highlights.put({ ...(await phone.highlights.get("w"))!, note: "typed just now", updatedAt: 9 });
+      await queue(phone, "highlights", "w");
+      throw new Error("connection lost");
+    }
+    return send(input);
+  })).rejects.toThrow("connection lost");
+  expect(await phone.highlights.get("w")).not.toHaveProperty("lookup");
+  const resumed = await counted(phone);
+  expect(resumed.conflicts).toBe(0);
+  // It goes on from where it got to. (Later, the tables an old cursor says nothing of are read from the start.)
+  expect(resumed.pulls[0]).toBeGreaterThan(0);
+  await synchronize(mac, send);
+  for (const d of [phone, mac]) expect(await d.highlights.get("w")).toMatchObject({ note: "typed just now", lookup });
+  expect(await phone.highlights.count()).toBe(71);
+});
+it("repairs again before uploading when an old tab writes in the middle of a sync", async () => {
+  await word(mac);
+  await synchronize(mac, send);
+  await synchronize(phone, send);
+  await word(mac, "w2");
+  await synchronize(mac, send);
+  let raced = false;
+  await synchronize(phone, async input => {
+    const reply = await send(input);
+    if (!raced) { raced = true; await oldPull(phone); }
+    return reply;
+  });
+  expect((await phone.highlights.get("w2"))?.lookup).toEqual(lookup);
+  expect((await savedCursor(phone)).all).toBe(true);
+});
+it("leaves a device alone when its server is an older copy or another library", async () => {
+  await word(mac);
+  await synchronize(mac, send);
+  await oldPull(phone);
+  const { library } = await savedCursor(phone);
+  await phone.meta.put({ key: CURSOR, value: { library, after: 99 } });
+  await edit(phone, "unsent");
+  const before = [await phone.highlights.toArray(), await phone.notes.toArray(), await phone.outbox.toArray()];
+  await expect(synchronize(phone, send)).rejects.toThrow("409");
+  expect(await savedCursor(phone)).toEqual({ library, after: 99 });
+  expect([await phone.highlights.toArray(), await phone.notes.toArray(), await phone.outbox.toArray()]).toEqual(before);
 });
 
 it("claims daily allowances atomically across concurrent requests", async () => {

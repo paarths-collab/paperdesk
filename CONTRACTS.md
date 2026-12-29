@@ -21,6 +21,10 @@ Rules for anyone who changes the code:
 
 Standalone notes have an empty `docId`; article notepads reference an article. The rich editor autosaves locally and keeps recovery versions. A stale editor save creates a recovered note instead of overwriting newer content. `#/notes?new=1` creates an unsaved personal draft; typing persists it. Empty drafts are not added to the library.
 
+A saved word is a highlight row with an optional `lookup: { meaning, sentence }`; `note` remains the reader's own text. `listHighlights`, `allHighlights`, library search, daily highlights, insights, coach, the map of ideas, exports to other apps and pictures to share leave words out; `listWords` and `allWords` return only words. The Markdown file of highlights and notes, complete backups and restores, sync, Trash and recovery keep them, and **Delete for good** leaves no meaning or sentence on any device. Versions of the app from before this field (and from before unknown fields were carried along) drop it when they sync. A device updating from one has a sync cursor without `all`, so its next sync reads the library once from the start and fills in what its rows don't mention, without changing anything else in a row or replacing unsent edits. A meaning is lost for good only if an old version edits the word and uploads it.
+
+The Meaning button goes through `askMeaning` (`src/reader/meaning.ts`), which reads the item and the settings again at the moment of sending: nothing is sent while AI is off, the item is kept away from AI (or that isn't known yet), or there is no connection. With **My selection** only the selected words go, under their heading or title.
+
 Trash preserves content. Backup import validates input and creates a safety snapshot before changes. Local recovery retains up to 25 versions per item and five snapshots within size limits. JSON exports include Trash and revisions, with checksums for corruption detection rather than encryption/authentication. Raw dictation audio is not included in exports.
 
 ## Server routes

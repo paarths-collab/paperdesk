@@ -124,7 +124,7 @@ function Nothing() {
   return (
     <>
       <p className="rp-label">Highlights</p>
-      <p className="rp-empty">Highlights and notes you make show up here, in reading order. Select text and pick a colour, or press H.</p>
+      <p className="rp-empty">Highlights and notes you make show up here, in reading order. Select text and tap Highlight, or press H.</p>
       <dl className="hl-legend">
         {colors.map((c) => {
           const does = meaningOf(c, meanings);

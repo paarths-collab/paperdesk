@@ -46,7 +46,7 @@ export async function gather(scope: Scope, kinds: readonly Kind[], meanings: Mea
   const table = async <T extends { docId: string; deleted: boolean }>(name: "highlights" | "notes" | "cards" | "tasks", use: boolean): Promise<T[]> =>
     use ? mine(await (scope.docId === undefined ? d[name].toArray() : d[name].where("docId").equals(scope.docId).toArray()) as unknown as T[]) : [];
 
-  const highlights = (await table<Highlight>("highlights", want.has("highlights"))).filter((h) => !only || only.has(h.id));
+  const highlights = (await table<Highlight>("highlights", want.has("highlights"))).filter((h) => !h.lookup && (!only || only.has(h.id))); // a saved word isn’t a highlight
   const notes = await table<Note>("notes", want.has("notes") && !only);
   let cards = await table<Card>("cards", want.has("cards"));
   let actions = await table<Task>("tasks", want.has("actions"));

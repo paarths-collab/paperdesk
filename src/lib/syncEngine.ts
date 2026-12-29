@@ -19,9 +19,11 @@ const versionKey = (key: string) => "sync:v1:row:" + key;
  * How far this device has read. `has` lists the tables it has read up to `after`; a cursor from an older
  * version has no list and means the first five. When the server starts keeping more tables, `catchUp` reads
  * just those from the beginning, and then they join the list. `all` says that this version has read the whole
- * library from the start (false while it is at it).
+ * library from the start (false while it is at it). A cursor without `all` is read again from the start, which
+ * also brings back the meaning of a saved word that a version without that field dropped (see fill). `was`
+ * is where such a cursor had got to (never stored as it is).
  */
-type Cursor = { library: string; after: number; has?: Collection[]; catchUp?: { tables: Collection[]; after: number }; all?: boolean };
+type Cursor = { library: string; after: number; has?: Collection[]; catchUp?: { tables: Collection[]; after: number }; all?: boolean; was?: number };
 /** What is known about one row: the server's revision, the push on its way, and a hash of each field the server has. */
 type Version = { rev: number; sending?: string; base?: Hashes };
 /** Rows too long to sync, by outbox key, with the version that was tried. They are tried again once they change. */
@@ -31,7 +33,7 @@ const cursor = async (d: ReaderDB): Promise<Cursor> => {
   const c = (await d.meta.get(CURSOR))?.value as Cursor ?? { library: "", after: 0 };
   // A cursor from the former version, which dropped fields it didn't know ('Kept away from AI' among them):
   // everything is read once more from the start, page by page, to fill those in.
-  return c.library && c.all === undefined ? { library: c.library, after: 0, has: c.has, all: false } : c;
+  return c.library && c.all === undefined ? { library: c.library, after: 0, has: c.has, all: false, ...(c.after ? { was: c.after } : {}) } : c;
 };
 /** Whether this device has read the whole library from the server with this version. */
 export const readAll = async (d: ReaderDB): Promise<boolean> => (await cursor(d)).all === true;
@@ -82,6 +84,9 @@ async function pull(d: ReaderDB, send: Transport) {
   }) as Page;
   if (!page || typeof page.library !== "string" || !page.library || (start.library && start.library !== page.library) ||
       !Array.isArray(page.changes) || page.changes.length > MAX_BATCH || typeof page.more !== "boolean" || (page.more && !page.changes.length)) throw invalid();
+  // A device starting to read everything again: asked from where it had got to, a server that holds an older copy
+  // than the device has seen refuses, before anything here is touched.
+  if (start.was) await send({ action: "pull", library: start.library, after: start.was, collections: hasTables(start) });
 
   // Never run compression, network or other non-IndexedDB work inside a Dexie transaction.
   let after = start.catchUp ? start.catchUp.after : start.after;

@@ -97,6 +97,8 @@ export interface Highlight {
   suffix: string;
   section?: string;
   tags?: string[];
+  /** Set only on a saved word: what it means here, and the sentence it was read in. `note` stays the person's own writing. */
+  lookup?: { meaning: string; sentence: string };
   created: number;
   updatedAt: number;
   deleted: boolean;

@@ -182,9 +182,19 @@ arXiv asks for one request every three seconds. Paperdesk queues them in each se
 4. Sign in on your phone the same way. Use the same browser profile on each device for future visits. A standalone home screen app may need its own setup.
 5. Open Paperdesk on both devices. Add a note on one and a highlight on the other. Check that both changes appear within about 20 seconds. **Sync now** requests an immediate check. The Mac can be off while your phone uses the hosted site.
 
+### Updating a device that already syncs
+
+Deploy the backend first (see above), then update each device.
+
+1. When Paperdesk says **Update available**, tap **Reload**. Do this on every device before you save your first word.
+2. Close all other Paperdesk tabs. Reload only updates the tab you press it in.
+3. Open Paperdesk on each device and wait for the last sync time to update. The first sync after the update downloads the library again once, so it can take longer than usual.
+
+An older copy of the app may not know about meanings and can drop them on its own device. The updated app fetches them again when it syncs. If an older copy edits a saved word itself, that meaning can be lost for good.
+
 ### What gets shared
 
-Paperdesk sends articles and the text of books and documents, folders, standalone notes, article notepads, highlights, flashcards, actions and habits, reading sessions, bookmarks, presets, kept answers, reading positions, the hearts on Home and Trash. Of the settings it shares what is yours rather than the device’s: what the colours mean, the daily goal, the learning plan, the setup answers and what AI may see. The other settings, original EPUB and PDF files, copies of pictures, recordings, transcript recovery copies, local version history and snapshots stay local. (On a second device, pictures from a book come back once you add the same file there.) Edits queue while offline and resume on reconnect or next launch. Keep the app open until the last sync time updates before relying on a change elsewhere.
+Paperdesk sends articles and the text of books and documents, folders, standalone notes, article notepads, highlights, saved words with their meanings, flashcards, actions and habits, reading sessions, bookmarks, presets, kept answers, reading positions, the hearts on Home and Trash. Of the settings it shares what is yours rather than the device’s: what the colours mean, the daily goal, the learning plan, the setup answers and what AI may see. The other settings, original EPUB and PDF files, copies of pictures, recordings, transcript recovery copies, local version history and snapshots stay local. (On a second device, pictures from a book come back once you add the same file there.) Edits queue while offline and resume on reconnect or next launch. Keep the app open until the last sync time updates before relying on a change elsewhere.
 
 A server revision guards each item. When two devices changed the same item before syncing, changes to different fields are both kept, remarks on one highlight stand one under the other, tags and answers are put together, and **Keep away from AI** stays on unless it was switched off. Where both changed the same thing otherwise, one version counts (for items, highlights, notes and folders the first one accepted, for the rest the later one) and the other is kept under **Recovery** on the editing device. A conflicting note body also becomes a separate recovered note. A field that an older version of Paperdesk doesn’t know is left as it was. Changes to independent items merge. Deletions and restores propagate, so keep independent exports. Each item must fit within 24 MiB of JSON and 4,000,000 base64 characters after compression. Oversized items remain local with a warning.
 
