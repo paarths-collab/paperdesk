@@ -215,6 +215,8 @@ const BASE_CSS = `
 .kit-chart .grid{stroke:var(--rule)}
 .kit-chart .axis{fill:var(--muted)}
 .kit-chart-empty{margin:0;color:var(--muted);font:.875rem/1.45 var(--ui-font)}
+@media (max-width:21rem){.kit-swatches{grid-template-columns:repeat(2,auto)}}
+@media (max-width:12rem){.kit-swatches,.kit-extra{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:19rem){.kit-pop .kit-colors{grid-template-columns:repeat(2,auto)}}
 `;
 // Highlighters: the hues and their strength on every page colour live in lib/palette.ts, their rules in markRules.ts.
