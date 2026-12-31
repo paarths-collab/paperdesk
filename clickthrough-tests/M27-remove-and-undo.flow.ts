@@ -1,0 +1,23 @@
+import { flow, rows, select, selectParagraph, underlined, tapSaved, everything } from './helpers/harness.ts';
+import { addSample, openReader, meaning, savedWords, setPressed, keepAway, usage, setQuickLimit, MEANING, SENTENCE } from './helpers/app.ts';
+await flow('M27 removing a word on its card and Undo', async (f) => {
+  const { page } = await f.reader();
+  await addSample(page, `m27${Date.now()}`);
+  const card = await meaning(page, 'laconic');
+  await f.see('the meaning arrives', true, () => card.getByText(MEANING).isVisible());
+  await page.keyboard.press('Escape');
+  const again = await meaning(page, 'laconic');
+  await f.see('the saved word card shows Remove', true, () => again.getByRole('button', { name: 'Remove' }).isVisible());
+  await again.getByRole('button', { name: 'Remove' }).click();
+  await f.see('Word removed is shown', true, () => page.getByText('Word removed').isVisible());
+  await f.see('the underline is gone', [], () => underlined(page));
+  await f.see('no saved word while removed', 0, async () => (await savedWords(page)).length);
+  await page.getByRole('button', { name: 'Undo' }).click();
+  await f.see('Word restored is shown', true, () => page.getByText('Word restored').isVisible());
+  await f.see('the underline is back', ['laconic'], () => underlined(page));
+  await page.reload();
+  await page.locator('article p', { hasText: 'laconic' }).waitFor();
+  await f.see('after a reload one saved word with the same meaning', [['laconic', MEANING]], async () => (await savedWords(page)).map((h: any) => [h.text, h.lookup.meaning]));
+  await page.goto(`${process.env.CT_BASE_URL}/#/notes?view=words`);
+  await f.see('My Words lists it', 1, () => page.getByRole('listitem').filter({ hasText: 'laconic' }).filter({ hasText: MEANING }).count());
+});

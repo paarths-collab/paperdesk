@@ -1,0 +1,22 @@
+import { flow, rows, select, selectParagraph, underlined, tapSaved, everything } from './helpers/harness.ts';
+import { addSample, openReader, meaning, savedWords, setPressed, keepAway, usage, setQuickLimit, MEANING, SENTENCE } from './helpers/app.ts';
+await flow('M31 saved words stay out of Highlights and search', async (f) => {
+  const { page } = await f.reader();
+  const { title } = await addSample(page, `m31${Date.now()}`);
+  const card = await meaning(page, 'laconic');
+  await f.see('the meaning arrives', true, () => card.getByText(MEANING).isVisible());
+  await page.keyboard.press('Escape');
+  await select(page, 'ebullient laughter');
+  await page.getByRole('toolbar', { name: 'Selection actions' }).getByRole('button', { name: 'More' }).click();
+  await page.getByRole('button', { name: /^Highlight Important/ }).click();
+  await f.see('one highlight and one word stored', [1, 1], async () => { const all = (await rows(page, 'highlights')).filter((h: any) => !h.deleted); return [all.filter((h: any) => !h.lookup).length, all.filter((h: any) => h.lookup).length]; });
+  await page.goto(`${process.env.CT_BASE_URL}/#/notes?view=highlights`);
+  await f.see('Highlights lists the highlight', 1, () => page.getByRole('listitem').filter({ hasText: 'ebullient laughter' }).count());
+  await f.see('Highlights does not list the word or its meaning', [0, false], async () => [await page.getByRole('listitem').filter({ hasText: 'laconic' }).count(), (await page.locator('main').innerText()).includes(MEANING)]);
+  await page.goto(`${process.env.CT_BASE_URL}/#/`);
+  const search = page.getByRole('searchbox', { name: 'Search Paperdesk' });
+  await search.fill('laconic');
+  await search.press('Enter');
+  await f.see('search finds the item', true, async () => (await page.getByText(title).filter({ visible: true }).count()) > 0);
+  await f.see('search does not show the meaning', false, async () => (await page.locator('body').innerText()).includes(MEANING));
+});

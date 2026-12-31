@@ -1,0 +1,21 @@
+import { flow, rows, select, selectParagraph, underlined, tapSaved, everything } from './helpers/harness.ts';
+import { addSample, openReader, meaning, savedWords, setPressed, keepAway, usage, setQuickLimit, MEANING, SENTENCE } from './helpers/app.ts';
+await flow('M28 removing a word in My Words and restoring it from Recovery', async (f) => {
+  const { page } = await f.reader();
+  await addSample(page, `m28${Date.now()}`);
+  const card = await meaning(page, 'laconic');
+  await f.see('the meaning arrives', true, () => card.getByText(MEANING).isVisible());
+  await page.goto(`${process.env.CT_BASE_URL}/#/notes?view=words`);
+  await page.getByRole('listitem').filter({ hasText: 'laconic' }).waitFor();
+  await page.getByRole('button', { name: 'Remove laconic' }).click();
+  await f.see('a message points to Recovery', true, () => page.getByText(/restore it from Recovery/).isVisible());
+  await f.see('the word leaves the list', 0, () => page.getByRole('listitem').filter({ hasText: 'laconic' }).count());
+  await page.goto(`${process.env.CT_BASE_URL}/#/recovery`);
+  const entry = page.getByRole('listitem').filter({ hasText: 'Saved word' });
+  await f.see('Recovery lists one Saved word', 1, () => entry.count());
+  await entry.getByRole('button', { name: 'Restore' }).click();
+  await f.see('Restored from Trash is shown', true, () => page.getByText('Restored from Trash').isVisible());
+  await page.goto(`${process.env.CT_BASE_URL}/#/notes?view=words`);
+  await f.see('My Words lists the word with its meaning again', 1, () => page.getByRole('listitem').filter({ hasText: 'laconic' }).filter({ hasText: MEANING }).count());
+  await f.see('one stored word with the original meaning', [['laconic', MEANING]], async () => (await savedWords(page)).map((h: any) => [h.text, h.lookup.meaning]));
+});

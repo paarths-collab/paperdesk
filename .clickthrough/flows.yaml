@@ -1,0 +1,249 @@
+product:
+  purpose: "A local-first reader for articles, books and documents. Meaning explains selected words by AI and keeps them in Notes → My Words."
+personas:
+  - {id: P1, name: Reader, auth: "localhost without sign-in; a fresh browser profile per test (the library lives in the browser)"}
+notes: >
+  AI answers come from a local stand-in service (clickthrough-tests/helpers/stand-in-ai.mjs) that Paperdesk's own server
+  calls through AI_BASE_URL, as the user chose on 2026-12-31. It records what Paperdesk sent. Answer quality is not checked.
+  One device only: backup, restore and sync are outside this run.
+flows:
+  - id: M2
+    area: Meaning and My Words
+    persona: P1
+    priority: P0
+    variant: normal
+    source: "README, Meaning and My Words; CONTRACTS"
+    start: "A fresh library with one item added through Add → Upload a file, open in the reader, AI on"
+    steps:
+      - do: "Select one word in the text and tap Meaning"
+        see: "A Meaning card shows the stand-in meaning, 'Written by AI. It can be wrong.' and 'Saved to My Words'"
+      - do: "Reload the reader"
+        see: "The word is underlined as a saved word"
+    persisted: "Exactly one saved word with that text, the stand-in meaning and its sentence after the reload; the AI service got exactly one request"
+    test_file: clickthrough-tests/M2-meaning-saves-word.flow.ts
+  - id: M3
+    area: Meaning and My Words
+    persona: P1
+    priority: P0
+    variant: normal
+    source: "README: sends the words, their sentence, part of the paragraph and the title, never the whole book"
+    start: "As M2, with an item longer than 3,000 characters and privacy left on its sharing choice that sends text around the selection (default checked first)"
+    steps:
+      - do: "Select a word in the middle paragraph and tap Meaning"
+        see: "The meaning appears"
+    persisted: "The one request to the AI service holds the word, its sentence and the title, and holds no marker from the far start or far end of the item"
+    test_file: clickthrough-tests/M3-meaning-sends-little.flow.ts
+  - id: M4
+    area: Meaning and My Words
+    persona: P1
+    priority: P0
+    variant: not_allowed
+    source: "README and CONTRACTS: with My selection only the words under their heading or title"
+    start: "As M2, with Settings → AI and privacy set to My selection (checked after saving)"
+    steps:
+      - do: "Select a word and tap Meaning"
+        see: "The meaning appears"
+    persisted: "The one request holds the word and none of the other words of its sentence"
+    test_file: clickthrough-tests/M4-my-selection-only.flow.ts
+  - id: M5
+    area: Meaning and My Words
+    persona: P1
+    priority: P0
+    variant: not_allowed
+    source: "CONTRACTS: nothing is sent while AI is off"
+    start: "As M2, with AI switched off in Settings → AI and privacy (checked after saving)"
+    steps:
+      - do: "Select a word and tap Meaning"
+        see: "The card says AI is off and offers Open Settings; no meaning and no 'Saved to My Words'"
+    persisted: "No saved word; the AI service got no request"
+    test_file: clickthrough-tests/M5-ai-off-sends-nothing.flow.ts
+  - id: M6
+    area: Meaning and My Words
+    persona: P1
+    priority: P0
+    variant: not_allowed
+    source: "README and CONTRACTS: an item kept away from AI sends nothing"
+    start: "As M2, with the item set to Keep away from AI (checked on the stored item)"
+    steps:
+      - do: "Select a word and tap Meaning"
+        see: "The card says the item is kept away from AI; no meaning and no 'Saved to My Words'"
+    persisted: "No saved word; the AI service got no request"
+    test_file: clickthrough-tests/M6-kept-away-sends-nothing.flow.ts
+  - id: M7
+    area: Meaning and My Words
+    persona: P1
+    priority: P0
+    variant: not_allowed
+    source: "CONTRACTS: the item is read again at sending; kept away here, in another tab or on another device"
+    start: "As M2, the item open in the reader in tab A"
+    steps:
+      - do: "In tab B of the same browser set the item to Keep away from AI; then in tab A, without reloading, select a word and tap Meaning"
+        see: "Tab A's card says the item is kept away from AI; no meaning"
+    persisted: "No saved word; the AI service got no request"
+    test_file: clickthrough-tests/M7-other-tab-lock.flow.ts
+  - id: M8
+    area: Meaning and My Words
+    persona: P1
+    priority: P1
+    variant: interrupted
+    source: "CONTRACTS: nothing is sent without a connection"
+    start: "As M2, then the browser goes offline"
+    steps:
+      - do: "Select a word and tap Meaning"
+        see: "The card says there is no connection and offers Try again"
+      - do: "Go back online and tap Try again"
+        see: "The stand-in meaning and 'Saved to My Words'"
+    persisted: "One saved word after reconnecting; the AI service got exactly one request, after reconnecting"
+    test_file: clickthrough-tests/M8-offline-then-retry.flow.ts
+  - id: M11
+    area: Meaning and My Words
+    persona: P1
+    priority: P1
+    variant: wrong_input
+    source: "README: each new lookup counts as a Quick request; daily limits in Settings → AI and privacy"
+    start: "As M2, with the Quick daily limit set in Settings to today's count plus one (restored afterwards)"
+    steps:
+      - do: "Tap Meaning on a first new word"
+        see: "The meaning appears"
+      - do: "Tap Meaning on a second new word"
+        see: "The card says today's AI limit is reached; no 'Saved to My Words'"
+    persisted: "One saved word only; the AI service got exactly one request"
+    test_file: clickthrough-tests/M11-daily-limit.flow.ts
+  - id: M12
+    area: Meaning and My Words
+    persona: P1
+    priority: P1
+    variant: wrong_input
+    source: "src/reader/meaning.ts: more than 400 characters is a passage"
+    start: "As M2"
+    steps:
+      - do: "Select more than 400 characters and tap Meaning"
+        see: "The card says it is a long selection; no meaning"
+    persisted: "No saved word; the AI service got no request"
+    test_file: clickthrough-tests/M12-long-selection.flow.ts
+  - id: M15
+    area: Meaning and My Words
+    persona: P1
+    priority: P1
+    variant: interrupted
+    source: "assumed from the code: the word is saved when the answer arrives, even if the card was closed"
+    start: "As M2, with the stand-in answering slowly"
+    steps:
+      - do: "Tap Meaning and close the card with Escape before the answer arrives"
+        see: "The card closes"
+      - do: "Wait for the answer, then open Notes → My Words"
+        see: "The word is listed with the stand-in meaning"
+    persisted: "Exactly one saved word with the meaning; one request"
+    test_file: clickthrough-tests/M15-close-before-answer.flow.ts
+  - id: M17
+    area: Meaning and My Words
+    persona: P1
+    priority: P0
+    variant: return_visit
+    source: "README: a saved word opens its meaning again without asking anything"
+    start: "As M2, after a word was saved"
+    steps:
+      - do: "Reload, switch AI off in Settings, go back to the item and tap the underlined word"
+        see: "The Meaning card shows the saved meaning and 'Saved to My Words'"
+    persisted: "The AI service got no further request after the first"
+    test_file: clickthrough-tests/M17-saved-word-reopens.flow.ts
+  - id: M18
+    area: Meaning and My Words
+    persona: P1
+    priority: P1
+    variant: alternate
+    source: "assumed: selecting a saved word again shows its saved meaning"
+    start: "As M2, after a word was saved"
+    steps:
+      - do: "Select the same word again and tap Meaning"
+        see: "The saved meaning"
+    persisted: "Still one saved word; no second request"
+    test_file: clickthrough-tests/M18-select-saved-again.flow.ts
+  - id: M21
+    area: Meaning and My Words
+    persona: P1
+    priority: P0
+    variant: normal
+    source: "README: every saved word is listed in Notes → My Words, newest first, with its meaning and sentence"
+    start: "As M2, after two words were saved one after the other"
+    steps:
+      - do: "Open Notes → My Words"
+        see: "Both words, the newer first, each with the meaning, its sentence and the item's title, and a line saying the meanings are written by AI"
+    persisted: "Read-only: the two saved words are unchanged"
+    test_file: clickthrough-tests/M21-my-words-list.flow.ts
+  - id: M25
+    area: Meaning and My Words
+    persona: P1
+    priority: P0
+    variant: normal
+    source: "README: a word in My Words takes you to it in the text"
+    start: "As M2, with a saved word near the end of a long item"
+    steps:
+      - do: "Open Notes → My Words and tap the word"
+        see: "The reader opens that item with the saved word on screen"
+    persisted: "Read-only: the saved word is unchanged"
+    test_file: clickthrough-tests/M25-jump-to-word.flow.ts
+  - id: M27
+    area: Meaning and My Words
+    persona: P1
+    priority: P0
+    variant: normal
+    source: "src/reader/kit.js: Remove on the card, toast 'Word removed' with Undo"
+    start: "As M2, after a word was saved"
+    steps:
+      - do: "Open the word's card and tap Remove"
+        see: "'Word removed' with Undo; the underline is gone"
+      - do: "Tap Undo"
+        see: "'Word restored'; the underline is back"
+    persisted: "After a reload, one saved word with the same meaning; My Words lists it"
+    test_file: clickthrough-tests/M27-remove-and-undo.flow.ts
+  - id: M28
+    area: Meaning and My Words
+    persona: P1
+    priority: P1
+    variant: alternate
+    source: "map: Remove in My Words points to Recovery, which lists a Saved word; Restore keeps the meaning"
+    start: "As M2, after a word was saved"
+    steps:
+      - do: "Remove the word in Notes → My Words"
+        see: "The word leaves the list and a message points to Recovery"
+      - do: "Open Recovery and restore the Saved word"
+        see: "My Words lists the word again with its meaning"
+    persisted: "One saved word with the original meaning"
+    test_file: clickthrough-tests/M28-remove-in-list-restore.flow.ts
+  - id: M29
+    area: Meaning and My Words
+    persona: P1
+    priority: P0
+    variant: normal
+    source: "CONTRACTS: Delete for good leaves no meaning or sentence on the device"
+    start: "As M2, after a word was saved and removed"
+    steps:
+      - do: "Open Recovery and delete the Saved word for good"
+        see: "The confirmation counts it as a word; it leaves Recovery"
+    persisted: "No stored row anywhere in the browser's database holds the word's meaning or sentence; My Words is empty"
+    test_file: clickthrough-tests/M29-delete-for-good.flow.ts
+  - id: M31
+    area: Meaning and My Words
+    persona: P1
+    priority: P0
+    variant: not_allowed
+    source: "CONTRACTS: saved words are left out of highlight lists and search"
+    start: "As M2, with one highlight and one saved word in the same item"
+    steps:
+      - do: "Open Notes → Highlights, and search the library for the saved word's meaning"
+        see: "Highlights lists the highlight and not the word; search does not show the stand-in meaning"
+    persisted: "Read-only: both rows unchanged"
+    test_file: clickthrough-tests/M31-words-kept-out.flow.ts
+  - id: M33
+    area: Meaning and My Words
+    persona: P1
+    priority: P1
+    variant: normal
+    source: "CONTRACTS: the Markdown of highlights and notes has a Meaning: line for each word"
+    start: "As M2, after a word was saved"
+    steps:
+      - do: "Download the Markdown of highlights and notes"
+        see: "The file has the word and a 'Meaning:' line with the stand-in meaning"
+    persisted: "Read-only"
+    test_file: clickthrough-tests/M33-markdown-meaning.flow.ts
