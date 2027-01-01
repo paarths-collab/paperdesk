@@ -53,7 +53,9 @@ describe("Insights", () => {
     await until(() => expect(el.textContent).toContain("When the rest of the page was dimmed you followed more: 10 of 10 against 0 of 10."));
     expect(el.textContent).toContain("You read 70 minutes on 7 days.");
     expect(el.textContent).toContain("You followed most of it in 10 of 20 sittings.");
-    expect(el.textContent).toContain("20 days with reading");
+    // "The year" is the calendar year: early in January some of the 20 days belong to the one before.
+    const thisYear = Array.from({ length: 20 }, (_, i) => new Date(Date.now() - i * DAY - 3_600_000)).filter((d) => d.getFullYear() === new Date().getFullYear()).length;
+    expect(el.textContent).toContain(`${thisYear} ${thisYear === 1 ? "day" : "days"} with reading this year`);
     expect(el.textContent).toContain("Make a flashcard from a highlight");
     expect(el.querySelectorAll("table").length).toBeGreaterThanOrEqual(3);
     expect([...el.querySelectorAll('[role="grid"] [tabindex="0"]')]).toHaveLength(1);

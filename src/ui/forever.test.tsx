@@ -22,6 +22,8 @@ describe("delete for good in Recovery", () => {
   it("says what goes", () => {
     expect(lossText({ names: ["On rest"], items: 1, highlights: 14, notes: 3, cards: 9, actions: 0 })).toBe("“On rest” with 14 highlights, 3 notes and 9 flashcards. On all your devices. This can’t be undone.");
     expect(lossText({ names: ["A note"], items: 0, highlights: 0, notes: 1, cards: 0, actions: 0 })).toBe("“A note”. On all your devices. This can’t be undone.");
+    expect(lossText({ names: ["laconic"], items: 0, highlights: 0, words: 1, notes: 0, cards: 0, actions: 0 })).toBe("The saved word “laconic”. On all your devices. This can’t be undone.");
+    expect(lossText({ names: ["On rest"], items: 1, highlights: 2, words: 1, notes: 0, cards: 0, actions: 0 })).toBe("“On rest” with 2 highlights and 1 saved word. On all your devices. This can’t be undone.");
     expect(lossText({ names: ["A", "B"], items: 1, highlights: 1, notes: 0, cards: 0, actions: 0 })).toBe("Everything in Trash: 1 item and 1 highlight. On all your devices. This can’t be undone.");
   });
   it("says which notes stay, and when another device has brought it all back", () => {

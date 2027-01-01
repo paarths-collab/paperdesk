@@ -14,7 +14,9 @@ const list = (parts: string[]) => (parts.length > 1 ? `${parts.slice(0, -1).join
 export function lossText({ names, items, highlights, words = 0, notes, cards, actions, stays = 0 }: Loss): string {
   if (!names.length) return "This was brought back on another device, so there is nothing to delete.";
   const single = names.length === 1;
-  const what = single ? `“${names[0].length > 90 ? `${names[0].slice(0, 90)}…` : names[0]}”` : `Everything in Trash`;
+  // A saved word's name is only the word, so say what it is.
+  const kind = single && !items && words === 1 && !highlights ? "The saved word " : "";
+  const what = single ? `${kind}“${names[0].length > 90 ? `${names[0].slice(0, 90)}…` : names[0]}”` : `Everything in Trash`;
   const own = (n: number, table: boolean) => (single && table && n === 1 && !items ? 0 : n);
   const rest = list([
     single ? "" : count(items, "item"), count(own(highlights, true), "highlight"), count(own(words, true), "saved word"), count(own(notes, true), "note"), count(own(cards, true), "flashcard"), count(own(actions, true), "action"),
