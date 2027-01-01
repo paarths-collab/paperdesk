@@ -1,0 +1,62 @@
+import { flow } from './helpers/harness.ts';
+import { startServer } from './helpers/servers.ts';
+import { startOpenAI } from './helpers/batch-E-openai.mjs';
+import { addText, ask, sidePanel, watchOrigin } from './helpers/batch-E.ts';
+
+await flow('I7 a model and web search can be picked for one chat', async (f) => {
+  const openai = await startOpenAI();
+  let server: Awaited<ReturnType<typeof startServer>> | undefined;
+  try {
+    server = await startServer('i7', { OPENAI_API_KEY: 'dummy-openai-key', CT_OPENAI_STANDIN: openai.url, NODE_OPTIONS: `--import=${new URL('./helpers/batch-E-openai-preload.mjs', import.meta.url).href}` });
+    const url = server.url, problems: string[] = [];
+    const { page } = await f.reader();
+    watchOrigin(page, url, problems);
+    await page.goto(`${url}/#/settings?section=ai`);
+    const preset = async () => [await page.getByRole('group', { name: 'Default model' }).getByRole('button', { name: 'Quick' }).getAttribute('aria-pressed'), await page.getByRole('group', { name: 'Default model' }).getByRole('button', { name: 'Deeper' }).getAttribute('aria-pressed')];
+    await page.getByRole('group', { name: 'Default model' }).waitFor();
+    const presetBefore = await preset();
+    f.note('default preset before', presetBefore);
+    await addText(page, `i7-${Date.now()}`, ['# Model notes', 'The mill wheel turns slowly when the river is low in August.'].join('\n\n'), url);
+    const panel = sidePanel(page);
+    await page.waitForTimeout(800);
+    const tab = panel.getByRole('tab', { name: 'Ask AI' });
+    if (!(await tab.isVisible())) await page.getByRole('button', { name: 'Side panel' }).click();
+    await tab.click();
+    await panel.getByRole('textbox', { name: 'Your question' }).click();
+    await panel.getByRole('button', { name: /^Select model/ }).click();
+    await page.getByText('GPT-6.1 Terra').first().click();
+    const chip = panel.getByRole('button', { name: /^Select model/ });
+    const effort = page.getByRole('button', { name: /^Thinking effort/ }).first();
+    if (!(await effort.isVisible())) await chip.click();
+    for (let i = 0; i < 6 && !/High$/.test((await effort.getAttribute('aria-label'))!); i++) await effort.click();
+    await f.see('Thinking effort is High', 'Thinking effort: High', () => effort.getAttribute('aria-label'));
+    if (!(await page.getByText('Uses the quick allowance').first().isVisible())) await chip.click();
+    await f.see("the menu shows 'Uses the quick allowance'", true, () => page.getByText('Uses the quick allowance').first().isVisible());
+    await ask(page, 'Why does the wheel turn slowly?');
+    await f.see('the answer appears', true, () => panel.getByText('STAND-IN OPENAI ANSWER 1').isVisible());
+    await f.see('the answer names the model', true, async () => /GPT-6\.1 Terra/.test(await panel.getByRole('listitem').filter({ hasText: 'STAND-IN OPENAI ANSWER 1' }).last().innerText()));
+    const web = async () => (await (await fetch(`${url}/api/ai/usage`)).json());
+    f.note('usage after first answer', await web());
+    const webLine = async () => (await panel.innerText()).match(/Web (\d+)\/(\d+)/)?.[1];
+    await f.see('Web count is 0 before searching', '0', webLine);
+    await panel.getByRole('button', { name: 'Search the web' }).click();
+    await ask(page, 'Is the river low this year?');
+    await f.see('the second answer appears', true, () => panel.getByText('STAND-IN OPENAI ANSWER 2').isVisible());
+    await f.see("the answer is marked 'web search'", true, async () => /web search/i.test(await panel.getByRole('listitem').filter({ hasText: 'STAND-IN OPENAI ANSWER 2' }).last().innerText()));
+    await f.see("today's Web count goes up by one", '1', webLine);
+    f.note('panel', await panel.innerText());
+    const sent = openai.calls.filter((c: any) => c.path === '/v1/responses').map((c: any) => c.body);
+    f.note('requests seen by the OpenAI stand-in', sent.map((b: any) => ({ model: b.model, effort: b.reasoning?.effort, tools: b.tools?.map((t: any) => t.type) })));
+    await f.see('request 1 has the chosen model and effort', [true, 'high', false], async () => [/terra/i.test(sent[0].model), sent[0].reasoning?.effort, !!sent[0].tools]);
+    await f.see('request 2 has a web search tool', ['web_search'], async () => sent[1].tools?.map((t: any) => t.type));
+    await page.goto(`${url}/#/settings?section=ai`);
+    await page.reload();
+    await page.getByRole('group', { name: 'Default model' }).waitFor();
+    await f.see('the default preset is unchanged', presetBefore, preset);
+    f.note('server log', server.output().slice(-1500));
+    await f.see('no failed requests on the test server', [], async () => problems);
+  } finally {
+    await server?.stop();
+    await openai.stop();
+  }
+});

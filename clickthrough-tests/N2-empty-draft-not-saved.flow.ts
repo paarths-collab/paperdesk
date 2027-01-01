@@ -1,0 +1,22 @@
+import { flow, rows } from './helpers/harness.ts';
+import { go, liveNotes } from './helpers/batch-D.ts';
+await flow('N2 an empty draft is not added to the library', async (f) => {
+  const { page } = await f.reader();
+  await go(page, '#/notes?new=1');
+  await page.waitForURL(/#\/notes\/./);
+  await page.getByRole('textbox', { name: 'Note', exact: true }).waitFor();
+  const nav = page.getByRole('navigation', { name: 'Main' });
+  await nav.getByRole('link', { name: 'Home', exact: true }).click();
+  await page.getByRole('heading', { name: 'Today' }).waitFor();
+  await nav.getByRole('link', { name: 'Notes', exact: true }).click();
+  await f.see('No notes yet, and no Untitled row', [true, 0], async () => [await page.getByText('No notes yet').isVisible(), await page.locator('.note-row').count()]);
+  await page.getByRole('button', { name: 'New note', exact: true }).first().click();
+  await page.waitForURL(/#\/notes\/./);
+  await page.getByRole('textbox', { name: 'Note', exact: true }).waitFor();
+  await page.getByRole('button', { name: 'Pin this note' }).click();
+  await f.see('the message says to write something first', true, () => page.getByText('Write something first, then pin it.').isVisible());
+  await go(page, '#/notes');
+  await page.reload();
+  await f.see('still No notes yet after reload', [true, 0], async () => [await page.getByText('No notes yet').isVisible(), await page.locator('.note-row').count()]);
+  await f.see('no row in the notes collection', 0, async () => (await rows(page, 'notes')).length);
+});

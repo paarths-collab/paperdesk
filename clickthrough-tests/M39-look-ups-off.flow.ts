@@ -1,0 +1,21 @@
+import { flow, rows, select, underlined, tapSaved, everything } from './helpers/harness.ts';
+import { addSample, openReader, meaning, savedWords, setPressed, savedPressed, MEANING, SENTENCE } from './helpers/app.ts';
+const BASE = process.env.CT_BASE_URL!.replace(/\/$/, '');
+const LOOK = 'Look up words in Wiktionary and Wikipedia';
+await flow('M39 with look-ups off nothing is asked of the dictionary', async (f) => {
+  const { context, page } = await f.reader();
+  const looked: string[] = [];
+  context.on('request', (r: any) => { if (r.url().includes('/api/lookup')) looked.push(new URL(r.url()).pathname); });
+  await setPressed(page, LOOK, false);
+  await f.see('look-ups are saved as off', 'false', () => savedPressed(page, LOOK));
+  await addSample(page, `m39${Date.now()}`);
+  await select(page, 'quixotic');
+  const bar = page.getByRole('toolbar', { name: 'Selection actions' });
+  await bar.getByRole('button', { name: 'More', exact: true }).click();
+  await bar.getByRole('button', { name: 'Look up' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Look up' });
+  await f.see('the sheet says look-ups are switched off', true, () => sheet.getByText('Looking words up is switched off in Settings.').isVisible());
+  await f.see('no request to /api/lookup', [], async () => looked);
+  await f.see('the AI service got no request', 0, async () => (await f.aiRequests()).length);
+  await f.see('no card is stored', 0, async () => (await rows(page, 'cards')).length);
+});

@@ -11,12 +11,14 @@ export const BASE = need('CT_BASE_URL').replace(/\/$/, '');
 const AI = need('CT_AI_URL').replace(/\/$/, '');
 const OUT = join(need('ATTEMPT'), 'output');
 mkdirSync(OUT, { recursive: true });
-const { chromium } = createRequire(join(execSync('npm root -g').toString().trim(), 'x.js'))('playwright');
+export const { chromium } = createRequire(join(execSync('npm root -g').toString().trim(), 'x.js'))('playwright');
 
 type Obs = { check: string; expected: unknown; observed?: unknown; ok?: boolean };
 export type Flow = {
   reader(options?: Record<string, unknown>): Promise<{ context: any; page: any }>;
   tab(context: any): Promise<any>;
+  /** Records a browser context the test opened itself, such as a persistent one with an extension loaded. */
+  track(context: any): Promise<any>;
   see(check: string, expected: unknown, read: () => Promise<unknown>, timeout?: number): Promise<void>;
   /** Like see, but a miss is recorded and the test goes on; the test still fails at the end. */
   check(check: string, expected: unknown, read: () => Promise<unknown>, timeout?: number): Promise<void>;
@@ -82,13 +84,25 @@ export async function tapSaved(page: any, words: string) {
   await page.mouse.click(at[0], at[1]);
 }
 
-export async function flow(id: string, run: (f: Flow) => Promise<void>) {
+/** `launch`: extra Chromium launch settings, e.g. { args: ['--host-resolver-rules=MAP reader.test 127.0.0.1'] } for a hosted-site test. */
+export async function flow(id: string, run: (f: Flow) => Promise<void>, settings: { launch?: Record<string, unknown> } = {}) {
   const observations: Obs[] = [], notes: Record<string, unknown> = {}, problems: string[] = [], allowed: { test: (p: string) => boolean; why: string }[] = [];
   const contexts: any[] = [], misses: string[] = [];
   let completed = false, failure = '';
   await fetch(`${AI}/__reset`, { method: 'POST' });
-  const browser = await chromium.launch();
+  const browser = await chromium.launch(settings.launch ?? {});
   const origin = new URL(BASE).origin;
+  const watched = new WeakSet();
+  function watch(page: any) {
+    if (watched.has(page)) return page;
+    watched.add(page);
+    page.setDefaultTimeout(15_000);
+    page.on('pageerror', (e: Error) => problems.push(`page error: ${e.name}: ${e.message.slice(0, 200)}`));
+    page.on('console', (m: any) => { if (m.type() === 'error') problems.push(`console error: ${m.text().slice(0, 200)}`); });
+    page.on('requestfailed', (r: any) => { if (r.url().startsWith(origin)) problems.push(`${r.method()} ${new URL(r.url()).pathname} failed: ${r.failure()?.errorText}`); });
+    page.on('response', (r: any) => { if (r.url().startsWith(origin) && r.status() >= 400) problems.push(`${r.request().method()} ${new URL(r.url()).pathname} ${r.status()}`); });
+    return page;
+  }
   const f: Flow = {
     async reader(options = {}) {
       const context = await browser.newContext({ acceptDownloads: true, viewport: { width: 1280, height: 860 }, ...options });
@@ -96,14 +110,16 @@ export async function flow(id: string, run: (f: Flow) => Promise<void>) {
       contexts.push(context);
       return { context, page: await f.tab(context) };
     },
+    async track(context) {
+      // A context the test opened itself (for example a persistent one with an extension): traced, watched and closed like the others.
+      await context.tracing.start({ screenshots: true, snapshots: true });
+      contexts.push(context);
+      for (const page of context.pages()) watch(page);
+      context.on('page', watch);
+      return context;
+    },
     async tab(context) {
-      const page = await context.newPage();
-      page.setDefaultTimeout(15_000);
-      page.on('pageerror', (e: Error) => problems.push(`page error: ${e.name}: ${e.message.slice(0, 200)}`));
-      page.on('console', (m: any) => { if (m.type() === 'error') problems.push(`console error: ${m.text().slice(0, 200)}`); });
-      page.on('requestfailed', (r: any) => { if (r.url().startsWith(origin)) problems.push(`${r.method()} ${new URL(r.url()).pathname} failed: ${r.failure()?.errorText}`); });
-      page.on('response', (r: any) => { if (r.url().startsWith(origin) && r.status() >= 400) problems.push(`${r.request().method()} ${new URL(r.url()).pathname} ${r.status()}`); });
-      return page;
+      return watch(await context.newPage());
     },
     async see(check, expected, read, timeout = 15_000) {
       const entry: Obs = { check, expected };

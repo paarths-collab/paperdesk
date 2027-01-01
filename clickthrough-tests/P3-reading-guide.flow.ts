@@ -1,0 +1,46 @@
+import { flow, rows } from './helpers/harness.ts';
+import { go, addDoc, advice, guide, liveRows } from './helpers/batch-D.ts';
+await flow('P3 reading guide: goal, plan and report', async (f) => {
+  const { page } = await f.reader({ timezoneId: 'UTC' });
+  const id = await addDoc(page, 'p3', advice('Guide item P3'));
+  await guide(page, 'Focus');
+  const aside = page.getByRole('complementary', { name: 'Reading guide' });
+  await aside.getByRole('textbox', { name: 'What would make this worth reading?' }).fill('I want to keep a better harbour log.');
+  await aside.getByRole('button', { name: 'Save goal' }).click();
+  await f.see('Reading goal saved', true, () => page.getByText('Reading goal saved').isVisible());
+  await f.see('passages shown under Why read this? or A starting point', true, () => aside.getByRole('heading', { name: /^(Why read this\?|A starting point)$/ }).isVisible());
+  await guide(page, 'Plan');
+  const box = aside.getByRole('textbox', { name: /^Action for / }).first();
+  await box.fill('Log one tide observation EDITED-P3');
+  await aside.getByRole('group', { name: 'Start' }).getByRole('button', { name: 'Tomorrow' }).click();
+  await aside.getByRole('group', { name: 'Pace' }).getByRole('button', { name: 'Daily' }).click();
+  const schedule = aside.getByRole('button', { name: /^Schedule \d+ actions?$/ });
+  const n = Number((await schedule.innerText()).match(/\d+/)![0]);
+  f.note('actions to schedule', n);
+  await schedule.click();
+  await f.see('N actions scheduled with Open actions', [true, true], async () => [await aside.getByText(new RegExp('^' + n + ' actions? scheduled$')).isVisible(), await aside.getByRole('link', { name: 'Open actions' }).isVisible()]);
+  await guide(page, 'Report');
+  await aside.getByRole('group', { name: 'Goal reached' }).getByRole('button', { name: 'Partly' }).click();
+  await f.see('Saved on this device', true, () => aside.getByText('Saved on this device', { exact: true }).isVisible());
+  const totals = aside.locator('dl[aria-label="Totals for this item"]');
+  await f.see('totals show N actions, none tried', true, async () => (await totals.innerText()).replace(/\s+/g, ' ').includes('0 / ' + n + ' ' + n + ' left to try'));
+  await page.reload();
+  await page.locator('article p').first().waitFor();
+  await guide(page, 'Focus');
+  await f.see('the goal is kept', true, () => aside.getByText('I want to keep a better harbour log.').first().isVisible());
+  await guide(page, 'Report');
+  await f.see('the answer is kept', 'true', () => aside.getByRole('group', { name: 'Goal reached' }).getByRole('button', { name: 'Partly' }).getAttribute('aria-pressed'));
+  await go(page, '#/actions');
+  const later = page.locator('section[aria-labelledby=act-later]');
+  await f.see('the actions are under Later with From <title> and the edited wording', [n, n, 1],
+    async () => [await later.getByRole('listitem').count(), await later.getByRole('link', { name: 'From Guide item P3' }).count(), await later.getByText('Log one tide observation EDITED-P3').count()]);
+  const tasks = await liveRows(page, 'tasks');
+  const doc = (await rows(page, 'docs')).find((d: any) => d.id === id);
+  f.note('tasks', tasks.map((t: any) => [t.text, t.due]));
+  await f.see('doc.goal saved; N tasks for this doc, due days one apart', ['I want to keep a better harbour log.', n, true], async () => {
+    const due = tasks.map((t: any) => Math.round(new Date(t.due).getTime() / 86_400_000)).sort();
+    return [doc.goal, tasks.filter((t: any) => t.docId === id).length, due.every((d: number, i: number) => !i || d - due[i - 1] === 1)];
+  });
+  f.note('stored goal answer', (await rows(page, 'meta')).filter((r: any) => JSON.stringify(r).includes('partly')));
+  await f.see('the goal answer is stored', true, async () => (await rows(page, 'meta')).some((r: any) => JSON.stringify(r).includes('partly')));
+});

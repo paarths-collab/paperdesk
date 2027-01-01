@@ -1,0 +1,33 @@
+import { flow, rows } from './helpers/harness.ts';
+import { go, liveNotes, editor, saved, newNoteWith, aiOff } from './helpers/batch-D.ts';
+await flow('N9 Ask this note sends only this note', async (f) => {
+  const { page } = await f.reader();
+  const mine = await newNoteWith(f, page, ['Harbour note N9', 'marker MINE-7731 about moorings']);
+  await newNoteWith(f, page, ['Other note', 'marker OTHER-5512 private']);
+  await go(page, '#/notes/' + mine);
+  await editor(page).locator('p', { hasText: 'MINE-7731' }).waitFor();
+  await fetch(process.env.CT_AI_URL + '/__answers', { method: 'POST', body: JSON.stringify(['STAND-IN ANSWER about the harbour']) });
+  await page.getByRole('button', { name: 'Ask this note', exact: true }).click();
+  const panel = page.getByRole('complementary', { name: 'Ask this note' });
+  await panel.getByRole('textbox', { name: 'Your question' }).fill('Where are the moorings QUESTION-N9?');
+  await panel.getByRole('button', { name: 'Ask', exact: true }).click();
+  await f.see('the panel shows the question and the answer', [true, true], async () => { const t = await panel.innerText(); return [t.includes('QUESTION-N9'), t.includes('STAND-IN ANSWER about the harbour')]; });
+  await panel.getByRole('button', { name: 'Add to note' }).click();
+  await f.see('it says Added to the note', true, () => page.getByText('Added to the note. Undo in the bar reverses it.').isVisible());
+  await f.see('the answer is added to the note', true, async () => (await editor(page).innerText()).includes('STAND-IN ANSWER about the harbour'));
+  await f.see('with a line saying AI wrote it', true, async () => /\bAI\b/.test(await editor(page).innerText()));
+  await saved(f, page, 'Saved after adding');
+  f.note('note after adding', await editor(page).innerText());
+  await page.reload();
+  await editor(page).locator('p', { hasText: 'MINE-7731' }).waitFor();
+  await aiOff(f, page);
+  await go(page, '#/notes/' + mine);
+  await page.reload();
+  await f.see('the added text is there', true, async () => (await editor(page).innerText()).includes('STAND-IN ANSWER about the harbour'));
+  await f.see('no Ask this note button', 0, () => page.getByRole('button', { name: 'Ask this note' }).count());
+  await f.see('the note holds its own text and the answer once', [1, 1], async () => { const n = (await liveNotes(page)).find((x: any) => x.id === mine); return [n.text.split('MINE-7731').length - 1, n.text.split('STAND-IN ANSWER about the harbour').length - 1]; });
+  const sent = await f.aiRequests();
+  f.note('AI request', sent.map((r) => r.text));
+  await f.see('exactly one AI request with this note\'s marker and the question, not the other', [1, true, true, false],
+    async () => [sent.length, sent[0]?.text.includes('MINE-7731'), sent[0]?.text.includes('QUESTION-N9'), sent[0]?.text.includes('OTHER-5512')]);
+});

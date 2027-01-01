@@ -1,0 +1,27 @@
+import { flow, rows, select, underlined, tapSaved, everything } from './helpers/harness.ts';
+import { addSample, openReader, meaning, savedWords, setPressed, savedPressed, MEANING, SENTENCE } from './helpers/app.ts';
+import { saveWord, download, unzipped } from './helpers/batch-G.ts';
+const BASE = process.env.CT_BASE_URL!.replace(/\/$/, '');
+await flow('M38 deleting an item for good counts and removes its words', async (f) => {
+  const { page } = await f.reader();
+  const { id, title } = await addSample(page, `m38${Date.now()}`);
+  await saveWord(f, page, 'laconic');
+  await saveWord(f, page, 'ebullient');
+  await f.see('two words saved', 2, async () => (await savedWords(page)).length);
+  page.on('dialog', (d: any) => d.accept());
+  await page.goto(`${BASE}/#/item/${encodeURIComponent(id)}?tab=edit`);
+  await page.getByRole('button', { name: 'Remove from library' }).click();
+  await page.waitForURL((u: URL) => !u.hash.startsWith('#/item/'));
+  await page.goto(`${BASE}/#/recovery`);
+  const forever = page.getByRole('button', { name: `Delete for good: ${title}` });
+  await f.see('the item is in Recovery under Trash', true, () => forever.isVisible());
+  await forever.click();
+  const dialog = page.getByRole('dialog', { name: 'Delete for good?' });
+  await f.see('the dialog names the item with 2 saved words', true, async () => (await dialog.innerText()).includes(`“${title}” with 2 saved words`));
+  f.note('dialog text', await dialog.innerText());
+  await dialog.getByRole('button', { name: 'Delete for good', exact: true }).click();
+  await f.see('toast Deleted for good', true, () => page.getByText('Deleted for good', { exact: true }).isVisible());
+  await page.goto(`${BASE}/#/notes?view=words`);
+  await f.see('My Words says No words yet.', true, () => page.getByText('No words yet.').isVisible());
+  await f.see('no stored row holds the meaning or a word sentence', [false, 0], async () => [(await everything(page)).includes(MEANING), (await rows(page, 'highlights')).filter((h: any) => h.lookup?.meaning || h.lookup?.sentence).length]);
+});

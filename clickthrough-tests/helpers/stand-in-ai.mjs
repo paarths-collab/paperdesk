@@ -9,6 +9,8 @@ if (!Number.isInteger(port) || port < 1024) { console.error('Give a port number'
 const MEANING = 'STAND-IN MEANING: a plain explanation written by the stand-in.';
 let requests = [];
 let delay = 0;
+let queue = [];
+let failWith = 0;
 
 const server = createServer((req, res) => {
   const url = new URL(req.url, 'http://127.0.0.1');
@@ -18,7 +20,11 @@ const server = createServer((req, res) => {
     if (req.method === 'GET' && url.pathname === '/__requests') {
       res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(requests)); return;
     }
-    if (req.method === 'POST' && url.pathname === '/__reset') { requests = []; delay = 0; res.writeHead(204); res.end(); return; }
+    if (req.method === 'POST' && url.pathname === '/__reset') { requests = []; delay = 0; queue = []; failWith = 0; res.writeHead(204); res.end(); return; }
+    // Answers for the next requests, in order (a JSON array of strings); after them the default answer again.
+    if (req.method === 'POST' && url.pathname === '/__answers') { try { queue = JSON.parse(body).map(String); res.writeHead(204); } catch { res.writeHead(400); } res.end(); return; }
+    // Refuse the next requests with this HTTP status (0 stops refusing), for error journeys.
+    if (req.method === 'POST' && url.pathname === '/__fail') { failWith = Number(url.searchParams.get('status')) || 0; res.writeHead(204); res.end(); return; }
     // A slow answer, for a test that closes the card while it waits.
     if (req.method === 'POST' && url.pathname === '/__delay') { delay = Math.min(20000, Number(url.searchParams.get('ms')) || 0); res.writeHead(204); res.end(); return; }
     if (req.method === 'POST' && url.pathname === '/v1/chat/completions') {
@@ -26,12 +32,20 @@ const server = createServer((req, res) => {
       const messages = Array.isArray(json?.messages) ? json.messages : [];
       requests.push({ at: Date.now(), model: json?.model, text: messages.map((m) => (typeof m.content === 'string' ? m.content : JSON.stringify(m.content))).join('\n---\n') });
       if (delay) await new Promise((done) => setTimeout(done, delay));
-      const answer = { id: 'stand-in', object: 'chat.completion', model: json?.model ?? 'stand-in', choices: [{ index: 0, message: { role: 'assistant', content: MEANING }, finish_reason: 'stop' }] };
+      if (failWith) { res.writeHead(failWith, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: 'stand-in refused', type: 'server_error' } })); return; }
+      const content = queue.length ? queue.shift() : MEANING;
+      const answer = { id: 'stand-in', object: 'chat.completion', model: json?.model ?? 'stand-in', choices: [{ index: 0, message: { role: 'assistant', content }, finish_reason: 'stop' }] };
       if (json?.stream) {
         res.writeHead(200, { 'content-type': 'text/event-stream' });
-        res.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: MEANING } }] })}\n\ndata: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`);
+        res.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { content } }] })}\n\ndata: ${JSON.stringify({ choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`);
       } else { res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify(answer)); }
       return;
+    }
+    // A transcription service in OpenAI's form, for voice dictation (AI_VOICE_URL pointing here).
+    if (req.method === 'POST' && url.pathname === '/v1/audio/transcriptions') {
+      requests.push({ at: Date.now(), model: 'transcription', text: `[audio upload of ${body.length} characters]` });
+      if (failWith) { res.writeHead(failWith, { 'content-type': 'application/json' }); res.end(JSON.stringify({ error: { message: 'stand-in refused' } })); return; }
+      res.writeHead(200, { 'content-type': 'application/json' }); res.end(JSON.stringify({ text: queue.length ? queue.shift() : 'STAND-IN TRANSCRIPT of the recording.' })); return;
     }
     res.writeHead(404); res.end();
   });

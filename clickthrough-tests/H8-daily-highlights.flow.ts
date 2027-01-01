@@ -1,0 +1,45 @@
+import { flow, rows, select, everything } from './helpers/harness.ts';
+import { addItem, openItem, paras, para, toolbar, onWords, painted, tapWords, said, says, highlights, live, itemContent, topOf, onScreen, wheelTo } from './helpers/batch-C.ts';
+const BASE = process.env.CT_BASE_URL!;
+await flow('H8 daily highlights on Home', async (f) => {
+  const { context, page } = await f.reader();
+  const m = `h8${Date.now()}`, A = 'walks past the orchard', B = 'walks past the station';
+  await addItem(page, `${m}-one`, `# One ${m}\n\n${paras('D', 8)}`, 'Paragraph D 8');
+  await onWords(page, A, 'Highlight');
+  await addItem(page, `${m}-two`, `# Two ${m}\n\n${paras('V', 8)}`, 'Paragraph V 8');
+  await onWords(page, B, 'Highlight');
+  await f.see('two highlights made today', 2, async () => (await highlights(page)).length);
+  await page.goto(`${BASE}/#/`);
+  const line = page.getByRole('button', { name: /from your reading/ });
+  await page.getByText(`One ${m}`).first().waitFor();
+  await page.waitForTimeout(1500);
+  await f.see("no 'from your reading' line today", 0, () => line.count());
+  const before = JSON.stringify(await rows(page, 'highlights'));
+  await page.close();
+  const later = await f.tab(context);
+  await later.clock.install({ time: new Date(Date.now() + 2 * 86_400_000) });
+  await later.goto(`${BASE}/#/`);
+  const line2 = later.getByRole('button', { name: /from your reading/ });
+  await f.see("'2 from your reading'", '2 from your reading', async () => (await line2.innerText()).trim());
+  await line2.click();
+  const dialog = later.getByRole('dialog', { name: 'Two things you marked' });
+  await dialog.waitFor();
+  const first = await dialog.innerText();
+  f.note('first card', first);
+  await f.see("'1 of 2', a passage with its item title", [true, true], async () => {
+    const one = first.includes(A) || first.includes(' orchard'), two = first.includes(B) || first.includes(' station');
+    return [first.includes('1 of 2'), (one && first.includes(`One ${m}`)) || (two && first.includes(`Two ${m}`))];
+  });
+  // A passage may ask for its missing words first; the answers are in the foot either way.
+  await dialog.getByRole('button', { name: 'Keep showing' }).click();
+  await f.see("'2 of 2'", true, async () => (await dialog.innerText()).includes('2 of 2'));
+  await dialog.getByRole('button', { name: 'Less often' }).click();
+  await f.see("'That’s all for today.'", true, () => dialog.getByText('That’s all for today.').isVisible());
+  await dialog.getByRole('button', { name: 'Done' }).click();
+  await f.see('the line is gone from Home', 0, () => line2.count());
+  await later.reload();
+  await later.getByText(`One ${m}`).first().waitFor();
+  await later.waitForTimeout(1500);
+  await f.see('it stays gone after a reload', 0, () => line2.count());
+  await f.see('highlights unchanged', before, async () => JSON.stringify(await rows(later, 'highlights')));
+});

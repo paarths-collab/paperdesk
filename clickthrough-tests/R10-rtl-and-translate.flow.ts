@@ -1,0 +1,35 @@
+import { flow, rows, select, everything } from './helpers/harness.ts';
+import { addItem, openItem, paras, para, toolbar, onWords, painted, tapWords, said, says, highlights, live, itemContent, topOf, onScreen, wheelTo } from './helpers/batch-C.ts';
+const AI = process.env.CT_AI_URL!;
+await flow('R10 right-to-left text and translating selected words', async (f) => {
+  const { page } = await f.reader();
+  const m = `r10${Date.now()}`;
+  const line = 'הספן הזקן הלך לאורך הנמל בשעת הבוקר והביט בסירות הקטנות שנעו על המים השקטים.';
+  await addItem(page, `${m}-he`, `# סיפור על הנמל\n\n${line}\n\n${line} שוב ושוב.`, 'הספן');
+  await f.see('title and paragraphs run right to left', ['rtl', ['rtl', 'rtl']], () => page.evaluate(() => [
+    getComputedStyle(document.querySelector('h1')!).direction, [...document.querySelectorAll('article p')].map((p) => getComputedStyle(p).direction)]));
+  const S = 'The old sailor counted the small boats at dawn.';
+  const id = await addItem(page, `${m}-en`, `# Boats ${m}\n\n${S}\n\nOTHERMARK a different paragraph about bread.\n\n${paras('E', 5)}`, S);
+  await f.see('the English item runs left to right', 'ltr', () => page.evaluate(() => getComputedStyle(document.querySelector('article p')!).direction));
+  const before = await itemContent(page, id);
+  await fetch(`${AI}/__answers`, { method: 'POST', body: JSON.stringify([JSON.stringify({ parts: ['STAND-IN TRANSLATION'] })]) });
+  await onWords(page, S, 'Translate', true);
+  const sheet = page.getByRole('dialog', { name: 'Translate' });
+  await f.see("'Hindi' is the language", 'Hindi', () => sheet.getByRole('combobox', { name: 'Language' }).inputValue());
+  await sheet.getByRole('button', { name: 'Translate', exact: true }).click();
+  await f.see('the words and the translation', [true, true], async () => { const t = await sheet.innerText(); return [t.includes(S), t.includes('STAND-IN TRANSLATION')]; });
+  const words = await sheet.innerText();
+  f.note('sheet', words);
+  await f.see('marked as written by AI', true, async () => /\bAI\b/.test(words.replace('STAND-IN TRANSLATION', '')));
+  await page.keyboard.press('Escape');
+  await f.see('the sheet closes', false, () => sheet.isVisible());
+  await onWords(page, S, 'Translate', true);
+  await f.see('the translation is there at once', true, async () => (await sheet.innerText()).includes('STAND-IN TRANSLATION'), 3000);
+  const kept = (await rows(page, 'kept')).filter((k: any) => !k.deleted && k.kind === 'translate' && k.docId === id && k.data?.t);
+  await f.see('one kept translation', ['STAND-IN TRANSLATION'], async () => kept.map((k: any) => k.data.t));
+  const sent = await f.aiRequests();
+  await f.see('exactly one request', 1, async () => sent.length);
+  f.note('request', sent[0]?.text);
+  await f.see('it holds the sentence and no other paragraph', [true, false, false], async () => [sent[0].text.includes(S), sent[0].text.includes('OTHERMARK'), sent[0].text.includes('Paragraph E')]);
+  await f.see('item text unchanged', true, async () => (await itemContent(page, id)) === before);
+});

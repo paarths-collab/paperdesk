@@ -1,0 +1,41 @@
+import { flow, rows } from './helpers/harness.ts';
+import { go, addItem } from './helpers/batch-F.ts';
+const long = (word: string) => Array.from({ length: 140 }, (_, i) => `Paragraph ${i + 1} about ${word}. The morning went slowly and the road kept on past the fields, and nobody was in any hurry to reach the other end of it.`).join('\n\n');
+await flow('E3 Home keeps your place and your hearts', async (f) => {
+  const first = 'The long way to Orrin', second = 'Notes on a tin whistle';
+  const { page } = await f.reader();
+  const otherId = await addItem(page, second, long('whistles'));
+  const firstId = await addItem(page, first, long('roads'));
+  await page.mouse.move(700, 500);
+  for (let i = 0; i < 8; i++) { await page.mouse.wheel(0, 500); await page.waitForTimeout(250); }
+  /** The number of the first paragraph still on screen. */
+  const atTop = () => page.evaluate(() => { const p = Array.from(document.querySelectorAll('article p')).find((e) => e.getBoundingClientRect().bottom > 80 && /^Paragraph \d+ /.test(e.textContent || '')); return p ? Number(/^Paragraph (\d+)/.exec(p.textContent!)![1]) : 0; });
+  await page.waitForTimeout(2500);
+  const left = await atTop();
+  f.note('paragraph left at', left);
+  const doc = async () => (await rows(page, 'docs')).find((d: any) => d.id === firstId);
+  await f.see('setup: the item was scrolled part way', true, async () => { const p = (await doc()).progress; return p > 0.05 && p < 0.9 && left > 5; });
+  await go(page, '#/');
+  await f.see("Home has the heading 'Today'", true, () => page.getByRole('heading', { name: 'Today', level: 1 }).isVisible());
+  const card = page.locator('section, div').filter({ has: page.getByRole('heading', { name: 'Continue reading' }) }).last();
+  await card.waitFor();
+  f.note('card', await card.innerText());
+  await f.see("a 'Continue reading' card with the item, a percentage and 'Continue'", [true, true, 1], async () => { const t = await card.innerText(); return [t.includes(first), /\d+\s?%/.test(t), await card.getByRole('link', { name: /^Continue/ }).count()]; });
+  const plan = page.locator('details').filter({ hasText: 'Daily plan' }).first();
+  await page.waitForTimeout(500);
+  f.note('plan', await plan.innerText());
+  await f.see("'Daily plan' offers reading it", true, async () => (await plan.innerText()).includes(first));
+  const post = (title: string) => page.getByRole('region', { name: 'Home feed' }).getByRole('article').filter({ hasText: title });
+  await post(second).getByRole('button', { name: 'Like' }).click();
+  await f.see("'Like' on the second item is pressed", 'true', () => post(second).getByRole('button', { name: 'Like' }).getAttribute('aria-pressed'));
+  await page.waitForTimeout(500);
+  await page.reload();
+  await page.getByRole('combobox', { name: 'Filter feed' }).selectOption('Liked');
+  await f.see("'Liked' lists the liked item and not the other", [1, 0], async () => [await post(second).count(), await post(first).count()]);
+  await f.see('the heart is kept', 'true', () => post(second).getByRole('button', { name: 'Like' }).getAttribute('aria-pressed'));
+  await page.getByRole('link', { name: /^Continue “/ }).click();
+  await f.see("'Continue' opens the first item", `#/read/${firstId}`, () => Promise.resolve(new URL(page.url()).hash.split('?')[0]));
+  await f.see('near the place left (within two paragraphs)', true, async () => Math.abs((await atTop()) - left) <= 2);
+  f.note('paragraph after Continue', await atTop());
+  await f.see('the other item was not moved', true, async () => ((await rows(page, 'docs')).find((d: any) => d.id === otherId).progress || 0) < 0.05);
+});

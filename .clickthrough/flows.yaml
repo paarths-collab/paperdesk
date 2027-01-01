@@ -1,249 +1,3022 @@
 product:
-  purpose: "A local-first reader for articles, books and documents. Meaning explains selected words by AI and keeps them in Notes → My Words."
+  purpose: A local-first reader for articles, books and documents. Meaning explains selected words by AI and keeps them in Notes → My Words.
 personas:
-  - {id: P1, name: Reader, auth: "localhost without sign-in; a fresh browser profile per test (the library lives in the browser)"}
-notes: >
-  AI answers come from a local stand-in service (clickthrough-tests/helpers/stand-in-ai.mjs) that Paperdesk's own server
-  calls through AI_BASE_URL, as the user chose on 2026-12-31. It records what Paperdesk sent. Answer quality is not checked.
-  One device only: backup, restore and sync are outside this run.
+- id: P1
+  name: Reader
+  auth: localhost without sign-in; a fresh browser profile per test (the library lives in the browser)
+- id: P2
+  name: Signed-out visitor on the hosted site
+  auth: none; signs in with the synthetic password given to the test server as READER_ACCESS_KEY where a step says so
+- id: P3
+  name: Reader on a second device
+  auth: hosted site; a second separate browser profile signed in with the same synthetic password
+- id: P4
+  name: Reader on the hosted site
+  auth: hosted site, signed in with the synthetic password; a fresh browser profile per test
+notes: 'Whole-app list, 2027-01-01: the user asked to run the check on the whole app. AI answers come from a local stand-in service (clickthrough-tests/helpers/stand-in-ai.mjs)
+  that Paperdesk''s own server calls through AI_BASE_URL, as the user chose on 2026-12-31; answer quality is not checked. Hosted-site journeys
+  use a disposable local Postgres and a local HTTPS front that stands in for the hosting provider''s static pages. Outside services (OpenAI, mail
+  providers, Telegram, Discord, Dropbox, Google, public web pages) are never reached; journeys that need them use local stand-ins or stay couldn''t
+  verify. Flow IDs P1-P7 (Practice) are journeys, not the personas P1-P4. runs_here and expect_basis say how each journey runs here and whether
+  its expectation comes from the docs or was inferred from code; batch names who runs it in this check.'
 flows:
-  - id: M2
-    area: Meaning and My Words
-    persona: P1
-    priority: P0
-    variant: normal
-    source: "README, Meaning and My Words; CONTRACTS"
-    start: "A fresh library with one item added through Add → Upload a file, open in the reader, AI on"
-    steps:
-      - do: "Select one word in the text and tap Meaning"
-        see: "A Meaning card shows the stand-in meaning, 'Written by AI. It can be wrong.' and 'Saved to My Words'"
-      - do: "Reload the reader"
-        see: "The word is underlined as a saved word"
-    persisted: "Exactly one saved word with that text, the stand-in meaning and its sentence after the reload; the AI service got exactly one request"
-    test_file: clickthrough-tests/M2-meaning-saves-word.flow.ts
-  - id: M3
-    area: Meaning and My Words
-    persona: P1
-    priority: P0
-    variant: normal
-    source: "README: sends the words, their sentence, part of the paragraph and the title, never the whole book"
-    start: "As M2, with an item longer than 3,000 characters and privacy left on its sharing choice that sends text around the selection (default checked first)"
-    steps:
-      - do: "Select a word in the middle paragraph and tap Meaning"
-        see: "The meaning appears"
-    persisted: "The one request to the AI service holds the word, its sentence and the title, and holds no marker from the far start or far end of the item"
-    test_file: clickthrough-tests/M3-meaning-sends-little.flow.ts
-  - id: M4
-    area: Meaning and My Words
-    persona: P1
-    priority: P0
-    variant: not_allowed
-    source: "README and CONTRACTS: with My selection only the words under their heading or title"
-    start: "As M2, with Settings → AI and privacy set to My selection (checked after saving)"
-    steps:
-      - do: "Select a word and tap Meaning"
-        see: "The meaning appears"
-    persisted: "The one request holds the word and none of the other words of its sentence"
-    test_file: clickthrough-tests/M4-my-selection-only.flow.ts
-  - id: M5
-    area: Meaning and My Words
-    persona: P1
-    priority: P0
-    variant: not_allowed
-    source: "CONTRACTS: nothing is sent while AI is off"
-    start: "As M2, with AI switched off in Settings → AI and privacy (checked after saving)"
-    steps:
-      - do: "Select a word and tap Meaning"
-        see: "The card says AI is off and offers Open Settings; no meaning and no 'Saved to My Words'"
-    persisted: "No saved word; the AI service got no request"
-    test_file: clickthrough-tests/M5-ai-off-sends-nothing.flow.ts
-  - id: M6
-    area: Meaning and My Words
-    persona: P1
-    priority: P0
-    variant: not_allowed
-    source: "README and CONTRACTS: an item kept away from AI sends nothing"
-    start: "As M2, with the item set to Keep away from AI (checked on the stored item)"
-    steps:
-      - do: "Select a word and tap Meaning"
-        see: "The card says the item is kept away from AI; no meaning and no 'Saved to My Words'"
-    persisted: "No saved word; the AI service got no request"
-    test_file: clickthrough-tests/M6-kept-away-sends-nothing.flow.ts
-  - id: M7
-    area: Meaning and My Words
-    persona: P1
-    priority: P0
-    variant: not_allowed
-    source: "CONTRACTS: the item is read again at sending; kept away here, in another tab or on another device"
-    start: "As M2, the item open in the reader in tab A"
-    steps:
-      - do: "In tab B of the same browser set the item to Keep away from AI; then in tab A, without reloading, select a word and tap Meaning"
-        see: "Tab A's card says the item is kept away from AI; no meaning"
-    persisted: "No saved word; the AI service got no request"
-    test_file: clickthrough-tests/M7-other-tab-lock.flow.ts
-  - id: M8
-    area: Meaning and My Words
-    persona: P1
-    priority: P1
-    variant: interrupted
-    source: "CONTRACTS: nothing is sent without a connection"
-    start: "As M2, then the browser goes offline"
-    steps:
-      - do: "Select a word and tap Meaning"
-        see: "The card says there is no connection and offers Try again"
-      - do: "Go back online and tap Try again"
-        see: "The stand-in meaning and 'Saved to My Words'"
-    persisted: "One saved word after reconnecting; the AI service got exactly one request, after reconnecting"
-    test_file: clickthrough-tests/M8-offline-then-retry.flow.ts
-  - id: M11
-    area: Meaning and My Words
-    persona: P1
-    priority: P1
-    variant: wrong_input
-    source: "README: each new lookup counts as a Quick request; daily limits in Settings → AI and privacy"
-    start: "As M2, with the Quick daily limit set in Settings to today's count plus one (restored afterwards)"
-    steps:
-      - do: "Tap Meaning on a first new word"
-        see: "The meaning appears"
-      - do: "Tap Meaning on a second new word"
-        see: "The card says today's AI limit is reached; no 'Saved to My Words'"
-    persisted: "One saved word only; the AI service got exactly one request"
-    test_file: clickthrough-tests/M11-daily-limit.flow.ts
-  - id: M12
-    area: Meaning and My Words
-    persona: P1
-    priority: P1
-    variant: wrong_input
-    source: "src/reader/meaning.ts: more than 400 characters is a passage"
-    start: "As M2"
-    steps:
-      - do: "Select more than 400 characters and tap Meaning"
-        see: "The card says it is a long selection; no meaning"
-    persisted: "No saved word; the AI service got no request"
-    test_file: clickthrough-tests/M12-long-selection.flow.ts
-  - id: M15
-    area: Meaning and My Words
-    persona: P1
-    priority: P1
-    variant: interrupted
-    source: "assumed from the code: the word is saved when the answer arrives, even if the card was closed"
-    start: "As M2, with the stand-in answering slowly"
-    steps:
-      - do: "Tap Meaning and close the card with Escape before the answer arrives"
-        see: "The card closes"
-      - do: "Wait for the answer, then open Notes → My Words"
-        see: "The word is listed with the stand-in meaning"
-    persisted: "Exactly one saved word with the meaning; one request"
-    test_file: clickthrough-tests/M15-close-before-answer.flow.ts
-  - id: M17
-    area: Meaning and My Words
-    persona: P1
-    priority: P0
-    variant: return_visit
-    source: "README: a saved word opens its meaning again without asking anything"
-    start: "As M2, after a word was saved"
-    steps:
-      - do: "Reload, switch AI off in Settings, go back to the item and tap the underlined word"
-        see: "The Meaning card shows the saved meaning and 'Saved to My Words'"
-    persisted: "The AI service got no further request after the first"
-    test_file: clickthrough-tests/M17-saved-word-reopens.flow.ts
-  - id: M18
-    area: Meaning and My Words
-    persona: P1
-    priority: P1
-    variant: alternate
-    source: "assumed: selecting a saved word again shows its saved meaning"
-    start: "As M2, after a word was saved"
-    steps:
-      - do: "Select the same word again and tap Meaning"
-        see: "The saved meaning"
-    persisted: "Still one saved word; no second request"
-    test_file: clickthrough-tests/M18-select-saved-again.flow.ts
-  - id: M21
-    area: Meaning and My Words
-    persona: P1
-    priority: P0
-    variant: normal
-    source: "README: every saved word is listed in Notes → My Words, newest first, with its meaning and sentence"
-    start: "As M2, after two words were saved one after the other"
-    steps:
-      - do: "Open Notes → My Words"
-        see: "Both words, the newer first, each with the meaning, its sentence and the item's title, and a line saying the meanings are written by AI"
-    persisted: "Read-only: the two saved words are unchanged"
-    test_file: clickthrough-tests/M21-my-words-list.flow.ts
-  - id: M25
-    area: Meaning and My Words
-    persona: P1
-    priority: P0
-    variant: normal
-    source: "README: a word in My Words takes you to it in the text"
-    start: "As M2, with a saved word near the end of a long item"
-    steps:
-      - do: "Open Notes → My Words and tap the word"
-        see: "The reader opens that item with the saved word on screen"
-    persisted: "Read-only: the saved word is unchanged"
-    test_file: clickthrough-tests/M25-jump-to-word.flow.ts
-  - id: M27
-    area: Meaning and My Words
-    persona: P1
-    priority: P0
-    variant: normal
-    source: "src/reader/kit.js: Remove on the card, toast 'Word removed' with Undo"
-    start: "As M2, after a word was saved"
-    steps:
-      - do: "Open the word's card and tap Remove"
-        see: "'Word removed' with Undo; the underline is gone"
-      - do: "Tap Undo"
-        see: "'Word restored'; the underline is back"
-    persisted: "After a reload, one saved word with the same meaning; My Words lists it"
-    test_file: clickthrough-tests/M27-remove-and-undo.flow.ts
-  - id: M28
-    area: Meaning and My Words
-    persona: P1
-    priority: P1
-    variant: alternate
-    source: "map: Remove in My Words points to Recovery, which lists a Saved word; Restore keeps the meaning"
-    start: "As M2, after a word was saved"
-    steps:
-      - do: "Remove the word in Notes → My Words"
-        see: "The word leaves the list and a message points to Recovery"
-      - do: "Open Recovery and restore the Saved word"
-        see: "My Words lists the word again with its meaning"
-    persisted: "One saved word with the original meaning"
-    test_file: clickthrough-tests/M28-remove-in-list-restore.flow.ts
-  - id: M29
-    area: Meaning and My Words
-    persona: P1
-    priority: P0
-    variant: normal
-    source: "CONTRACTS: Delete for good leaves no meaning or sentence on the device"
-    start: "As M2, after a word was saved and removed"
-    steps:
-      - do: "Open Recovery and delete the Saved word for good"
-        see: "The confirmation counts it as a word; it leaves Recovery"
-    persisted: "No stored row anywhere in the browser's database holds the word's meaning or sentence; My Words is empty"
-    test_file: clickthrough-tests/M29-delete-for-good.flow.ts
-  - id: M31
-    area: Meaning and My Words
-    persona: P1
-    priority: P0
-    variant: not_allowed
-    source: "CONTRACTS: saved words are left out of highlight lists and search"
-    start: "As M2, with one highlight and one saved word in the same item"
-    steps:
-      - do: "Open Notes → Highlights, and search the library for the saved word's meaning"
-        see: "Highlights lists the highlight and not the word; search does not show the stand-in meaning"
-    persisted: "Read-only: both rows unchanged"
-    test_file: clickthrough-tests/M31-words-kept-out.flow.ts
-  - id: M33
-    area: Meaning and My Words
-    persona: P1
-    priority: P1
-    variant: normal
-    source: "CONTRACTS: the Markdown of highlights and notes has a Meaning: line for each word"
-    start: "As M2, after a word was saved"
-    steps:
-      - do: "Download the Markdown of highlights and notes"
-        see: "The file has the word and a 'Meaning:' line with the stand-in meaning"
-    persisted: "Read-only"
-    test_file: clickthrough-tests/M33-markdown-meaning.flow.ts
+- id: M2
+  area: Meaning and My Words
+  persona: P1
+  priority: P0
+  variant: normal
+  source: README, Meaning and My Words; CONTRACTS
+  start: A fresh library with one item added through Add → Upload a file, open in the reader, AI on
+  steps:
+  - do: Select one word in the text and tap Meaning
+    see: A Meaning card shows the stand-in meaning, 'Written by AI. It can be wrong.' and 'Saved to My Words'
+  - do: Reload the reader
+    see: The word is underlined as a saved word
+  persisted: Exactly one saved word with that text, the stand-in meaning and its sentence after the reload; the AI service got exactly one request
+  test_file: clickthrough-tests/M2-meaning-saves-word.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: M3
+  area: Meaning and My Words
+  persona: P1
+  priority: P0
+  variant: normal
+  source: 'README: sends the words, their sentence, part of the paragraph and the title, never the whole book'
+  start: As M2, with an item longer than 3,000 characters and privacy left on its sharing choice that sends text around the selection (default
+    checked first)
+  steps:
+  - do: Select a word in the middle paragraph and tap Meaning
+    see: The meaning appears
+  persisted: The one request to the AI service holds the word, its sentence and the title, and holds no marker from the far start or far end of
+    the item
+  test_file: clickthrough-tests/M3-meaning-sends-little.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: M4
+  area: Meaning and My Words
+  persona: P1
+  priority: P0
+  variant: not_allowed
+  source: 'README and CONTRACTS: with My selection only the words under their heading or title'
+  start: As M2, with Settings → AI and privacy set to My selection (checked after saving)
+  steps:
+  - do: Select a word and tap Meaning
+    see: The meaning appears
+  persisted: The one request holds the word and none of the other words of its sentence
+  test_file: clickthrough-tests/M4-my-selection-only.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: M5
+  area: Meaning and My Words
+  persona: P1
+  priority: P0
+  variant: not_allowed
+  source: 'CONTRACTS: nothing is sent while AI is off'
+  start: As M2, with AI switched off in Settings → AI and privacy (checked after saving)
+  steps:
+  - do: Select a word and tap Meaning
+    see: The card says AI is off and offers Open Settings; no meaning and no 'Saved to My Words'
+  persisted: No saved word; the AI service got no request
+  test_file: clickthrough-tests/M5-ai-off-sends-nothing.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: M6
+  area: Meaning and My Words
+  persona: P1
+  priority: P0
+  variant: not_allowed
+  source: 'README and CONTRACTS: an item kept away from AI sends nothing'
+  start: As M2, with the item set to Keep away from AI (checked on the stored item)
+  steps:
+  - do: Select a word and tap Meaning
+    see: The card says the item is kept away from AI; no meaning and no 'Saved to My Words'
+  persisted: No saved word; the AI service got no request
+  test_file: clickthrough-tests/M6-kept-away-sends-nothing.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: M7
+  area: Meaning and My Words
+  persona: P1
+  priority: P0
+  variant: not_allowed
+  source: 'CONTRACTS: the item is read again at sending; kept away here, in another tab or on another device'
+  start: As M2, the item open in the reader in tab A
+  steps:
+  - do: In tab B of the same browser set the item to Keep away from AI; then in tab A, without reloading, select a word and tap Meaning
+    see: Tab A's card says the item is kept away from AI; no meaning
+  persisted: No saved word; the AI service got no request
+  test_file: clickthrough-tests/M7-other-tab-lock.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: M8
+  area: Meaning and My Words
+  persona: P1
+  priority: P1
+  variant: interrupted
+  source: 'CONTRACTS: nothing is sent without a connection'
+  start: As M2, then the browser goes offline
+  steps:
+  - do: Select a word and tap Meaning
+    see: The card says there is no connection and offers Try again
+  - do: Go back online and tap Try again
+    see: The stand-in meaning and 'Saved to My Words'
+  persisted: One saved word after reconnecting; the AI service got exactly one request, after reconnecting
+  test_file: clickthrough-tests/M8-offline-then-retry.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: M11
+  area: Meaning and My Words
+  persona: P1
+  priority: P1
+  variant: wrong_input
+  source: 'README: each new lookup counts as a Quick request; daily limits in Settings → AI and privacy'
+  start: As M2, with the Quick daily limit set in Settings to today's count plus one (restored afterwards)
+  steps:
+  - do: Tap Meaning on a first new word
+    see: The meaning appears
+  - do: Tap Meaning on a second new word
+    see: The card says today's AI limit is reached; no 'Saved to My Words'
+  persisted: One saved word only; the AI service got exactly one request
+  test_file: clickthrough-tests/M11-daily-limit.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: M12
+  area: Meaning and My Words
+  persona: P1
+  priority: P1
+  variant: wrong_input
+  source: 'src/reader/meaning.ts: more than 400 characters is a passage'
+  start: As M2
+  steps:
+  - do: Select more than 400 characters and tap Meaning
+    see: The card says it is a long selection; no meaning
+  persisted: No saved word; the AI service got no request
+  test_file: clickthrough-tests/M12-long-selection.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: M15
+  area: Meaning and My Words
+  persona: P1
+  priority: P1
+  variant: interrupted
+  source: 'assumed from the code: the word is saved when the answer arrives, even if the card was closed'
+  start: As M2, with the stand-in answering slowly
+  steps:
+  - do: Tap Meaning and close the card with Escape before the answer arrives
+    see: The card closes
+  - do: Wait for the answer, then open Notes → My Words
+    see: The word is listed with the stand-in meaning
+  persisted: Exactly one saved word with the meaning; one request
+  test_file: clickthrough-tests/M15-close-before-answer.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: M17
+  area: Meaning and My Words
+  persona: P1
+  priority: P0
+  variant: return_visit
+  source: 'README: a saved word opens its meaning again without asking anything'
+  start: As M2, after a word was saved
+  steps:
+  - do: Reload, switch AI off in Settings, go back to the item and tap the underlined word
+    see: The Meaning card shows the saved meaning and 'Saved to My Words'
+  persisted: The AI service got no further request after the first
+  test_file: clickthrough-tests/M17-saved-word-reopens.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: M18
+  area: Meaning and My Words
+  persona: P1
+  priority: P1
+  variant: alternate
+  source: 'assumed: selecting a saved word again shows its saved meaning'
+  start: As M2, after a word was saved
+  steps:
+  - do: Select the same word again and tap Meaning
+    see: The saved meaning
+  persisted: Still one saved word; no second request
+  test_file: clickthrough-tests/M18-select-saved-again.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: M21
+  area: Meaning and My Words
+  persona: P1
+  priority: P0
+  variant: normal
+  source: 'README: every saved word is listed in Notes → My Words, newest first, with its meaning and sentence'
+  start: As M2, after two words were saved one after the other
+  steps:
+  - do: Open Notes → My Words
+    see: Both words, the newer first, each with the meaning, its sentence and the item's title, and a line saying the meanings are written by
+      AI
+  persisted: 'Read-only: the two saved words are unchanged'
+  test_file: clickthrough-tests/M21-my-words-list.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: M25
+  area: Meaning and My Words
+  persona: P1
+  priority: P0
+  variant: normal
+  source: 'README: a word in My Words takes you to it in the text'
+  start: As M2, with a saved word near the end of a long item
+  steps:
+  - do: Open Notes → My Words and tap the word
+    see: The reader opens that item with the saved word on screen
+  persisted: 'Read-only: the saved word is unchanged'
+  test_file: clickthrough-tests/M25-jump-to-word.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: M27
+  area: Meaning and My Words
+  persona: P1
+  priority: P0
+  variant: normal
+  source: 'src/reader/kit.js: Remove on the card, toast ''Word removed'' with Undo'
+  start: As M2, after a word was saved
+  steps:
+  - do: Open the word's card and tap Remove
+    see: '''Word removed'' with Undo; the underline is gone'
+  - do: Tap Undo
+    see: '''Word restored''; the underline is back'
+  persisted: After a reload, one saved word with the same meaning; My Words lists it
+  test_file: clickthrough-tests/M27-remove-and-undo.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: M28
+  area: Meaning and My Words
+  persona: P1
+  priority: P1
+  variant: alternate
+  source: 'map: Remove in My Words points to Recovery, which lists a Saved word; Restore keeps the meaning'
+  start: As M2, after a word was saved
+  steps:
+  - do: Remove the word in Notes → My Words
+    see: The word leaves the list and a message points to Recovery
+  - do: Open Recovery and restore the Saved word
+    see: My Words lists the word again with its meaning
+  persisted: One saved word with the original meaning
+  test_file: clickthrough-tests/M28-remove-in-list-restore.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: M29
+  area: Meaning and My Words
+  persona: P1
+  priority: P0
+  variant: normal
+  source: 'CONTRACTS: Delete for good leaves no meaning or sentence on the device'
+  start: As M2, after a word was saved and removed
+  steps:
+  - do: Open Recovery and delete the Saved word for good
+    see: The confirmation counts it as a word; it leaves Recovery
+  persisted: No stored row anywhere in the browser's database holds the word's meaning or sentence; My Words is empty
+  test_file: clickthrough-tests/M29-delete-for-good.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: M31
+  area: Meaning and My Words
+  persona: P1
+  priority: P0
+  variant: not_allowed
+  source: 'CONTRACTS: saved words are left out of highlight lists and search'
+  start: As M2, with one highlight and one saved word in the same item
+  steps:
+  - do: Open Notes → Highlights, and search the library for the saved word's meaning
+    see: Highlights lists the highlight and not the word; search does not show the stand-in meaning
+  persisted: 'Read-only: both rows unchanged'
+  test_file: clickthrough-tests/M31-words-kept-out.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: M33
+  area: Meaning and My Words
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'CONTRACTS: the Markdown of highlights and notes has a Meaning: line for each word'
+  start: As M2, after a word was saved
+  steps:
+  - do: Download the Markdown of highlights and notes
+    see: The file has the word and a 'Meaning:' line with the stand-in meaning
+  persisted: Read-only
+  test_file: clickthrough-tests/M33-markdown-meaning.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: L
+- id: S1
+  area: Sign-in, access and sync
+  persona: P2
+  priority: P0
+  variant: wrong_input
+  source: DEPLOYMENT, 4. Sign in
+  expect_basis: doc
+  runs_here: 'special: H (hosted mode with password, disposable Postgres, HTTPS front on a non-loopback name)'
+  start: A fresh browser profile on the hosted address, not signed in
+  steps:
+  - do: Open the hosted address
+    see: A sign-in screen 'Paperdesk', 'Sign in to your private library.', a Password field and Sign in; no library
+  - do: Type a wrong password of the right shape (43 letters and digits) and press Sign in
+    see: '''Incorrect Paperdesk password.''; still on the sign-in screen'
+  - do: Type the right password and press Sign in
+    see: The library opens
+  persisted: After a reload the library is still open; before the right password GET /api/session answered 401
+  test_file: clickthrough-tests/S1-password-sign-in.flow.ts
+  batch: A
+- id: S2
+  area: Sign-in, access and sync
+  persona: P2
+  priority: P0
+  variant: return_visit
+  source: 'DEPLOYMENT: Settings > Sync > Sign out revokes that browser session'
+  expect_basis: doc
+  runs_here: 'special: H'
+  start: Signed in on the hosted site with Remember this device ticked; a copy of the session cookie is noted
+  steps:
+  - do: Open Settings > Sync and press Sign out
+    see: The sign-in screen with 'Sign in to your private library.'
+  - do: Reload the page
+    see: Still the sign-in screen; no library content
+  persisted: A request to /api/ai/usage carrying the old cookie answers 401
+  test_file: clickthrough-tests/S2-sign-out.flow.ts
+  batch: A
+- id: S3
+  area: Sign-in, access and sync
+  persona: P2
+  priority: P0
+  variant: not_allowed
+  source: 'DEPLOYMENT, checks after deploying: /api/ai/usage and POST /api/sync without the key answer 401'
+  expect_basis: doc
+  runs_here: 'special: H (AI pointed at the stand-in, to see that nothing is sent)'
+  start: Signed out on the hosted site
+  steps:
+  - do: From the page, call GET /api/access, /api/ai/usage, /api/ai/settings, /api/fetch?url=https://example.com and POST /api/ai, /api/sync,
+      /api/transcribe, with the app's x-paperdesk header and no cookie or key
+    see: Each answers 401
+  - do: Call GET /api/health
+    see: '200'
+  - do: Sign in and call GET /api/ai/usage again
+    see: 200 (the control)
+  persisted: Nothing is stored on the server by the refused calls; the AI stand-in got no request
+  test_file: clickthrough-tests/S3-no-key-401.flow.ts
+  batch: A
+- id: S4
+  area: Sign-in, access and sync
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'README: localhost works without sign-in'
+  expect_basis: doc
+  runs_here: standard
+  start: A fresh browser profile
+  steps:
+  - do: Open the app at its localhost address, then at its 127.0.0.1 address
+    see: The library screens open at once; no Password field
+  - do: Open Settings > Sync
+    see: '''Off · Saved in this browser'', Turn on sync, and no Sign out button'
+  persisted: Read-only
+  test_file: clickthrough-tests/S4-localhost-no-sign-in.flow.ts
+  batch: F
+- id: S5
+  area: Sign-in, access and sync
+  persona: P3
+  priority: P0
+  variant: handoff
+  source: 'DEPLOYMENT, Sync: add a note on one and a highlight on the other, both appear within about 20 seconds'
+  expect_basis: doc
+  runs_here: 'special: H, two browser profiles'
+  start: Two profiles A and B signed in with Keep this device in sync with my library ticked; one item added on A and visible on B
+  steps:
+  - do: On A choose Notes > New note and type a unique line
+    see: On B, without reloading, the note appears in Notes within about 30 seconds
+  - do: On B open the item, select a passage and press Highlight
+    see: '''Highlighted''; on A the passage appears in Notes > Highlights within about 30 seconds'
+  persisted: A third fresh profile that signs in sees the item, the note once and the highlight once
+  test_file: clickthrough-tests/S5-two-device-sync.flow.ts
+  batch: A
+- id: S6
+  area: Sign-in, access and sync
+  persona: P3
+  priority: P1
+  variant: interrupted
+  source: 'DEPLOYMENT, Sync: offline edits are sent on reconnect or next launch'
+  expect_basis: doc
+  runs_here: 'special: H, two browser profiles'
+  start: A and B signed in and synced
+  steps:
+  - do: Take A offline, write a new note on A
+    see: Settings > Sync on A says 'Offline · Syncs when you’re connected'; B does not have the note
+  - do: Put A back online without reloading
+    see: B shows the note
+  - do: Take A offline, write a second note, close A's tab, go online and open the app again in A
+    see: B shows the second note
+  persisted: A fresh signed-in profile sees each note exactly once
+  test_file: clickthrough-tests/S6-offline-edits-sent.flow.ts
+  batch: A
+- id: S7
+  area: Sign-in, access and sync
+  persona: P3
+  priority: P1
+  variant: handoff
+  source: 'DEPLOYMENT: different fields both kept; on the same field the first accepted counts and the other is kept under Recovery'
+  expect_basis: doc
+  runs_here: 'special: H, two browser profiles'
+  start: One item synced to A and B
+  steps:
+  - do: 'With B offline: on A change the item''s title (Edit, Save changes) and let it sync; on B change its author; put B online'
+    see: Both A and B show the new title and the new author
+  - do: 'With B offline again: give the title one value on A (let it sync) and another on B; put B online'
+    see: Both show A's title; Recovery on B lists the item under 'Changed on two devices' with B's title and a Bring back button
+  persisted: A fresh profile sees A's title and B's author
+  test_file: clickthrough-tests/S7-conflicting-edits.flow.ts
+  batch: A
+- id: S8
+  area: Sign-in, access and sync
+  persona: P3
+  priority: P1
+  variant: handoff
+  source: 'README, Backup: sync shares edits and deletions, including Trash'
+  expect_basis: doc
+  runs_here: 'special: H, two browser profiles'
+  start: One item synced to A and B
+  steps:
+  - do: On A use the item's 'More actions' menu > Remove from library
+    see: B's library loses the item and B's Recovery > Trash lists it
+  - do: On B press Restore in Recovery
+    see: A's library has the item again
+  - do: Remove it on A, then on A press 'Delete for good…' and confirm
+    see: It leaves Trash on A and on B
+  persisted: A fresh signed-in profile has neither the item nor a Trash entry for it
+  test_file: clickthrough-tests/S8-deletions-sync.flow.ts
+  batch: A
+- id: S9
+  area: Sign-in, access and sync
+  persona: P4
+  priority: P2
+  variant: wrong_input
+  source: 'DEPLOYMENT, Sync: an item too large to sync stays local with a warning'
+  expect_basis: doc
+  runs_here: 'special: H, two browser profiles'
+  start: A and B signed in and synced; a generated text file of about 5 MB of random words
+  steps:
+  - do: On A add the file through Add > Upload a file, then write a small note
+    see: Settings > Sync on A says 'Too long to sync, so it stays on this device:' with the item's title; the item's page says 'Too long to sync,
+      so it stays on this device.'
+  - do: Look at B
+    see: B gets the note and not the large item
+  persisted: The large item is still readable on A after a reload
+  test_file: clickthrough-tests/S9-too-large-stays-local.flow.ts
+  batch: A
+- id: S10
+  area: Sign-in, access and sync
+  persona: P3
+  priority: P1
+  variant: not_allowed
+  source: 'DEPLOYMENT, Rotate the password: all previous sessions stop working'
+  expect_basis: doc
+  runs_here: 'special: H, with the backend restarted under a second synthetic READER_ACCESS_KEY (same database)'
+  start: A and B signed in, each holding a note
+  steps:
+  - do: Restart the backend with the new password, then bring each profile to the front or reload it
+    see: Each shows the sign-in screen with 'Your sign-in is no longer accepted. Everything is still on this device.'
+  - do: Try the old password
+    see: '''Incorrect Paperdesk password.'''
+  - do: Sign in with the new password
+    see: The library opens with the note still there
+  persisted: Local notes are kept throughout and sync resumes
+  test_file: clickthrough-tests/S10-password-rotated.flow.ts
+  batch: A
+- id: S11
+  area: Sign-in, access and sync
+  persona: P4
+  priority: P2
+  variant: handoff
+  source: 'CONTRACTS, Server routes: localhost forwards authenticated changes only to the configured HTTPS site'
+  expect_basis: doc
+  runs_here: 'special: H plus L (local server forwarding to H''s HTTPS front)'
+  start: A fresh profile on localhost (server L) and a profile signed in on the hosted site (H)
+  steps:
+  - do: On localhost open Settings > Sync and press Turn on sync
+    see: '''Last synced'' with a time; no password asked'
+  - do: On localhost write a new note
+    see: The hosted profile shows it within about 30 seconds
+  persisted: A fresh hosted profile sees the note once; no request from the localhost page carried an Authorization header or the key
+  test_file: clickthrough-tests/S11-localhost-forwards-sync.flow.ts
+  batch: A
+- id: S12
+  area: Sign-in, access and sync
+  persona: P1
+  priority: P1
+  variant: not_allowed
+  source: 'CONTRACTS, Runtime and access: cross-origin and cross-site browser requests cannot invoke paid features'
+  expect_basis: doc
+  runs_here: standard
+  start: The standard server with AI stand-in; a page served from another local port
+  steps:
+  - do: From the other-origin page post to /api/ai and /api/transcribe; also send the same requests to /api/ai, /api/transcribe, /api/sync and
+      /api/fetch with Origin https://other.example or sec-fetch-site cross-site
+    see: The browser page gets no usable answer; the direct requests answer 403
+  - do: Request /api/ai/usage from Paperdesk's own page
+    see: 200 (the control)
+  persisted: The AI stand-in got no request and today's usage counts are unchanged
+  test_file: clickthrough-tests/S12-cross-site-refused.flow.ts
+  batch: F
+- id: B1
+  area: Backup, Recovery and Trash
+  persona: P1
+  priority: P0
+  variant: normal
+  source: 'README, Backup: Export includes articles, highlights, notes, Trash and versions; Import merges and creates a safety snapshot first'
+  expect_basis: doc
+  runs_here: standard
+  start: Profile A with an item, a highlight, a note and a second note moved to Trash; profile B with one other note
+  steps:
+  - do: On A open Settings > Backup and storage and press Export everything (JSON)
+    see: 'A file paperdesk-backup-<date>.json downloads, ''Backup downloaded'', and ''Last full backup: just now'''
+  - do: On B press Import a backup and choose that file
+    see: A message starting 'Imported' with the counts
+  persisted: After a reload B has its own note, A's item with its highlight and note, and A's trashed note in Recovery > Trash; Recovery > Library
+    snapshots has a snapshot whose download holds B's note and not A's item
+  test_file: clickthrough-tests/B1-export-and-import.flow.ts
+  batch: F
+- id: B2
+  area: Backup, Recovery and Trash
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'README, Backup: Back up now in the sidebar; src/ui/Shell.tsx for the wording'
+  expect_basis: doc
+  runs_here: standard
+  start: A fresh profile with one note; the sidebar says 'No backup yet.'
+  steps:
+  - do: Press Back up now in the sidebar
+    see: A JSON file downloads, 'Backup downloaded', and the sidebar says 'Last backup just now.'
+  persisted: After a reload the sidebar still shows the last backup time; the file holds the note
+  test_file: clickthrough-tests/B2-back-up-now.flow.ts
+  batch: F
+- id: B3
+  area: Backup, Recovery and Trash
+  persona: P1
+  priority: P1
+  variant: alternate
+  source: 'README, Backup: a library too large for one file comes out in several parts, each imported like any backup'
+  expect_basis: doc
+  runs_here: standard
+  start: 'A library over 400 MB, built by importing two generated backup files of about 220 MB each (heavy: needs memory and disk)'
+  steps:
+  - do: Press Export everything (JSON)
+    see: Two files ending -part-1-of-2.json and -part-2-of-2.json and a message that the library came in 2 parts
+  - do: In a fresh profile import both parts one after the other
+    see: Each is accepted with an 'Imported' message
+  persisted: The fresh profile has every generated item once
+  test_file: clickthrough-tests/B3-backup-in-parts.flow.ts
+  batch: F
+- id: B4
+  area: Backup, Recovery and Trash
+  persona: P1
+  priority: P0
+  variant: normal
+  source: 'README: earlier note versions and deleted work are available in Recovery'
+  expect_basis: doc
+  runs_here: standard
+  start: A note whose first text ALPHA was saved, then replaced by BRAVO; an item with a highlight
+  steps:
+  - do: Remove the item with 'More actions' > Remove from library and delete the note with Delete note
+    see: Both leave their lists
+  - do: Open Recovery and press Restore on each Trash entry
+    see: '''Restored from Trash''; the item, its highlight and the note are back'
+  - do: In Recovery > Version history press Restore version on the ALPHA version
+    see: '''Version restored. The previous content is kept in history.''; the note reads ALPHA'
+  persisted: After a reload the note reads ALPHA, BRAVO is listed as an earlier version, and the item and highlight exist once
+  test_file: clickthrough-tests/B4-trash-and-versions.flow.ts
+  batch: F
+- id: B5
+  area: Backup, Recovery and Trash
+  persona: P1
+  priority: P0
+  variant: normal
+  source: 'CONTRACTS and FEATURES: Delete for good removes it, its files and its earlier copies'
+  expect_basis: doc
+  runs_here: standard
+  start: An item with a highlight and a unique marker in its text, removed to Trash; a library snapshot made before removal
+  steps:
+  - do: Open Recovery, press 'Delete for good…' on the item
+    see: A dialog 'Delete for good?' naming the item and 1 highlight, with Cancel, Save a backup first and Delete for good
+  - do: Press Cancel
+    see: The item is still in Trash
+  - do: Ask again and press Delete for good
+    see: '''Deleted for good''; it leaves Trash'
+  - do: Press Restore this snapshot on the older snapshot and accept the question
+    see: The item does not come back
+  persisted: After a reload no row, version or snapshot in the browser database holds the marker text
+  test_file: clickthrough-tests/B5-delete-for-good.flow.ts
+  batch: F
+- id: B6
+  area: Backup, Recovery and Trash
+  persona: P1
+  priority: P1
+  variant: wrong_input
+  source: 'CONTRACTS: backup import validates input; src/lib/exporter.ts for the messages'
+  expect_basis: doc
+  runs_here: standard
+  start: A library with one note; an exported backup and three broken copies (one character of a text changed, cut off half way, a JSON file of
+    another kind)
+  steps:
+  - do: Import the changed copy under Settings > Backup and storage
+    see: '''The backup failed its integrity check. It may be damaged; the existing library has not been changed.'''
+  - do: Import the cut-off copy
+    see: '''That file isn''t a Paperdesk backup (it isn''t JSON).'''
+  - do: Import the other JSON file
+    see: '''That file isn''t a Paperdesk backup.'''
+  persisted: The library holds exactly what it held before
+  test_file: clickthrough-tests/B6-damaged-backup.flow.ts
+  batch: F
+- id: B7
+  area: Backup, Recovery and Trash
+  persona: P1
+  priority: P2
+  variant: normal
+  source: 'README: pictures are kept on the device, see Settings > Backup and storage; src/ui/settings/StorageSection.tsx'
+  expect_basis: code
+  runs_here: 'special: F (server that fetches from pretend public sites, as scripts/offline-e2e.mjs does)'
+  start: A fresh profile; the article https://news.example.com/walk with three pictures available from the pretend sites
+  steps:
+  - do: Add the link through Add (Article link) and save it, then open Settings > Backup and storage
+    see: '''Pictures on this device'' reports 3 pictures from 1 item'
+  - do: Press Protect my library
+    see: Either 'This browser will keep your library' or 'This browser hasn’t promised it. Your library is still saved here.'
+  - do: Press Remove them and accept; then switch Keep pictures for offline reading off
+    see: '''Pictures removed from this device''; ''None yet.''; the switch is off'
+  persisted: After a reload the switch is still off and no pictures are kept; the article is unchanged
+  test_file: clickthrough-tests/B7-storage-settings.flow.ts
+  batch: A
+- id: B8
+  area: Backup, Recovery and Trash
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'README: audio and transcript copies remain in Recovery for retry or download'
+  expect_basis: doc
+  runs_here: standard
+  start: AI on; a note open; a small generated .wav file
+  steps:
+  - do: Press Upload audio in the note and choose the file (transcription may fail against the stand-in)
+    see: The recording is kept
+  - do: Open Recovery > Voice recordings and press Download audio
+    see: A paperdesk-voice-<number>.wav downloads
+  persisted: The downloaded bytes equal the uploaded file; the recording is still listed after a reload
+  test_file: clickthrough-tests/B8-download-recording.flow.ts
+  batch: F
+- id: M34
+  area: Meaning and My Words
+  persona: P1
+  priority: P0
+  variant: handoff
+  source: 'README: saved words sync, export and restore with your library; CONTRACTS'
+  expect_basis: doc
+  runs_here: standard
+  start: A fresh profile with one item and one word saved with Meaning (stand-in answer)
+  steps:
+  - do: Settings > Backup and storage > Export everything (JSON)
+    see: '''Backup downloaded'''
+  - do: In a fresh profile, Import a backup with that file
+    see: A message starting 'Imported'
+  - do: Open Notes > My Words
+    see: The word with the same meaning, sentence and book title
+  - do: Tap the word and then the underlined word in the reader
+    see: The reader opens at it; its card shows the saved meaning
+  persisted: After a reload the restored profile has exactly one saved word; the AI stand-in got only the first request
+  test_file: clickthrough-tests/M34-backup-restore-words.flow.ts
+  batch: F
+- id: M35
+  area: Meaning and My Words
+  persona: P3
+  priority: P0
+  variant: handoff
+  source: 'DEPLOYMENT: saved words with their meanings are synced; CONTRACTS: Delete for good leaves no meaning or sentence on any device'
+  expect_basis: doc
+  runs_here: 'special: H with AI pointed at the stand-in, two browser profiles'
+  start: A and B signed in and synced, with one item on both
+  steps:
+  - do: On A save two words with Meaning
+    see: B's My Words lists both with their meanings, without B asking AI
+  - do: On A remove the first word in My Words
+    see: It leaves B's My Words and B's Recovery lists it as 'Saved word'
+  - do: On A open Recovery and delete that Saved word for good
+    see: It leaves Trash on A and on B
+  persisted: No row or version in either browser database holds the deleted word's meaning or sentence; a fresh signed-in profile has only the
+    second word; the AI stand-in got two requests in all
+  test_file: clickthrough-tests/M35-words-sync.flow.ts
+  batch: A
+- id: A1
+  area: Adding things
+  persona: P1
+  priority: P0
+  variant: normal
+  source: README, Reading and voice; README, Third-party services (pictures in articles); FEATURES, Bring things in
+  expect_basis: doc
+  runs_here: 'special: synthetic article site (SITE launcher, see SERVICES); standard AI stand-in'
+  start: 'Fresh library on #/add, tab From a link; the launcher serves a synthetic article with one picture at a public-looking http address'
+  steps:
+  - do: Paste the article's address into Article link and press Preview
+    see: '''Found “<title>”.'' and a preview with the title, text and picture'
+  - do: Press Save & read
+    see: The reader opens the article with its picture
+  - do: Once the picture is kept, go offline, reload, and open the item from the Library
+    see: The same text and picture show without a connection
+  persisted: Exactly one item with that address in the browser database after an offline reload; the site log shows one request for the page and
+    the picture came from Paperdesk's kept copy while offline
+  test_file: clickthrough-tests/A1-add-link-offline.flow.ts
+  batch: B
+- id: A2
+  area: Adding things
+  persona: P1
+  priority: P1
+  variant: wrong_input
+  source: README, Third-party services (Find a free copy)
+  expect_basis: doc
+  runs_here: 'special: synthetic article site that answers 403 for the link and also answers the Wayback availability lookup and archived page
+    (SITE launcher)'
+  start: 'Fresh library on #/add, tab From a link'
+  steps:
+  - do: Enter the blocked address and press Preview
+    see: An error says the site blocked automatic downloads; a button 'Find a free copy / AI summary' appears; nothing is added
+  - do: Press Find a free copy / AI summary
+    see: '''Found the Wayback Machine’s saved copy.'' and a preview of the archived text'
+  - do: Press Save to library
+    see: '''Saved to your library'' and the item in the Library'
+  persisted: One item with the original address after a reload; no AI request was made, because the free copy was found first
+  test_file: clickthrough-tests/A2-blocked-link-free-copy.flow.ts
+  batch: B
+- id: A3
+  area: Adding things
+  persona: P1
+  priority: P1
+  variant: normal
+  source: README, Reading and voice (paste captured page content)
+  expect_basis: doc
+  runs_here: standard
+  start: 'Fresh library on #/add, tab Paste'
+  steps:
+  - do: Give a Title, paste several synthetic paragraphs into 'Paste the article here', reload the page once before previewing
+    see: The title and pasted text are still there after the reload
+  - do: Press Preview, then Save & read
+    see: The reader opens the new item with that title and all paragraphs
+  persisted: One item with those paragraphs after a reload; the Paste box is empty on the next visit
+  test_file: clickthrough-tests/A3-paste-text.flow.ts
+  batch: B
+- id: A4
+  area: Adding things
+  persona: P1
+  priority: P0
+  variant: normal
+  source: README, Reading and voice (upload files, one or many, or drop them anywhere; chapters, footnotes, pictures)
+  expect_basis: doc
+  runs_here: standard
+  start: 'Fresh library on #/add, tab Upload a file; synthetic EPUB (two chapters, a footnote, a picture), PDF, Word, Markdown, text and saved-web-page
+    files'
+  steps:
+  - do: Choose the EPUB alone, then press Save & read
+    see: '''Ready to save: …'', a preview, then the reader with both chapters, the footnote and the picture'
+  - do: Go to Home and drop the other five files on the window at once
+    see: 'The Add screen lists them and ends with ''Done: 5 added.''; each row has an Open link'
+  - do: Open each item from the Library
+    see: Each shows its own synthetic text
+  persisted: Six items, each once, after a reload, with their marker sentences stored; nothing was sent to the AI service
+  test_file: clickthrough-tests/A4-upload-and-drop-files.flow.ts
+  batch: B
+- id: A5
+  area: Adding things
+  persona: P1
+  priority: P1
+  variant: wrong_input
+  source: README, Reading and voice; FEATURES, EPUB books (copy-protected books are recognised and explained)
+  expect_basis: doc
+  runs_here: standard
+  start: 'Fresh library on #/add, tab Upload a file; a synthetic EPUB marked as encrypted and a synthetic Kindle file with the encryption flag'
+  steps:
+  - do: Choose the protected EPUB
+    see: A message says the book is copy-protected and where to read it; no preview
+  - do: Choose the protected Kindle file
+    see: '''This Kindle book is copy-protected, so Paperdesk can’t open it…'' with a ''Bring highlights'' button'
+  - do: Press Bring highlights
+    see: The 'From another reader' screen opens
+  persisted: The library stays empty
+  test_file: clickthrough-tests/A5-protected-book-refused.flow.ts
+  batch: B
+- id: A6
+  area: Adding things
+  persona: P1
+  priority: P1
+  variant: alternate
+  source: README, Reading and voice (says when something looks like an item you already have; Look for doubles)
+  expect_basis: doc
+  runs_here: standard
+  start: Library with one Markdown file added through Upload a file
+  steps:
+  - do: Upload the identical file again
+    see: '''Already in your library: “<title>”.'' with Open it; no second item'
+  - do: Upload a second file with the same title and nearly the same text
+    see: The preview says it looks like the item already there and offers 'Open that one' and 'Add it anyway'
+  - do: Press Add it anyway, then Settings → Backup and storage → Look for doubles
+    see: Doubles shows the two items as one group
+  - do: Press Keep this one on one of them
+    see: '''You kept “<title>”. The other one is in Trash.'' with Undo'
+  persisted: After a reload one of the two is in the Library and the other is in Recovery → Trash
+  test_file: clickthrough-tests/A6-already-there-and-doubles.flow.ts
+  batch: B
+- id: A7
+  area: Adding things
+  persona: P1
+  priority: P1
+  variant: handoff
+  source: README, Reading and voice (browser extension); extension/README.md
+  expect_basis: doc
+  runs_here: 'special: the extension/ folder loaded unpacked into Playwright''s Chromium (persistent context), from a scratch copy whose manifest
+    already grants localhost and 127.0.0.1, because the permission prompt can''t be pressed by a test. No store install. If that cannot be loaded,
+    record couldn''t verify'
+  start: Extension connected to the local Paperdesk; a synthetic article page open on another local port (127.0.0.1)
+  steps:
+  - do: Open the extension's window for that tab (popup.html?tab=<id>) and press Save to Paperdesk
+    see: The window says 'Saved' with the article's title; a Paperdesk tab takes the page and goes away by itself
+  - do: Open the Library
+    see: The article is listed once
+  - do: Press Save to Paperdesk again on the same page
+    see: '''Already in your library'''
+  persisted: One item with the page's text and address after a reload
+  test_file: clickthrough-tests/A7-extension-save-page.flow.ts
+  batch: B
+- id: A8
+  area: Adding things
+  persona: P1
+  priority: P1
+  variant: handoff
+  source: README, Reading and voice (Share menu of a phone); public/manifest.webmanifest share_target
+  expect_basis: doc
+  runs_here: standard (opens the share target address the phone would open; the phone's share sheet itself is not covered)
+  start: Fresh library
+  steps:
+  - do: Open /?share-title=<synthetic title>&share-text=<synthetic paragraph>
+    see: '''Save to Paperdesk'' shows the title and words; nothing is saved yet'
+  - do: Press Save for later
+    see: '''Saved'' with the title and a ''Read now'' button'
+  - do: Press Read now
+    see: The reader shows the shared words
+  persisted: Exactly one item with the shared words after a reload; none before Save for later was pressed
+  test_file: clickthrough-tests/A8-share-words.flow.ts
+  batch: B
+- id: A9
+  area: Adding things
+  persona: P1
+  priority: P2
+  variant: handoff
+  source: README, Reading and voice (bookmark button); Settings → Capture text
+  expect_basis: doc
+  runs_here: standard (the source page is answered by the test's own route, no network)
+  start: Settings → Capture, Bookmark button opened; a synthetic article page in a second tab
+  steps:
+  - do: Run the 'Save to Paperdesk' button's own bookmarklet code on the article page
+    see: A new Paperdesk window opens on 'Capture from my browser' and shows a preview of the article
+  - do: Press Save to library
+    see: '''Saved to your library'' and the item listed'
+  persisted: One item with the article's text and source address after a reload
+  test_file: clickthrough-tests/A9-bookmark-button.flow.ts
+  batch: B
+- id: A10
+  area: Adding things
+  persona: P1
+  priority: P2
+  variant: normal
+  source: 'DEPLOYMENT, Optional: Choose from Dropbox and Choose from Google Drive'
+  expect_basis: doc
+  runs_here: 'cannot: choosing a file runs Dropbox''s own script or Google''s sign-in and picker, which this machine must not reach'
+  start: '#/add, tab Upload a file, on a server with DROPBOX_APP_KEY, GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET set'
+  steps:
+  - do: Press Choose from Dropbox or Choose from Google Drive and pick a file
+    see: The file appears under Upload a file with a preview, and can be saved
+  persisted: One item with the chosen file's text
+  test_file: clickthrough-tests/A10-cloud-file-choosers.flow.ts
+  batch: B
+- id: A11
+  area: Adding things
+  persona: P1
+  priority: P1
+  variant: normal
+  source: FEATURES, Highlights from Kindle, Kobo, Google Play Books…
+  expect_basis: doc
+  runs_here: standard
+  start: 'Fresh library on #/bring; a synthetic My Clippings.txt with two highlights and one note from one book'
+  steps:
+  - do: Choose Kindle, then My highlights and notes, and give the file to the drop area
+    see: '''Here is what was found'' with the book, its counts and ''New''; nothing saved yet'
+  - do: Press Save 1 book
+    see: '''Saved: 1 book, 2 highlights.'' (the note goes with its highlight) with ''Undo this import'''
+  - do: Open the book from the Library, then go back and undo the import with 'Undo your last import' on From another reader
+    see: The highlights are listed with their words before; afterwards 'The import was undone.' and they are gone
+  persisted: After a reload, no live item or highlight from the import remains
+  test_file: clickthrough-tests/A11-kindle-import-undo.flow.ts
+  batch: B
+- id: A12
+  area: Adding things
+  persona: P1
+  priority: P2
+  variant: normal
+  source: FEATURES, Your own book server (calibre, Komga, Kavita)
+  expect_basis: doc
+  runs_here: 'special: a local OPDS server with one synthetic EPUB, and Paperdesk started with CATALOGUE_PRIVATE_HOSTS naming it. The public free
+    libraries are not covered'
+  start: 'Fresh library on #/books'
+  steps:
+  - do: Open 'Add your own book server', give the local Address and a Name, press Add server
+    see: The server is listed under Your servers
+  - do: Open it, choose the book and press Add to library
+    see: '''Added to your library.'' with Read it'
+  - do: Press Read it
+    see: The reader shows the book's text
+  persisted: After a reload the server is still listed and the book is in the library once
+  test_file: clickthrough-tests/A12-own-book-server.flow.ts
+  batch: B
+- id: A13
+  area: Adding things
+  persona: P1
+  priority: P2
+  variant: interrupted
+  source: FEATURES, Reading lists (links come without their text and get it when opened or slowly in the background); src/lib/later.ts
+  expect_basis: doc
+  runs_here: 'special: synthetic article site (SITE launcher) that can first fail and then answer'
+  start: '#/bring?page=lists with a synthetic browser bookmarks file of two links'
+  steps:
+  - do: Choose the file and press Bring them in
+    see: '''2 links added. A link gets its text when you open it.'''
+  - do: With the site failing, open one of them
+    see: The item's page gives a plain reason and offers 'Open the original', 'Paste the text' and 'Try again'
+  - do: Let the site answer and press Try again
+    see: The reader opens with the article's text
+  - do: In the Library press 'Get it' for the other link
+    see: The getting-text line counts it; the item then has its text
+  persisted: Both items hold their text after a reload, each once
+  test_file: clickthrough-tests/A13-links-get-text-later.flow.ts
+  batch: B
+- id: A14
+  area: Adding things
+  persona: P1
+  priority: P2
+  variant: normal
+  source: FEATURES, Scanned PDFs and photos of a real book (on the device, English and Hindi)
+  expect_basis: doc
+  runs_here: standard (text recognition files are served by the built app from /ocr)
+  start: '#/add, tab Upload a file; a picture of clear synthetic printed English made by the test'
+  steps:
+  - do: Open 'Photos of a book’s pages', choose the picture, give a Name, press Read the pages
+    see: The reader opens and, after reading on the device, shows the words of the picture
+  - do: Open ⋯ → Original pages
+    see: The picture of the page is shown to check words against
+  persisted: One book with the read words after a reload; no picture or text went to the AI service or another site
+  test_file: clickthrough-tests/A14-photo-pages-ocr.flow.ts
+  batch: B
+- id: L1
+  area: Library and item pages
+  persona: P1
+  priority: P0
+  variant: normal
+  source: README (library kept on the device; Details in the library)
+  expect_basis: doc
+  runs_here: standard
+  start: Two Markdown items added through Upload a file
+  steps:
+  - do: 'Open #/inbox'
+    see: '''Library'', ''2 items'', both titles'
+  - do: Type a word found in only one item into 'Search your library', then clear it
+    see: Only that item is listed, then both again
+  - do: Press one title
+    see: The reader opens that item with its own text
+  persisted: Both items are listed after a reload; their text is unchanged
+  test_file: clickthrough-tests/L1-library-lists-and-opens.flow.ts
+  batch: B
+- id: L2
+  area: Library and item pages
+  persona: P1
+  priority: P1
+  variant: normal
+  source: assumed from src/ui/Folders.tsx; FEATURES names folders
+  expect_basis: code
+  runs_here: standard (desktop width, so that the sidebar and dragging work)
+  start: Library with two items and no folders
+  steps:
+  - do: Press New folder in the sidebar, name it, press Create; from its ⋯ 'Folder actions for <name>' choose New folder inside
+    see: The folder with a folder nested in it
+  - do: Rename the parent; drag one item onto the child; move the other with its ⋯ 'Move to folder…'
+    see: '''Moved 1 item to “<folder>”''; the counts and the new name show'
+  - do: Delete the child folder and accept the question
+    see: Its item moves up to the parent; nothing is removed from the library
+  persisted: After a reload the renamed folder holds the expected items, the child is gone and both items still exist
+  test_file: clickthrough-tests/L2-folders.flow.ts
+  batch: B
+- id: L3
+  area: Library and item pages
+  persona: P1
+  priority: P1
+  variant: normal
+  source: README, Reading and voice (each item has its own page; Edit changes title, author, cover, genre, folder, tags and summary)
+  expect_basis: doc
+  runs_here: standard
+  start: One item with one highlight, a note on it and a notepad line made in the reader; one folder
+  steps:
+  - do: From the Library press 'Details of “<title>”'
+    see: Words, Highlights 1, the highlight with its note under 'Highlights and notes', and the Notepad box
+  - do: Open Edit, change Title, Author, Cover, Genre, Folder, Tags and Summary, press Save changes
+    see: '''Saved'' and the Overview shows every new value'
+  - do: Change the title again and press Cancel, confirming that you leave
+    see: The saved title stays
+  persisted: All seven changes are there after a reload and in the Library; highlight and notepad unchanged
+  test_file: clickthrough-tests/L3-details-and-edit.flow.ts
+  batch: B
+- id: L4
+  area: Library and item pages
+  persona: P1
+  priority: P0
+  variant: not_allowed
+  source: README, Third-party services (Keep an item away from AI); CONTRACTS, Local data and notes
+  expect_basis: doc
+  runs_here: standard
+  start: Two items with distinct markers, AI on; as a control one Ask AI question about item one reaches the stand-in
+  steps:
+  - do: On item one's Edit tab switch on 'Keep away from AI' and press Save changes
+    see: The Overview shows AI 'Kept away'
+  - do: Open item one's Ask AI panel, then try Meaning on a word of it
+    see: '''This item is kept away from AI''; Meaning says ''You keep this item away from AI.'''
+  - do: Open Paperdesk AI on Home and look at the item list
+    see: Item one is disabled and marked '(kept away from AI)'
+  - do: In item two's Ask AI panel press 'Keep this item away from AI', then try to ask about it
+    see: '''Kept away from AI. Nothing of it will be sent.'' and no way to send it'
+  persisted: Both items stay kept away after a reload; the stand-in got no request after the control and no request ever held either title or
+    marker after its switch
+  effects:
+  - Nothing of a kept-away item, not even its title, reaches the AI service
+  test_file: clickthrough-tests/L4-keep-away-from-ai.flow.ts
+  batch: B
+- id: L5
+  area: Library and item pages
+  persona: P1
+  priority: P1
+  variant: normal
+  source: README, Protect your library and Personal notes (Trash, Recovery)
+  expect_basis: doc
+  runs_here: standard
+  start: One item with one highlight
+  steps:
+  - do: In its ⋯ 'More actions' choose Remove from library and accept the question
+    see: '''Removed'' with Undo; the item leaves the Library'
+  - do: Open Recovery and press Restore on it in Trash
+    see: '''Restored from Trash''; it is in the Library again'
+  persisted: After a reload the item and its highlight are back, once, and Trash is empty
+  test_file: clickthrough-tests/L5-trash-and-restore.flow.ts
+  batch: B
+- id: L6
+  area: Library and item pages
+  persona: P1
+  priority: P2
+  variant: return_visit
+  source: public/manifest.webmanifest shortcut Continue reading; src/ui/Continue.tsx; Settings → Capture, Android note
+  expect_basis: code
+  runs_here: 'standard (opens #/continue; the home-screen icon itself is not covered)'
+  start: Two long items; the second was opened and scrolled part way last
+  steps:
+  - do: 'Open #/continue in a new tab of the same profile'
+    see: The reader opens the second item near the place left
+  - do: 'In a fresh profile open #/continue'
+    see: Home opens, with no error
+  persisted: Read-only apart from the reader's own place
+  test_file: clickthrough-tests/L6-continue.flow.ts
+  batch: B
+- id: L7
+  area: Library and item pages
+  persona: P1
+  priority: P2
+  variant: alternate
+  source: README, Third-party services (new articles are sent for sorting only when switched on, or by Suggest these with AI; uploaded files never
+    by themselves)
+  expect_basis: doc
+  runs_here: standard (stand-in answers a classification as JSON through POST /__answers)
+  start: Fresh library, AI on, 'Sort new articles with AI' off
+  steps:
+  - do: Paste an article and press Preview
+    see: '''Sorted as <genre>''; no AI request'
+  - do: Open 'Edit details and tags' and press 'Suggest these with AI', then Save to library
+    see: '''AI suggests <the answered genre>'' with the answered tags and summary'
+  - do: Switch on Settings → AI and privacy → Sort new articles with AI, paste a second article and press Preview
+    see: The AI's suggestion appears without asking
+  - do: Upload a Markdown file and press Preview only
+    see: It is sorted on the device
+  persisted: The first item keeps the suggested genre, tags and summary after a reload; the stand-in got exactly two sorting requests, none holding
+    the uploaded file's marker
+  test_file: clickthrough-tests/L7-ai-sorting-only-when-asked.flow.ts
+  batch: B
+- id: R1
+  area: Reading
+  persona: P1
+  priority: P0
+  variant: return_visit
+  source: 'README: your place kept, also without a connection; Everything in your library works offline'
+  start: A fresh library with one long Markdown item added through Add → Upload a file, open in the reader; the service worker has taken control
+  steps:
+  - do: Scroll to a known paragraph in the middle, pause, then close the tab and open the item again from Library
+    see: The reader opens at that paragraph and says 'Picked up where you left off'
+  - do: Go offline, scroll on to a later known paragraph, pause, and reload
+    see: The item opens without a connection at the later paragraph
+  persisted: The 'positions' row of the item holds the offset and first words of the later paragraph after the offline reload
+  test_file: clickthrough-tests/R1-resume-place-offline.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: C
+- id: R2
+  area: Reading
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'README: Ways to read (key W); your own mix can be saved'
+  start: As R1 (online)
+  steps:
+  - do: Press W, switch on 'Spotlight' and 'Reading ruler' and pick 'Sentence' under 'Dynamic highlighting'
+    see: The sheet 'Ways to read' shows them on and the page dims around the marked sentence
+  - do: Press 'Save as my own…', name it 'Evening mix' and press 'Save'
+    see: '''Evening mix'' is listed as the preset in use'
+  - do: Press 'All off', then tap 'Evening mix'
+    see: The three aids go off and come back on
+  - do: Reload and press W
+    see: '''Evening mix'' is still listed'
+  persisted: One preset 'Evening mix' with spotlight, ruler and sentence guide in the browser after the reload; the usual settings after 'All
+    off' are not overwritten by using the preset for one visit
+  test_file: clickthrough-tests/R2-ways-and-preset.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: C
+- id: R3
+  area: Reading
+  persona: P1
+  priority: P1
+  variant: alternate
+  source: 'CONTRACTS: a highlight stays on its words when the typeface, size or layout changes'
+  start: As R1, with one highlight on a known sentence and one on a phrase further down
+  steps:
+  - do: Open 'Type and reading settings', pick another typeface, press 'Larger' three times, set line spacing 'Loose', width 'Narrow' and another
+      page colour
+    see: The text is redrawn and both highlights cover exactly the same words
+  - do: Under 'Look' press 'Pocket', then reload
+    see: The Pocket look with the new type; both highlights still on the same words
+  persisted: The two highlight rows keep their text, start and end; the chosen typeface, size and look hold after the reload
+  test_file: clickthrough-tests/R3-highlights-survive-type.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: C
+- id: R4
+  area: Reading
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'FEATURES: Bookmarks, the way back after a jump; EPUB, Word and Markdown keep footnotes'
+  start: A long Markdown item with several headings and one footnote ([^1]) added by upload, open near the top
+  steps:
+  - do: Open 'Contents' and tap a section far below
+    see: That section is shown with 'Back to where you were'
+  - do: Press 'Back to where you were'
+    see: The earlier paragraph is on screen again
+  - do: Tap the footnote mark
+    see: A sheet 'Note 1' shows the note's words with 'Back', 'Go there' and 'Listen'
+  - do: Press 'Go there', then 'Back to where you were'
+    see: The note's place is shown, then the line with the mark
+  - do: Open 'Contents', press 'Bookmark this place', reload and open 'Contents' again
+    see: The bookmark is listed under 'Bookmarks' and a mark stands in the margin
+  persisted: One bookmark for the item after the reload; item text unchanged
+  test_file: clickthrough-tests/R4-contents-footnote-bookmark.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: C
+- id: R5
+  area: Reading
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'FEATURES: short sessions of 2, 5, 10 or 25 minutes, good places to stop, a daily goal'
+  start: As R1, with 'Daily reading goal' set to '5 minutes' in Settings; test clock under the test's control
+  steps:
+  - do: In the reader open 'More' → 'Short session' and press '2 minutes'
+    see: A 'Short session' bar shows the time left
+  - do: Read on (advance the clock a little over 2 minutes with small scrolls)
+    see: An offer to stop with 'Stop here' and 'A bit more', at the end of a sentence or part
+  - do: Press 'Stop here'
+    see: '''That’s it for now'' with the minutes read, a line ''Next time you start at …'' and the minutes against the 5 minute goal'
+  - do: Press 'Done', reload
+    see: The item opens at the sentence the card named
+  persisted: One reading session of about 2 minutes stored; position at the named place; goal 5 minutes
+  test_file: clickthrough-tests/R5-short-session.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: C
+- id: R6
+  area: Reading
+  persona: P1
+  priority: P2
+  variant: alternate
+  source: 'README: ? opens the list of keys; Settings → Reading lets you change them'
+  start: As R1, desktop window
+  steps:
+  - do: Press ?
+    see: '''Keyboard shortcuts'' lists ''Highlight the selected words'' with H and a link ''Change these in Settings'''
+  - do: 'Follow the link, open ''Keyboard shortcuts'', press the button ''Highlight the selected words: H. Change it'' and press Y'
+    see: The button now shows Y
+  - do: Back in the item select words and press H, then Y
+    see: H does nothing; Y highlights the words ('Highlighted')
+  persisted: The own key holds after a reload; exactly one highlight
+  test_file: clickthrough-tests/R6-change-a-key.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: C
+- id: R7
+  area: Reading
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'FEATURES: search inside an item and across everything'
+  start: As R1, with a word that appears three times, far apart, once with another case or accent
+  steps:
+  - do: Press / and type the word in 'Search this article and your library'
+    see: '''1 of 3'' under ''In this article'', the matches marked in the text'
+  - do: Press Enter three times
+    see: Each match in turn is brought on screen; 'Back to where you were' is offered
+  - do: Type a word that is not in the item
+    see: '''No matches'' and no marks'
+  persisted: 'Read-only: the item and highlights are unchanged'
+  test_file: clickthrough-tests/R7-search-in-item.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: C
+- id: R8
+  area: Reading
+  persona: P1
+  priority: P1
+  variant: return_visit
+  source: 'FEATURES: ''The story so far'' when coming back, without AI what you marked and the sentences that said the most'
+  start: A long item read to about the middle with one highlight there; tab closed; test clock moved two days on
+  steps:
+  - do: Open the item again
+    see: '''Welcome back. The story so far first?'' with ''Show me'''
+  - do: Press 'Show me'
+    see: '''The story so far'' with ''What you marked'' holding the highlight and sentences only from the part already read, and ''Go on reading'''
+  - do: Press 'Go on reading'
+    see: The reader is at the earlier place
+  persisted: Read-only for highlights; position unchanged; the AI service got no request
+  test_file: clickthrough-tests/R8-story-so-far.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: C
+- id: R9
+  area: Reading
+  persona: P1
+  priority: P2
+  variant: normal
+  source: 'FEATURES: the card for a finished text waits, with what you typed in it, until answered or closed'
+  start: As R1 with one highlight
+  steps:
+  - do: Open 'More' → 'Mark as finished'
+    see: '''Marked as finished''; below the text a card ''You finished it.'' that counts the highlight'
+  - do: Type a sentence under 'What will you take from it?' and reload without pressing 'Keep'
+    see: The card is still there with the typed sentence
+  - do: Press 'Keep'
+    see: '''Kept in this item’s notepad.'''
+  persisted: The item is done after a reload; the item's notepad holds the sentence once
+  test_file: clickthrough-tests/R9-finish-card.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: C
+- id: R10
+  area: Reading
+  persona: P1
+  priority: P1
+  variant: alternate
+  source: 'FEATURES: right-to-left texts and other languages; README: translating under More; code: PassageSheet sends only the selected words'
+  start: Two uploaded Markdown items, one in Hebrew or Arabic and one in English; AI on; stand-in scripted to answer {"parts":["STAND-IN TRANSLATION"]}
+  steps:
+  - do: Open the right-to-left item
+    see: Title and paragraphs run right to left
+  - do: In the English item select a sentence, tap 'More' → 'Translate', keep 'Hindi' and press 'Translate'
+    see: The sheet shows the words and 'STAND-IN TRANSLATION', marked as written by AI
+  - do: Close, select the same sentence and open 'Translate' again
+    see: The translation is there at once
+  persisted: One kept translation; the AI service got exactly one request, holding the selected sentence and no other paragraph; item text unchanged
+  test_file: clickthrough-tests/R10-rtl-and-translate.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: C
+- id: H1
+  area: Highlights and notes while reading
+  persona: P1
+  priority: P0
+  variant: normal
+  source: 'README: Select words to see Meaning, Highlight, Note and More; key H'
+  start: A fresh library with one Markdown item added through Add → Upload a file, open in the reader
+  steps:
+  - do: Select a phrase and press 'Highlight'
+    see: The phrase is painted and 'Highlighted' with 'Undo' appears
+  - do: Select another phrase and press H
+    see: It is painted too
+  - do: Reload and open 'Side panel' → 'Highlights'
+    see: Both phrases are painted and listed in reading order
+  persisted: Exactly two highlight rows with those words after the reload; the item's stored HTML is unchanged
+  test_file: clickthrough-tests/H1-highlight-and-reload.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: C
+- id: H2
+  area: Highlights and notes while reading
+  persona: P1
+  priority: P1
+  variant: alternate
+  source: 'src/reader/kit.js: same words again change the colour instead of stacking a second highlight'
+  start: As H1, with one highlight
+  steps:
+  - do: Select exactly the same words, tap 'More' and pick the swatch 'Highlight Interesting idea (lavender)'
+    see: The passage changes colour
+  - do: Tap the highlight
+    see: The 'Highlight' card shows 'Interesting idea (lavender)' pressed
+  persisted: Still exactly one highlight row, now purple, after a reload
+  test_file: clickthrough-tests/H2-recolour-same-words.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: C
+- id: H3
+  area: Highlights and notes while reading
+  persona: P1
+  priority: P0
+  variant: normal
+  source: 'README / FEATURES: notes on highlights, edited from the highlight card'
+  start: As H1
+  steps:
+  - do: Select a phrase, press 'Note', type 'First thought' and press 'Save note'
+    see: '''Note saved'' and the phrase is painted'
+  - do: Reload, tap the highlight
+    see: The 'Highlight' card holds 'First thought'
+  - do: Change the text to 'Second thought' and press 'Done'
+    see: '''Note saved'''
+  - do: Select another phrase, press 'Note', type nothing and press 'Cancel'
+    see: No new highlight
+  persisted: After a reload one highlight with note 'Second thought'
+  test_file: clickthrough-tests/H3-note-and-edit.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: C
+- id: H4
+  area: Highlights and notes while reading
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'README / FEATURES: colours that make a flashcard, an explanation, an action or a word card, with Undo'
+  start: As H1, default colour meanings, four separate sentences or words to mark
+  steps:
+  - do: Mark one passage with the 'New knowledge (blue)' swatch
+    see: '''Flashcard made'''
+  - do: Mark one with 'Actionable (mint)' and one word with 'New vocabulary (orange)'
+    see: '''Added to your actions'', then ''Added to your words'''
+  - do: Mark one with 'Confusing (coral)'
+    see: '''Shall I explain this?'' with ''Explain''; do not press it'
+  - do: Tap the blue highlight and press 'Remove'
+    see: '''Highlight removed'' and ''Flashcard removed'''
+  - do: Press 'Undo' (or the undo key)
+    see: The highlight is back
+  persisted: 'After a reload: four highlights, one flashcard, one action and one word card, each linked to its highlight; the AI service got no
+    request'
+  test_file: clickthrough-tests/H4-colour-effects.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: C
+- id: H5
+  area: Highlights and notes while reading
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'README: what each colour means and does is yours to choose in Settings → Appearance; code: nothing marked before is changed'
+  start: As H1, with one yellow highlight made before
+  steps:
+  - do: In Settings → Appearance, 'Highlight colours', rename yellow ('What yellow is called') to 'Quote' and set 'What happens to a yellow highlight'
+      to 'Added to your actions'
+    see: The row shows the new name and 'Back to the usual'
+  - do: Reload, go to the item and select a new phrase, press 'Highlight'
+    see: '''Added to your actions''; the swatch under ''More'' is named ''Quote (yellow)'''
+  persisted: The new name and effect hold after a reload; exactly one action, from the new highlight only
+  test_file: clickthrough-tests/H5-change-colour-meaning.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: C
+- id: H6
+  area: Highlights and notes while reading
+  persona: P1
+  priority: P1
+  variant: handoff
+  source: 'README: More holds the notepad; code: kit.js ''To notepad'' and ''Send to note…'''
+  start: As H1
+  steps:
+  - do: Select a phrase, tap 'More' → 'To notepad'
+    see: '''Added to your notepad''; the ''Notepad'' tab holds a quote of the phrase'
+  - do: Select another phrase, tap 'More' → 'Send to note…' and press 'New note'
+    see: '''Sent to “…”'''
+  - do: Reload and open Notes, then follow the quote's link in the new note
+    see: Both notes are listed with their quotes; the link opens the item at that passage
+  persisted: Two highlights; the article notepad holds the first quote once, one standalone note holds the second once
+  test_file: clickthrough-tests/H6-to-notepad-and-note.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: C
+- id: H7
+  area: Highlights and notes while reading
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'FEATURES: everything marked in one place with filters and tags, one Undo; code: Undo leaves alone what was deleted for good'
+  start: Two items with three highlights in all, one with a note
+  steps:
+  - do: 'Open #/notes?view=highlights and type a word of one passage in ''Search your highlights'''
+    see: Only that highlight is shown, '1 of 3'
+  - do: Clear the search, tick two rows, open 'More for the selected highlights' → 'Add a tag', add 'harbour'
+    see: '''2 highlights tagged “harbour”'''
+  - do: Open 'More for …' of one row → 'Remove', then press 'Undo'
+    see: '''Highlight removed'', then ''Undone'' and the row is back with its tag'
+  - do: Remove it again; while the 'Undo' line is held (focus in it), in a second tab delete that highlight for good in Recovery; then press 'Undo'
+    see: '''That was deleted for good, so it didn’t come back'''
+  persisted: After a reload two highlights; the third has no passage or note left in the browser's database; the tag is on the remaining tagged
+    one
+  test_file: clickthrough-tests/H7-highlights-list-undo.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: C
+- id: H8
+  area: Highlights and notes while reading
+  persona: P1
+  priority: P2
+  variant: return_visit
+  source: 'CONTRACTS: daily highlights; src/lib/daily.ts: today''s highlights wait until tomorrow'
+  start: Two items with two highlights longer than 12 characters, made today; then the test clock moved two days on
+  steps:
+  - do: Open Home before moving the clock
+    see: No 'from your reading' line
+  - do: Move the clock, reload Home and press '2 from your reading'
+    see: '''Two things you marked'', ''1 of 2'', a passage with its item title'
+  - do: Press 'Keep showing', then 'Less often', then 'Done'
+    see: '''That’s all for today.'' then the line is gone from Home'
+  persisted: Read-only for the highlights; after a reload the line stays gone for that day
+  test_file: clickthrough-tests/H8-daily-highlights.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: C
+- id: H9
+  area: Highlights and notes while reading
+  persona: P1
+  priority: P2
+  variant: normal
+  source: 'FEATURES: a quote as a picture to share, made on the device'
+  start: As H1, with one highlight
+  steps:
+  - do: 'Open #/notes?view=highlights, ''More for …'' → ''Share as a picture'''
+    see: A preview of the quote with the item title; choices for shape, page colour and typeface
+  - do: Choose 'Tall' and press 'Download'
+    see: '''Picture saved''; a file quote.png downloads'
+  persisted: Read-only; the file is a non-empty PNG with a tall shape; no request left the local origin
+  test_file: clickthrough-tests/H9-quote-picture.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: C
+- id: H10
+  area: Highlights and notes while reading
+  persona: P1
+  priority: P1
+  variant: interrupted
+  source: 'FEATURES: undo and redo for highlights and notes'
+  start: As H1
+  steps:
+  - do: Highlight a phrase, add the note 'keep' from its card, then press Ctrl+Z
+    see: '''Change undone''; the note is gone'
+  - do: Press Ctrl+Z again
+    see: '''Highlight undone''; the paint is gone'
+  - do: Press Ctrl+Shift+Z twice
+    see: '''Highlighted again'', then ''Change made again'''
+  - do: Reload and press Ctrl+Z
+    see: '''Nothing to undo'''
+  persisted: After the reload exactly one highlight with the note 'keep'
+  test_file: clickthrough-tests/H10-undo-redo.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: C
+- id: N1
+  area: Personal notes
+  persona: P1
+  priority: P0
+  variant: normal
+  source: README, Personal notes
+  start: 'A fresh library on #/notes'
+  steps:
+  - do: Press New note (or Write your first note) and type 'Harbour plan N1', press Enter, type a second line
+    see: The status shows 'Saved' and a word count; the list shows 'Harbour plan N1' with the second line as preview
+  - do: Reload the page
+    see: The same note is listed and opens with both lines
+  - do: Add a third line, wait for 'Saved', and open Version history from 'More for this note'
+    see: Recovery opens for this note and offers earlier versions
+  persisted: Exactly one note in IndexedDB notes with title 'Harbour plan N1', all typed lines and empty docId, after the reload
+  test_file: clickthrough-tests/N1-new-note-autosaves.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: D
+- id: N2
+  area: Personal notes
+  persona: P1
+  priority: P1
+  variant: empty
+  source: 'CONTRACTS, Local data and notes: empty drafts are not added to the library'
+  start: 'A fresh library; open #/notes?new=1'
+  steps:
+  - do: Type nothing and go to Home, then back to Notes
+    see: '''No notes yet'' and no ''Untitled'' row'
+  - do: Press New note, press Pin this note without typing
+    see: A message says 'Write something first, then pin it.'
+  - do: Reload
+    see: Still 'No notes yet'
+  persisted: No row in the notes collection
+  test_file: clickthrough-tests/N2-empty-draft-not-saved.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: D
+- id: N3
+  area: Personal notes
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'README, Personal notes: headings, bold, italics, lists, checklists, tables and links'
+  start: A new note open with its editor (toolbar 'Formatting')
+  steps:
+  - do: Type a title line, set Text style to a heading, turn on Bold and Italic for some words
+    see: The heading, bold and italic text appear
+  - do: Add a Bullet list, a Numbered list and a Check list and tick one check item
+    see: Both lists appear and the ticked item is checked
+  - do: Press Insert table and type in two cells; select a word, press Link, paste https://example.invalid/page and apply
+    see: A 3 by 3 table holds the cell text and the word is a link
+  - do: Wait for 'Saved' and reload
+    see: Every format, the tick, the table and the link are still there
+  persisted: The stored note doc holds heading, bold, italic, bulletList, orderedList, taskList (one checked), table and link marks
+  test_file: clickthrough-tests/N3-note-formatting.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: D
+- id: N4
+  area: Personal notes
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'README, Personal notes: pin notes, add tags, search them'
+  start: 'Three saved notes with distinct words: Alpha, Bravo, Charlie'
+  steps:
+  - do: Open Alpha (the oldest) and press Pin this note
+    see: Alpha moves to the top of the list marked 'Pinned'
+  - do: In Bravo press Add tags and enter 'garden, harbour'
+    see: Both tags show on the note and in the 'Filter by tag' chips
+  - do: Search for a word that only Charlie holds
+    see: Only Charlie is listed
+  - do: Search for a word no note holds, then press Clear the search
+    see: '''Nothing matches …'', then all three notes again'
+  - do: Press the harbour tag chip, then reload
+    see: Only Bravo while the chip is on; after reload Alpha is still pinned and Bravo still tagged
+  persisted: Alpha pinned true, Bravo tags [garden, harbour], Charlie unchanged
+  test_file: clickthrough-tests/N4-pin-tag-search.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: D
+- id: N5
+  area: Personal notes
+  persona: P1
+  priority: P2
+  variant: alternate
+  source: 'README, Personal notes: import Markdown, download a note as Markdown'
+  start: 'A fresh library on #/notes; a synthetic .md file with a heading, a list and a check list'
+  steps:
+  - do: Press 'Import a Markdown file' and choose the file
+    see: '''Document imported''; the note opens with heading, list and check list'
+  - do: Open 'More for this note' and choose 'Download .md'
+    see: A .md file downloads, named after the title, with the same heading, list items and check boxes
+  persisted: Exactly one imported note after a reload
+  effects:
+  - One download with the note's Markdown; no request to any outside host
+  test_file: clickthrough-tests/N5-markdown-import-download.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: D
+- id: N6
+  area: Personal notes
+  persona: P1
+  priority: P1
+  variant: interrupted
+  source: 'CONTRACTS: a stale editor save creates a recovered note instead of overwriting'
+  start: One saved note open in two tabs of the same browser profile
+  steps:
+  - do: In tab B type continuously (gaps under 800 ms, so nothing is saved yet); meanwhile in tab A add the word FROM-A and wait for 'Saved';
+      then stop typing in B
+    see: Tab B says 'This note changed in another tab or on another device. Your edits are saved in a separate recovered note.'
+  - do: Reload and open the Notes list
+    see: 'Two notes: the original with FROM-A and one titled ''Recovered: …'' with tab B''s words'
+  persisted: Two note rows; neither tab's words are lost or overwritten
+  test_file: clickthrough-tests/N6-stale-save-recovered.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: D
+- id: N7
+  area: Personal notes
+  persona: P1
+  priority: P1
+  variant: interrupted
+  source: README, Reading and voice (dictation, upload, Recovery); CONTRACTS, voice
+  start: A new note with one typed line; AI on; a local fake transcription server set to fail first; a short synthetic .wav
+  steps:
+  - do: Press 'Voice dictation' in the toolbar, then 'Upload audio' and choose the .wav
+    see: An error says the recording is kept, with 'Open saved recordings'; the note text is unchanged
+  - do: 'Open #/recovery, find ''Voice recordings'''
+    see: One recording with an audio player, the error, 'Retry transcription' and 'Download audio'
+  - do: Set the fake server to answer 'STAND-IN TRANSCRIPT' and press Retry transcription
+    see: The transcript shows under the recording with 'Save transcript as a new note'
+  - do: Back in the note, dictate again by uploading a second .wav
+    see: '''STAND-IN TRANSCRIPT'' is inserted into the note and a message says a recording copy is kept in Recovery'
+  persisted: The note holds its typed line and the transcript once; two recordings remain in IndexedDB dictations after a reload
+  effects:
+  - The fake transcription server gets one request per attempt (three in all); nothing goes to any outside host
+  test_file: clickthrough-tests/N7-dictate-and-recover.flow.ts
+  runs_here: 'special: app server started with AI_VOICE_URL (http://127.0.0.1:<port>/v1) and AI_VOICE_MODEL pointing at a small test-owned /v1/audio/transcriptions
+    fake, besides the usual stand-in variables. The shared stand-in does not serve that path.'
+  expect_basis: doc
+  batch: D
+- id: N8
+  area: Personal notes
+  persona: P1
+  priority: P2
+  variant: normal
+  source: 'FEATURES, Links between notes: type [['
+  start: A saved note titled 'Tide tables' and a second new note
+  steps:
+  - do: In the second note type '[[Tide'
+    see: A 'Link to' list offers 'Tide tables'
+  - do: Press Enter, wait for 'Saved', reload
+    see: The link to 'Tide tables' is in the note
+  - do: Open 'Tide tables'
+    see: '''Linked from here (1)'' lists the second note'
+  - do: In a note type '[[zzqx'
+    see: '''Nothing by that name'''
+  persisted: The second note holds one wikiLink node pointing at the first note's id
+  test_file: clickthrough-tests/N8-wiki-link.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: D
+- id: N9
+  area: Personal notes
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'README: model menu in Ask this note; only content you send to AI goes out'
+  start: Two saved notes with distinct markers; AI on; the stand-in queued with 'STAND-IN ANSWER about the harbour'
+  steps:
+  - do: In the first note press 'Ask this note', type a question and press Ask
+    see: The panel shows the question and the stand-in answer
+  - do: Press 'Add to note'
+    see: The answer is added with a line saying AI wrote it; 'Added to the note'
+  - do: Reload, then switch AI off in Settings → AI and privacy and open the note again
+    see: The added text is there and there is no 'Ask this note' button
+  persisted: The note holds its own text plus the answer once
+  effects:
+  - Exactly one AI request, holding this note's marker and the question, and not the other note's marker
+  test_file: clickthrough-tests/N9-ask-this-note.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: D
+- id: P1
+  area: Practice, learning and insights
+  persona: P1
+  priority: P0
+  variant: return_visit
+  source: 'README, Remember it (1, 3, 7 and 30 days); CONTRACTS: a day starts at 4'
+  start: 'Browser clock controlled, local time 10:00 on day 0; a fresh library on #/practice'
+  steps:
+  - do: Press 'Write a flashcard yourself', fill Question and Answer, Save
+    see: '''Saved. It comes tomorrow for the first time.''; nothing due today'
+  - do: Set the clock to day 1 at 03:00, then to 05:00, reloading each time
+    see: Not due at 03:00; at 05:00 '1 flashcard today'
+  - do: Press Start, Show the answer, then Good
+    see: Good is labelled '3 days' and the sitting says 'Done.'
+  - do: Move to 2 days later, then to the due day; repeat Good
+    see: Not due a day early; due on day 3 after the review; Good is labelled '7 days'
+  - do: At the next due day answer Good again
+    see: Good is labelled '30 days'
+  - do: Reload and open 'All flashcards'
+    see: The one card is listed once
+  persisted: One card with three history entries and due 30 reading days after the third answer, starting at 04:00
+  test_file: clickthrough-tests/P1-flashcard-intervals.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: D
+- id: P2
+  area: Practice, learning and insights
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'FEATURES, Quick check: what you missed comes back tomorrow as a flashcard'
+  start: A Markdown item with headings and several paragraphs open in the reader, AI off, browser clock controlled
+  steps:
+  - do: Open More → Quick check
+    see: '''What do you remember?'' with ''Show me the main points'''
+  - do: Write a few words, press 'Show me the main points', press 'Missed it' on the first point and 'Had it' on the rest
+    see: A result such as 'You remembered N of M.' and 'The missed one will come back tomorrow.'
+  - do: 'Set the clock to the next day after 04:00 and open #/practice'
+    see: One flashcard is due, made from the missed point
+  persisted: Exactly one card for this item, due the next reading day
+  effects:
+  - No AI request is made while AI is off
+  test_file: clickthrough-tests/P2-quick-check-missed.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: D
+- id: P3
+  area: Practice, learning and insights
+  persona: P1
+  priority: P1
+  variant: normal
+  source: README, From reading to practice (Focus, Plan, Report)
+  start: A Markdown item with at least three headed sections holding advice, open on a laptop-size window
+  steps:
+  - do: Press Guide; on Focus enter a reading goal and press Save goal
+    see: '''Reading goal saved'' and passages matched to the goal under ''Why read this?'' or ''A starting point'''
+  - do: On Plan edit one step, choose Start Tomorrow and Pace Daily, press 'Schedule N actions'
+    see: '''N actions scheduled'' with ''Open actions'''
+  - do: On Report answer 'Did you reach your reading goal?' with Partly
+    see: '''Saved on this device''; the totals show N actions, none tried'
+  - do: Reload, reopen the guide, then open Actions
+    see: Goal and answer are kept; the actions are under Later with 'From <title>' and the edited wording
+  persisted: doc.goal saved; N tasks with this docId and due days one apart; the goal answer stored
+  test_file: clickthrough-tests/P3-reading-guide.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: D
+- id: P4
+  area: Practice, learning and insights
+  persona: P1
+  priority: P1
+  variant: normal
+  source: README, From reading to practice, step 5 (Insights)
+  start: Browser clock controlled; one item read for over two minutes, one highlight and one note made today
+  steps:
+  - do: Open Insights
+    see: '''This week'' names the minutes read; ''Return on reading time'' lists the item'
+  - do: Press '7 days', '30 days', then 'All time'
+    see: Each is marked pressed and the figures still include today's reading
+  - do: Press today's column (or 'Today')
+    see: The day page lists the item under Read, the highlight under Marked and the note under Notes
+  - do: Type in 'Anything to remember about today?', wait for 'Saved to your notes.', reload
+    see: The words are still there and 'Open in Notes' opens a note with them
+  - do: Press 'Day before'
+    see: '''Nothing that day.'''
+  persisted: One session with reading time; one day note titled with the date
+  test_file: clickthrough-tests/P4-insights-and-day.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: D
+- id: P5
+  area: Practice, learning and insights
+  persona: P1
+  priority: P2
+  variant: normal
+  source: README, From reading to practice, step 4 (Reading path, Daily plan)
+  start: Three items sharing a tag or topic in the library, one partly read; desktop window on Home
+  steps:
+  - do: Open 'Reading path', press Customize, set Start from, add or move items, press Save path
+    see: '''Path saved on this device…'' and the items in the chosen order with ''Up next'''
+  - do: Open 'Daily plan' and choose Time available 25 min
+    see: Timed steps that start with the next unfinished item of the path
+  - do: Reload
+    see: The same order, 'Saved on this device', and the plan still focuses that item
+  persisted: The saved path ids, in order, on this device
+  test_file: clickthrough-tests/P5-reading-path-plan.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: D
+- id: P6
+  area: Practice, learning and insights
+  persona: P1
+  priority: P2
+  variant: return_visit
+  source: README, From reading to practice, step 3 (New experiment, 7 or 30 days)
+  start: Browser clock controlled; an item with one action scheduled from the guide's Plan
+  steps:
+  - do: On Report press 'New experiment', choose the action, 7 days, a measure, Starting value 10, Higher is better, Start experiment
+    see: '''Experiment started. Measure again on <date>.'' and ''0 of 7 days logged'''
+  - do: Press 'Tried today'
+    see: '''1 of 7 days logged'''
+  - do: Move the clock 7 days on, reload, enter 15, choose Keep, Save result
+    see: '''10 → 15 (+5)'', ''Moved toward your goal · Keep'''
+  persisted: One experiment with before 10, after 15, one logged day, decision keep; the action itself unchanged
+  test_file: clickthrough-tests/P6-experiment.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: D
+- id: P7
+  area: Practice, learning and insights
+  persona: P1
+  priority: P1
+  variant: alternate
+  source: FEATURES, adaptive repetition; figures from src/lib/recall.ts
+  start: Browser clock controlled; one flashcard; Settings → Learning at 'After 1, 3, 7 and 30 days'
+  steps:
+  - do: On two due days answer Good ('3 days', then '7 days'); at the third due day look at the Good label
+    see: '''30 days'' with the fixed plan'
+  - do: In Settings → Learning, 'When flashcards come back', choose 'Adapt to me', reload, and return to the card
+    see: The choice stays and Good now says a longer wait ('35 days')
+  - do: Answer Good
+    see: The sitting ends and the next date is about 35 days away
+  persisted: settings recall.plan 'adaptive'; the card's due is 35 reading days on
+  test_file: clickthrough-tests/P7-adaptive-repetition.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: D
+- id: T1
+  area: Actions and habits
+  persona: P1
+  priority: P1
+  variant: normal
+  source: README, colours that make a flashcard, an action or an explanation; FEATURES, colours with a meaning
+  start: A Markdown item with a sentence of advice open in the reader; default colour meanings
+  steps:
+  - do: Select the sentence, press More, press 'Highlight Actionable (…)'
+    see: '''Added to your actions'''
+  - do: Open Actions
+    see: 'One action worded from the sentence, with ''From <title>'' (its shelf is whichever the app gives an undated action: Some day)'
+  - do: Press the 'From <title>' link
+    see: The reader opens at the highlighted sentence
+  - do: Reload, then remove the highlight from its card and open Actions
+    see: The untouched action is gone with the highlight
+  persisted: Before removal exactly one task tied to the highlight id; after removal no live task
+  test_file: clickthrough-tests/T1-actionable-highlight.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: D
+- id: T2
+  area: Actions and habits
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'FEATURES, Read-to-action: tasks and habits with their own page'
+  start: 'A fresh library on #/actions (''Nothing to do yet'')'
+  steps:
+  - do: Press 'Add an action', fill 'What will you do?', Once, Today, Add
+    see: The action is listed under Today
+  - do: Add a second with How often 'Every day'
+    see: It is listed under Habits with day dots
+  - do: Press the pencil on the first, change the words, Save
+    see: The new words show
+  - do: Tick the first action, press Undo, tick it again; press 'I did it' for the habit if offered
+    see: The tick shows, comes off and shows again
+  - do: Reload
+    see: Words, ticks and habit are as left; Done counts 1 this week
+  persisted: 'Two task rows: one done with doneAt and the edited text; one daily habit'
+  test_file: clickthrough-tests/T2-actions-and-habits.flow.ts
+  runs_here: standard
+  expect_basis: code
+  batch: D
+- id: T3
+  area: Actions and habits
+  persona: P1
+  priority: P2
+  variant: normal
+  source: FEATURES, reminders come while Paperdesk is open; src/ui/actions/reminders.ts
+  start: 'Browser clock controlled at 10:00; #/actions'
+  steps:
+  - do: Add an action for Today with 'Remind me at' 10:05
+    see: The dialog says Paperdesk can only remind you while it's open; the action shows 10:05
+  - do: Go to Library and move the clock past 10:05
+    see: A bar 'Your reminder' with the action, Done, 'In an hour' and 'Not today'
+  - do: Press 'In an hour', then move the clock past 11:10
+    see: The bar leaves, then returns
+  - do: Press Done
+    see: '''Ticked off'' with Undo; Actions shows it done after a reload'
+  persisted: The task is done; no second reminder that day
+  test_file: clickthrough-tests/T3-reminder-bar.flow.ts
+  runs_here: standard
+  expect_basis: doc
+  batch: D
+- id: I1
+  area: AI help
+  persona: P1
+  priority: P0
+  variant: normal
+  source: 'README, Privacy and data / Ways of reading: the AI settings decide how much of an article a question may send'
+  expect_basis: doc
+  runs_here: standard
+  start: A fresh library with one uploaded text of about 9,000 characters with distinct markers at the start, middle and end; open at the middle;
+    AI on
+  steps:
+  - do: In Settings (AI and privacy) set What the AI may see to My selection. In the reader select a sentence, choose More, Ask AI, type a question
+      and press Ask
+    see: The panel shows 'About:' with the sentence and then the stand-in answer
+  - do: Set What the AI may see to This part and ask again about the same sentence
+    see: A second answer appears
+  - do: Set What the AI may see to The article and ask again
+    see: A third answer appears
+  persisted: Request 1 holds the selected sentence and question but no start, end or other text marker; request 2 holds text around the place
+    but not both far markers; request 3 holds start, middle and end markers
+  test_file: clickthrough-tests/I1-ask-ai-share-choice.flow.ts
+  batch: E
+- id: I2
+  area: AI help
+  persona: P1
+  priority: P0
+  variant: not_allowed
+  source: 'CONTRACTS: an item with noAi is kept away from AI, not even its title may be in a request'
+  expect_basis: doc
+  runs_here: standard
+  start: Two uploaded items with unique titles and markers; item A has Keep away from AI switched on (Edit tab, Save changes); AI on
+  steps:
+  - do: Open A, select a passage, choose More, Ask AI
+    see: '''This item is kept away from AI'' and ''Let AI help with it again''; there is no question box'
+  - do: Select a passage and choose Explain; then open Reading help, I forgot
+    see: Each says 'You keep this item away from AI.' and offers no button that asks the AI
+  - do: On Home choose Open AI chat and open Chat reference
+    see: Item A is disabled and labelled '(kept away from AI)'
+  - do: Choose All you’ve read and ask about a word that is in both items
+    see: An answer built from item B only
+  persisted: No request to the AI service contains A's title or any of A's words
+  test_file: clickthrough-tests/I2-kept-away-item.flow.ts
+  batch: E
+- id: I3
+  area: AI help
+  persona: P1
+  priority: P0
+  variant: not_allowed
+  source: 'README: OpenAI is optional, reading, listening and remembering work without it; FEATURES: control over what AI may see'
+  expect_basis: doc
+  runs_here: standard
+  start: One uploaded item; Use AI switched off in Settings (checked after reload)
+  steps:
+  - do: In the reader open Ask AI
+    see: '''AI is switched off'' with ''Turn it on in Settings'' and ''Copy for ChatGPT''; no question box'
+  - do: Select a passage and choose Explain, then open Reading help and try I forgot
+    see: The local help is shown with a line saying AI is switched off; nothing asks the AI
+  - do: Highlight a passage, press Listen, then reload
+    see: The highlight is saved and the listening controls (Pause, Stop listening) appear
+  - do: On Home open the AI chat
+    see: '''Turn on AI in Settings'''
+  persisted: The highlight is still there; the AI service got no request
+  test_file: clickthrough-tests/I3-ai-off.flow.ts
+  batch: E
+- id: I4
+  area: AI help
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'README: Paperdesk AI on Home, Save as note, chats are cleared when you leave Home or reload'
+  expect_basis: doc
+  runs_here: standard
+  start: One uploaded item with a marker, AI on, on Home
+  steps:
+  - do: Choose Open AI chat, pick the item under Chat reference, type a question and press Ask
+    see: The question, the stand-in answer, Copy and Save as note; the footer says the chat and the article are sent
+  - do: Press Save as note
+    see: '''Saved to Notes'''
+  - do: Go to Library, come back to Home and open the chat
+    see: '''What are you curious about?'' with no earlier turns'
+  persisted: One note titled from the question holds the answer and survives reload; the one request holds the item's marker
+  test_file: clickthrough-tests/I4-home-chat-save-note.flow.ts
+  batch: E
+- id: I5
+  area: AI help
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'README: a help button with six answers; FEATURES: all six work'
+  expect_basis: doc
+  runs_here: standard
+  start: A long uploaded text with several headed sections, AI on, open in the reader and scrolled past the second section; AI answers scripted
+    (drawing as JSON)
+  steps:
+  - do: Press Reading help
+    see: '''What would help?'' with I lost focus, I’m confused, I’m bored, I’m tired, I forgot, I can’t picture this'
+  - do: Choose I lost focus
+    see: The page goes back to an earlier paragraph and a line offers One sentence at a time
+  - do: Reopen help, choose I’m confused
+    see: '''Explain this'' shows the scripted explanation and ''Written by AI'''
+  - do: Reopen help, choose I’m bored
+    see: '''Something interactive'' lists Answer a few questions, One sentence at a time, Speed reading'
+  - do: Reopen help, choose I’m tired
+    see: Listening starts from the passage (Pause and Stop listening shown)
+  - do: Reopen help, choose I forgot, then Write it for me
+    see: '''The story so far'' with places from the text and the scripted recap'
+  - do: Reopen help, choose I can’t picture this
+    see: '''As a picture'' draws the scripted boxes and says ''Drawn by AI'''
+  persisted: Reopening Explain after reload shows the kept answer with no new request; only confused, forgot and picture sent requests
+  test_file: clickthrough-tests/I5-reading-help-six.flow.ts
+  batch: E
+- id: I6
+  area: AI help
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'README, Reading and voice: Explain, translating; FEATURES: summaries of a part'
+  expect_basis: doc
+  runs_here: standard
+  start: An uploaded text with headed sections, AI on, answers scripted (digest as JSON with quotes from the text)
+  steps:
+  - do: Select a sentence and choose Explain, then press Like I’m 10
+    see: Each scripted explanation with 'Written by AI'
+  - do: Select a sentence, choose More, Translate, keep the language and press Translate
+    see: The scripted translation
+  - do: Open Reading help, I forgot, choose This part, then Write a summary
+    see: '''Main points'' with the scripted summary and points'
+  - do: Reload and open the same translation
+    see: The kept translation appears at once
+  persisted: Translate sent only the selected words; one request per answer and none for the reopened translation
+  test_file: clickthrough-tests/I6-explain-translate-summary.flow.ts
+  batch: E
+- id: I7
+  area: AI help
+  persona: P1
+  priority: P1
+  variant: alternate
+  source: 'README: open the model menu to use a preset or a specific OpenAI model for that chat; web search uses the web allowance'
+  expect_basis: doc
+  runs_here: 'special: local-server.mjs in OpenAI mode (AI_BASE_URL unset, OPENAI_API_KEY set to a dummy value) started with NODE_OPTIONS=--import
+    of a test preload that sends https://api.openai.com/v1/responses to a local stand-in speaking the Responses streaming form and refuses every
+    other outside address'
+  start: One uploaded item, AI on, Ask AI open
+  steps:
+  - do: Focus the question box, open Select model, pick GPT-6.1 Terra, press Thinking effort until High, ask
+    see: Menu shows 'Uses the quick allowance'; the answer names the model
+  - do: Press Search the web and ask another question
+    see: Answer marked 'web search'; today's Web count goes up by one
+  - do: Open Settings, AI and privacy
+    see: The default preset is unchanged
+  persisted: The stand-in saw the chosen model and effort on request 1 and a web search tool on request 2; Settings defaults are unchanged
+  test_file: clickthrough-tests/I7-model-menu.flow.ts
+  batch: E
+- id: I8
+  area: AI help
+  persona: P1
+  priority: P1
+  variant: wrong_input
+  source: 'README, daily request limits; CONTRACTS: limits claimed before the provider request'
+  expect_basis: doc
+  runs_here: standard
+  start: One uploaded item, AI on. Limits and counts are stored by the server, so run alone and restore Quick to 80 at the end
+  steps:
+  - do: 'Ask AI one question and read ''Today: Quick used/limit'' under the panel'
+    see: The used count includes it
+  - do: 'Settings, AI and privacy, Models, spending and limits: set Quick daily limit to used plus 1 and press Save daily limits'
+    see: '''Daily limits saved.'''
+  - do: Ask two more questions
+    see: The first is answered; the second shows 'You’ve reached today’s limit' and 'You've used today's N Quick AI answers'
+  - do: Reload Settings
+    see: The saved limit is still shown
+  persisted: The limit is kept by the server; the AI service did not get the refused question
+  test_file: clickthrough-tests/I8-daily-limit.flow.ts
+  batch: E
+- id: I9
+  area: AI help
+  persona: P1
+  priority: P2
+  variant: normal
+  source: 'CONTRACTS: /api/ai/settings takes preferences, budget and credit estimate; README: save presets and an optional USD budget'
+  expect_basis: doc
+  runs_here: 'special: local-server.mjs with AI_BASE_URL unset and OPENAI_API_KEY empty (the OpenAI form of the settings; nothing is sent)'
+  start: Settings, AI and privacy, Models, spending and limits opened
+  steps:
+  - do: Change the Deeper preset, set Monthly budget (USD) to 5 and press Save models and budget
+    see: '''Models and budget saved.'' and Budget left $5.00'
+  - do: Open Set starting credit balance, enter 10 and press Update balance
+    see: '''Balance updated.'' and Estimated credit $10.00'
+  - do: Reload
+    see: The preset, budget and credit are still shown
+  persisted: A fresh browser profile reads the same values from the server; clear the balance and budget at the end
+  test_file: clickthrough-tests/I9-budget-and-credit.flow.ts
+  batch: E
+- id: I10
+  area: AI help
+  persona: P1
+  priority: P1
+  variant: interrupted
+  source: 'CONTRACTS, assumed: a provider failure becomes a plain message; keeping the typed question is inferred from HomeChat and AskTab'
+  expect_basis: code
+  runs_here: standard
+  start: One uploaded item, AI on, stand-in set to refuse with status 500
+  steps:
+  - do: On Home open the AI chat, type a question and press Ask
+    see: A plain sentence that the service is having problems, with Edit question; no stand-in refusal text
+  - do: Press Edit question
+    see: The typed question is back in the box
+  - do: In the reader ask the same in Ask AI
+    see: An error with Try again under the kept question
+  - do: Stop the refusal and press Try again
+    see: The answer appears
+  persisted: The library is unchanged; the retried answer is kept with the item
+  test_file: clickthrough-tests/I10-ai-failure.flow.ts
+  batch: E
+- id: V1
+  area: Listening and voice
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'README: words are marked as they are said and you go on from where you paused; FEATURES: tried with a stand-in voice'
+  expect_basis: doc
+  runs_here: standard
+  start: One uploaded text; a stand-in speechSynthesis with one local English voice put in before the app loads
+  steps:
+  - do: Press Listen
+    see: The stand-in is asked to say the first sentence; the spoken word and sentence are marked as boundaries arrive
+  - do: Let it reach the third sentence, press Pause, then Go on listening
+    see: It says the third sentence again, not the beginning
+  - do: Press Stop listening and reload
+    see: The reader opens at the same place
+  persisted: The reading position for the item is saved; no request to /api/speech and none to the AI service
+  test_file: clickthrough-tests/V1-listen-device-voice.flow.ts
+  batch: E
+- id: V2
+  area: Listening and voice
+  persona: P1
+  priority: P2
+  variant: alternate
+  source: 'DEPLOYMENT, The paid voice: off in the app until someone switches it on'
+  expect_basis: doc
+  runs_here: 'special: standard server plus SPEECH_MODEL (a non-realtime name such as tts-1), OPENAI_API_KEY dummy and NODE_OPTIONS=--import of
+    a test preload that answers https://api.openai.com/v1/audio/speech locally with a short sound and records the calls'
+  start: One uploaded text, AI on, stand-in device voice
+  steps:
+  - do: Press Listen with Natural voice untouched
+    see: The device voice speaks; the speech stand-in got nothing
+  - do: Stop, open Voice and speed, switch Natural voice on and press Listen
+    see: The switch states the cost and that words go to OpenAI; sound plays and the stand-in got the sentence
+  - do: Switch Natural voice off and listen on
+    see: The device voice speaks and no new paid request is made
+  persisted: The Natural voice choice stays after reload
+  test_file: clickthrough-tests/V2-paid-voice-opt-in.flow.ts
+  batch: E
+- id: V3
+  area: Listening and voice
+  persona: P1
+  priority: P2
+  variant: normal
+  source: 'DEPLOYMENT, The paid voice (two people talk about it); FEATURES: podcast from a chapter, device voices'
+  expect_basis: doc
+  runs_here: standard
+  start: One uploaded text, AI on, stand-in voices, AI answer scripted as a JSON conversation of at least four lines
+  steps:
+  - do: Open Voice and speed, press Two people talk about it, keep 3 min and press Make it
+    see: The scripted lines by First voice and Second voice, labelled 'Written by AI from' the text
+  - do: Press Play
+    see: The stand-in voice says the lines in order
+  - do: Reload and open it again
+    see: Under Made before the same conversation is listed
+  persisted: The conversation is kept with the item; one AI request in all
+  test_file: clickthrough-tests/V3-two-voices-talk.flow.ts
+  batch: E
+- id: V4
+  area: Listening and voice
+  persona: P1
+  priority: P2
+  variant: alternate
+  source: 'FEATURES: a recorded audiobook in step with the text (not yet tried with a real narrator)'
+  expect_basis: doc
+  runs_here: standard
+  start: One uploaded text and a generated WAV of tone bursts with pauses
+  steps:
+  - do: On the item page press Add a recording and choose the WAV
+    see: The file name and length, and Remove the recording
+  - do: Open the reader and press Listen
+    see: The recording plays (media element, not speech synthesis) and text is marked
+  - do: Reload, then on the item page press Remove the recording and confirm
+    see: Add a recording is offered again; the text is unchanged
+  persisted: The recording stays on the device after reload and is gone after removal; nothing is sent to the AI service
+  test_file: clickthrough-tests/V4-read-along-recording.flow.ts
+  batch: E
+- id: V5
+  area: Listening and voice
+  persona: P1
+  priority: P2
+  variant: alternate
+  source: 'src/lib/orders.ts and src/reader/talk; FEATURES: voice commands, tap, speak, done'
+  expect_basis: code
+  runs_here: standard
+  start: One uploaded text; stand-in SpeechRecognition and speechSynthesis put in before the app loads; Look up words in Wiktionary and Wikipedia
+    switched off
+  steps:
+  - do: Press Listen, then Tell it what to do
+    see: The consent line about the browser's recognition and OK, listen
+  - do: Press OK, listen with the stand-in hearing 'bigger text'
+    see: '''Heard “bigger text”'' and the text gets bigger, with Not that'
+  - do: Press Not that
+    see: The size is taken back and choices are offered
+  - do: Tap the mic with the stand-in hearing 'meaning of' followed by a word in the text
+    see: Look up opens for that word (the dictionary, not Meaning)
+  persisted: No saved word; no request to /api/lookup and no microphone before a tap
+  test_file: clickthrough-tests/V5-voice-commands.flow.ts
+  batch: E
+- id: V6
+  area: Listening and voice
+  persona: P1
+  priority: P1
+  variant: not_allowed
+  source: 'README: recordings stop at two minutes or 1 MB, copies remain in Recovery; CONTRACTS and Settings: with AI off a recording stays on
+    the device'
+  expect_basis: doc
+  runs_here: standard
+  start: A new note open in the editor, AI on; stand-in microphone (generated audio stream); generated audio files
+  steps:
+  - do: Open Voice dictation, Upload audio with a file over 1 MB
+    see: '''Choose a nonempty audio file up to 1 MB.'''
+  - do: Upload a WAV of 130 seconds that is under 1 MB
+    see: It is refused as longer than two minutes
+  - do: Upload a short WAV
+    see: A message that the server can’t turn speech into text and the recording is kept
+  - do: Switch Use AI off, return, record with the microphone and stop
+    see: No Upload audio; 'Recording saved in Recovery. AI is off, so nothing was sent.' or the note's 'AI is off' line
+  - do: Open Recovery
+    see: Voice recordings lists the short upload and the recording, each with Download audio; the refused files are absent
+  persisted: Two recordings in Recovery after reload; note text unchanged; /api/transcribe called only for the short upload
+  test_file: clickthrough-tests/V6-recording-limits-ai-off.flow.ts
+  batch: E
+- id: Q1
+  area: Hermes coach
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'README, Hermes reading coach: Ask once, review the preview and press Ask Hermes; you choose what to save'
+  expect_basis: doc
+  runs_here: 'special: standard server plus HERMES_BASE_URL (http://127.0.0.1:<port>/v1), HERMES_API_KEY (dummy), pointing at a stand-in that
+    also answers GET /v1/toolsets with every toolset disabled'
+  start: 'One uploaded text, AI on, Settings, Reading, Learning, Hermes reading coach: Use Hermes on; stand-in answer scripted as a flashcard
+    whose quote is in the text'
+  steps:
+  - do: Select a sentence, choose More, Hermes
+    see: '''Ask Hermes'' shows the selected words and what will be sent; the stand-in has no request yet'
+  - do: Press Ask Hermes
+    see: '''A flashcard from Hermes'' with the question, answer, why and quote, editable'
+  - do: Edit the question and press Save flashcard
+    see: '''Flashcard saved for tomorrow'' with Undo'
+  persisted: One card with the edited question survives reload; exactly one Hermes request, holding the selected sentence
+  test_file: clickthrough-tests/Q1-hermes-ask-once.flow.ts
+  batch: E
+- id: Q2
+  area: Hermes coach
+  persona: P1
+  priority: P0
+  variant: not_allowed
+  source: 'README, Coach while reading: allow one visit or Remember for this item; revoke in Coach or Learning settings'
+  expect_basis: doc
+  runs_here: 'special: as Q1 (Hermes stand-in with HERMES_BASE_URL and HERMES_API_KEY)'
+  start: As Q1 with Use Hermes on, a text with sections; stand-in answers scripted as coaching JSON
+  steps:
+  - do: Open Reading guide, Coach, and read or scroll without allowing
+    see: '''Coach me as I read'' with the allow button; the stand-in has no request'
+  - do: Press Allow automatic coaching this visit, then Coach this paragraph
+    see: '''Hermes is on for this visit'' and a suggestion with insight, question and exercise'
+  - do: Press Stop coaching, then reload and open Coach
+    see: Permission must be given again
+  - do: Switch Remember for this item on, allow, reload, open Coach
+    see: '''Hermes is on for this item'''
+  - do: In Settings, Learning, Automatic coaching press Stop coaching for the item, reopen the reader
+    see: Coach asks for permission again
+  persisted: No grant left after revoking; requests happen only for paragraphs coached while allowed, none before or after
+  test_file: clickthrough-tests/Q2-hermes-permission.flow.ts
+  batch: E
+- id: Q3
+  area: Hermes coach
+  persona: P1
+  priority: P1
+  variant: not_allowed
+  source: 'README: with My selection only the selection menu is available; Settings says section offers are paused'
+  expect_basis: doc
+  runs_here: 'special: as Q1 (Hermes stand-in with HERMES_BASE_URL and HERMES_API_KEY)'
+  start: As Q1, What the AI may see set to My selection
+  steps:
+  - do: Open Reading guide, Coach
+    see: It says Hermes only reads words you select; there is no allow button
+  - do: Open Reading help
+    see: No Hermes tile
+  - do: Select a sentence, choose More, Hermes, then Ask Hermes
+    see: The preview holds only the selection with personal details off; a suggestion appears
+  persisted: Nothing saved; the one request holds the selection and an empty goal and memory
+  test_file: clickthrough-tests/Q3-hermes-my-selection.flow.ts
+  batch: E
+- id: E1
+  area: Home and Explore
+  persona: P1
+  priority: P1
+  variant: normal
+  source: FEATURES, Search inside an item and across everything
+  expect_basis: doc
+  runs_here: standard
+  start: Fresh library. One uploaded item whose body (not title) holds a made-up word, one highlight on another made-up word with a note, one
+    standalone note and one action, each holding its own marker, plus a second item that matches none of them
+  steps:
+  - do: Open Explore and type the title of the first item in 'Search everything'
+    see: The item is listed under Items; the second item is not
+  - do: Type the made-up word that is only in the body
+    see: The passage is found under Inside items
+  - do: Type each of the highlight, note and action markers in turn
+    see: Each is found under Highlights, Notes, and Flashcards and actions, with a result count
+  - do: Press 'Clear the search'
+    see: The field is empty and the page shows the browse view again (Recent searches or Continue reading, genres, 'Ask your library')
+  - do: Type a word that is nowhere
+    see: '''Nothing found for “<word>”'''
+  persisted: Nothing changes in the library; recent searches are kept on this device only
+  test_file: clickthrough-tests/E1-explore-search.flow.ts
+  batch: F
+- id: E2
+  area: Home and Explore
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'FEATURES: Ctrl/⌘+K jumps'
+  expect_basis: doc
+  runs_here: standard
+  start: Fresh library with two uploaded items with distinct titles, on Home
+  steps:
+  - do: Press Ctrl+K
+    see: A 'Jump to' dialog with the field 'Jump to an item, note or screen' and the screens under 'Go to'
+  - do: Type part of the second item's title and press Enter
+    see: That item opens in the reader and the dialog is gone
+  - do: Go back to Home, press Ctrl+K, type 'Settings' and press Enter
+    see: Settings opens
+  - do: Press Ctrl+K, then Escape
+    see: The dialog closes and the page is unchanged
+  persisted: Nothing changes except that the opened item is marked as opened
+  test_file: clickthrough-tests/E2-jump-key.flow.ts
+  batch: F
+- id: E3
+  area: Home and Explore
+  persona: P1
+  priority: P2
+  variant: normal
+  source: README, Home (Reading path, Daily plan, continue reading); DEPLOYMENT names the hearts on Home
+  expect_basis: doc
+  runs_here: standard
+  start: Fresh library with two long uploaded items; desktop window 1280 wide
+  steps:
+  - do: Open the first item, scroll part way through it, then open Home
+    see: Heading 'Today'; a 'Continue reading' card shows that item with a percentage and a 'Continue' button; 'Daily plan' offers reading it
+  - do: Press 'Like' on the second item's post in the Home feed
+    see: The heart shows as pressed
+  - do: Reload and choose 'Liked' in 'Filter feed'
+    see: The liked item is listed and the other one is not
+  - do: Press 'Continue' on the card
+    see: The first item opens in the reader near the place that was left
+  persisted: After reload the heart is still set and the reading position is kept
+  test_file: clickthrough-tests/E3-home-today.flow.ts
+  batch: F
+- id: E4
+  area: Home and Explore
+  persona: P1
+  priority: P2
+  variant: alternate
+  source: src/ui/router.ts parseHash
+  expect_basis: code
+  runs_here: standard
+  start: Fresh library with one uploaded item holding a made-up word in its title
+  steps:
+  - do: 'Open the address #/?search=1&q=<that word>'
+    see: 'Explore opens with the word in ''Search everything'' and the item found; the address is now #/explore?q=<that word>'
+  persisted: Nothing changes
+  test_file: clickthrough-tests/E4-old-search-link.flow.ts
+  batch: F
+- id: C1
+  area: Following, letters and connected apps
+  persona: P1
+  priority: P1
+  variant: normal
+  source: DEPLOYMENT, Following sites; FEATURES, Feeds; src/ui/Following.tsx
+  expect_basis: doc
+  runs_here: 'special: local server with outside-site double (S2)'
+  start: Fresh library. The pretend site https://news.example.com serves a feed with two posts with full text
+  steps:
+  - do: Open Following, type the feed address in 'Address to follow' and press Follow
+    see: '''Following <feed title>.''; both posts are listed with ''Read'', ''Save for later'' and ''Not for me'''
+  - do: Open Library
+    see: Nothing was added to the library
+  - do: Back in Following, press 'Save for later' on one post
+    see: Toast 'Saved to your library'; the post says 'In your library' and is in Library once
+  - do: Add a third post to the pretend feed, move the browser clock on more than an hour (page.clock) and press 'Check now'
+    see: The third post appears once; the earlier two are not doubled
+  persisted: After reload the source is listed under 'What you follow (1)', the posts stay and the library holds only the saved one
+  effects:
+  - The pretend site is asked for the feed by Paperdesk's server, without cookies or the library's contents
+  test_file: clickthrough-tests/C1-follow-feed.flow.ts
+  batch: F
+- id: C2
+  area: Following, letters and connected apps
+  persona: P4
+  priority: P1
+  variant: normal
+  source: DEPLOYMENT, newsletters by email; services/mail-worker/README.md; worker/mail
+  expect_basis: doc
+  runs_here: 'special: hosted mode with disposable Postgres and one-origin front (S3)'
+  start: Signed in on the hosted-mode server with sync unticked, fresh library. Mail settings present (S3)
+  steps:
+  - do: Open Settings, Capture; under 'Newsletters by email' name an address and press 'Make an address'
+    see: An address ending in the test mail domain with a switch and a Copy control
+  - do: The test posts one signed synthetic letter for that address to /api/mail/in (the way services/mail-worker does), then the reader opens
+      Letters
+    see: The letter waits under 'New senders' with 'Let in' and 'Block'; it is not in the library yet
+  - do: Press 'Let in'
+    see: The letter is listed under Letters and opens in the reader with its text
+  - do: Post the identical signed letter again, reload Letters
+    see: Still exactly one copy
+  persisted: One item from that letter in the library after reload; the server's letter box holds no waiting letter
+  effects:
+  - A post with a wrong signature is answered 401 and nothing arrives
+  test_file: clickthrough-tests/C2-newsletter-letter.flow.ts
+  batch: A
+- id: C3
+  area: Following, letters and connected apps
+  persona: P4
+  priority: P2
+  variant: normal
+  source: worker/mail/inbound.ts unsubscribe; src/ui/Letters.tsx
+  expect_basis: code
+  runs_here: 'special: hosted mode with disposable Postgres and one-origin front (S3)'
+  start: 'As C2 with a sender let in whose letter carries List-Unsubscribe (https://news.example.com/unsubscribe) and List-Unsubscribe-Post: List-Unsubscribe=One-Click'
+  steps:
+  - do: Open Letters, open 'Senders (1)', open the sender and press 'Unsubscribe at the sender', accept the confirmation
+    see: Toast 'They were asked to stop'; the button reads 'Asked to stop' and is disabled
+  persisted: The letter stays in the library
+  effects:
+  - The pretend site receives exactly one POST with body List-Unsubscribe=One-Click, and none when the confirmation is cancelled
+  test_file: clickthrough-tests/C3-one-click-unsubscribe.flow.ts
+  batch: A
+- id: C4
+  area: Following, letters and connected apps
+  persona: P4
+  priority: P1
+  variant: not_allowed
+  source: docs/connect.md, Send something in; worker/connect (five keys)
+  expect_basis: doc
+  runs_here: 'special: hosted mode with disposable Postgres and one-origin front (S3)'
+  start: Signed in on the hosted-mode server with sync unticked, fresh library
+  steps:
+  - do: Open Settings, Capture, 'Connect other apps', 'Send things to Paperdesk'; name a key and press 'Make a key'
+    see: '''Your new key.'' is shown once with the address ending /api/in; the key is listed as ''Not used yet'''
+  - do: The test POSTs JSON with a title, text and a tag to /api/in with that key, then the reader reloads the app and opens Library
+    see: Answer 202; the item appears once with that title
+  - do: POST the same body again
+    see: 202 and still one item
+  - do: Make four more keys
+    see: Five keys listed and the 'Make a key' form is gone
+  - do: Press 'Withdraw' on the first key, accept, then POST a new item with it
+    see: The key leaves the list; the POST is answered 401 'That key isn't known…' and no item arrives
+  persisted: After reload four keys are listed (the key text is not shown again) and the library holds only the one sent item
+  effects:
+  - A POST with a made-up key is answered 401 and adds nothing
+  test_file: clickthrough-tests/C4-keys-send-in.flow.ts
+  batch: A
+- id: C5
+  area: Following, letters and connected apps
+  persona: P4
+  priority: P2
+  variant: normal
+  source: docs/connect.md, Messages to another service; worker/connect
+  expect_basis: doc
+  runs_here: 'special: hosted mode with disposable Postgres and one-origin front (S3)'
+  start: Signed in on the hosted-mode server with sync unticked; READER_SECRETS_KEY set; the outside double accepts https://hooks.example.com/paperdesk.
+    Telegram and Discord are not covered (they need the real services and a public https origin)
+  steps:
+  - do: In 'Messages to another service' enter the pretend webhook address, keep 'A new highlight' ticked and press Add
+    see: The hook is listed with '1 kind'; 'Signing secret.' is shown once
+  - do: Press 'Send a test'
+    see: Toast 'The test arrived'; 'Last results' shows an answer 200
+  - do: Upload an item, make a highlight in it and keep the app open
+    see: The highlight is saved
+  - do: Make the pretend site answer 500 and press 'Send a test'
+    see: Toast 'The other side answered 500'
+  - do: Press Delete on the hook
+    see: It leaves the list
+  persisted: After reload no hook is listed and the secret is not shown
+  effects:
+  - The double receives one test message with webhook-id, webhook-timestamp and webhook-signature headers that verify against the secret
+  - It receives one highlight.created message for the new highlight and none for what was in the library before
+  test_file: clickthrough-tests/C5-webhook-events.flow.ts
+  batch: A
+- id: C6
+  area: Following, letters and connected apps
+  persona: P4
+  priority: P2
+  variant: normal
+  source: docs/connect.md, A feed of your highlights; worker/connect/feed.ts
+  expect_basis: doc
+  runs_here: 'special: hosted mode with disposable Postgres and one-origin front (S3)'
+  start: Signed in on the hosted-mode server with sync unticked; one item with a highlight, and a second item set to Keep away from AI with its
+    own highlight
+  steps:
+  - do: In 'A feed of your highlights' choose 'All highlights' and press 'Make the feed'
+    see: A 'Feed address' ending .xml and the warning that anyone with it can read it
+  - do: The test GETs that address without cookies
+    see: RSS titled 'My highlights' holding the first highlight and not the kept-away one
+  - do: Press 'New address', accept; GET the old and the new address
+    see: Old address 404; new one serves the feed
+  - do: Press 'Switch off'; GET the new address
+    see: '404'
+  persisted: The highlights in the library are unchanged
+  effects:
+  - Nothing from the item kept away from AI appears in the feed at any time
+  test_file: clickthrough-tests/C6-outgoing-feed.flow.ts
+  batch: A
+- id: C7
+  area: Following, letters and connected apps
+  persona: P1
+  priority: P1
+  variant: not_allowed
+  source: docs/connect.md (needs a hosted server); src/ui/settings/ConnectSection.tsx, LettersSection.tsx
+  expect_basis: doc
+  runs_here: standard
+  start: Fresh library on the standard local server
+  steps:
+  - do: Open Settings, Capture and open 'Connect other apps'
+    see: '''Sending things in and out needs a Paperdesk server. The ways below that need none still work.''; no ''Make a key'', feed, webhook,
+      Telegram or Discord controls; ''Recipes'' are shown'
+  - do: Look at 'Newsletters by email' on the same tab
+    see: It says an address needs a mail service connected to a Paperdesk server; 'Add a saved letter' and 'Open Letters', no 'Make an address'
+  - do: Press 'Add a saved letter' and upload a synthetic .eml file, then open Letters
+    see: The letter is saved and listed under Letters
+  persisted: The uploaded letter is the only thing added; no key or address exists
+  effects:
+  - POST /api/in on the local server does not accept anything (404)
+  test_file: clickthrough-tests/C7-no-server-says-so.flow.ts
+  batch: F
+- id: X1
+  area: Map of ideas
+  persona: P1
+  priority: P2
+  variant: normal
+  source: FEATURES, Knowledge map; src/ui/map/MapScreen.tsx
+  expect_basis: doc
+  runs_here: standard
+  start: Fresh library with two uploaded items, each given the same made-up tag (item page, Edit, Tags, 'Save changes'), and a highlight in one
+    of them
+  steps:
+  - do: 'Open #/map (Explore, ''Your ideas as a map'')'
+    see: '''Your ideas'' lists the shared tag with ''2 items'''
+  - do: Press that idea
+    see: The idea's page with its name, counts and 'Show as' List / Picture
+  - do: Press 'List'
+    see: '''Where it comes up'' lists both items, each a link; the highlight is listed if it names the idea'
+  - do: Follow the link to one item
+    see: That item opens at the passage or on its page
+  persisted: Reading the map changes nothing in items or highlights; no AI request is made
+  effects:
+  - The AI stand-in receives no request (ideas from tags need none)
+  test_file: clickthrough-tests/X1-map-of-ideas.flow.ts
+  batch: F
+- id: X2
+  area: Map of ideas
+  persona: P1
+  priority: P2
+  variant: normal
+  source: src/App.tsx and src/ui/map/linkMenu.ts
+  expect_basis: code
+  runs_here: standard
+  start: Fresh library with two uploaded items; the second has a distinct title
+  steps:
+  - do: In the first item's reader select words, press Note, and type [[ and the start of the second item's title
+    see: A 'Link to' list offers the second item
+  - do: Press Enter and then 'Save note'
+    see: The note holds [[<second title>]]
+  - do: Open the second item's page
+    see: '''Linked from here (1)'' lists the note on the first item''s words'
+  - do: Press that link
+    see: The reader opens the first item at the highlight
+  persisted: After reload the highlight's note still holds the link and 'Linked from here' still lists it
+  test_file: clickthrough-tests/X2-wiki-link.flow.ts
+  batch: F
+- id: U1
+  area: Settings and setup
+  persona: P1
+  priority: P1
+  variant: normal
+  source: FEATURES, Setup questions; src/ui/setup/Setup.tsx
+  expect_basis: doc
+  runs_here: standard
+  start: Fresh library, on Home
+  steps:
+  - do: Press 'Get started'
+    see: '''What makes reading hard for you?'''
+  - do: Pick 'I lose focus', Next, choose a look, Next, keep the aids on 'Try it', Next, choose '10 minutes a day'
+    see: '''You’re all set'' with the reasons for what was switched on'
+  - do: Press 'Go to Home', reload
+    see: '''Get started'' is gone'
+  - do: Open Settings, Reading and press 'Set up again'
+    see: The questions start again with 'I lose focus' already picked and 'Cancel' instead of 'Skip setup'
+  - do: Press Cancel
+    see: Back on Settings, Reading; nothing changed
+  persisted: After reload the chosen ways to read (sentence marked, rest dimmed) and the 10 minute goal are still set, checked in Settings and
+    in an opened item
+  test_file: clickthrough-tests/U1-setup-questions.flow.ts
+  batch: F
+- id: U2
+  area: Settings and setup
+  persona: P1
+  priority: P2
+  variant: alternate
+  source: src/ui/Settings.tsx, '#/settings?section=<id> opens the tab'
+  expect_basis: code
+  runs_here: standard
+  start: Fresh library
+  steps:
+  - do: 'Open #/settings?section=privacy'
+    see: Tab 'AI and privacy' is current and the privacy section is scrolled into view
+  - do: 'Open #/settings?section=storage'
+    see: Tab 'Backup and storage' is current, scrolled to storage
+  - do: 'Open #/settings?section=connect'
+    see: Tab 'Capture' is current and 'Connect other apps' is already open
+  - do: 'Open #/settings?section=nonsense'
+    see: Tab 'Appearance' is current
+  - do: Press each of the six tabs
+    see: Appearance, Reading, AI and privacy, Backup and storage, Capture, Sync each show their own sections
+  persisted: Nothing changes
+  test_file: clickthrough-tests/U2-settings-section-links.flow.ts
+  batch: F
+- id: U3
+  area: Settings and setup
+  persona: P1
+  priority: P2
+  variant: normal
+  source: DEPLOYMENT, Updating; CONTRACTS service worker; src/ui/pwa.tsx, public/sw.js
+  expect_basis: doc
+  runs_here: 'special: local server on a scratch copy of the build that can be replaced mid-test (S4)'
+  start: Fresh profile on the first build, service worker active, one uploaded item
+  steps:
+  - do: While the page stays open, install the second build on the server, then hide and show the tab (or call the registration's update)
+    see: '''Update available'' with ''Reload'' and a ''Not now'' control; the page is not reloaded by itself'
+  - do: Press 'Reload'
+    see: The page reloads on the new build (its script name is the new one) and the message is gone
+  persisted: The uploaded item is still in the library after the update
+  test_file: clickthrough-tests/U3-app-update.flow.ts
+  batch: F
+- id: U4
+  area: Settings and setup
+  persona: P1
+  priority: P2
+  variant: interrupted
+  source: 'README: everything in your library works offline'
+  expect_basis: doc
+  runs_here: standard
+  start: Fresh profile, one uploaded item opened once, service worker active and controlling the page
+  steps:
+  - do: Go offline (browser context) and reload Home
+    see: The app opens and lists the item
+  - do: Open the item
+    see: Its text is readable
+  - do: Open Notes, Settings and Explore
+    see: Each screen loads without a browser error page
+  - do: Go back online and reload
+    see: The app opens as before
+  persisted: The library is unchanged
+  test_file: clickthrough-tests/U4-opens-offline.flow.ts
+  batch: F
+- id: M1
+  area: Meaning and My Words
+  persona: P1
+  priority: P1
+  variant: normal
+  source: 'README, Reading and voice: Select words to see Meaning, Highlight, Note and More'
+  expect_basis: doc
+  runs_here: standard
+  start: As M2 (a fresh library, one Markdown item added through Add → Upload a file, open in the reader, AI on)
+  steps:
+  - do: Select a few words in the text
+    see: The 'Selection actions' toolbar shows Meaning, Highlight, Note, More, in that order
+  - do: Tap More
+    see: Under Colours are the colour swatches; also Explain, Flashcard, Action, Look up, Translate, Ask AI, To notepad, Search, Listen and Copy
+      (Say a note, Who is this? and Send to note… may also show)
+  persisted: 'Read-only: no highlight, word or card is stored; the AI service got no request'
+  test_file: clickthrough-tests/M1-selection-menu.flow.ts
+  batch: G
+- id: M9
+  area: Meaning and My Words
+  persona: P1
+  priority: P1
+  variant: not_allowed
+  source: 'CONTRACTS: nothing is sent while it is not yet known whether the item is kept away from AI; src/lib/aiHold.ts'
+  expect_basis: doc
+  runs_here: standard
+  start: As M2, with the noAi field removed from the stored item (the test edits IndexedDB to mimic a row from the former version) and sync turned
+    on in Settings → Sync on the standard localhost server, which has no sync server, so the library is never read
+  steps:
+  - do: Reload the reader, select a word and tap Meaning
+    see: The card says 'Checking with your other devices…' and offers Try again and Look up; no meaning and no 'Saved to My Words'
+  persisted: No saved word; the AI service got no request
+  test_file: clickthrough-tests/M9-checking-other-devices.flow.ts
+  batch: G
+- id: M10
+  area: Meaning and My Words
+  persona: P1
+  priority: P1
+  variant: not_allowed
+  source: src/reader/meaning.ts and kit.js (not-set-up card)
+  expect_basis: code
+  runs_here: 'special: scripts/local-server.mjs with OPENAI_API_KEY and AI_BASE_URL set to empty (also overriding any .env file); no stand-in
+    needed'
+  start: As M2, on a server with no AI configured
+  steps:
+  - do: Select a word and tap Meaning
+    see: The card says 'AI isn’t set up here yet. Everything else works.' and offers Open Settings and Look up
+  - do: Tap Open Settings
+    see: Settings opens on the AI and privacy tab
+  persisted: No saved word in the browser
+  test_file: clickthrough-tests/M10-ai-not-set-up.flow.ts
+  batch: G
+- id: M13
+  area: Meaning and My Words
+  persona: P1
+  priority: P2
+  variant: alternate
+  source: src/reader/kit.js withoutEdges
+  expect_basis: code
+  runs_here: standard
+  start: As M2 (a fresh library, one Markdown item added through Add → Upload a file, open in the reader, AI on)
+  steps:
+  - do: Select 'harbour.' including its full stop and tap Meaning
+    see: The Meaning card names 'harbour' without the full stop and shows the meaning
+  - do: Open Notes → My Words
+    see: The word is listed as 'harbour'
+  persisted: One saved word whose text is exactly 'harbour'
+  test_file: clickthrough-tests/M13-punctuation-trimmed.flow.ts
+  batch: G
+- id: M14
+  area: Meaning and My Words
+  persona: P1
+  priority: P1
+  variant: interrupted
+  source: 'src/reader/meaning.ts: a failed or empty or incomplete answer is not saved'
+  expect_basis: code
+  runs_here: standard
+  start: As M2 (a fresh library, one Markdown item added through Add → Upload a file, open in the reader, AI on); the stand-in set to refuse with
+    HTTP 500
+  steps:
+  - do: Select a word and tap Meaning
+    see: The card shows an error message with Try again and Look up; no 'Saved to My Words'
+  - do: Let the stand-in answer with an empty string (POST /__fail?status=0, POST /__answers [""]) and tap Try again
+    see: An error message with Try again again; no 'Saved to My Words'
+  - do: Tap Try again with the stand-in answering normally
+    see: The meaning and 'Saved to My Words'
+  persisted: No saved word after either failure; exactly one, with the full stand-in meaning, after the last step. (The stand-in cannot send a
+    cut-off answer marked incomplete; the empty answer stands in for it.)
+  test_file: clickthrough-tests/M14-ai-fails.flow.ts
+  batch: G
+- id: M16
+  area: Meaning and My Words
+  persona: P1
+  priority: P1
+  variant: interrupted
+  source: 'src/reader/ReaderScreen.tsx onMeaning: one lookup per place'
+  expect_basis: code
+  runs_here: standard
+  start: As M2 (a fresh library, one Markdown item added through Add → Upload a file, open in the reader, AI on); the stand-in delayed by 5 s
+  steps:
+  - do: Select a word and tap Meaning
+    see: The card says 'Finding the meaning…'
+  - do: Before the answer, select the same word again and tap Meaning
+    see: The card says 'Finding the meaning…', then the meaning with 'Saved to My Words'
+  persisted: Exactly one saved word; the AI service got exactly one request
+  test_file: clickthrough-tests/M16-double-tap-one-request.flow.ts
+  batch: G
+- id: M19
+  area: Meaning and My Words
+  persona: P1
+  priority: P2
+  variant: alternate
+  source: 'src/reader/kit.js hitTest: the shortest passage opens, on a tie the word'
+  expect_basis: code
+  runs_here: standard
+  start: As M2 (a fresh library, one Markdown item added through Add → Upload a file, open in the reader, AI on), with the whole sentence highlighted
+    and one word inside it then saved with Meaning
+  steps:
+  - do: Close the card and tap the underlined word inside the highlight
+    see: The Meaning card with the saved meaning opens, not the highlight's card
+  - do: Close it and tap the highlighted sentence away from that word
+    see: The highlight's card opens
+  persisted: 'Read-only: one highlight and one saved word unchanged; no further AI request'
+  test_file: clickthrough-tests/M19-word-inside-highlight.flow.ts
+  batch: G
+- id: M20
+  area: Meaning and My Words
+  persona: P1
+  priority: P2
+  variant: handoff
+  source: src/reader/ReaderScreen.tsx (loose.keep before saving); src/lib/feeds/loose.ts
+  expect_basis: code
+  runs_here: 'special: standard server plus the test answering GET /api/feed itself in the browser (Playwright route) with a fixed FeedAnswer
+    holding a made-up RSS document; no public site is contacted'
+  start: A fresh library; on Following a fixed feed address is followed, its answer supplied by the test; one post is opened with Read and is
+    not yet in the library
+  steps:
+  - do: Select a word in the post and tap Meaning
+    see: The meaning with 'Saved to My Words'
+  - do: Open Library, then Notes → My Words
+    see: The post is listed in the Library; My Words shows the word with the post's title
+  persisted: The post is stored as a library item and one saved word points to it, also after a reload
+  test_file: clickthrough-tests/M20-followed-post-kept.flow.ts
+  batch: G
+- id: M22
+  area: Meaning and My Words
+  persona: P1
+  priority: P1
+  variant: alternate
+  source: 'README: beside the word cards you make with Look up → Add to my words; CONTRACTS: My Words lists cards of kind word'
+  expect_basis: doc
+  runs_here: standard
+  start: As M2, with one word saved by Meaning and 'Look up words in Wiktionary and Wikipedia' switched off in Settings → AI and privacy (so nothing
+    goes outside)
+  steps:
+  - do: Select another word, tap More → Look up
+    see: A 'Look up' sheet says looking words up is switched off and offers What it means here and Add to my words
+  - do: With the stand-in queued to answer the define task as JSON (word, kind, meaning, here, example, translation), tap What it means here
+    see: The stand-in's meaning is shown under 'What it means here', marked as AI
+  - do: Tap Add to my words
+    see: Toast 'Added to your words'
+  - do: Open Notes → My Words
+    see: Both words; the new card shows its meaning and 'Written by AI. It can be wrong.'
+  persisted: One card of kind word with the stand-in meaning and source ai, and the one Meaning word, after a reload
+  test_file: clickthrough-tests/M22-look-up-add-to-words.flow.ts
+  batch: G
+- id: M23
+  area: Meaning and My Words
+  persona: P1
+  priority: P2
+  variant: empty
+  source: src/ui/WordsView.tsx
+  expect_basis: code
+  runs_here: standard
+  start: A fresh library with no words
+  steps:
+  - do: Open Notes → My Words
+    see: '''No words yet.'' and ''Select a word while you read and tap Meaning.'''
+  persisted: 'Read-only: nothing is stored'
+  test_file: clickthrough-tests/M23-my-words-empty.flow.ts
+  batch: G
+- id: M24
+  area: Meaning and My Words
+  persona: P1
+  priority: P2
+  variant: alternate
+  source: FEATURES (New vocabulary colour makes a word card); src/lib/bring/save.ts saveWords
+  expect_basis: code
+  runs_here: standard
+  start: As M2, plus a made-up KoboReader.sqlite (tables content, Bookmark, WordList) built by the test
+  steps:
+  - do: Select a word, tap More and the colour 'New vocabulary (orange)'
+    see: Toast 'Added to your words'
+  - do: 'Open #/bring, choose the Kobo file with Choose files, keep the saved words ticked and tap Save'
+    see: The import reports the word saved
+  - do: Open Notes → My Words
+    see: 'Both words: the coloured one with the item''s title as a link; the imported one with ''From “<book>”.'', no link and no ''Book removed'''
+  persisted: Two cards of kind word after a reload; the imported one has an empty docId
+  test_file: clickthrough-tests/M24-imported-and-colour-words.flow.ts
+  batch: G
+- id: M26
+  area: Meaning and My Words
+  persona: P1
+  priority: P2
+  variant: alternate
+  source: src/ui/WordsView.tsx
+  expect_basis: code
+  runs_here: standard
+  start: As M2 (a fresh library, one Markdown item added through Add → Upload a file, open in the reader, AI on), with one word saved
+  steps:
+  - do: Open the item's details and tap Remove from library, confirming
+    see: The item leaves the Library
+  - do: Open Notes → My Words
+    see: The word and meaning are still listed, with 'Book removed', and the entry is not a link
+  persisted: The saved word row is unchanged; the item is in Trash
+  test_file: clickthrough-tests/M26-book-removed.flow.ts
+  batch: G
+- id: M30
+  area: Meaning and My Words
+  persona: P1
+  priority: P1
+  variant: alternate
+  source: src/reader/kit.js undo/redo of a removed word; src/lib/commands.ts mod+z, mod+shift+z
+  expect_basis: code
+  runs_here: standard
+  start: As M2 (a fresh library, one Markdown item added through Add → Upload a file, open in the reader, AI on), with one word saved
+  steps:
+  - do: Tap the underlined word, then Remove on the card
+    see: '''Word removed''; the underline is gone'
+  - do: Press Ctrl+Z
+    see: '''Word restored''; the underline is back'
+  - do: Press Ctrl+Shift+Z
+    see: '''Word removed''; the underline is gone'
+  persisted: After a reload the word is removed (marked deleted, listed in Recovery, absent from My Words) with no second AI request
+  test_file: clickthrough-tests/M30-keyboard-undo-redo.flow.ts
+  batch: G
+- id: M32
+  area: Meaning and My Words
+  persona: P1
+  priority: P1
+  variant: not_allowed
+  source: 'CONTRACTS: exports to other apps and pictures to share leave words out'
+  expect_basis: doc
+  runs_here: standard
+  start: As M2 (a fresh library, one Markdown item added through Add → Upload a file, open in the reader, AI on), with one highlight and one saved
+    word in the item (the stand-in meaning is a unique marker)
+  steps:
+  - do: On the item's details tap Take it with you and download each offered form (A file to read, Readwise, A table, Zotero, E-reader, Obsidian,
+      Notion, Logseq)
+    see: Each preview or file holds the highlight and not the word's meaning
+  - do: In Settings → Backup and storage tap Make a readable copy, then Save the zip
+    see: The zip's files hold the highlight and no stand-in meaning
+  - do: In Notes → Highlights open the highlight's menu → Share as a picture
+    see: Only the highlight can be chosen; there is no row for the word
+  persisted: Read-only. No downloaded file (zips unpacked) contains the stand-in meaning
+  test_file: clickthrough-tests/M32-exports-leave-words-out.flow.ts
+  batch: G
+- id: M36
+  area: Meaning and My Words
+  persona: P3
+  priority: P1
+  variant: interrupted
+  source: 'CONTRACTS and DEPLOYMENT, Updating a device: the next sync reads the library once from the start and fills in meanings'
+  expect_basis: doc
+  runs_here: 'special: hosted mode. Run scripts/backend-server.mjs (env PORT, READER_ACCESS_KEY, NEON_DATABASE_URL of a disposable local Postgres
+    from scripts/test-postgres.mjs, AI_BASE_URL and AI_FORM=chat for the stand-in, OPENAI_API_KEY empty) and serve dist/ with /api/* proxied to
+    it on one localhost origin, as the Vercel routing does (the backend serves no pages). Build first; two browser profiles'
+  start: 'Two browser profiles signed in and synced, one saved word on both. In the second the test edits IndexedDB to mimic the old version:
+    the lookup field removed from the word''s row and the all mark removed from the sync cursor'
+  steps:
+  - do: Reload the second device and wait for Last synced
+    see: Notes → My Words lists the word with its meaning again
+  persisted: 'The second device stores the word with the original meaning and sentence; other fields of the row are unchanged. (An imitation of
+    an old device: the old build itself is not run.)'
+  test_file: clickthrough-tests/M36-old-version-gets-meanings-back.flow.ts
+  batch: A
+- id: M37
+  area: Meaning and My Words
+  persona: P3
+  priority: P1
+  variant: not_allowed
+  source: 'CONTRACTS: nothing is sent while the item is kept away from AI, also when set on another device'
+  expect_basis: doc
+  runs_here: 'special: hosted mode. Run scripts/backend-server.mjs (env PORT, READER_ACCESS_KEY, NEON_DATABASE_URL of a disposable local Postgres
+    from scripts/test-postgres.mjs, AI_BASE_URL and AI_FORM=chat for the stand-in, OPENAI_API_KEY empty) and serve dist/ with /api/* proxied to
+    it on one localhost origin, as the Vercel routing does (the backend serves no pages). Build first; two browser profiles'
+  start: Two browser profiles signed in and synced with the same item; the second has it open in the reader
+  steps:
+  - do: On the first device switch on Keep away from AI in the item’s Edit tab and save; wait until both have synced
+    see: The first device shows a new Last synced time
+  - do: On the second device, without reloading, select a word and tap Meaning
+    see: The card says 'You keep this item away from AI.'; no meaning
+  persisted: No saved word on either device or on the server; the AI service got no request
+  test_file: clickthrough-tests/M37-lock-from-other-device.flow.ts
+  batch: A
+- id: M38
+  area: Meaning and My Words
+  persona: P1
+  priority: P2
+  variant: alternate
+  source: src/lib/forever.ts whatGoes; src/ui/Forever.tsx
+  expect_basis: code
+  runs_here: standard
+  start: As M2 (a fresh library, one Markdown item added through Add → Upload a file, open in the reader, AI on), with two words saved
+  steps:
+  - do: On the item's details tap Remove from library, confirming
+    see: The item is in Recovery under Trash
+  - do: In Recovery tap 'Delete for good…' on the item
+    see: The 'Delete for good?' dialog names the item 'with 2 saved words'
+  - do: Tap Delete for good
+    see: Toast 'Deleted for good'; Notes → My Words says 'No words yet.'
+  persisted: No row in the browser's database holds either word's meaning or sentence
+  test_file: clickthrough-tests/M38-delete-item-counts-words.flow.ts
+  batch: G
+- id: M39
+  area: Meaning and My Words
+  persona: P1
+  priority: P1
+  variant: not_allowed
+  source: 'DEPLOYMENT: each person can switch look-ups off in Settings → AI and privacy'
+  expect_basis: doc
+  runs_here: standard
+  start: As M2, with 'Look up words in Wiktionary and Wikipedia' switched off in Settings → AI and privacy (checked after a reload)
+  steps:
+  - do: Select a word not looked up before and tap More → Look up
+    see: The 'Look up' sheet says 'Looking words up is switched off in Settings.'
+  persisted: The browser made no request to /api/lookup; the AI service got no request; no card is stored
+  test_file: clickthrough-tests/M39-look-ups-off.flow.ts
+  batch: G

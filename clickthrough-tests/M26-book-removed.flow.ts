@@ -1,0 +1,24 @@
+import { flow, rows, select, underlined, tapSaved, everything } from './helpers/harness.ts';
+import { addSample, openReader, meaning, savedWords, setPressed, savedPressed, MEANING, SENTENCE } from './helpers/app.ts';
+import { saveWord, download, unzipped } from './helpers/batch-G.ts';
+const BASE = process.env.CT_BASE_URL!.replace(/\/$/, '');
+await flow('M26 a word whose item is removed says Book removed', async (f) => {
+  const { page } = await f.reader();
+  const { id, title } = await addSample(page, `m26${Date.now()}`);
+  await saveWord(f, page, 'laconic');
+  const before = JSON.stringify(await savedWords(page));
+  page.on('dialog', (d: any) => d.accept());
+  await page.goto(`${BASE}/#/item/${encodeURIComponent(id)}?tab=edit`);
+  await page.getByRole('button', { name: 'Remove from library' }).click();
+  await page.waitForURL((u: URL) => !u.hash.startsWith('#/item/'));
+  await page.goto(`${BASE}/#/library`);
+  await page.getByRole('heading', { level: 1 }).waitFor();
+  await f.see('the item left the Library', 0, () => page.getByRole('main').getByText(title).count());
+  await page.goto(`${BASE}/#/notes?view=words`);
+  const row = page.locator('.word-row').filter({ hasText: 'laconic' });
+  await f.see('the word and meaning are listed with Book removed, not a link', [true, true, true, 0], async () => [await row.getByText('laconic', { exact: true }).isVisible(), await row.getByText(MEANING).isVisible(), await row.getByText('Book removed').isVisible(), await row.getByRole('link').count()]);
+  await f.see('the saved word row is unchanged', true, async () => JSON.stringify(await savedWords(page)) === before);
+  await f.see('the item is in Trash (marked deleted)', true, async () => !!(await rows(page, 'docs')).find((d: any) => d.id === id)?.deleted);
+  await page.goto(`${BASE}/#/recovery`);
+  await f.see('Recovery offers to delete it for good', true, () => page.getByRole('button', { name: `Delete for good: ${title}` }).isVisible());
+});
