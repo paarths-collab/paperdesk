@@ -1,0 +1,27 @@
+import { flow, rows, select, everything } from './helpers/harness.ts';
+import { addItem, openItem, paras, para, toolbar, onWords, painted, tapWords, said, says, highlights, live, itemContent, topOf, onScreen, wheelTo } from './helpers/batch-C.ts';
+await flow('R9 the card for a finished item waits', async (f) => {
+  const { page } = await f.reader();
+  const m = `r9${Date.now()}`, SAID = `I will remember the quiet street ${m}.`;
+  const id = await addItem(page, m, `# Finish ${m}\n\n${paras('X', 6)}`, 'Paragraph X 6');
+  await onWords(page, 'walks past the orchard', 'Highlight');
+  await page.locator('button[aria-haspopup="menu"][aria-label="More"]').click();
+  await page.getByRole('menuitem', { name: 'Mark as finished' }).click();
+  await f.see("'Marked as finished'", true, says(page, 'Marked as finished'));
+  const card = page.getByRole('region', { name: 'You finished it.' });
+  await f.see('a card below the text counts the highlight', true, async () => /You marked 1 passage\./.test(await card.innerText()));
+  f.note('card', await card.innerText());
+  const box = card.getByRole('textbox', { name: /What will you take from it/ });
+  await box.fill(SAID);
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await page.locator('article', { hasText: 'Paragraph X 6' }).waitFor();
+  await f.see('the card is still there with the typed sentence', SAID, () => box.inputValue());
+  await card.getByRole('button', { name: 'Keep' }).click();
+  await f.see("'Kept in this item’s notepad.'", true, () => card.getByText('Kept in this item’s notepad.').isVisible());
+  await page.waitForTimeout(1000);
+  await page.reload();
+  await page.locator('article', { hasText: 'Paragraph X 6' }).waitFor();
+  await f.see('the item is done after a reload', true, async () => (await rows(page, 'docs')).find((d: any) => d.id === id)?.done);
+  await f.see("the item's notepad holds the sentence once", [1, 1], async () => { const own = (await live(page, 'notes')).filter((n: any) => n.docId === id); return [own.length, own.map((n: any) => n.text).join('\n').split(SAID).length - 1]; });
+});

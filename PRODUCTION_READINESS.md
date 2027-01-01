@@ -1,3 +1,19 @@
+# The reading core, December 2026
+
+What was built is listed in [FEATURES.md](./FEATURES.md). This is how it was checked, and what still needs a person.
+
+**Checked for every change:** types, about 2,900 unit tests, sync against a real PostgreSQL, the built local server, the built Railway entry, the Vercel output, two tests in a real browser (`npm run test:browser` and `npm run test:offline`) and `npm audit`.
+
+**Checked by hand and by script in Chromium,** on phone-sized and desktop-sized screens, in light and dark:
+
+- A library made by the version before this work opens with everything in place: items, highlights with their notes, folders, notes, positions, versions and Trash. The first start also makes a safety snapshot.
+- Two signed-in devices with one library: changes, conflicts, reading positions, signing out elsewhere, starting without a connection.
+- Highlights stay on their words with every typeface, size and layout; the line being read stays where it is when a phone is turned.
+- Speed, on a processor made four times slower: the app opens in half a second and an article in one second once it is on the device; a saved text opens in 0.3 to 0.5 seconds, a book of 250,000 words in one second, and scrolls without long pauses; a library of 2,000 items opens in 0.3 seconds.
+- Every screen, sheet and window was run through an accessibility checker and a check of button sizes.
+
+**Not checked, because it can’t be from here:** Safari and Firefox, real iPhones and Android phones, real screen readers, real voices, real answers from OpenAI, a live deployment on Railway, Neon and Vercel, and the extension in the browser stores. Please try these before relying on them.
+
 # Automatic sync
 
 Optional account-free sync now uses the hosted Node backend with Neon Postgres. The browser queues offline edits and connects only after opt-in. Read [deployment and first sync](./DEPLOYMENT.md) before enabling it. The local and hosted integration checks run on temporary loopback servers. Two-device tests use isolated IndexedDB instances and a disposable PostgreSQL server. Real Neon, Railway, Vercel, phone and live OpenAI verification remain separate deployment steps.
@@ -29,5 +45,5 @@ Validation for the prepared split deployment: test counts as of 5 December 2026:
 - The service worker no longer serves a new `index.html` with assets that only a waiting worker has, and never caches HTML as an asset.
 - CI runs `npm run check`, both integration checks, the Vercel build and `npm audit --omit=dev --audit-level=high`, once per push to `main` or pull request, with cancel-in-progress.
 - Removed the legacy `helper/`, `supabase/`, `scripts/check-db.mjs`, `tsconfig.tsbuildinfo` and the `allowScripts` field.
-- Third-party contact points are documented: archive.org and Unpaywall (`/api/free-copy`), OpenAI (optional), and Google Fonts (not self-hosted, not available offline). Self-hosting fonts is not done because it needs the font files downloaded.
+- Third-party contact points are documented: archive.org and Unpaywall (`/api/free-copy`), and OpenAI (optional). Typefaces come with the app. The server downloads the pictures of saved articles (`/api/picture`) and the app keeps them for reading offline; one that isn't kept loads from its own site.
 - Not verified here: a real Docker image build, a live Vercel deployment (route/header behaviour is covered by script tests only), and real OpenAI calls.

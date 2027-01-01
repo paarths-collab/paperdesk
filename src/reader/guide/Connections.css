@@ -1,0 +1,29 @@
+.lg .cx-reading {
+  margin-top: 20px; border-top: 1px solid var(--rule); font: .875rem/1.45 var(--ui-font);
+  h3 { font: 620 1rem/1.4 var(--ui-font); color: var(--ink); }
+  p { color: var(--muted); }
+  .cx-link, .cx-path { border-bottom: 1px solid var(--rule); padding: 6px 0; }
+  a { text-decoration: none; }
+  a:hover, button:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .cx-target, .cx-recall, .cx-path summary { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 42px; }
+  .cx-target { color: var(--ink); padding: 6px 0; }
+  .cx-target b { font-weight: 600; }
+  .cx-target .i, .cx-recall .i { width: 16px; height: 16px; flex: none; }
+  .cx-target .i { color: var(--muted); }
+  small { display: block; margin-top: 3px; color: var(--muted); font: 400 .8rem/1.45 var(--ui-font); }
+  button { font: 550 .82rem/1.4 var(--ui-font); color: var(--accent); background: transparent; border: none; padding: 4px 0; min-height: 32px; cursor: pointer; }
+  .cx-compare { padding: 10px 12px; margin: 4px 0 8px; border-radius: 9px; background: color-mix(in oklab, var(--ink) 4%, var(--surface)); }
+  .cx-compare blockquote { padding: 0; margin: 5px 0 10px; font: .95rem/1.5 "Lora Variable", Georgia, serif; background: none; border: 0; }
+  .cx-compare p { margin-bottom: 2px; color: var(--ink); }
+  .cx-path summary { padding: 4px 0; }
+  .cx-path summary::after { content: "+"; font-size: 1rem; }
+  .cx-path[open] summary::after { content: "−"; }
+  .cx-path small { margin: 0 0 0 auto; }
+  .cx-path progress { display: block; width: 100%; height: 6px; border: 0; border-radius: 6px; overflow: hidden; accent-color: var(--accent); background: var(--chip); }
+  .cx-path progress::-webkit-progress-bar { background: var(--chip); }
+  .cx-path progress::-webkit-progress-value { background: var(--accent); }
+  .cx-compare > a, .cx-path > a { color: var(--accent); }
+  .cx-path ol { list-style: decimal; padding-inline-start: 22px; margin: 10px 0; }
+  .cx-path li { padding: 4px 0; }
+  .cx-path li a { color: var(--ink); }
+}

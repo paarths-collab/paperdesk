@@ -1,0 +1,47 @@
+import { flow, rows, select, everything } from './helpers/harness.ts';
+import { addItem, openItem, paras, para, toolbar, onWords, painted, tapWords, said, says, highlights, live, itemContent, topOf, onScreen, wheelTo } from './helpers/batch-C.ts';
+await flow('R3 highlights stay on their words through type and look changes', async (f) => {
+  const { page } = await f.reader();
+  const m = `r3${Date.now()}`;
+  const A = 'Paragraph T 2 walks past the meadow in an ordinary way.', B = 'walks past the market';
+  await addItem(page, m, `# Type ${m}\n\n${paras('T', 12)}`, 'Paragraph T 12');
+  await onWords(page, A, 'Highlight');
+  await onWords(page, B, 'Highlight');
+  const want = { yellow: [A, B].sort() };
+  await f.see('two highlights painted', want, () => painted(page));
+  const stored = async () => (await highlights(page)).map((h: any) => [h.text, h.start, h.end]);
+  await f.see('two rows stored', 2, async () => (await stored()).length);
+  const before = await stored();
+  const look = () => page.evaluate(() => {
+    const p = document.querySelector('article p')!, s = getComputedStyle(p);
+    return { family: s.fontFamily, size: s.fontSize, line: s.lineHeight, width: Math.round(p.getBoundingClientRect().width), page: getComputedStyle(document.body).backgroundColor, look: document.documentElement.dataset.look };
+  });
+  const first = await look();
+  f.note('before', first);
+  await page.getByRole('button', { name: 'Type and reading settings' }).click();
+  const card = page.getByRole('dialog', { name: 'Reading settings' });
+  await card.getByRole('button', { name: /Atkinson/ }).click();
+  for (let i = 0; i < 3; i++) await card.getByRole('button', { name: 'Larger' }).click();
+  await card.getByRole('button', { name: 'Loose' }).click();
+  await card.getByRole('button', { name: 'Narrow' }).click();
+  await card.getByRole('group', { name: 'Page colour' }).getByRole('button', { name: 'Cream' }).click();
+  await f.see('typeface, size, line spacing, width and page colour all changed', [true, true, true, true, true], async () => {
+    const now = await look();
+    return [now.family !== first.family, parseFloat(now.size) === parseFloat(first.size) + 3, parseFloat(now.line) / parseFloat(now.size) > parseFloat(first.line) / parseFloat(first.size), now.width < first.width, now.page !== first.page];
+  });
+  const changed = await look();
+  f.note('after', changed);
+  await f.see('both highlights cover exactly the same words', want, () => painted(page));
+  await card.getByRole('button', { name: 'Pocket' }).click();
+  await f.see('the Pocket look', 'pocket', async () => (await look()).look);
+  await page.reload();
+  await page.locator('article', { hasText: 'Paragraph T 12' }).waitFor();
+  await f.see('still Pocket after the reload', 'pocket', async () => (await look()).look);
+  await f.see('the new typeface and size hold', [changed.family, true], async () => { const n = await look(); return [n.family, parseFloat(n.size) >= parseFloat(first.size) + 1]; });
+  f.note('after reload in Pocket', await look());
+  await f.see('both highlights still on the same words', want, () => painted(page));
+  await f.see('rows keep text, start and end', before, stored);
+  const settings = (await rows(page, 'settings')).find((s: any) => s.size);
+  f.note('stored settings', settings);
+  await f.see('the chosen size and typeface are stored', [parseFloat(changed.size), true], async () => [settings?.size, JSON.stringify(settings?.font).includes('atkinson')]);
+});

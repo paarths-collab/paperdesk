@@ -1,0 +1,20 @@
+/* "#/books": a search field, short lists. Rows are whole buttons, so a thumb can't miss. */
+.ui .books .bk-search { margin: 12px 0 8px; }
+.ui .books h2 { margin: 24px 0 8px; font-size: 1.0625rem; }
+.ui .books ul { list-style: none; margin: 0; padding: 0; }
+.ui .books .bk-first { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 0 20px; }
+.ui .books .bk-row { all: unset; box-sizing: border-box; display: flex; flex-direction: column; gap: 2px; width: 100%; min-height: 48px; padding: 10px 0; border-bottom: 1px solid var(--rule); cursor: pointer; overflow-wrap: anywhere; }
+.ui .books .bk-row:hover b { text-decoration: underline; }
+.ui .books .bk-row:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ui .books .bk-row span { font-size: .8125rem; }
+.ui .books .bk-server { display: flex; align-items: center; gap: 8px; }
+.ui .books .bk-top { display: flex; gap: 16px; align-items: flex-start; margin-top: 8px; }
+.ui .books .bk-top h2 { margin-top: 0; overflow-wrap: anywhere; }
+.ui .books .bk-cover { width: 96px; max-height: 150px; object-fit: contain; border-radius: 6px; }
+.ui .books .bk-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 10px 0; }
+.ui .books .bk-about { white-space: pre-line; overflow-wrap: anywhere; max-width: 66ch; }
+.ui .books .bk-problem { color: var(--danger); }
+.ui .books .bk-form, .ui .books .bk-signin { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; }
+.ui .books .bk-form .field, .ui .books .bk-signin .field { width: 100%; max-width: 420px; }
+.ui .books details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.ui .books a:not(.btn) { color: var(--accent); }

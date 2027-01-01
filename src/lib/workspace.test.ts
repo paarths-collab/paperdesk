@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { apiFetch, canOpenWorkspace, clearLegacyAccess, restoreSession, signIn, signOut } from "./workspace";
+import { apiFetch, canOpenWorkspace, clearLegacyAccess, openWorkspace, restoreSession, sessionEnded, signIn, signOut } from "./workspace";
 
 const KEY = "synthetic-hosted-api-key-".padEnd(43, "x");
-beforeEach(() => { localStorage.clear(); history.replaceState(null, "", "/"); });
+beforeEach(() => { localStorage.clear(); sessionStorage.clear(); history.replaceState(null, "", "/"); });
 afterEach(() => {
   window.dispatchEvent(new StorageEvent("storage", { key: "paperdesk:logout" }));
   vi.useRealTimers();
@@ -82,5 +82,77 @@ describe("hosted sign-in", () => {
     await restoreSession();
     window.dispatchEvent(new StorageEvent("storage", { key: "paperdesk:logout" }));
     expect(canOpenWorkspace()).toBe(false);
+  });
+});
+
+describe("why the library closed", () => {
+  const DAY = 86_400_000;
+  beforeEach(() => { vi.stubGlobal("location", { origin: "https://reader.example.com", hostname: "reader.example.com", pathname: "/", search: "", hash: "" }); });
+  const answers = (days: number) => { const f = vi.fn(async (_path: string) => Response.json({ expires: Date.now() + days * DAY })); vi.stubGlobal("fetch", f); return f; };
+
+  it("is kept when the sign-in ran out or was refused, and forgotten at the next sign-in", async () => {
+    vi.useFakeTimers();
+    answers(1 / 1440);
+    await restoreSession();
+    vi.advanceTimersByTime(60_001);
+    expect(sessionEnded()).toBe("ran-out");
+    const f = answers(30);
+    await restoreSession();
+    expect(sessionEnded()).toBe("");
+    f.mockResolvedValueOnce(new Response(null, { status: 401 }));
+    await apiFetch("/api/ai", { method: "POST" });
+    expect([canOpenWorkspace(), sessionEnded()]).toEqual([false, "refused"]);
+  });
+
+  it("isn't said after signing out, here or in another tab", async () => {
+    answers(30);
+    await restoreSession();
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ expires: 0 })));
+    await signOut();
+    expect(sessionEnded()).toBe("");
+    localStorage.setItem("paperdesk:ended", "refused");
+    window.dispatchEvent(new StorageEvent("storage", { key: "paperdesk:logout" }));
+    expect(sessionEnded()).toBe("");
+  });
+
+  it("isn't said to a device that was never signed in", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(null, { status: 401 })));
+    await openWorkspace();
+    expect(sessionEnded()).toBe("");
+  });
+
+  it("asks again when a remembered sign-in runs short, so that it is renewed", async () => {
+    const f = answers(20);
+    await restoreSession();
+    f.mockImplementation(async () => Response.json({ expires: Date.now() + 30 * DAY }));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await vi.waitFor(() => expect(f).toHaveBeenCalledTimes(2));
+    await new Promise((r) => setTimeout(r));
+    document.dispatchEvent(new Event("visibilitychange"));
+    await new Promise((r) => setTimeout(r));
+    expect(f).toHaveBeenCalledTimes(2);
+  });
+
+  it("doesn't lock a tab whose end another tab has moved on", async () => {
+    vi.useFakeTimers();
+    answers(1 / 1440);
+    await restoreSession();
+    localStorage.setItem("paperdesk:open-until", String(Date.now() + 30 * DAY));
+    sessionStorage.clear();
+    vi.advanceTimersByTime(60_001);
+    expect(canOpenWorkspace()).toBe(true);
+  });
+});
+
+describe("a connection that is there but doesn't answer", () => {
+  it("opens by the server's last answer after a second", async () => {
+    vi.stubGlobal("location", { origin: "https://reader.example.com", hostname: "reader.example.com", pathname: "/", search: "", hash: "" });
+    vi.useFakeTimers();
+    localStorage.setItem("paperdesk:open-until", String(Date.now() + 30 * 86_400_000));
+    vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>(() => {})));
+    let opened = false;
+    void openWorkspace().then(() => { opened = true; });
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(opened).toBe(true);
   });
 });

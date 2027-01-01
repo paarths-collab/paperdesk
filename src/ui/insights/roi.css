@@ -1,0 +1,52 @@
+/* A comparison narrow enough for the reading guide. The same numbers sit
+   beside the item breakdown on a laptop. */
+.roi-evidence, .roi-period { font-family: var(--ui-font); font-variant-numeric: tabular-nums }
+.roi-period { display: flex; border: 1px solid var(--line); border-radius: 11px; padding: 3px; gap: 2px; background: var(--surface) }
+.roi-period button[type] {
+  background: transparent; color: var(--muted); border: 0; border-radius: 8px; min-height: 33px;
+  white-space: nowrap; cursor: pointer; font: 550 .8125rem/1.3 var(--ui-font); padding: 5px 11px; flex: 1;
+}
+.roi-period button[type]:hover { background: var(--chip); color: var(--ink) }
+.roi-period button[aria-pressed=true] { color: var(--accent); background: var(--accent-soft); box-shadow: inset 0 0 0 1px var(--accent-line) }
+.roi-evidence .roi-cost b { display: block; font-size: 1.125rem; letter-spacing: -.017em; line-height: 1.35; font-weight: 650; text-wrap: balance }
+.roi-evidence .roi-cost p { margin: 4px 0 12px; font-size: .875rem; color: var(--muted); line-height: 1.45 }
+.roi-evidence table { border-collapse: collapse; width: 100%; text-align: right; font-size: .84375rem; line-height: 1.4; color: var(--ink) }
+.roi-evidence :is(th, td) { padding: 9px 0 9px 8px; border-bottom: 1px solid var(--rule); vertical-align: middle; font-weight: 500; text-align: end }
+.roi-evidence th:first-child { text-align: start; padding-inline-start: 0 }
+.roi-evidence thead th, .roi-evidence td:nth-child(3) { color: var(--muted); font-size: .8125rem; font-weight: 400 }
+.roi-evidence td:nth-child(2) { font-weight: 650 }
+.roi-evidence .roi-note, .roi-evidence .roi-how p { font-size: .8125rem; color: var(--muted); line-height: 1.5; margin: 8px 0 0 }
+.roi-evidence .roi-how summary { cursor: pointer; color: var(--accent); font-size: .8125rem; font-weight: 600; padding: 10px 0 4px }
+.ui .roi-library { margin-top: 24px; container-type: inline-size; overflow-wrap: anywhere }
+.ui .roi-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap }
+.ui .roi-library h2 { color: var(--ink); margin: 0; font: 600 1.375rem/1.25 var(--display); letter-spacing: -.02em }
+.ui .roi-panels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr); gap: 26px; padding: 20px 0; border-block: 1px solid var(--rule); margin-top: 14px }
+.ui .roi-panels h3 { margin: 0; font: 650 .9375rem/1.3 var(--ui-font) }
+.ui .roi-follow { background: color-mix(in srgb, var(--accent-soft) 65%, var(--surface)); padding: 14px 16px; border-radius: 13px }
+.ui .roi-follow h3 { color: var(--accent); font-size: .8125rem }
+.ui .roi-follow p { font-size: .875rem; line-height: 1.45; margin: 5px 0 }
+.ui .roi-follow p:first-of-type { font-weight: 600; font-size: .9375rem }
+.ui .roi-follow a { font-weight: 600; font-size: .875rem; color: var(--accent); display: inline-block; padding-block: 5px }
+.ui .roi-follow + .roi-items { margin-top: 16px }
+.ui .roi-items label { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: .8125rem }
+.ui .roi-items select { padding: 6px 8px; color: var(--ink); background: var(--surface); border: 1px solid var(--line); border-radius: 9px; font: 500 .8125rem var(--ui-font) }
+.ui .roi-items ul { padding: 0; margin: 5px 0 0; list-style: none }
+.ui .roi-items li + li { border-top: 1px solid var(--rule) }
+.ui .roi-items li a { display: block; padding: 12px 0; color: var(--ink); font-size: .875rem; text-decoration: none }
+.ui .roi-item-title { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-weight: 600 }
+.ui .roi-items li a:hover bdi { text-decoration: underline; text-underline-offset: 3px }
+.ui .roi-item-title b { white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600 }
+.ui .roi-time { display: block; height: 4px; background: var(--rule); border-radius: 3px; margin-block: 8px }
+.ui .roi-time i { display: block; background: var(--accent); height: 100%; border-radius: inherit }
+.ui .roi-item-counts { display: flex; flex-wrap: wrap; column-gap: 12px; margin-top: 4px; font-size: .8125rem; color: var(--muted) }
+.ui .roi-measure { display: block; margin-top: 4px; font-size: .8125rem }
+@container (max-width: 650px) {
+  .ui .roi-panels { grid-template-columns: minmax(0, 1fr); gap: 15px }
+}
+@container (max-width: 500px) {
+  .ui .roi-row > .roi-period { width: 100% }
+}
+@media (pointer: coarse) {
+  .roi-period button[type], .ui .roi-items select, .roi-evidence .roi-how summary { box-sizing: border-box; min-height: 46px }
+  .ui .roi-follow a { display: inline-flex; align-items: center; min-height: 46px; box-sizing: border-box }
+}

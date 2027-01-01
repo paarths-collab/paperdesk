@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { database } from "./postgres";
 import { gunzipSync } from "node:zlib";
 import { MAX_ROW_BYTES } from "../src/lib/wire";
-import { MAX_BATCH, MAX_PAYLOAD, validItem, validNumber, type Change, type SyncRequest, type Write } from "../src/lib/syncProtocol";
+import { COLLECTIONS, MAX_BATCH, MAX_PAYLOAD, tablesIn, validItem, validNumber, type Change, type Page, type SyncRequest, type Write } from "../src/lib/syncProtocol";
 import type { Env } from "./index";
 import { requireUser } from "./auth";
 
@@ -49,10 +49,13 @@ async function exchange(connection: string, input: SyncRequest): Promise<Respons
     if (input.library !== library && !(input.action === "pull" && input.library === "" && input.after === 0)) return mismatch();
     if (input.action === "pull") {
       if (input.after > head) return mismatch();
-      if (input.after === head) return reply({ library, changes: [], more: false });
+      const answer = (changes: Change[], more: boolean) => reply({ library, changes, more, collections: [...COLLECTIONS] } satisfies Page);
+      // A device that doesn't list its tables runs an older version, which stops at a table it doesn't know.
+      const wanted = tablesIn(input.collections);
+      if (input.after === head || !wanted.length) return answer([], false);
       // Size the page before fetching large payloads across the network.
       const sizes = await sql`SELECT rev, octet_length(payload) AS bytes FROM reader_items
-        WHERE rev > ${input.after} ORDER BY rev LIMIT ${MAX_BATCH + 1}`;
+        WHERE rev > ${input.after} AND collection IN ${sql(wanted)} ORDER BY rev LIMIT ${MAX_BATCH + 1}`;
       const page: number[] = [];
       let size = 0;
       for (const row of sizes) {
@@ -60,9 +63,10 @@ async function exchange(connection: string, input: SyncRequest): Promise<Respons
         if (page.length && (size > MAX_PAYLOAD || page.length === MAX_BATCH)) break;
         page.push(Number(row.rev));
       }
+      if (!page.length) return answer([], false);
       const changes = await sql<Change[]>`SELECT rev::float8 AS rev, collection AS "table", id, v, payload, checksum
         FROM reader_items WHERE rev IN ${sql(page)} ORDER BY rev`;
-      return reply({ library, changes, more: sizes.length > page.length });
+      return answer(changes, sizes.length > page.length);
     }
     const rows = await sql`SELECT collection, id, rev, checksum FROM reader_items
       WHERE id IN ${sql(input.writes.map(w => w.id))}`;
@@ -112,7 +116,7 @@ export async function handleSync(request: Request, env: Env): Promise<Response> 
     }
     let data: SyncRequest;
     try { data = JSON.parse(raw.toString("utf8")); } catch { return fail("Invalid request.", 400); }
-    if (typeof data?.library !== "string" || (data.action === "pull" ? !validNumber(data.after)
+    if (typeof data?.library !== "string" || (data.action === "pull" ? !validNumber(data.after) || (data.collections !== undefined && !Array.isArray(data.collections))
       : data.action !== "push" || !Array.isArray(data.writes) || !data.writes.length ||
         data.writes.length > MAX_BATCH || !data.writes.every(validWrite))) return fail("Invalid sync changes.", 400);
     if (data.action === "push" && new Set(data.writes.map(w => w.table + ":" + w.id)).size !== data.writes.length)

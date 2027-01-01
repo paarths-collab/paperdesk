@@ -9,7 +9,7 @@ import { toast } from "./toast";
 import { messageFor } from "./errors";
 import { hrefFor, navigate } from "./router";
 import { prefs, KEYS } from "./prefs";
-import { focusMenu, menuKeyDown, trapTab } from "./focusTrap";
+import { backToOpener, focusMenu, menuKeyDown, trapTab } from "./focusTrap";
 
 /** "Not in a folder", as a library view (?folder=unfiled). */
 export const UNFILED = "unfiled";
@@ -28,7 +28,7 @@ export const folderHref = (id: string) => (id ? hrefFor.library({ folder: id }) 
 const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 // ── Dialogs ───────────────────────────────────────────────────────────
-function Dialog({ title, onClose, children, foot, onSubmit }: {
+export function Dialog({ title, onClose, children, foot, onSubmit }: {
   title: string; onClose: () => void; children: ReactNode; foot: ReactNode; onSubmit?: (e: FormEvent) => void;
 }) {
   const box = useRef<HTMLFormElement>(null);
@@ -37,7 +37,7 @@ function Dialog({ title, onClose, children, foot, onSubmit }: {
   useEffect(() => { // once per dialog: a parent re-render must not move focus again
 
     const before = document.activeElement as HTMLElement | null;
-    const first = box.current?.querySelector<HTMLElement>("input, [aria-pressed='true'], button");
+    const first = box.current?.querySelector<HTMLElement>("input, [aria-pressed='true'], button:not([disabled])");
     first?.focus();
     const onKey = (e: KeyboardEvent) => { if (e.key === "Escape") { e.stopPropagation(); close.current(); } else trapTab(box.current, e); };
     document.addEventListener("keydown", onKey, true);
@@ -223,12 +223,12 @@ export function FolderMenu({ folder, onAction, label }: { folder: Folder; onActi
   useEffect(() => {
     if (!open) return;
     const close = (e: Event) => { if (!ref.current?.contains(e.target as Node)) setOpen(false); };
-    const key = (e: KeyboardEvent) => { if (e.key === "Escape") setOpen(false); };
+    const key = (e: KeyboardEvent) => { if (e.key === "Escape") { backToOpener(ref.current); setOpen(false); } };
     document.addEventListener("click", close);
     document.addEventListener("keydown", key);
     return () => { document.removeEventListener("click", close); document.removeEventListener("keydown", key); };
   }, [open]);
-  const pick = (a: FolderAction) => { setOpen(false); onAction(a, folder); };
+  const pick = (a: FolderAction) => { backToOpener(ref.current); setOpen(false); onAction(a, folder); };
   return (
     <span className="more fmore" ref={ref}>
       <button className={label ? "btn" : "btn ghost sm icon"} type="button" aria-label={label ? undefined : `Folder actions for ${folder.name}`}

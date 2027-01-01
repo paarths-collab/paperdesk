@@ -46,9 +46,20 @@ test('sets the CSP, security headers and caching where Vercel applies them (the 
   assert.deepEqual(csp['connect-src'], ["'self'"]);
   assert.deepEqual(csp['frame-ancestors'], ["'none'"]);
   assert.deepEqual(csp['object-src'], ["'none'"]);
-  assert.ok(csp['style-src'].includes('https://fonts.googleapis.com') && csp['font-src'].includes('https://fonts.gstatic.com'));
+  // The typefaces come with the app: no other site is asked for styles or fonts, and none may be.
+  assert.deepEqual(csp['font-src'], ["'self'"]);
+  assert.deepEqual(csp['style-src'], ["'self'", "'unsafe-inline'"]);
+  // Only the two pages for choosing files may talk to another site, and they load no styles or fonts from one.
+  const pick = routes.filter(r => r.src?.startsWith('/pick/'));
+  assert.equal(pick.length, 2);
+  assert.doesNotMatch(JSON.stringify(routes.filter(r => !pick.includes(r))), /googleapis|gstatic|dropbox/);
+  for (const r of pick) assert.match(r.headers['Content-Security-Policy'], /default-src 'none'; style-src 'self';/);
   assert.ok(csp['worker-src'].includes('blob:') && csp['img-src'].includes('data:'));
   assert.ok(csp['media-src']?.includes('blob:'), 'saved voice recordings must be playable');
+  // The looser rule for the two workers holds for exactly those files, not for any address with such a name inside.
+  const worker = routes.find(r => r.headers?.['Content-Security-Policy']?.includes('wasm-unsafe-eval'));
+  assert.ok(new RegExp(worker.src).test('/ocr/worker.min.js') && new RegExp(worker.src).test('/assets/pdf.worker.min-a1.mjs'));
+  assert.ok(!new RegExp(worker.src).test('/x/ocr/worker.min.js') && !new RegExp(worker.src).test('/ocr/worker.min.js.map'));
   const sw = routes.find(r => r.src === '/sw.js');
   assert.equal(sw.headers['Cache-Control'], 'no-cache');
   assert.equal(sw.continue, true);

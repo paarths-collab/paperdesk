@@ -1,28 +1,39 @@
 import DOMPurify, { type Config } from "dompurify";
+import { formulaText } from "./formula";
+import { isTrackingPixel } from "./images";
+import { cleanMath, MATH_ATTR, MATH_TAGS } from "./mathml";
 import { esc } from "./text";
 import { absolutize } from "./url";
 
-// A strict profile for article HTML: text structure, links, images, tables and footnotes, nothing active.
+// A strict profile for article HTML: text structure, links, images, tables, footnotes and formulas, nothing active.
 const ALLOWED_TAGS = [
   "p", "br", "hr", "h2", "h3", "h4", "h5", "h6", "ul", "ol", "li", "dl", "dt", "dd", "blockquote", "q", "pre", "code",
   "kbd", "samp", "var", "em", "strong", "b", "i", "u", "s", "del", "ins", "mark", "small", "sub", "sup", "abbr", "cite",
   "time", "dfn", "a", "img", "figure", "figcaption", "table", "caption", "colgroup", "col", "thead", "tbody", "tfoot",
   "tr", "th", "td", "div", "section", "details", "summary",
+  // Only for words in another language than the rest, so that they can be said right; without "lang" it is unwrapped.
+  "span",
+  ...MATH_TAGS,
 ];
-const ALLOWED_ATTR = ["href", "src", "alt", "title", "id", "colspan", "rowspan", "scope", "headers", "start", "reversed", "lang", "dir", "datetime"];
+/** Pictures from a file: where one is in the original (reader/assets.ts fills it in from there) and the space it needs. */
+const PICTURE_ATTR = ["data-asset", "width", "height"];
+const ALLOWED_ATTR = ["href", "src", "alt", "title", "id", "colspan", "rowspan", "scope", "headers", "start", "value", "reversed", "type", "lang", "dir", "datetime", ...PICTURE_ATTR];
+const MATHML = "http://www.w3.org/1998/Math/MathML";
 const CONFIG: Config = {
   ALLOWED_TAGS,
-  ALLOWED_ATTR,
+  ALLOWED_ATTR: [...ALLOWED_ATTR, ...MATH_ATTR],
   ALLOW_DATA_ATTR: false,
   ALLOW_ARIA_ATTR: false,
   ALLOWED_URI_REGEXP: /^(?:https?:|mailto:|#)/i,
   // DOMPurify tests every other attribute's value against the URI rule unless it is marked URI-safe.
-  ADD_URI_SAFE_ATTR: ["colspan", "rowspan", "scope", "headers", "start", "reversed", "lang", "dir", "datetime"],
-  FORBID_TAGS: ["script", "style", "iframe", "form", "object", "embed", "svg", "math", "input", "button", "textarea", "select", "video", "audio", "source", "track", "canvas", "noscript", "template", "link", "meta", "base"],
+  ADD_URI_SAFE_ATTR: ["colspan", "rowspan", "scope", "headers", "start", "value", "reversed", "type", "lang", "dir", "datetime", ...PICTURE_ATTR, ...MATH_ATTR],
+  FORBID_TAGS: ["script", "style", "iframe", "form", "object", "embed", "svg", "input", "button", "textarea", "select", "video", "audio", "source", "track", "canvas", "noscript", "template", "link", "meta", "base"],
   KEEP_CONTENT: true,
 };
 
 const IMG_SRC = /^(?:https?:\/\/|data:image\/(?:png|jpe?g|gif|webp|avif|bmp);)/i;
+/** Drawings (SVG) only as the picture of an imported file, where scripts and outside links in them do nothing. */
+const DRAWING = /^data:image\/svg\+xml[;,]/i;
 const HREF = /^(?:https?:\/\/|mailto:|#)/i;
 const ID_PREFIX = "rd-";
 
@@ -30,8 +41,17 @@ let purifier: ReturnType<typeof DOMPurify> | null = null;
 function purify() {
   if (purifier) return purifier;
   const p = DOMPurify(window);
-  p.addHook("uponSanitizeAttribute", (_node, ev) => {
+  p.addHook("uponSanitizeAttribute", (node, ev) => {
     const v = ev.attrValue || "";
+    // What sets out a formula means nothing anywhere else.
+    if ((node as Element).namespaceURI === MATHML) { if (ev.attrName !== "id" && !MATH_ATTR.includes(ev.attrName)) ev.keepAttr = false; if (ev.attrName !== "id") return; }
+    else if (MATH_ATTR.includes(ev.attrName) && !ALLOWED_ATTR.includes(ev.attrName)) ev.keepAttr = false;
+    if (PICTURE_ATTR.includes(ev.attrName)) {
+      const own = (node as Element).tagName === "IMG" && (node as Element).hasAttribute("data-asset");
+      ev.keepAttr = own && (ev.attrName === "data-asset" || /^\d{1,5}$/.test(v));
+    }
+    // Lists that count a, b, c or i, ii, iii: the text refers to them that way.
+    if (ev.attrName === "type") ev.keepAttr = (node as Element).tagName === "OL" && /^[1aAiI]$/.test(v);
     // Footnote anchors: ids are prefixed so they can't clash with the app's own ids.
     if (ev.attrName === "id") ev.attrValue = v && !v.startsWith(ID_PREFIX) ? ID_PREFIX + v : v;
     if (ev.attrName === "href" && v.startsWith("#") && v.length > 1 && !v.startsWith("#" + ID_PREFIX)) ev.attrValue = "#" + ID_PREFIX + v.slice(1);
@@ -48,8 +68,13 @@ function purify() {
         el.setAttribute("rel", "noopener noreferrer");
       }
     } else if (tag === "IMG") {
-      const src = el.getAttribute("src") || "";
-      if (!IMG_SRC.test(src)) { el.remove(); return; }
+      const src = el.getAttribute("src") || "", asset = el.hasAttribute("data-asset");
+      if (!IMG_SRC.test(src) && !(asset && DRAWING.test(src))) {
+        if (!asset) { el.remove(); return; }
+        el.removeAttribute("src");
+      }
+      // A secure page asks for https by itself. Elsewhere the security policy would leave an empty frame.
+      else if (/^http:/i.test(src)) el.setAttribute("src", src.replace(/^http:/i, "https:"));
       el.setAttribute("loading", "lazy");
       el.setAttribute("decoding", "async");
       el.setAttribute("referrerpolicy", "no-referrer");
@@ -78,7 +103,7 @@ function isVideo(el: Element, link: string): boolean {
   try { return VIDEO_HOST.test(new URL(link).hostname); } catch { return false; }
 }
 
-/** Structural clean-up DOMPurify can't do: embeds become links, math becomes its TeX, h1 becomes h2. */
+/** Structural clean-up DOMPurify can't do: embeds become links, math becomes a line of text, h1 becomes h2. */
 function prepare(doc: Document, base: string): void {
   const body = doc.body;
   // Old-style footnote targets (<a name="f1n">): keep them as ids so "#f1n" links still land.
@@ -87,11 +112,30 @@ function prepare(doc: Document, base: string): void {
     if (name && !doc.getElementById(name) && !doc.getElementById("rd-" + name)) a.setAttribute("id", name);
   });
   body.querySelectorAll("nav, form, button, input, select, textarea, label, script, style, noscript, template, svg").forEach((n) => n.remove());
+  // Only imported files have pictures of their own; on a page from the web the same name means something else.
+  if (base) body.querySelectorAll("[data-asset]").forEach((n) => n.removeAttribute("data-asset"));
 
-  // Math: keep the formula as text (its TeX source when there is one).
+  // Pictures that are only there to tell their site who is reading. Here their sizes can still be seen.
+  body.querySelectorAll("img:not([data-asset])").forEach((img) => { if (isTrackingPixel(img)) img.remove(); });
+
+  // "value" is let through for the number of one item in a numbered list, and for nothing else.
+  body.querySelectorAll("[value]").forEach((el) => { if (el.tagName !== "LI" || !/^\d+$/.test(el.getAttribute("value")!)) el.removeAttribute("value"); });
+
+  // Math: a formula is drawn from a safe copy of its MathML. Where there is nothing to draw, it stays a line of
+  // text (its TeX source when there is one).
   body.querySelectorAll("math").forEach((m) => {
-    const tex = m.getAttribute("alttext") || m.querySelector('annotation[encoding="application/x-tex"]')?.textContent || m.getAttribute("data-latex") || "";
-    const text = (tex || m.textContent || "").replace(/^\{\\displaystyle\s*(.*)\}$/s, "$1").trim();
+    if (m.parentElement?.closest("math")) return;
+    const safe = cleanMath(m, doc);
+    if (safe) {
+      // One set on a line of its own gets a paragraph, unless it is inside one already.
+      if (safe.getAttribute("display") === "block" && !m.parentElement!.closest("p, li, td, th, dd, figcaption, h1, h2, h3, h4, h5, h6")) {
+        const p = doc.createElement("p");
+        p.append(safe);
+        m.replaceWith(p);
+      } else m.replaceWith(safe);
+      return;
+    }
+    const text = formulaText(m);
     if (!text) { m.remove(); return; }
     const code = doc.createElement("code");
     code.textContent = text;
@@ -134,7 +178,7 @@ function prepare(doc: Document, base: string): void {
 
 const BLOCKS = "p, h2, h3, h4, h5, h6, ul, ol, dl, blockquote, pre, table, figure, div, section, details, hr";
 
-const INLINE = new Set(["A", "ABBR", "B", "CITE", "CODE", "DEL", "DFN", "EM", "I", "INS", "KBD", "MARK", "Q", "S", "SAMP", "SMALL", "SPAN", "STRONG", "SUB", "SUP", "TIME", "U", "VAR", "IMG", "BR", "FONT"]);
+const INLINE = new Set(["A", "ABBR", "B", "CITE", "CODE", "DEL", "DFN", "EM", "I", "INS", "KBD", "MARK", "Q", "S", "SAMP", "SMALL", "SPAN", "STRONG", "SUB", "SUP", "TIME", "U", "VAR", "IMG", "BR", "FONT", "math"]);
 const isInline = (n: Node) => n.nodeType === 3 || (n.nodeType === 1 && INLINE.has((n as Element).tagName));
 const isBr = (n: Node | null) => !!n && n.nodeType === 1 && (n as Element).tagName === "BR";
 
@@ -230,6 +274,7 @@ function tidy(doc: Document): void {
   body.querySelectorAll("p, figure, figcaption, h2, h3, h4, h5, h6, li, blockquote, div, section").forEach((el) => {
     if (!(el.textContent || "").trim() && !el.querySelector("img, hr, br, table")) el.remove();
   });
+  body.querySelectorAll("span:not([lang])").forEach((s) => s.replaceWith(...Array.from(s.childNodes)));
   body.querySelectorAll("a:not([href])").forEach((a) => { if (!a.getAttribute("id")) a.replaceWith(...Array.from(a.childNodes)); });
 }
 

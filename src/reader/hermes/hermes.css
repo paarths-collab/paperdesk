@@ -1,0 +1,16 @@
+.hc .rx-body { overflow-wrap: anywhere; }
+.hc blockquote { margin: 8px 0 12px; padding: 10px 14px; border-inline-start: 3px solid var(--accent); background: var(--chip); border-radius: 0 8px 8px 0; max-height: 8.5em; overflow: auto; white-space: pre-wrap; line-height: 1.55; }
+.hc .hc-why { margin: 4px 0 14px; padding: 12px 14px; border-radius: 10px; background: var(--accent-soft); }
+.hc .hc-why b, .hc .hc-goal b { display: block; color: var(--accent); font-size: .8125rem; margin-bottom: 3px; }
+.hc fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+.hc .hc-label { display: block; margin-top: 10px; font-weight: 600; }
+.hc .hc-label .rx-field { display: block; margin-top: 5px; font-weight: 400; }
+.hc details { margin: 8px 0; font-size: .875rem; }
+.hc details p { white-space: pre-wrap; }
+.hc summary { cursor: pointer; padding: 8px 0; color: var(--accent); font-weight: 600; }
+.hc .hc-more, .hc .rx-foot { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.hc .hc-more .rx-btn { padding-inline: 8px; font-size: .875rem; }
+.hc .rx-foot { justify-content: space-between; }
+.hc .rx-foot .is-main { flex: 1; }
+.hc .rx-seg button { padding-inline: 6px; white-space: normal; text-align: center; }
+.hc .rx-note a { color: var(--accent); }

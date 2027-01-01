@@ -13,25 +13,32 @@ import type { NotepadApi } from "./NotepadTab";
 import type { SearchApi } from "./SearchTab";
 import type { AskRequest, Passage } from "./AskTab";
 import type { AiTask } from "../lib/ai";
+import { useIsBeside } from "./beside/open";
 import "./panel.css";
 
 const EMPTY = new Set<string>();
 /** The sticky bar's height: the line kept in place when the panel opens or closes. */
-const LINE = 72;
 
 export interface Panel {
   open: boolean;
   tab: TabId;
   placement: Placement;
-  openPanel(tab?: TabId): void;
+  /** Opens it, at a tab. It is open the next time too, unless it is only for this visit (a mood). */
+  openPanel(tab?: TabId, justNow?: boolean): void;
   close(): void;
   toggle(): void;
+  /** Opens the search tab with the cursor in it. */
+  search(): void;
+  /** Opens Ask AI with the cursor in the question. */
+  question(): void;
   /** Ask a question from elsewhere (goal card): opens Ask AI and sends it. */
   ask(prompt: string, task?: AiTask, passage?: Passage | null): void;
+  /** Adds words (Markdown) to this item's notepad, without opening it. */
+  clip(md: string): Promise<void>;
   /** Esc: closes the picker, or a panel that covers the text. True if something closed. */
   escape(): boolean;
   handlers: {
-    onAsk(s: { text: string; section?: string; anchor?: { start: number } }): void;
+    onAsk(s: { text: string; section?: string; start?: number; anchor?: { start: number } }): void;
     onToNotepad(h: Highlight): void;
     onSendToNote(h: Highlight): void;
     onChart(data: TableData, table: HTMLTableElement): void;
@@ -60,30 +67,34 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
   now.current = { open, placement, full, picker, size };
   const html = document.documentElement;
 
-  // Keep the line being read in place while the text reflows.
+  // Keep the line being read in place while the text reflows. (The engine puts it back again whenever the column
+  // changes width.)
   const keepPlace = useCallback((change: () => void) => {
-    const a = apiRef.current;
-    const spot = a && !a.isDestroyed() && window.scrollY > 40 ? a.position() : null;
+    const back = window.scrollY > 40 ? apiRef.current?.holdPlace() : undefined;
     change();
-    if (!spot || !a) return;
-    const back = () => { if (a.isDestroyed()) return; const y = a.positionY(spot); if (y != null) window.scrollTo(0, Math.max(0, y - LINE)); };
-    requestAnimationFrame(back);
-    setTimeout(back, 320);
+    if (back) requestAnimationFrame(back);
   }, [apiRef]);
 
-  const setOpen = useCallback((v: boolean) => {
+  const setOpen = useCallback((v: boolean, justNow = false) => {
     if (now.current.open === v) return;
     now.current.open = v;
     const moves = now.current.placement === "right" || now.current.placement === "left";
     if (moves) keepPlace(() => setOpenState(v)); else setOpenState(v);
     // Opening and closing with a button is saved by us, on this device only.
-    saveOpen(now.current.size, v);
+    if (!justNow) saveOpen(now.current.size, v);
     if (v && now.current.placement === "sheet") setFull(layout.sheet === "full");
   }, [keepPlace, layout.sheet]);
 
-  const openPanel = useCallback((t?: TabId) => { if (t) setTab(t); setOpen(true); }, [setOpen]);
+  const openPanel = useCallback((t?: TabId, justNow?: boolean) => { if (t) setTab(t); setOpen(true, justNow); }, [setOpen]);
   const close = useCallback(() => setOpen(false), [setOpen]);
   const toggle = useCallback(() => setOpen(!now.current.open), [setOpen]);
+  // Something opened beside the text takes a docked panel's room: the panel folds away for as long.
+  const beside = useIsBeside();
+  useEffect(() => {
+    if (!beside || !now.current.open || now.current.placement === "sheet") return;
+    setOpen(false, true);
+    return () => setOpen(true, true);
+  }, [beside]); // eslint-disable-line react-hooks/exhaustive-deps
   // A tab that's hidden in the layout still opens when asked for; the first shown tab otherwise.
   useEffect(() => { if (!tabs.includes(tab) && tab !== "ask" && tab !== "search" && tab !== "chart") setTab(tabs[0]); }, [tabs.join()]); // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -98,8 +109,25 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
     openPanel("ask");
   }, [openPanel]);
 
+  // On a phone the half-high sheet shows little more than the field: asking takes it to full height, and puts the
+  // keyboard away so that the answer can be read.
+  const asked = useCallback(() => {
+    if (now.current.placement !== "sheet") return;
+    setFull(true);
+    if (window.matchMedia?.("(pointer: coarse)")?.matches) hostRef.current?.querySelector<HTMLElement>(".rp-composer textarea")?.blur();
+  }, []);
+
+  const clip = useCallback((md: string) => notepadRef.current?.clip(md) ?? Promise.reject(new Error("The notepad isn’t ready yet.")), []);
+
+  // The cursor goes where someone would type next. (Left on the page, what they type would act on the text.)
+  const question = useCallback(() => {
+    openPanel("ask");
+    // (Not once they are in the panel already.)
+    setTimeout(() => { const h = hostRef.current; if (h && !h.contains(document.activeElement)) h.querySelector<HTMLElement>("#rp-ask-input")?.focus({ preventScroll: true }); }, 60);
+  }, [openPanel]);
+
   const handlers: Panel["handlers"] = {
-    onAsk: (s) => { setPassage({ text: s.text, section: s.section, start: s.anchor?.start }); openPanel("ask"); },
+    onAsk: (s) => { setPassage({ text: s.text, section: s.section, start: s.start ?? s.anchor?.start }); question(); },
     onToNotepad: (h) => {
       openPanel("notepad");
       const go = () => notepadRef.current ? notepadRef.current.quote(h).then(() => toast("Added to your notepad"), () => toast("Couldn’t add it to the notepad")) : setTimeout(go, 50);
@@ -112,6 +140,16 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
       openPanel("chart");
     },
   };
+
+  // Closed with the keyboard in it, it gives the keyboard back to what opened it (a button, or the ⋯ of the menu).
+  useEffect(() => {
+    if (!open) return;
+    const before = document.activeElement as HTMLElement | null;
+    return () => { setTimeout(() => {
+      const at = document.activeElement;
+      if (before?.isConnected && (!at || at === document.body || hostRef.current?.contains(at))) before.focus({ preventScroll: true });
+    }); };
+  }, [open]);
 
   const escape = () => {
     if (now.current.picker) { setPicker(null); return true; }
@@ -145,42 +183,44 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
   // "In notes" markers in the article.
   useEffect(() => { api?.setMarked(props.quoted ?? EMPTY); }, [api, props.quoted]);
 
-  // #/read/<id>?h=<highlight or word>: once the page has settled, scroll there and flash it.
+  // A link to a highlight, a saved word or a passage: once the page has settled, scroll there and flash it.
   useEffect(() => {
     const j = props.jump;
-    if (!j || !api) return;
+    // Followed once: a view built again (another look) has the same link, and the person has read on since.
+    if (!j || j.done || !api) return;
     let live = true;
     const fonts = (document as Document & { fonts?: { ready?: Promise<unknown> } }).fonts?.ready ?? Promise.resolve();
     fonts.then(() => setTimeout(() => {
       if (!live || api.isDestroyed()) return;
-      const found = api.scrollTo(j.id);
-      if (found) onJump(); else toast("Couldn’t find that place in the book any more");
-      props.onJumped?.(j.n, found);
+      j.done = true;
+      if (j.place) {
+        const at = api.findSpot(j.place);
+        onJump();
+        api.revealRange(at, at + Math.max(1, j.place.snippet.length));
+        return;
+      }
+      if (!j.id) return;
+      const there = api.get(j.id) ?? api.words.find((w) => w.id === j.id);
+      if (!there || !api.rangeOf(there)) { toast("Couldn’t find that place in the book any more"); return; }
+      onJump();
+      api.scrollTo(j.id);
+      props.onJumped?.();
     }, 80));
     return () => { live = false; };
   }, [props.jump?.n, api]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // Keys: backslash toggles the panel, "/" searches.
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      const t = e.target instanceof Element ? e.target : null;
-      if (t && t.closest("input, textarea, select, [contenteditable=true], [contenteditable=''], .ProseMirror")) return;
-      if (e.metaKey || e.ctrlKey || e.altKey) return;
-      if (e.key === "\\") { e.preventDefault(); toggle(); }
-      if (e.key === "/") { e.preventDefault(); openPanel("search"); setTimeout(() => searchRef.current?.focus(), 60); }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [toggle, openPanel]);
+  // (Keys for the panel and for search are commands: see lib/commands.ts and the views.)
+  const search = useCallback(() => { openPanel("search"); setTimeout(() => searchRef.current?.focus(), 60); }, [openPanel]);
 
-  // Phones: typing in the notepad takes the sheet to full height, kept above the keyboard.
+  // Phones: typing in the notepad or in Ask takes the sheet to full height, kept above the keyboard.
   useEffect(() => {
     if (placement !== "sheet") return;
     const vv = window.visualViewport;
     const sync = () => {
       if (!vv) return;
-      html.style.setProperty("--vv-h", `${Math.round(vv.height)}px`);
-      html.style.setProperty("--vv-top", `${Math.round(vv.offsetTop)}px`);
+      const { height, offsetTop } = vv; // both first: asking after writing makes the browser go through the whole page once more
+      html.style.setProperty("--vv-h", `${Math.round(height)}px`);
+      html.style.setProperty("--vv-top", `${Math.round(offsetTop)}px`);
     };
     sync();
     vv?.addEventListener("resize", sync);
@@ -201,7 +241,7 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
         className={`rp-host at-${placement}${open ? " is-open" : ""}${placement === "sheet" && full ? " is-full" : ""}`}
         aria-label="Side panel"
         inert={!open}
-        onFocus={(e) => { if (placement === "sheet" && (e.target as Element).closest?.(".rp-np-editor")) setFull(true); }}
+        onFocus={(e) => { if (placement === "sheet" && (e.target as Element).closest?.(".rp-np-editor, .rp-composer textarea")) setFull(true); }}
       >
         {placement === "sheet" && <SheetGrip full={full} onFull={setFull} onClose={close} />}
         {(placement === "right" || placement === "left" || placement === "below") && (
@@ -228,6 +268,7 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
           passage={passage}
           onClearPassage={() => setPassage(null)}
           askRequest={askRequest}
+          onAsked={asked}
           charts={charts}
           meta={{ title: props.doc.title, author: props.doc.author, source: props.doc.siteName || props.doc.url, goal: props.doc.goal }}
           notepadRef={notepadRef}
@@ -238,7 +279,7 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
         />
       </aside>
       {!open && (placement === "right" || placement === "left") && (
-        <button className={`rp-edge at-${placement}`} onClick={() => openPanel()} aria-label={`Open the side panel (${list.length} ${list.length === 1 ? "highlight" : "highlights"})`} title="Open the side panel (\)">
+        <button className={`rp-edge at-${placement}`} onClick={() => openPanel()} aria-label={`Open the side panel${list.length ? `, ${list.length} ${list.length === 1 ? "highlight" : "highlights"}` : ""}`} title="Open the side panel (\)">
           <Icon name="panel" />
           <span className="rp-edge-n">{list.length || ""}</span>
         </button>
@@ -247,7 +288,7 @@ export function usePanel(o: { props: ViewProps; api: KitApi | null; apiRef: RefO
     </>
   );
 
-  return { open, tab, placement, openPanel, close, toggle, ask, escape, handlers, element };
+  return { open, tab, placement, openPanel, close, toggle, search, question, ask, clip, escape, handlers, element };
 }
 
 /** Drag the top of the sheet up for full height, down for half height or to close. */

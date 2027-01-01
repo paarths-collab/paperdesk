@@ -6,7 +6,8 @@ import * as deps from "./deps";
 import { acceptCapture, bookmarkletCode, parseClipboardCapture, SHORTCUT_SCRIPT } from "./capture-logic";
 import { Capture } from "./Capture";
 import { parseHash } from "./router";
-import { byText, cleanup, click, flush, makeDoc, render } from "./test-utils";
+import { byText, cleanup, click, flush, makeDoc, render, result } from "./test-utils";
+import { captureNow } from "./capture/save";
 
 const opener = { postMessage: vi.fn() };
 const page = { type: "reader-capture", html: "<html><body><p>Hi</p></body></html>", url: "https://news.example/story", title: "Story" };
@@ -75,12 +76,18 @@ describe("Capture screen", () => {
 
     await send(page, "https://news.example", opener);
     await flush();
-    expect(deps.extractArticle).toHaveBeenCalledWith(page.html, page.url);
+    expect(deps.extractArticle).toHaveBeenCalledWith(page.html, page.url, true);
     expect(el.querySelector(".preview")).not.toBeNull();
     expect(el.querySelector(".preview .kick")?.textContent).toContain("Captured");
 
     await click(byText(el, ".side button", "Save to library"));
     expect(vi.mocked(deps.saveDoc).mock.calls[0][0]).toMatchObject({ url: "https://news.example/story", sourceKey: "url:news.example/story" });
+  });
+
+  it("stores the language of what was captured", async () => {
+    vi.mocked(deps.extractArticle).mockResolvedValue(result({ lang: "hi" }));
+    await captureNow({ part: "page", url: "https://news.example/story", title: "Story", html: "<p>Hi</p>" });
+    expect(vi.mocked(deps.saveDoc).mock.calls[0][0]).toMatchObject({ lang: "hi" });
   });
 
   it("says when a captured page is already saved", async () => {
@@ -100,6 +107,6 @@ describe("Capture screen", () => {
     const el = await render(<Capture route={parseHash("#/capture?from=clipboard")} />);
     expect(el.textContent).toContain("Your Shortcut copied the page");
     await click(byText(el, "button", "Paste captured page"));
-    expect(deps.extractArticle).toHaveBeenCalledWith(expect.stringContaining("<p>Hi</p>"), "https://news.example/story");
+    expect(deps.extractArticle).toHaveBeenCalledWith(expect.stringContaining("<p>Hi</p>"), "https://news.example/story", true);
   });
 });

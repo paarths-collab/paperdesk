@@ -1,0 +1,19 @@
+.later-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 10px 0; padding: 8px 0; border-block: 1px solid var(--rule); }
+.later-bar p { flex: 1 1 14rem; margin: 0; color: var(--muted); }
+.later-bar button { min-height: 44px; }
+.ui .pill.is-later { background: transparent; border: 1px dashed var(--rule); color: var(--muted); }
+.ui.later-page .later-quotes { margin: 0 0 12px; padding-inline-start: 1em; border-inline-start: 3px solid var(--rule); }
+.ui.later-page textarea { width: 100%; box-sizing: border-box; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--surface); color: var(--ink); font: 1rem/1.5 var(--ui-font); }
+.ui.later-page .later-acts > a { display: inline-flex; min-height: 44px; }
+.ui.later-page .later-acts p { display: flex; flex-wrap: wrap; gap: 4px; margin: 8px 0 24px; }
+.ui.later-page .btn { min-height: 44px; }
+.ui.later-page h1 { margin: 16px 0 8px; }
+.ui.later-page main > p { margin: 0 0 16px; }
+.ui.later-page main > p:first-child { margin-inline-start: -12px; }
+/* One line on a phone: the library's first item matters more than this. */
+@media (max-width: 480px) {
+  .later-bar { flex-wrap: nowrap; margin: 4px 0 8px; padding: 4px 0; }
+  .later-bar p { flex: 1 1 0; font-size: .875rem; }
+  .later-bar .btn { flex: none; }
+  .later-bar .later-more { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

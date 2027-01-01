@@ -1,0 +1,11 @@
+.ui .set-hermes { overflow-wrap: anywhere; }
+.ui .set-hermes > summary { min-height: 44px; color: var(--ink); }
+.ui .set-hermes > p, .ui .set-hermes-setup { margin: 0 0 14px; max-width: 64ch; font-size: .875rem; }
+.ui .set-hermes .btn { min-height: 44px; }
+.ui .set-hermes .btns { flex-wrap: wrap; }
+.ui .set-hermes p + .btn { margin-top: 10px; }
+.ui .set-hermes .f-control textarea { font-size: 1rem; }
+.ui .set-patterns { padding: 14px 18px; background: var(--chip); font-size: .875rem; line-height: 1.5; border-radius: 10px; margin-block: 8px; }
+.ui .set-patterns ul { padding-inline-start: 18px; }
+.ui .set-patterns p { margin-block: 5px; }
+.ui .set-patterns button { margin-block: 5px; }

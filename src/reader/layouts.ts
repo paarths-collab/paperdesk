@@ -7,9 +7,18 @@ import type { Layouts, PanelTabId, ScreenLayout, ScreenSize, Settings } from "..
 export type { Layouts, PanelTabId, ScreenLayout, ScreenSize };
 
 export const SIZES: ScreenSize[] = ["phone", "middle", "wide"];
-export const SIZE_LABEL: Record<ScreenSize, string> = { phone: "Phone (under 640px)", middle: "Middle (640–1023px, e.g. iPad upright)", wide: "Wide (1024px and up)" };
+export const SIZE_LABEL: Record<ScreenSize, string> = { phone: "Phone", middle: "Middle-sized screen", wide: "Wide screen" };
 export const SIZE_SHORT: Record<ScreenSize, string> = { phone: "phone", middle: "middle", wide: "wide" };
 
+/**
+ * The width that decides the look and the screen size. A phone on its side is still a phone: with a finger on a
+ * small screen, its shorter side counts, so turning it changes the shape of the page and nothing else. (The
+ * screen's side, not the window's: an on-screen keyboard makes the window short.)
+ */
+export function deviceWidth(width = window.innerWidth): number {
+  const short = Math.min(window.screen?.width || width, window.screen?.height || width);
+  return short < 640 && window.matchMedia?.("(pointer: coarse)").matches ? Math.min(width, short) : width;
+}
 export const sizeFor = (width: number): ScreenSize => (width < 640 ? "phone" : width < 1024 ? "middle" : "wide");
 
 export const TAB_IDS: PanelTabId[] = ["notepad", "highlights", "ask", "search"];
@@ -17,15 +26,15 @@ export const TAB_LABEL: Record<PanelTabId | "chart", string> = { notepad: "Notep
 
 /** Bar buttons that can be shown, per size. Aa, the panel button and the ⋯ menu always stay. */
 export const BAR_CHOICES: Record<ScreenSize, string[]> = {
-  phone: ["listen", "ask", "notes", "aa", "search"],
+  phone: ["listen", "ways", "ask", "notes", "aa", "search"],
   middle: ["listen", "progress", "ask", "search"],
   wide: ["listen", "progress", "ask", "search"],
 };
-export const BAR_LABEL: Record<string, string> = { listen: "Listen", ask: "Ask AI", notes: "Notes", aa: "Reading settings (Aa)", search: "Search", progress: "Progress" };
-export const PHONE_BAR_MAX = 4;
+export const BAR_LABEL: Record<string, string> = { listen: "Listen", ways: "Ways to read", ask: "Ask AI", notes: "Notes", aa: "Reading settings (Aa)", search: "Search", progress: "Progress" };
+export const PHONE_BAR_MAX = 5;
 
 export const PANEL_CHOICES: Record<ScreenSize, ScreenLayout["panel"][]> = { phone: ["sheet"], middle: ["below", "over"], wide: ["right", "left", "over"] };
-export const PANEL_LABEL: Record<ScreenLayout["panel"], string> = { sheet: "Sheet", below: "Below", over: "Overlay", right: "Right", left: "Left" };
+export const PANEL_LABEL: Record<ScreenLayout["panel"], string> = { sheet: "Sheet", below: "Below", over: "Over the text", right: "Right", left: "Left" };
 
 export type PresetId = Exclude<ScreenLayout["preset"], "custom">;
 export const PRESETS: Record<ScreenSize, PresetId[]> = { phone: ["default", "focus"], middle: ["default", "focus", "research", "notes"], wide: ["default", "focus", "research", "notes"] };
@@ -33,7 +42,7 @@ export const PRESET_LABEL: Record<ScreenLayout["preset"], string> = { default: "
 
 const TABS = (...t: PanelTabId[]) => t;
 const BASE: Record<ScreenSize, ScreenLayout> = {
-  phone: { preset: "default", look: "auto", panel: "sheet", side: 0.3, below: 0.4, sheet: "half", onOpen: "closed", textWidth: "", tabs: TABS("notepad", "highlights", "ask", "search"), bar: ["listen", "ask", "notes", "aa"], hideBars: true, contents: false, minimap: false },
+  phone: { preset: "default", look: "auto", panel: "sheet", side: 0.3, below: 0.4, sheet: "half", onOpen: "closed", textWidth: "", tabs: TABS("notepad", "highlights", "ask", "search"), bar: ["listen", "ways", "ask", "notes", "aa"], hideBars: true, contents: false, minimap: false },
   middle: { preset: "default", look: "auto", panel: "below", side: 0.3, below: 0.4, sheet: "half", onOpen: "closed", textWidth: "", tabs: TABS("notepad", "highlights", "ask", "search"), bar: ["listen", "progress"], hideBars: false, contents: false, minimap: false },
   wide: { preset: "default", look: "auto", panel: "right", side: 0.3, below: 0.4, sheet: "half", onOpen: "last", textWidth: "", tabs: TABS("notepad", "highlights", "ask", "search"), bar: ["listen", "progress"], hideBars: false, contents: false, minimap: true },
 };
@@ -56,6 +65,12 @@ export const layoutsOf = (s: Partial<Settings> | null | undefined): Layouts => (
 /** A change made by hand: the preset becomes "custom" unless the change is the preset itself. */
 export function editLayout(layout: ScreenLayout, patch: Partial<ScreenLayout>): ScreenLayout {
   return { ...layout, ...patch, preset: patch.preset ?? "custom" };
+}
+
+/** A look or width chosen outside the reader (Settings, setup) holds from then on: a screen size's own gives way. */
+export function withoutOwn(layouts: Layouts, key: "look" | "textWidth"): Layouts {
+  const none = key === "look" ? "auto" : "";
+  return Object.fromEntries(SIZES.map((size) => [size, { ...layouts[size], [key]: none }])) as unknown as Layouts;
 }
 
 /** Move one item up (-1) or down (+1) in a list. */

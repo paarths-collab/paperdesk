@@ -1,0 +1,20 @@
+/* "#/following": quiet rows, one line of where from, then the title and a short summary. */
+.ui .following .fw-add { margin: 16px 0; }
+.ui .following .fw-status:empty { margin: 0; }
+.ui .following h2 { margin: 24px 0 4px; font-size: .875rem; font-weight: 600; color: var(--muted); }
+.ui .fw-list, .ui .fw-choice, .ui .fw-sources ul { list-style: none; margin: 0; padding: 0; }
+.ui .fw-item { padding: 16px 0; border-bottom: 1px solid var(--rule); }
+.ui .fw-from { margin: 0 0 4px; font-size: .8125rem; color: var(--muted); }
+.ui .fw-item h3 { margin: 0 0 4px; font: 600 1.1875rem/1.3 var(--display); overflow-wrap: anywhere; }
+.ui .fw-summary { margin: 0 0 10px; color: var(--muted); display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.ui .fl-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ui .fw-tools { display: flex; gap: 8px; margin: 8px 0; }
+.ui .fw-choice { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; margin-bottom: 12px; }
+.ui .following .fw-choice .btn { white-space: normal; height: auto; min-height: 38px; text-align: start; }
+.ui .fw-problem { color: var(--danger); }
+.ui .fw-problem a { color: var(--accent); }
+.ui .fw-sources { margin-top: 32px; }
+.ui .fw-source { padding: 10px 0; border-bottom: 1px solid var(--rule); overflow-wrap: anywhere; }
+.ui .fw-source p { margin: 4px 0; }
+.ui .fw-source .field { margin: 8px 0; max-width: 420px; }
+.ui .fw-source summary, .ui .following details > summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }

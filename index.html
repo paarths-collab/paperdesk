@@ -2,12 +2,26 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
+  <!-- Before the script below: without it a phone says it is 980 pixels wide, and would start in the desktop look. -->
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <!-- First paint: a plain (blocking) script so the saved look is on <html> before any CSS loads. Kept as a file,
        not inline, so the Content-Security-Policy can say script-src 'self'. -->
   <script src="/boot.js"></script>
-  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#ffffff">
   <meta name="color-scheme" content="light dark">
+  <!-- The page's colours until its stylesheet is here (the built page ends with it): --bg and --ink of src/palette.css
+       for what boot.js put on <html>. :where() weighs nothing, so every rule of the app wins over these. -->
+  <style>
+    :where(html[data-mode=light], html[data-theme=paper]) { background: #f7f7f5; color: #1a1b19 }
+    :where(html[data-theme=white]) { background: #ffffff; color: #1a1b19 }
+    :where(html[data-theme=cream]) { background: #faf4e4; color: #2a2417 }
+    :where(html[data-mode=dark], html[data-theme=night]) { background: #131514; color: #ebebe6 }
+    :where(html[data-theme=black]) { background: #0e0f0e; color: #e6e7e2 }
+    :where(html[data-theme=dusk]) { background: #1b1d2b; color: #e8e8f3 }
+    :where(html[data-theme=gray]) { background: #3b3e47; color: #f1f3f7 }
+    :where(html[data-mode=eyesafe], html[data-theme=amber]) { background: #f4e8d0; color: #33280f }
+    :where(html[data-theme=ember]) { background: #1a120a; color: #e9c997 }
+  </style>
   <meta name="description" content="Paperdesk is a personal workspace for reading, highlighting articles and books, and writing notes.">
   <title>Paperdesk</title>
   <link rel="manifest" href="/manifest.webmanifest">
@@ -18,12 +32,23 @@
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Paperdesk">
   <meta name="apple-mobile-web-app-status-bar-style" content="default">
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..700&family=Literata:ital,opsz,wght@0,7..72,300..700;1,7..72,300..700&family=Source+Serif+4:ital,opsz,wght@0,8..60,300..700;1,8..60,300..700&family=IBM+Plex+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap">
 </head>
 <body>
-  <div id="root"></div>
+  <!-- What a white page says when the app doesn't start: a part didn't arrive, or the line is very slow. The app
+       replaces all of it when it starts, and until four seconds have passed nobody sees it. No script is needed to
+       show it. The button asks for the page again (public/boot.js); without even that script it is a plain form. -->
+  <div id="root">
+    <style>
+      .starting { visibility: hidden; animation: starting 0s 4s forwards; margin: 30vh auto 0; padding: 0 24px; max-width: 22em; text-align: center; font: 17px/1.5 system-ui, sans-serif; }
+      .starting p { margin: 0 0 12px; }
+      .starting button { font: inherit; color: inherit; background: none; border: 1px solid; border-radius: 10px; min-height: 44px; padding: 0 20px; }
+      @keyframes starting { to { visibility: visible; } }
+    </style>
+    <form class="starting" action="">
+      <p>Paperdesk is taking a long time to open.</p>
+      <button>Try again</button>
+    </form>
+  </div>
   <noscript>Paperdesk needs JavaScript turned on.</noscript>
   <script type="module" src="/src/main.tsx"></script>
 </body>

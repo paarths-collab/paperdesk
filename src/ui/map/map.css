@@ -1,0 +1,45 @@
+/* The map of ideas (MapScreen.tsx and Picture.tsx). */
+.ui .map .lead { margin: 0 0 18px; color: var(--muted); }
+.ui .map h2 { margin: 24px 0 8px; font: 600 1rem/1.3 var(--ui-font); }
+.ui .map-themes { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr)); gap: 10px; }
+.ui .map-themes a { display: block; height: 100%; box-sizing: border-box; padding: 14px 16px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); color: var(--ink); text-decoration: none; }
+.ui .map-themes b { display: block; font: 600 1.375rem/1.25 var(--display); overflow-wrap: anywhere; }
+.ui .map-themes span { color: var(--muted); font-size: .8125rem; }
+.ui .map-crumbs { display: flex; flex-wrap: wrap; align-items: center; gap: 0 6px; margin: 0 0 6px; padding: 0; list-style: none; font-size: .8125rem; color: var(--muted); }
+.ui .map-crumbs li + li::before { content: "›"; margin-inline-end: 6px; }
+.ui .map-crumbs a { display: inline-flex; align-items: center; min-height: 44px; min-width: 24px; color: inherit; }
+.ui .map h1 { overflow-wrap: anywhere; }
+.ui .map-acts { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0; }
+.ui .map-acts .seg { margin-inline-start: auto; }
+.ui .map-what { max-width: 62ch; margin: 10px 0; }
+.ui .map-list { list-style: none; margin: 0; padding: 0; max-width: 70ch; }
+.ui .map-list li { padding: 6px 0; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+.ui .map-list a { display: block; min-height: 44px; color: var(--ink); text-decoration: none; }
+.ui .map-list a b { display: block; }
+.ui .map-list span, .ui .map-list q { color: var(--muted); }
+.ui .map-list q { display: block; }
+.ui .map details { margin-top: 20px; }
+.ui .map summary { cursor: pointer; min-height: 44px; display: flex; align-items: center; }
+.ui .map details .row { margin: 8px 0; align-items: flex-end; }
+.ui .map details .field { flex: 1; max-width: 340px; }
+.ui .map details .btn { min-height: 44px; }
+
+.ui .map-view { position: relative; height: min(66vh, 600px); min-height: 320px; overflow: hidden; touch-action: none; cursor: grab; border: 1px solid var(--rule); border-radius: 14px; background: var(--bg); user-select: none; }
+.ui .map-view:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ui .map-plane { position: absolute; left: 50%; top: 50%; width: 0; height: 0; font-size: 0.875rem; }
+.ui .map-lines { position: absolute; overflow: visible; stroke: var(--line); stroke-width: 1.5; }
+/* One size for every box, so that the places worked out for them hold them apart (layout.ts: 168 × 68). */
+.ui .map-node { position: absolute; transform: translate(-50%, -50%); width: 12em; height: 4.857em; margin: 0; box-sizing: border-box; display: flex; flex-direction: column; justify-content: center; padding: 0 .7em; overflow: hidden; border: 1px solid var(--line); border-radius: .5em; background: var(--surface); color: var(--ink); text-decoration: none; line-height: 1.25; }
+.ui .map-node b { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; font-weight: 600; overflow-wrap: anywhere; }
+.ui .map-node .i { width: 1em; height: 1em; margin-inline-end: .35em; vertical-align: -.12em; color: var(--muted); }
+.ui .map-node span { color: var(--muted); font-size: .86em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ui .map-node span svg { display: inline-block; width: 1em; height: 1em; margin-right: .35em; vertical-align: -.125em; }
+.ui .map-node.is-middle { border: 2px solid var(--accent); text-align: center; font-size: 1em; }
+.ui .map-node.is-idea { border-radius: 2.5em; padding: 0 1.1em; background: var(--accent-soft); border-color: var(--accent-line); }
+.ui .map-node.is-highlight { border-inline-start: .4em solid var(--accent); }
+.ui .map-node.is-note { border-style: dashed; }
+.ui a.map-node:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.ui .map-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
+.ui .map-tools .btn { min-width: 44px; min-height: 44px; }
+/* The question under the name stands on a line of its own, with its two answers below. */
+.ui .map-twin p { flex-basis: 100%; margin: 0; }

@@ -1,0 +1,38 @@
+import { flow, rows, select, everything } from './helpers/harness.ts';
+import { addItem, openItem, paras, para, toolbar, onWords, painted, tapWords, said, says, highlights, live, itemContent, topOf, onScreen, wheelTo } from './helpers/batch-C.ts';
+const BASE = process.env.CT_BASE_URL!;
+await flow('R1 the place is kept, also without a connection', async (f) => {
+  const { context, page } = await f.reader();
+  const m = `r1${Date.now()}`, title = `Place ${m}`;
+  const id = await addItem(page, m, `# ${title}\n\n${paras('R', 40)}`, 'Paragraph R 40');
+  await f.see('the service worker has taken control', true, () => page.evaluate(() => !!navigator.serviceWorker.controller), 30_000);
+  const position = async () => (await rows(page, 'positions')).find((p: any) => p.docId === id);
+  const inPara = async (p: any, pg: any, words: string) => pg.evaluate(([o, snippet, words]: any) => {
+    const root = document.querySelector('article')!, text = root.textContent!;
+    const at = text.indexOf(words);
+    return [o >= at - 2 && o < text.indexOf('Paragraph R ', at + 5), text.slice(o, o + snippet.length) === snippet];
+  }, [p?.offset ?? -1, p?.snippet ?? '', words]);
+  await wheelTo(page, 'Paragraph R 18 ');
+  await f.see('the place in paragraph 18 is saved', [true, true], async () => inPara(await position(), page, 'Paragraph R 18 '));
+  await page.close();
+  const again = await f.tab(context);
+  await again.goto(`${BASE}/#/inbox`);
+  await again.getByRole('link', { name: new RegExp(title) }).first().click();
+  await again.waitForURL(/#\/(read|item)\//);
+  f.note('address after tapping the item in Library', again.url().replace(BASE, ''));
+  if (/#\/item\//.test(again.url())) await again.getByRole('link', { name: /^(Read|Continue|Resume)/ }).first().click();
+  await f.see("the reader says 'Picked up where you left off'", true, says(again, 'Picked up where you left off'));
+  await f.see('paragraph 18 is on screen', true, onScreen(again, 'Paragraph R 18 '));
+  await context.setOffline(true);
+  await again.waitForTimeout(1500);
+  await wheelTo(again, 'Paragraph R 31 ');
+  const pos2 = async () => (await rows(again, 'positions')).find((p: any) => p.docId === id);
+  await f.see('the later place is saved while offline', [true, true], async () => inPara(await pos2(), again, 'Paragraph R 31 '));
+  await again.reload();
+  await f.see('the item opens without a connection', true, () => again.locator('article', { hasText: 'Paragraph R 31 ' }).isVisible());
+  await f.see('the browser is offline', false, () => again.evaluate(() => navigator.onLine));
+  await f.see('it opens at the later paragraph', true, onScreen(again, 'Paragraph R 31 '));
+  await again.waitForTimeout(1500);
+  await f.see('the positions row holds the later offset and its words after the offline reload', [true, true], async () => inPara(await pos2(), again, 'Paragraph R 31 '));
+  f.note('position row', await pos2());
+});

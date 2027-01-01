@@ -7,9 +7,9 @@ import { isIP } from 'node:net';
 export const CONTENT_SECURITY_POLICY = [
   "default-src 'self'",
   "script-src 'self'",
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https:",
+  "style-src 'self' 'unsafe-inline'",
+  "font-src 'self'", // the typefaces come with the app (src/fonts.css)
+  "img-src 'self' data: blob: https:", // pictures in articles, at their own addresses
   "connect-src 'self'",
   "worker-src 'self' blob:",
   "media-src 'self' blob:", // saved voice recordings play from blob: URLs
@@ -18,6 +18,18 @@ export const CONTENT_SECURITY_POLICY = [
   "frame-ancestors 'none'",
   "form-action 'self'",
 ].join('; ');
+
+/** The two pages for choosing files (public/pick) have rules of their own, so that the app's page never allows another
+ *  site's script. Dropbox's chooser must know which site asks, so that page sends its address (and no path). */
+const PICK = "default-src 'none'; style-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'";
+export const PICK_HEADERS = {
+  '/pick/dropbox.html': { 'Content-Security-Policy': `${PICK}; script-src 'self' https://www.dropbox.com/static/api/2/dropins.js; connect-src 'self' https://dl.dropboxusercontent.com`, 'Referrer-Policy': 'strict-origin-when-cross-origin' },
+  '/pick/google.html': { 'Content-Security-Policy': `${PICK}; script-src 'self'; connect-src 'self' https://www.googleapis.com` },
+};
+/** For the two workers that start WebAssembly (reading pictures of pages, and pdf.js's decoders). A worker goes by the
+ *  policy it is sent with, so the pages themselves stay as strict as they are. */
+export const WORKER_SECURITY_POLICY = CONTENT_SECURITY_POLICY.replace("script-src 'self'", "script-src 'self' 'wasm-unsafe-eval'");
+export const WASM_WORKERS = /^\/(ocr\/worker\.min\.js|assets\/pdf\.worker\.min-[\w-]+\.mjs)$/;
 
 export function frontendConfig(origin) {
   let url;
@@ -32,9 +44,11 @@ export function frontendConfig(origin) {
   // Headers live here, not in vercel.json: Vercel uses this file as the whole routing config for the prebuilt output.
   return { version: 3, routes: [
     { src: '/(.*)', headers: security, continue: true },
+    ...Object.entries(PICK_HEADERS).map(([path, headers]) => ({ src: path.replace('.', '\\.'), headers, continue: true })),
     { src: '/api', dest: `${url.origin}/api`, headers: { 'Cache-Control': 'no-store' } },
     { src: '/api/(.*)', dest: `${url.origin}/api/$1`, headers: { 'Cache-Control': 'no-store', 'x-vercel-enable-rewrite-caching': '0' } },
     { src: '/sw.js', headers: { 'Cache-Control': 'no-cache' }, continue: true },
+    { src: WASM_WORKERS.source, headers: { 'Content-Security-Policy': WORKER_SECURITY_POLICY }, continue: true },
     { handle: 'filesystem' },
     // Single-page-app fallback for page routes only: a missing /assets/ file is a real 404, never index.html.
     { src: '^/(?!assets/).*$', dest: '/index.html' },

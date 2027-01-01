@@ -1,0 +1,34 @@
+import { flow, rows } from './helpers/harness.ts';
+import { go, liveNotes, newNoteWith, rowTitles } from './helpers/batch-D.ts';
+await flow('N4 pins, tags and searches notes', async (f) => {
+  const { page } = await f.reader();
+  await newNoteWith(f, page, ['Alpha note', 'aaa kelp']);
+  await newNoteWith(f, page, ['Bravo note', 'bbb coral']);
+  await newNoteWith(f, page, ['Charlie note', 'ccc lantern']);
+  const row = (t: string) => page.locator('a.note-row', { hasText: t });
+  await row('Alpha note').click();
+  await page.getByRole('button', { name: 'Pin this note' }).click();
+  await f.see('Alpha moves to the top', ['Alpha note', 'Charlie note', 'Bravo note'], () => rowTitles(page));
+  await f.see('and is marked Pinned', true, async () => (await row('Alpha note').innerText()).includes('Pinned ·'));
+  await row('Bravo note').click();
+  await page.getByRole('button', { name: 'Add tags' }).click();
+  const tags = page.getByRole('combobox', { name: 'New tags, separated by commas' });
+  await tags.fill('garden, harbour'); await tags.press('Enter');
+  await f.see('both tags show on the note', ['garden', 'harbour'], () => page.locator('div.note-tags[aria-label=Tags] > span.note-tag').allInnerTexts().then((a: string[]) => a.map((s) => s.trim()).sort()));
+  const chips = page.getByRole('group', { name: 'Filter by tag' });
+  await f.see('both tags are chips', [1, 1], async () => [await chips.getByRole('button', { name: /^garden/ }).count(), await chips.getByRole('button', { name: /^harbour/ }).count()]);
+  const search = page.getByRole('searchbox', { name: 'Search your notes' });
+  await search.fill('lantern');
+  await f.see('only Charlie is listed', ['Charlie note'], () => rowTitles(page));
+  await search.fill('zzzqqq');
+  await f.see('Nothing matches is shown', true, () => page.getByText('Nothing matches “zzzqqq”').isVisible());
+  await page.getByRole('button', { name: 'Clear the search' }).click();
+  await f.see('all three again', 3, async () => (await rowTitles(page)).length);
+  await chips.getByRole('button', { name: /^harbour/ }).click();
+  await f.see('only Bravo while the chip is on', ['Bravo note'], () => rowTitles(page));
+  await page.reload();
+  await f.see('after reload Alpha is still pinned on top', 'Alpha note', async () => (await rowTitles(page))[0]);
+  await f.see('Alpha still marked Pinned and Bravo still tagged', [true, true], async () => [(await row('Alpha note').innerText()).includes('Pinned ·'), /garden[\s\S]*harbour/.test(await row('Bravo note').innerText())]);
+  await f.see('stored: Alpha pinned, Bravo tags, Charlie unchanged', [['Alpha note', true, [], 'aaa kelp'], ['Bravo note', false, ['garden', 'harbour'], 'bbb coral'], ['Charlie note', false, [], 'ccc lantern']],
+    async () => (await liveNotes(page)).sort((a: any, b: any) => a.title.localeCompare(b.title)).map((n: any) => [n.title, n.pinned, n.tags, n.text.split('\n').pop()]));
+});

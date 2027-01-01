@@ -1,0 +1,27 @@
+import { flow, rows, select, underlined, tapSaved, everything } from './helpers/harness.ts';
+import { addSample, openReader, meaning, savedWords, setPressed, savedPressed, MEANING, SENTENCE } from './helpers/app.ts';
+const BASE = process.env.CT_BASE_URL!.replace(/\/$/, '');
+const AI = process.env.CT_AI_URL!;
+await flow('M14 a failed or empty answer saves nothing', async (f) => {
+  const { page } = await f.reader();
+  await addSample(page, `m14${Date.now()}`);
+  f.allow((p) => p.startsWith('POST /api/ai 502') || p.startsWith('console error: Failed to load resource: the server responded with a status of 502'), 'the test makes the AI service fail');
+  await fetch(`${AI}/__fail?status=500`, { method: 'POST' });
+  const card = await meaning(page, 'laconic');
+  const again = card.getByRole('button', { name: 'Try again' });
+  const failedState = async () => [await again.isVisible(), await card.getByRole('button', { name: 'Look up' }).isVisible(), await card.getByText('Saved to My Words').count()];
+  await f.see('an error with Try again and Look up, nothing saved on screen', [true, true, 0], failedState);
+  f.note('first error card', await card.innerText());
+  await f.see('no saved word after the refusal', 0, async () => (await savedWords(page)).length);
+  const first = (await f.aiRequests()).length;
+  await fetch(`${AI}/__fail?status=0`, { method: 'POST' });
+  await fetch(`${AI}/__answers`, { method: 'POST', body: JSON.stringify(['']) });
+  await again.click();
+  await f.see('the empty answer was asked for', true, async () => (await f.aiRequests()).length > first);
+  await f.see('an error with Try again again, nothing saved on screen', [true, true, 0], failedState);
+  f.note('second error card', await card.innerText());
+  await f.see('no saved word after the empty answer', 0, async () => (await savedWords(page)).length);
+  await again.click();
+  await f.see('the meaning and Saved to My Words', [true, true], async () => [await card.getByText(MEANING).isVisible(), await card.getByRole('link', { name: 'Saved to My Words' }).isVisible()]);
+  await f.see('exactly one saved word with the full meaning', [MEANING], async () => (await savedWords(page)).map((w: any) => w.lookup.meaning));
+});

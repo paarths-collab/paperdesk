@@ -1,0 +1,4 @@
+/* Pictures from an imported file (assets.ts): a soft tint while one is being read, and a quiet note where one isn't on this device. */
+.rd .article-body img[data-asset][src^="data:image/svg+xml,"]{background:var(--chip,color-mix(in srgb,currentColor 7%,transparent))}
+.rd .article-body [data-away]>img:not([src]){display:none}
+.rd .article-body [data-away]::before{content:attr(data-away);display:block;box-sizing:border-box;margin:0 auto;padding:1em 1.2em;border:1px dashed var(--rule);border-radius:10px;color:var(--muted);font:.8em/1.5 var(--ui-font,"Inter",system-ui,sans-serif);text-align:center;text-indent:0;white-space:pre-line}

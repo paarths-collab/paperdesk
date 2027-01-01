@@ -26,11 +26,13 @@ try {
   }
   assert.ok(ready, 'local server starts without a database or device key');
   const page = await fetch(base); assert.equal(page.status, 200);
-  assert.match(await page.text(), /<div id="root">/);
+  const html = await page.text(); assert.match(html, /<div id="root">/);
+  assert.doesNotMatch(html, /(src|href)="(https?:)?\/\//, 'the page loads nothing from other sites');
   assert.equal(page.headers.get('x-frame-options'), 'DENY');
   const csp = page.headers.get('content-security-policy') || '';
-  for (const directive of ["default-src 'self'", "script-src 'self'", "connect-src 'self'", "object-src 'none'", "frame-ancestors 'none'", "form-action 'self'", "media-src 'self' blob:"]) assert.ok(csp.includes(directive), `CSP has ${directive}`);
+  for (const directive of ["default-src 'self'", "script-src 'self'", "connect-src 'self'", "object-src 'none'", "frame-ancestors 'none'", "form-action 'self'", "font-src 'self'", "media-src 'self' blob:"]) assert.ok(csp.includes(directive), `CSP has ${directive}`);
   assert.doesNotMatch(csp.match(/script-src [^;]*/)[0], /unsafe-inline|unsafe-eval/);
+  assert.doesNotMatch(csp.match(/style-src [^;]*/)[0], /https?:/, 'typefaces come from the app itself');
   for (const path of ['/.env.local', '/.server/index.js', '/.reader-data/usage.json', '/.reader-data/private-setup-link.txt', '/.reader-data/hosted-access.env']) assert.equal((await fetch(base + path)).status, 404);
   const library = await fetch(base + '/api/library?status=1');
   assert.equal(library.status, 410); assert.equal((await library.json()).localOnly, true);
@@ -45,6 +47,11 @@ try {
     const sync = await fetch(base + '/api/sync', { method: 'POST', headers: { ...headers, 'content-type': 'application/json' }, body: '{}' });
     assert.equal(sync.status, 403);
   }
+  // Pictures for reading offline: for the app itself only, and never from this computer or its network.
+  const picture = (address, headers = { 'x-paperdesk': '1' }, method = 'GET') => fetch(`${base}/api/picture?url=${encodeURIComponent(address)}`, { method, headers }).then(r => r.status);
+  assert.equal(await picture('https://example.com/a.png', {}), 403);
+  assert.equal(await picture('https://example.com/a.png', undefined, 'POST'), 405);
+  for (const address of ['', 'file:///etc/passwd', `http://127.0.0.1:${port}/icons/icon-192.png`, 'http://localhost/a.png', 'http://[::1]/a.png', 'http://169.254.169.254/latest/meta-data', 'http://10.0.0.1/a.png']) assert.equal(await picture(address), 400, `“${address}” is refused`);
   // Raw requests: fetch() would normalise the path and refuse to send a custom Host header.
   const raw = (path, host) => new Promise((resolve, reject) => {
     const req = request({ host: '127.0.0.1', port, path, headers: host ? { host } : {} }, res => {
@@ -64,7 +71,7 @@ try {
     assert.doesNotMatch(traversal.body, /"name"\s*:|OPENAI_API_KEY|root:/);
   }
   assert.match(output, /Automatic sync is optional/);
-  console.log('Built local server passed: notes app, no database/pairing, local API, origin protection, Host and traversal rejection, CSP, private files, and missing-key feedback.');
+  console.log('Built local server passed: notes app, no database/pairing, local API, origin protection, picture addresses, Host and traversal rejection, CSP, private files, and missing-key feedback.');
 } finally {
   if (child.exitCode === null) child.kill('SIGTERM');
   await exited;

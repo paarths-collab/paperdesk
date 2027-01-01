@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light dark">
+  <title>Save to Paperdesk</title>
+  <link rel="stylesheet" href="popup.css">
+  <script type="module" src="popup.js"></script>
+</head>
+<body>
+  <main>
+    <section id="ready" hidden>
+      <div class="page">
+        <h1 id="page-title"></h1>
+        <p id="page-site" class="quiet"></p>
+      </div>
+      <button type="button" class="main" data-first data-then="later" aria-describedby="later-means">Save to Paperdesk</button>
+      <p id="later-means" class="quiet under">Keeps it for later. You stay on this page.</p>
+      <div id="selection" hidden>
+        <button type="button" data-then="later" data-part="selection" aria-describedby="selected-words">Save only the selection</button>
+        <p id="selected-words" class="quiet under one-line"></p>
+      </div>
+      <h2 id="and">Save and…</h2>
+      <div class="ways" role="group" aria-labelledby="and">
+        <button type="button" data-then="read"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V3H6.5A2.5 2.5 0 0 0 4 5.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/></svg>Read now</button>
+        <button type="button" data-then="listen"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 14v-2a8 8 0 0 1 16 0v2"/><rect x="3" y="14" width="4" height="7" rx="1.5"/><rect x="17" y="14" width="4" height="7" rx="1.5"/></svg>Listen</button>
+        <button type="button" data-then="sentence"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16"/><path d="M4 6h16M4 18h10" opacity=".35"/></svg>One sentence at a time</button>
+      </div>
+      <button type="button" class="link" data-then="">Look at it first</button>
+      <p class="foot quiet"><span id="saves-to"></span> <button type="button" class="link" id="change">Change</button></p>
+    </section>
+
+    <section id="connect" hidden>
+      <div id="this-one" hidden>
+        <h1>Is this your Paperdesk?</h1>
+        <p id="this-address" class="quiet"></p>
+        <button type="button" class="main" id="use-this" aria-describedby="this-address">Use this Paperdesk</button>
+        <p class="problem" role="alert"></p>
+        <p class="quiet">Your browser will ask once if that is all right. Press Allow.</p>
+        <button type="button" class="link" id="another">Type another address</button>
+      </div>
+      <div id="other-one" hidden>
+        <h1>This is another Paperdesk</h1>
+        <p id="two-of-them"></p>
+        <button type="button" class="main" id="keep" aria-describedby="two-of-them"></button>
+        <button type="button" id="switch"></button>
+        <p class="problem" role="alert"></p>
+      </div>
+      <form id="address-form" novalidate>
+        <h1>Where is your Paperdesk?</h1>
+        <p>Open your Paperdesk in a tab and press this button there. Or type its address.</p>
+        <label for="address">Address</label>
+        <input id="address" type="text" inputmode="url" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="https://" aria-describedby="address-problem">
+        <p id="address-problem" class="problem" role="alert"></p>
+        <button type="submit" class="main" id="connect-button">Connect</button>
+        <p class="quiet">Your browser will ask once if that is all right. Press Allow. The pages you save go to this address and nowhere else.</p>
+      </form>
+      <button type="button" class="link" id="back" hidden>Back</button>
+    </section>
+
+    <section id="busy" hidden>
+      <h1 id="busy-says" role="status"></h1>
+      <p id="busy-title" class="quiet"></p>
+      <div class="bar" aria-hidden="true"></div>
+    </section>
+
+    <section id="outcome" hidden>
+      <h1 id="outcome-head" tabindex="-1"><svg id="tick" viewBox="0 0 24 24" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg><span id="outcome-says"></span></h1>
+      <p id="outcome-text"></p>
+      <p id="outcome-note" class="note"></p>
+      <button type="button" class="main" id="outcome-button" data-first aria-describedby="outcome-says outcome-text outcome-note"></button>
+    </section>
+  </main>
+</body>
+</html>

@@ -1,0 +1,41 @@
+import { flow, rows, select, everything } from './helpers/harness.ts';
+import { addItem, openItem, paras, para, toolbar, onWords, painted, tapWords, said, says, highlights, live, itemContent, topOf, onScreen, wheelTo } from './helpers/batch-C.ts';
+await flow('R4 contents, footnote, way back and bookmark', async (f) => {
+  const { page } = await f.reader();
+  const m = `r4${Date.now()}`;
+  const marked = 'The lighthouse keeper signed the ledger.';
+  const text = `# Book ${m}\n\n## Opening\n\n${para('O', 1)}\n\n${marked}[^1]\n\n${paras('O2', 8)}\n\n## Middle\n\n${paras('M', 10)}\n\n## Far section\n\n${paras('F', 10)}\n\n[^1]: The footnote words about the ledger.`;
+  const id = await addItem(page, m, text, 'Paragraph F 10');
+  const before = await itemContent(page, id);
+  const contents = page.getByRole('complementary', { name: 'Contents' });
+  const openContents = async () => { await page.getByRole('button', { name: 'Contents', exact: true }).click(); await contents.locator('button.nv-go[data-level]', { hasText: 'Far section' }).waitFor(); };
+  const back = page.getByRole('button', { name: 'Back to where you were' });
+  await openContents();
+  await contents.locator('button.nv-go[data-level]', { hasText: 'Far section' }).click();
+  await f.see('the far section is shown', true, onScreen(page, 'Paragraph F 1 '));
+  await f.see("with 'Back to where you were'", true, () => back.isVisible());
+  await back.click();
+  await f.see('the earlier paragraph is on screen again', true, onScreen(page, marked));
+  await page.getByRole('link', { name: 'Note 1' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Note 1' });
+  await f.see("sheet 'Note 1' with the words and Back, Go there, Listen", [true, true, true, true], async () => [
+    (await sheet.innerText()).includes('The footnote words about the ledger.'),
+    await sheet.getByRole('button', { name: 'Back', exact: true }).isVisible(), await sheet.getByRole('button', { name: 'Go there' }).isVisible(), await sheet.getByRole('button', { name: 'Listen' }).isVisible()]);
+  await sheet.getByRole('button', { name: 'Go there' }).click();
+  const noteShown = () => page.evaluate(() => { const li = [...document.querySelectorAll('article li')].find((e) => e.textContent!.includes('footnote words'))!; const y = li.getBoundingClientRect().top; return y > 0 && y < innerHeight; });
+  await f.see("the note's place is shown", true, noteShown);
+  await back.click();
+  await f.see('then the line with the mark', true, onScreen(page, marked));
+  await page.waitForTimeout(500);
+  await openContents();
+  await contents.getByRole('button', { name: 'Bookmark this place' }).click();
+  await f.see('the bookmark is stored', 1, async () => (await live(page, 'bookmarks')).filter((b: any) => b.docId === id).length);
+  f.note('bookmark row', (await live(page, 'bookmarks'))[0]);
+  await page.reload();
+  await page.locator('article', { hasText: 'Paragraph F 10' }).waitFor();
+  await openContents();
+  await f.see("listed under 'Bookmarks'", [true, 1], async () => [await contents.getByRole('heading', { name: 'Bookmarks' }).isVisible(), await contents.getByRole('button', { name: /^Name or remove the bookmark/ }).count()]);
+  await f.see('a mark stands in the margin', 1, () => page.locator('.nv-spot').count());
+  await f.see('one bookmark for the item after the reload', 1, async () => (await live(page, 'bookmarks')).filter((b: any) => b.docId === id).length);
+  await f.see('item text unchanged', true, async () => (await itemContent(page, id)) === before);
+});

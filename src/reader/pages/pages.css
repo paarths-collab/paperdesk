@@ -1,0 +1,30 @@
+/* The original pages (Original.tsx). */
+.pg-full{overflow:hidden}
+.pg-bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px 14px;padding:4px 12px 8px;border-bottom:1px solid var(--rule)}
+.pg-go{display:flex;align-items:center;gap:6px;color:var(--muted)}
+.pg-go input{width:5.2em;min-height:44px;padding:0 8px;border:1px solid var(--line);border-radius:10px;background:var(--surface);color:var(--ink);font:inherit;text-align:center}
+.pg-zoom{display:flex;align-items:center;gap:4px}
+.pg-fit{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:999px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.pg-fit[aria-pressed="true"]{background:var(--accent-soft);border-color:var(--accent-line);font-weight:600}
+.pg-more{position:relative}
+.pg-more summary{display:flex;align-items:center;list-style:none}
+.pg-more summary::-webkit-details-marker{display:none}
+.pg-more > div{position:absolute;z-index:2;inset-inline-end:0;top:calc(100% + 4px);display:flex;flex-direction:column;gap:4px;width:max-content;padding:6px;border:1px solid var(--rule);border-radius:12px;background:var(--surface);box-shadow:var(--lift-2)}
+.pg-room{flex:1;min-height:0;overflow:auto;padding:12px;background:var(--chip);overscroll-behavior:contain}
+.pg-page{position:relative;margin:0 auto 12px;background:#fff;box-shadow:var(--lift-1);--scale-round-x:1px;--scale-round-y:1px}
+.pg-room .pg-picture{display:block;width:100%;height:100%}
+.pg-room.is-dark .pg-picture{filter:invert(.88) hue-rotate(180deg)}
+.pg-text{position:absolute;inset:0;overflow:clip;line-height:1;text-align:initial;transform-origin:0 0;--min-font-size:1}
+.pg-text span,.pg-text br{position:absolute;white-space:pre;color:transparent;transform-origin:0 0;cursor:text}
+.pg-text span{font-size:calc(var(--total-scale-factor) * var(--font-height,0rem));transform:rotate(var(--rotate,0deg)) scaleX(var(--scale-x,1))}
+.pg-text .markedContent{display:contents}
+.pg-text.pg-read span{overflow:hidden;transform:none;line-height:1.2}
+.pg-room .pg-text.pg-read span.pg-unsure{border-bottom:2px dotted var(--accent);cursor:pointer}
+.pg-text ::selection{background:color-mix(in srgb,var(--accent) 32%,transparent)}
+::highlight(pg-mark){background-color:rgba(255,204,51,.42)}
+::highlight(pg-here){background-color:rgba(90,160,255,.38)}
+.pg-say{max-width:32em;margin:40px auto;padding:0 20px;text-align:center}
+.pg-add{position:relative;display:inline-flex;align-items:center;justify-content:center;min-height:44px}
+.pg-add input{position:absolute;inset:0;opacity:0;cursor:pointer}
+.pg-add:focus-within{outline:2px solid var(--accent);outline-offset:2px}
+.pg-pick{display:flex;flex-wrap:wrap;align-items:center;justify-content:center;gap:8px;padding:8px 12px calc(8px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--rule);background:var(--surface)}

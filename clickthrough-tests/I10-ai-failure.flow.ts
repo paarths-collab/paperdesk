@@ -1,0 +1,42 @@
+import { flow, rows } from './helpers/harness.ts';
+import { addText, open, ask, sidePanel, fail, answers } from './helpers/batch-E.ts';
+
+await flow('I10 a failing AI service gives a plain message and the question is kept', async (f) => {
+  const { page } = await f.reader();
+  const m = `${Date.now()}`;
+  const id = await addText(page, `i10-${m}`, [`# Quarry log ${m}`, 'The quarry closes its gate when the fog comes down.'].join('\n\n'));
+  const docs = async () => (await rows(page, 'docs')).filter((d: any) => !d.deleted).map((d: any) => `${d.id}|${d.title}|${d.text?.length}`).sort();
+  const before = await docs();
+  const question = `Why does the quarry close ${m}?`;
+  f.allow((p) => /\/api\/ai (500|502|503)$/.test(p) || /^console error: Failed to load resource: .*(500|502|503)/.test(p), 'the stand-in refuses on purpose');
+  await fail(500);
+  await page.goto(`${process.env.CT_BASE_URL}/#/`);
+  await page.getByRole('button', { name: 'Open AI chat' }).click();
+  const chat = page.getByRole('dialog', { name: 'Paperdesk AI' });
+  await ask(page, question);
+  await f.see('a plain sentence that the service is having problems, with Edit question', [true, true], async () => [/is having problems right now/.test(await chat.innerText()), await chat.getByRole('button', { name: 'Edit question' }).isVisible()]);
+  f.note('Home chat after refusal', await chat.innerText());
+  await f.check('no stand-in refusal text', false, async () => (await chat.innerText()).includes('stand-in refused'));
+  await chat.getByRole('button', { name: 'Edit question' }).click();
+  await f.see('the typed question is back in the box', question, () => chat.getByRole('textbox', { name: 'Your question' }).inputValue());
+
+  await open(page, id);
+  const panel = sidePanel(page);
+  await page.waitForTimeout(800);
+  const tab = panel.getByRole('tab', { name: 'Ask AI' });
+  if (!(await tab.isVisible())) await page.getByRole('button', { name: 'Side panel' }).click();
+  await tab.click();
+  await ask(page, question);
+  await f.see('an error with Try again under the kept question', [true, true, true], async () => [await panel.getByText(question).filter({ visible: true }).first().isVisible(), /is having problems right now/.test(await panel.innerText()), await panel.getByRole('button', { name: 'Try again' }).isVisible()]);
+  await f.check('no stand-in refusal text in the panel', false, async () => (await panel.innerText()).includes('stand-in refused'));
+  await fail(0);
+  await answers(['STAND-IN RECOVERED ANSWER']);
+  await panel.getByRole('button', { name: 'Try again' }).click();
+  await f.see('the answer appears', true, () => panel.getByText('STAND-IN RECOVERED ANSWER').isVisible());
+  await open(page, id);
+  await page.waitForTimeout(800);
+  if (!(await tab.isVisible())) await page.getByRole('button', { name: 'Side panel' }).click();
+  await tab.click();
+  await f.see('the retried answer is kept with the item after reload', true, () => panel.getByText('STAND-IN RECOVERED ANSWER').isVisible());
+  await f.see('the library is unchanged', before, docs);
+});

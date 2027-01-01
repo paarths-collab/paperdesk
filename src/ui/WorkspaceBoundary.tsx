@@ -1,5 +1,5 @@
 import { Component, Fragment, lazy, type ComponentType, type LazyExoticComponent, type ReactNode } from "react";
-import { downloadBlob, stamp } from "./download";
+import { stamp } from "./download";
 
 interface Props { children: ReactNode; /** Called when the view is reset (Try again or a route change), e.g. to re-create a lazy screen. */ onReset?: () => void }
 interface State { failed: boolean; retry: number; message: string; chunk: boolean }
@@ -26,8 +26,8 @@ export class WorkspaceBoundary extends Component<Props, State> {
   }
   async backup() {
     try {
-      const { exportAll } = await import("../lib/exporter");
-      downloadBlob(await exportAll(), `paperdesk-recovery-${stamp()}.json`);
+      const [{ exportFiles }, { downloadFiles }] = await Promise.all([import("../lib/exporter"), import("./backup")]);
+      await downloadFiles(await exportFiles(), `paperdesk-recovery-${stamp()}`);
       this.setState({ message: "Backup prepared. Keep the downloaded file outside Paperdesk." });
     } catch { this.setState({ message: "The backup could not be read. Keep this browser's data intact and try again after freeing device storage." }); }
   }

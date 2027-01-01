@@ -1,0 +1,26 @@
+import { flow, rows, select, selectParagraph, underlined, tapSaved, everything } from './helpers/harness.ts';
+import { addSample, openReader, meaning, savedWords, setPressed, keepAway, usage, setQuickLimit, MEANING, SENTENCE } from './helpers/app.ts';
+await flow('M29 deleting a word for good leaves no meaning on the device', async (f) => {
+  const { page } = await f.reader();
+  await addSample(page, `m29${Date.now()}`);
+  const card = await meaning(page, 'laconic');
+  await f.see('the meaning arrives', true, () => card.getByText(MEANING).isVisible());
+  const wordId = (await savedWords(page))[0]?.id;
+  await page.goto(`${process.env.CT_BASE_URL}/#/notes?view=words`);
+  await page.getByRole('button', { name: 'Remove laconic' }).click();
+  await f.see('the word leaves the list', 0, () => page.getByRole('listitem').filter({ hasText: 'laconic' }).count());
+  await page.goto(`${process.env.CT_BASE_URL}/#/recovery`);
+  const entry = page.getByRole('listitem').filter({ hasText: 'Saved word' });
+  await f.see('Recovery lists one Saved word', 1, () => entry.count());
+  await entry.getByRole('button', { name: /^Delete for good/ }).click();
+  const dialog = page.getByRole('dialog');
+  await dialog.getByRole('button', { name: 'Delete for good', exact: true }).waitFor();
+  f.note('confirmation text', await dialog.innerText());
+  await f.check('the confirmation counts it as a saved word', true, async () => /saved word/i.test(await dialog.innerText()));
+  await dialog.getByRole('button', { name: 'Delete for good', exact: true }).click();
+  await f.see('it leaves Recovery', 0, () => page.getByRole('listitem').filter({ hasText: 'Saved word' }).count());
+  await f.see('no stored row anywhere holds the meaning', false, async () => (await everything(page)).includes(MEANING));
+  await f.see('the word row keeps no meaning or sentence', [false, false], async () => { const h = (await rows(page, 'highlights')).find((r: any) => r.id === wordId); return [!!h?.lookup?.meaning, !!h?.lookup?.sentence]; });
+  await page.goto(`${process.env.CT_BASE_URL}/#/notes?view=words`);
+  await f.see('My Words is empty', true, () => page.getByText('No words yet.').isVisible());
+});

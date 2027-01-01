@@ -47,7 +47,7 @@ it("uses server presets, prices actual search calls and token receipts once, and
     usage: { input_tokens: 1000, input_tokens_details: { cached_tokens: 200, cache_write_tokens: 100 }, output_tokens: 100 },
     output: [{ type: "web_search_call" }, { type: "message" }],
   } };
-  const fetcher = vi.fn(async (_url: string, _init: RequestInit) => new Response(("data: " + JSON.stringify(receipt) + "\n\n").repeat(2)));
+  const fetcher = vi.fn(async (_url: string, _init: RequestInit) => new Response('data: {"type":"response.output_text.delta","delta":"Hi"}\n\n' + ("data: " + JSON.stringify(receipt) + "\n\n").repeat(2)));
   vi.stubGlobal("fetch", fetcher);
   const res = await request({ task: "ask", prompt: "private content", web: true, model: "deeper" }, "ai");
   expect(await res.text()).toContain("GPT-6.1 Terra");
@@ -85,7 +85,7 @@ it("keeps credit across UTC month boundaries, flags missing receipts, and handle
 });
 
 it("applies chat overrides to the paid request without changing the defaults or accepting arbitrary IDs", async () => {
-  const fetcher = vi.fn(async (_url: string, _init: RequestInit) => new Response('data: {"type":"response.completed","response":{"usage":{"input_tokens":100,"output_tokens":50}}}\n\n'));
+  const fetcher = vi.fn(async (_url: string, _init: RequestInit) => new Response('data: {"type":"response.output_text.delta","delta":"Hi"}\n\ndata: {"type":"response.completed","response":{"usage":{"input_tokens":100,"output_tokens":50}}}\n\n'));
   vi.stubGlobal("fetch", fetcher);
   const input = { task: "ask", prompt: "Question", modelId: "gpt-6.2-sol", effort: "high", web: true };
   expect((await request({ ...input, modelId: "unknown" }, "ai")).status).toBe(400);
@@ -118,7 +118,7 @@ it("keeps old limits as defaults and merges independent device changes without a
 it("enforces the saved limits on each paid route and never resets today's counters on save", async () => {
   const upstream = vi.fn(async (url: string) => url.endsWith("/transcriptions") ?
     Response.json({ text: "Voice", usage: { seconds: 2 } }) :
-    new Response('data: {"type":"response.completed","response":{"usage":{"input_tokens":1,"output_tokens":1}}}\n\n'));
+    new Response('data: {"type":"response.output_text.delta","delta":"Hi"}\n\ndata: {"type":"response.completed","response":{"usage":{"input_tokens":1,"output_tokens":1}}}\n\n'));
   vi.stubGlobal("fetch", upstream);
   const speak = () => handleRequest(new Request("https://paperdesk.test/api/transcribe", {
     method: "POST", headers: { authorization: "Bearer " + key, "content-type": "audio/webm" }, body: "sample",

@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
-import { defaultLayouts, move, placementFor, presetLayout, sidePx, sizeFor, toggle, visibleTabs } from "./layouts";
+// @vitest-environment jsdom
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { PHONE_BAR_MAX, defaultLayouts, move, placementFor, presetLayout, sidePx, sizeFor, toggle, visibleTabs, deviceWidth } from "./layouts";
 import { DEFAULT_SETTINGS, mergeLayouts, mergeSettings } from "../lib/repo";
 
 describe("layouts", () => {
@@ -26,7 +27,7 @@ describe("layouts", () => {
     expect(sidePx({ ...wide, side: 0.2 }, 1100)).toBe(280); // never under 280px
   });
 
-  it("moves and toggles list items, keeping at least one tab and at most 4 phone buttons", () => {
+  it("moves and toggles list items, keeping at least one tab and at most so many phone buttons", () => {
     expect(move(["a", "b", "c"], "b", -1)).toEqual(["b", "a", "c"]);
     expect(move(["a", "b"], "a", -1)).toEqual(["a", "b"]);
     expect(toggle(["a"], "a", ["a", "b"], { min: 1 }).error).toBeTruthy();
@@ -36,12 +37,37 @@ describe("layouts", () => {
   });
 
   it("repo merges saved layouts per size and drops bad values", () => {
-    const merged = mergeLayouts(defaultLayouts(), { wide: { side: 9, panel: "below", tabs: ["ask", "nope", "ask"], bar: ["listen"] }, phone: { look: "studio", bar: ["listen", "ask", "notes", "aa", "search"] } });
+    const merged = mergeLayouts(defaultLayouts(), { wide: { side: 9, panel: "below", tabs: ["ask", "nope", "ask"], bar: ["listen"] }, phone: { look: "studio", bar: ["listen", "ways", "ask", "notes", "aa", "search"] } });
     expect(merged.wide).toMatchObject({ side: 0.45, panel: "right", tabs: ["ask"], bar: ["listen"] });
     expect(merged.phone.look).toBe("auto");
-    expect(merged.phone.bar).toHaveLength(4);
+    expect(merged.phone.bar).toHaveLength(PHONE_BAR_MAX);
     expect(merged.middle).toEqual(defaultLayouts().middle);
     expect(mergeSettings(DEFAULT_SETTINGS, {}).layouts).toEqual(defaultLayouts());
     expect(mergeSettings(DEFAULT_SETTINGS, { layouts: "junk" }).layouts).toEqual(defaultLayouts());
+  });
+
+  it("gives a saved layout nobody changed the buttons its preset has now, and leaves a hand-made one alone", () => {
+    const merged = mergeLayouts(defaultLayouts(), { phone: { ...defaultLayouts().phone, bar: ["listen", "ask", "notes", "aa"] }, wide: { ...defaultLayouts().wide, preset: "custom", bar: ["ask"] } });
+    expect(merged.phone.bar).toEqual(["listen", "ways", "ask", "notes", "aa"]);
+    expect(merged.wide.bar).toEqual(["ask"]);
+  });
+});
+
+describe("how wide this device counts", () => {
+  const device = (coarse: boolean, width: number, height: number) => {
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: coarse && query.includes("coarse"), media: query }));
+    vi.stubGlobal("screen", { width, height });
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("is a phone's shorter side, so that turning it keeps the look", () => {
+    device(true, 844, 390);
+    expect(deviceWidth(844)).toBe(390);
+  });
+  it("is the window on a tablet and with a mouse", () => {
+    device(true, 1180, 820);
+    expect(deviceWidth(1180)).toBe(1180);
+    device(false, 1280, 600);
+    expect(deviceWidth(1280)).toBe(1280);
   });
 });

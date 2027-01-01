@@ -1,0 +1,18 @@
+/* A recorded narrator: its rows in the voice sheet and on the item's page, and the two short bars over the text. */
+.ab-panel{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:6px 0}
+.ab-note{margin:0;font-size:.8125rem;line-height:1.1875rem;color:var(--muted);text-wrap:pretty}
+.ab-note a{color:var(--accent);text-decoration:underline;overflow-wrap:anywhere}
+.ab-problem{margin:0;font-size:.8125rem;color:var(--danger)}
+.ab-rows{padding:4px 0;border-block:1px solid var(--rule);margin:4px 0}
+.ab-item{margin:0 0 16px}
+.ab-item > summary,.ab-match > summary{display:list-item;cursor:pointer;min-height:44px;line-height:2.75rem;font-weight:600}
+.ab-match{width:100%}
+.ab-match ol{list-style:none;margin:8px 0;padding:0;display:flex;flex-direction:column;gap:10px}
+.ab-match li{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:8px}
+.ab-name{min-width:0;overflow-wrap:anywhere;font-size:.875rem}
+.ab-time{font-size:.8125rem;color:var(--muted);font-variant-numeric:tabular-nums}
+.ab-match select{flex:1 0 100%;min-width:0;max-width:100%;min-height:44px;font:.875rem var(--ui-font);color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:0 8px}
+.ab-bar{align-items:center;gap:6px}
+.ab-bar > span{flex:1;min-width:0;font-size:.875rem;padding:0 6px}
+.ab-bar .ab-step{min-width:44px;padding:0}
+.rx-bar.ab-bar .ab-this{color:var(--accent)}

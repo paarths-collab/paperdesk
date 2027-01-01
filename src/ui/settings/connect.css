@@ -1,0 +1,12 @@
+.ui .con-first, .ui .con-part > summary { min-height: 44px; display: list-item; align-content: center; cursor: pointer; }
+.ui .con-part { border-bottom: 1px solid var(--rule); }
+.ui .con-body { padding: 4px 0 14px; overflow-wrap: anywhere; }
+.ui .con-list { list-style: none; margin: 8px 0; padding: 0; }
+.ui .con-list > li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between; padding: 6px 0; border-bottom: 1px solid var(--rule); }
+.ui .con-list .btn { min-height: 44px; }
+.ui .con-form { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 8px 0; }
+.ui .con-form.col { flex-direction: column; align-items: stretch; }
+.ui .con-body :is(input:not([type="checkbox"]), select) { min-height: 44px; min-width: 0; max-width: 100%; box-sizing: border-box; padding: 0 12px; border: 1px solid var(--line); border-radius: 9px; background: var(--surface); color: var(--ink); }
+.ui .con-events { border: 0; padding: 0; margin: 8px 0; }
+.ui .con-events label { display: flex; gap: 8px; align-items: center; min-height: 44px; }
+.ui .con-code { font-size: 1.5rem; letter-spacing: 0.08em; }

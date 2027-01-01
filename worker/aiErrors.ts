@@ -24,25 +24,24 @@ export class AiHttpError extends Error {
   }
 }
 
-export const NOT_SET_UP =
-  "AI isn't set up on this copy of Paperdesk yet. The owner adds the OpenAI key as OPENAI_API_KEY: in .env.local " +
-  "for the local app (then restart it), or in the Railway backend service's Variables for the hosted app (see DEPLOYMENT.md).";
+// Shown to whoever is reading: how to add the key is said in Settings → AI, to whoever set Paperdesk up.
+export const NOT_SET_UP = "AI isn't set up here yet. Everything else works.";
 
 /** Plain-English meaning of an OpenAI error reply. `type`/`code` come from its JSON body; its message is never used. */
 export function openAiError(status: number, type = "", code = ""): AiHttpError {
   const t = `${type} ${code}`.toLowerCase();
   if (status === 401) {
-    return new AiHttpError("not-set-up", "OpenAI refused Paperdesk's key (it may have expired or been revoked). The owner needs to make a new key and set OPENAI_API_KEY again (in .env.local, or in Railway Variables).");
+    return new AiHttpError("not-set-up", "OpenAI refused Paperdesk's key, so AI can't answer. Whoever set Paperdesk up needs to give it a new key. Everything else works.");
   }
   if (status === 403) {
-    return new AiHttpError("server", "OpenAI didn't allow this request for the Paperdesk project. Check that gpt-6-luna and gpt-6.1-terra are allowed in the project's Limits.");
+    return new AiHttpError("server", "This AI model isn't allowed for Paperdesk yet. Whoever set Paperdesk up can allow it with OpenAI.");
   }
   if (status === 404) {
-    return new AiHttpError("server", "OpenAI doesn't offer this model to the Paperdesk project. Check worker/models.ts and the project's allowed models.");
+    return new AiHttpError("server", "OpenAI doesn't offer this AI model to Paperdesk. Try another one, or ask whoever set Paperdesk up.");
   }
   if (status === 429) {
     if (/insufficient_quota|billing|quota/.test(t)) {
-      return new AiHttpError("server", "The Paperdesk project's OpenAI credits or monthly spending limit have run out. The owner can check Billing and Limits on platform.openai.com.");
+      return new AiHttpError("server", "Paperdesk's OpenAI credits or monthly spending limit have run out. Whoever set Paperdesk up can top them up. Everything else works.");
     }
     return new AiHttpError("server", "OpenAI says to slow down (too many requests). Wait a minute and try again.");
   }

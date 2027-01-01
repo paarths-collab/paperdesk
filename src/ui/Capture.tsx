@@ -1,18 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { extractArticle, extractPasted, findBySource } from "./deps";
 import { Icon } from "./icons";
 import { messageFor } from "./errors";
 import { DraftEditor, type Draft } from "./DraftEditor";
-import { keyForLink, StatusLine } from "./Add";
-import { acceptCapture, parseClipboardCapture, type CapturedPage } from "./capture-logic";
+import { StatusLine } from "./Add";
+import { acceptCapture, hostOf, parseClipboardCapture, type CapturedPage } from "./capture-logic";
+import { FromExtension } from "./capture/FromExtension";
+import { FromShare } from "./capture/FromShare";
+import { prepare } from "./capture/save";
 import { hrefFor, type Route } from "./router";
 import type { Doc } from "../lib/types";
 
 type Phase = "waiting" | "idle" | "working" | "preview";
 
-const hostOf = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, ""); } catch { return ""; } };
-
+/** One screen for every way a page comes in; capture-logic.ts tells them apart. */
 export function Capture({ route }: { route: Route }) {
+  const { params } = route;
+  switch (params.get("from")) {
+    case "extension": return <FromExtension key={params.get("key")} params={params} />;
+    case "share": return <FromShare key={params.toString()} params={params} />;
+    default: return <FromBookmarklet route={route} />;
+  }
+}
+
+/** The bookmarklet and the iPhone Shortcut: always with a preview. */
+function FromBookmarklet({ route }: { route: Route }) {
   const fromClipboard = route.params.get("from") === "clipboard";
   const hasOpener = typeof window !== "undefined" && !!window.opener && !fromClipboard;
   const [phase, setPhase] = useState<Phase>(hasOpener ? "waiting" : "idle");
@@ -25,12 +36,9 @@ export function Capture({ route }: { route: Route }) {
     setPhase("working");
     setStatus({ text: `Pulling out the article from ${hostOf(page.url) || "the page"}…` });
     try {
-      const key = keyForLink(page.url);
-      const known = key ? await findBySource(key).catch(() => undefined) : undefined;
+      const { draft, known } = await prepare({ ...page, part: "page" });
       if (known) { setPhase("idle"); setStatus({ text: "", twin: known }); return; }
-      const result = page.url ? await extractArticle(page.html, page.url) : await extractPasted(page.html);
-      const full = { ...result, title: result.title || page.title, url: result.url || page.url };
-      setDraft({ result: full, kind: "article", sourceKey: key, kick: `Captured · ${full.siteName || hostOf(full.url) || "your browser"}` });
+      setDraft(draft);
       setStatus(null);
       setPhase("preview");
     } catch (err) {

@@ -1,0 +1,67 @@
+.ui .feed-page .path-home {
+  padding: 9px clamp(15px, 1.5vw, 23px); margin-bottom: 22px;
+  border: 1px solid var(--rule); border-radius: 14px; background: var(--surface);
+  font: .89rem/1.45 var(--ui-font); overflow-wrap: anywhere;
+  container-type: inline-size;
+  summary { display: flex; align-items: center; gap: 9px; min-height: 44px; cursor: pointer; font-weight: 620; font-size: 1.075rem; letter-spacing: -.022em; }
+  summary::-webkit-details-marker { display: none; }
+  summary .i:first-child, .path-extra .i { color: var(--accent); }
+  summary .i:last-child { margin-left: auto; width: 16px; color: var(--muted); }
+  &[open] summary .i:last-child { transform: rotate(90deg); }
+  .path-main { padding: 5px 0 10px; }
+  .path-aim, .path-footer, .path-meter, .path-controls label > span, .path-topics, .path-order, li, .path-extra {
+    display: flex; align-items: center; gap: 10px;
+  }
+  .path-aim { justify-content: space-between; font-weight: 500; }
+  .path-aim button { color: var(--accent); white-space: nowrap; min-height: 38px; }
+  .path-aim button:hover, a:hover b, .path-extra:hover span, p a { text-decoration: underline; text-underline-offset: 3px; }
+  .path-meter { margin: 4px 0 10px; }
+  progress { flex: 1; min-width: 0; height: 5px; border: 0; border-radius: 6px; overflow: hidden; accent-color: var(--accent); background: var(--chip); }
+  progress::-webkit-progress-bar { background: var(--chip); }
+  progress::-webkit-progress-value { background: var(--accent); }
+  li { border-top: 1px solid var(--rule); }
+  li a { min-width: 0; flex: 1; display: grid; grid-template-columns: auto minmax(0,1fr) auto; align-items: center; gap: 12px; min-height: 62px; padding: 9px 0; }
+  .path-number { display: grid; place-items: center; width: 26px; height: 26px; font-size: .8rem; background: var(--chip); border-radius: 50%; }
+  .path-number .i { width: 15px; height: 15px; }
+  .path-active .path-number { background: var(--accent-soft); color: var(--accent); }
+  .path-active a > small { color: var(--accent); font-weight: 600; }
+  small { display: block; font: 400 .8rem/1.45 var(--ui-font); color: var(--muted); }
+  li b { font-weight: 590; }
+  .path-order { gap: 2px; }
+  .path-order button { display: grid; place-items: center; border-radius: 6px; width: 33px; height: 36px; color: var(--muted); }
+  .path-order button:hover { background: var(--chip); color: var(--ink); }
+  .path-order .i { width: 16px; }
+  p { font-size: .85rem; color: var(--muted); margin-top: 6px; }
+  .path-extra { margin-top: 8px; padding: 10px 12px; border-radius: 9px; background: color-mix(in oklab, var(--ink) 4%, var(--surface)); }
+  .path-extra small { margin-top: 2px; }
+  .path-controls { display: grid; gap: 9px; margin-bottom: 12px; }
+  .path-controls label { color: var(--muted); font-size: .82rem; min-width: 0; }
+  .path-controls label > span, .path-controls select { margin-top: 4px; }
+  .path-check { display: flex; gap: 7px; align-items: center; min-height: 32px; cursor: pointer; }
+  .path-check input { flex: none; width: 17px; height: 17px; accent-color: var(--accent); }
+  .path-controls input[type="search"], select {
+    display: block; width: 100%; min-width: 0; min-height: 39px; border-radius: 8px;
+    color: var(--ink); font-size: .9rem; border: 1px solid var(--line); text-overflow: ellipsis;
+    background: var(--surface); padding-inline: 10px;
+  }
+  .path-add { margin: 7px 0; }
+  .path-controls button, .path-footer button {
+    flex: none; min-height: 39px; padding: 0 12px; border: 1px solid var(--line);
+    border-radius: 9px; color: var(--ink); font-size: .83rem; font-weight: 550;
+  }
+  .path-topics { flex-wrap: wrap; color: var(--muted); font-size: .8rem; gap: 6px; }
+  .path-topics button { min-height: 32px; padding-inline: 8px; max-width: 100%; }
+  .path-controls button:hover, .path-footer button:hover { background: var(--chip); }
+  .path-topics button[aria-pressed=true], .path-footer button:first-child { border-color: var(--accent-line); color: var(--accent); background: var(--accent-soft); }
+  .path-footer { margin-top: 10px; flex-wrap: wrap; }
+  .path-footer:empty { display: none; }
+  .path-footer small { flex: 1 1 150px; }
+}
+@container (max-width: 420px) {
+  .ui .path-home li { flex-wrap: wrap; gap: 0; }
+  .ui .path-home li a { flex-basis: 100%; }
+  .ui .path-home .path-order { margin-left: auto; }
+}
+@media (pointer: coarse) {
+  .ui .feed-page .path-home :is(button,select,input[type="search"]) { min-height: 44px; min-width: 44px; }
+}

@@ -1,0 +1,25 @@
+import { flow, rows, select, everything } from './helpers/harness.ts';
+import { addItem, openItem, paras, para, toolbar, onWords, painted, tapWords, said, says, highlights, live, itemContent, topOf, onScreen, wheelTo } from './helpers/batch-C.ts';
+await flow('H1 a highlight by button and by H survives a reload', async (f) => {
+  const { page } = await f.reader();
+  const m = `h1${Date.now()}`;
+  const A = 'walks past the orchard', B = 'walks past the station';
+  const id = await addItem(page, m, `# Marks ${m}\n\n${paras('H', 10)}`, 'Paragraph H 10');
+  const before = await itemContent(page, id);
+  await onWords(page, A, 'Highlight');
+  await f.see("'Highlighted' with 'Undo' appears", [true, true], async () => [await says(page, 'Highlighted')(), await page.locator('.kit-toast button', { hasText: 'Undo' }).isVisible()]);
+  await f.see('the first phrase is painted', { yellow: [A] }, () => painted(page));
+  await select(page, B);
+  await toolbar(page).getByRole('button', { name: 'Highlight', exact: true }).waitFor();
+  await page.keyboard.press('h');
+  await f.see('the second is painted too', { yellow: [A, B].sort() }, () => painted(page));
+  await page.reload();
+  await page.locator('article', { hasText: 'Paragraph H 10' }).waitFor();
+  await f.see('both are painted after the reload', { yellow: [A, B].sort() }, () => painted(page));
+  await page.getByRole('button', { name: 'Side panel' }).click();
+  await page.getByRole('tab', { name: /Highlights/ }).click();
+  await f.see('both listed in reading order', [`“${A}”`, `“${B}”`], () => page.getByRole('tabpanel', { name: /Highlights/ }).locator('.hl-item .q').allInnerTexts());
+  await f.see('exactly two highlight rows with those words', [A, B], async () => (await highlights(page)).map((h: any) => h.text));
+  await f.see("the item's stored text and HTML are unchanged", true, async () => (await itemContent(page, id)) === before);
+  f.note('stored content length', before.length);
+});

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { limitKinds, maxDailyLimits, type LimitKind, type DailyLimits, textModels, textRoles, voiceModels, type AiOverview, type AiPreferences } from "../lib/aiCatalog";
 import { apiFetch, isLocalReader } from "../lib/workspace";
 import { refreshUsage } from "../lib/ai";
+import { noteService, useService, voiceName } from "../lib/service";
 
 const labels = { quick: "Quick", deeper: "Deeper", web: "Web search", classify: "Article sorting" };
 const limitLabels = { quick: "Quick", deeper: "Deeper", web: "Web search", voice: "Voice" };
@@ -45,6 +46,7 @@ export function AiControls() {
   const [balance, setBalance] = useState("");
   const [budget, setBudget] = useState<string>();
   const [busy, setBusy] = useState(false);
+  const service = useService();
   const [error, setError] = useState("");
   const [saved, setSaved] = useState("");
   const pending = useRef<AbortController | null>(null);
@@ -62,6 +64,7 @@ export function AiControls() {
       const result: AiOverview = await response.json();
       if (!result.preferences || !Array.isArray(result.spend) || controller.signal.aborted) throw new Error();
       setData(result);
+      noteService(result);
       if (update && "limits" in update) {
         setLimitEdits({});
         setLimitStatus("saved");
@@ -97,13 +100,15 @@ export function AiControls() {
   const prefs = data && { ...data.preferences, ...changes };
   return <div className="set-row col ai-panel">
     <div className="ai-line">
-      <b>OpenAI spending estimates</b>
+      <b>{service.openAi ? "OpenAI spending estimates" : `Answers come from ${service.name}`}</b>
       <button className="btn" type="button" disabled={busy} onClick={() => { void request(); void refreshUsage(); }}>Refresh</button>
     </div>
     {busy && !data && <p role="status">Loading AI settings…</p>}
     {error && <p role="alert" className="warn-note">{error}</p>}
     {saved && <p role="status">{saved}</p>}
+    {data && !service.openAi && <p className="muted">{data.configured ? "" : "The server’s settings for it aren’t complete yet. "}Nothing is sent to OpenAI{data.speech ? ", unless you turn on the paid voice" : ""}. It can’t search the web, and there are no prices to show. {voiceName(service) ? `Voice dictation uses ${voiceName(service)}.` : "Voice dictation isn’t turned into text."} The daily limits below still count.</p>}
     {data && prefs && <>
+      {service.openAi && <>
       <Spending data={data} />
       <details className="adv">
         <summary>{data.credit ? "Update credit balance" : "Set starting credit balance"}</summary>
@@ -142,6 +147,7 @@ export function AiControls() {
         </details>
         <button type="submit" className="btn primary" disabled={busy || (!Object.keys(changes).length && budget === undefined)}>Save models and budget</button>
       </form>
+      </>}
       {data.limits ? <form className="ai-limits" aria-label="Daily request limits" onSubmit={e => {
         e.preventDefault();
         if (!invalidLimit && Object.keys(limitChanges).length) void request({ limits: limitChanges });
@@ -149,7 +155,7 @@ export function AiControls() {
         <b>Daily request limits</b>
         <p className="muted">Set a limit to 0 to block those requests. Saving applies to all devices on this server and keeps today’s usage.</p>
         <fieldset className="ai-fields" disabled={busy}>
-          {limitKinds.map(kind => <label className="field" key={kind}>{limitLabels[kind]}
+          {limitKinds.filter(kind => service.webSearch || kind !== "web").map(kind => <label className="field" key={kind}>{limitLabels[kind]}
             <input type="number" required min={0} max={maxDailyLimits[kind]} step={1} inputMode="numeric"
               aria-label={limitLabels[kind] + " daily limit"} aria-invalid={invalidLimit === kind}
               value={limitEdits[kind] ?? data.limits[kind]} onChange={e => {

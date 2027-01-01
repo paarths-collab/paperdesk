@@ -21,6 +21,14 @@ export function checkAuthConfig(env: AuthEnv): void {
 
 const COOKIE = "__Host-paperdesk";
 const attributes = "; Path=/; Secure; HttpOnly; SameSite=Strict";
+const HOUR = 3600, DAY = 24 * HOUR;
+/** A device that isn't remembered is signed in this long; a remembered one that long after it was last renewed. */
+const ONCE = 12 * HOUR, REMEMBERED = 30 * DAY;
+/** With less than this left, a remembered session that is used is given a new end. */
+const RENEW = 21 * DAY;
+/** Marks the token of a remembered session. It is part of the digest, so it can't be added afterwards. */
+const MARK = "r.";
+const sessionCookie = (token: string, remember: boolean) => COOKIE + "=" + token + attributes + (remember ? "; Max-Age=" + REMEMBERED : "");
 const unauthorized = () => new FetchError("unauthorized", "Sign in to Paperdesk to continue.");
 
 function checkPassword(request: Request, expected: string) {
@@ -39,29 +47,41 @@ function checkBrowser(request: Request) {
 function digest(token: string, key: string) {
   return createHmac("sha256", key).update("paperdesk-session:" + token).digest("hex");
 }
-function sessionId(request: Request, key: string) {
+function sessionToken(request: Request) {
   const cookie = request.headers.get("cookie")?.split(";").map(part => part.trim()).find(part => part.startsWith(COOKIE + "="));
   const token = cookie?.slice(COOKIE.length + 1);
-  return token && /^[A-Za-z0-9_-]{43}$/.test(token) ? digest(token, key) : null;
+  return token && /^(r\.)?[A-Za-z0-9_-]{43}$/.test(token) ? token : null;
 }
 
-async function sessionExpiry(request: Request, env: AuthEnv, key: string): Promise<number> {
+async function findSession(request: Request, env: AuthEnv, key: string) {
   checkBrowser(request);
-  const id = sessionId(request, key);
-  if (!id || !env.NEON_DATABASE_URL) throw unauthorized();
-  const sql = database(env.NEON_DATABASE_URL);
+  const token = sessionToken(request);
+  if (!token || !env.NEON_DATABASE_URL) throw unauthorized();
+  const sql = database(env.NEON_DATABASE_URL), id = digest(token, key);
   const [row] = await sql`SELECT expires FROM reader_sessions WHERE id = ${id} AND expires > ${Date.now()}`;
   if (!row) throw unauthorized();
-  return Number(row.expires);
+  return { sql, id, token, expires: Number(row.expires) };
+}
+
+/** The app asks this when it starts. A remembered device stays signed in while it is used. */
+async function checkSession(request: Request, env: AuthEnv, key: string) {
+  const { sql, id, token, expires } = await findSession(request, env, key);
+  const left = expires - Date.now();
+  // Sessions from before the mark: more than twelve hours left is only possible for a remembered one.
+  const remember = token.startsWith(MARK) || left > ONCE * 1000;
+  if (!remember || left >= RENEW * 1000) return { expires };
+  const until = Date.now() + REMEMBERED * 1000;
+  await sql`UPDATE reader_sessions SET expires = ${until} WHERE id = ${id}`;
+  return { expires: until, cookie: sessionCookie(token, true) };
 }
 
 export async function browserSession(request: Request, env: AuthEnv, action: "login" | "check" | "logout") {
   const key = env.READER_ACCESS_KEY?.trim();
   if (env.LOCAL_ONLY === "true" || !key || !env.NEON_DATABASE_URL) throw unauthorized();
   checkBrowser(request);
-  if (action === "check") return { expires: await sessionExpiry(request, env, key) };
+  if (action === "check") return checkSession(request, env, key);
   const sql = database(env.NEON_DATABASE_URL);
-  const previous = sessionId(request, key);
+  const old = sessionToken(request), previous = old ? digest(old, key) : null;
   if (action === "logout") {
     if (previous) await sql`DELETE FROM reader_sessions WHERE id = ${previous}`;
     return { expires: 0, cookie: COOKIE + "=" + attributes + "; Max-Age=0" };
@@ -69,14 +89,13 @@ export async function browserSession(request: Request, env: AuthEnv, action: "lo
   // A session can never mint another session without supplying the password.
   checkPassword(request, key);
   const remember = request.headers.get("x-paperdesk-remember") === "1";
-  const seconds = remember ? 30 * 86400 : 12 * 3600;
-  const expires = Date.now() + seconds * 1000;
-  const token = randomBytes(32).toString("base64url");
+  const expires = Date.now() + (remember ? REMEMBERED : ONCE) * 1000;
+  const token = (remember ? MARK : "") + randomBytes(32).toString("base64url");
   await sql.begin(async tx => {
     await tx`DELETE FROM reader_sessions WHERE expires <= ${Date.now()} OR id = ${previous}`;
     await tx`INSERT INTO reader_sessions (id, expires) VALUES (${digest(token, key)}, ${expires})`;
   });
-  return { expires, cookie: COOKIE + "=" + token + attributes + (remember ? "; Max-Age=" + seconds : "") };
+  return { expires, cookie: sessionCookie(token, remember) };
 }
 
 export async function requireUser(request: Request, env: AuthEnv): Promise<void> {
@@ -86,7 +105,7 @@ export async function requireUser(request: Request, env: AuthEnv): Promise<void>
   if (!expected) return; // Local development only. Deployed adapters require a private key.
   // The localhost sync bridge still authenticates directly, without browser cookies.
   if (request.headers.has("authorization")) return checkPassword(request, expected);
-  await sessionExpiry(request, env, expected);
+  await findSession(request, env, expected);
 }
 
 export const resetAuthCache = () => {}; // Credentials are checked on every request.

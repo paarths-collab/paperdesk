@@ -6,7 +6,7 @@ import { pipeline } from 'node:stream/promises';
 import { resolve, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { localEnv, root } from './local-env.mjs';
-import { CONTENT_SECURITY_POLICY } from './build-vercel.mjs';
+import { CONTENT_SECURITY_POLICY, PICK_HEADERS, WASM_WORKERS, WORKER_SECURITY_POLICY } from './build-vercel.mjs';
 
 Object.assign(process.env, localEnv(), localSyncEnv(root));
 process.env.NODE_ENV = 'production';
@@ -20,7 +20,7 @@ const { GET, drainUsage } = await import(pathToFileURL(entry).href);
 const port = Number(process.env.READER_PORT || 5173);
 const host = '127.0.0.1';
 if (!Number.isInteger(port) || port < 1 || port > 65535) { console.error('READER_PORT must be between 1 and 65535.'); process.exit(1); }
-const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.pdf': 'application/pdf' };
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png', '.ico': 'image/x-icon', '.json': 'application/json', '.wasm': 'application/wasm', '.gz': 'application/gzip', '.webmanifest': 'application/manifest+json', '.woff2': 'font/woff2', '.woff': 'font/woff', '.pdf': 'application/pdf', '.txt': 'text/plain; charset=utf-8' };
 const server = createServer(async (req, res) => {
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -29,6 +29,7 @@ const server = createServer(async (req, res) => {
   try {
     if (![`localhost:${port}`, `127.0.0.1:${port}`].includes(req.headers.host)) { res.writeHead(403); res.end('Use the localhost address.'); return; }
     const url = new URL(req.url, `http://${req.headers.host}`);
+    for (const [name, value] of Object.entries(PICK_HEADERS[url.pathname] ?? {})) res.setHeader(name, value);
     if (url.pathname === '/api' || url.pathname.startsWith('/api/')) {
       const headers = new Headers();
       for (const [name, value] of Object.entries(req.headers)) if (typeof value === 'string') headers.set(name, value);
@@ -43,6 +44,7 @@ const server = createServer(async (req, res) => {
     }
     if (!['GET', 'HEAD'].includes(req.method)) { res.writeHead(405, { allow: 'GET, HEAD' }); res.end(); return; }
     const pathname = decodeURIComponent(url.pathname);
+    if (WASM_WORKERS.test(pathname)) res.setHeader('Content-Security-Policy', WORKER_SECURITY_POLICY);
     // Dotfiles, the server bundle and secrets are never part of the static root.
     if (pathname.split('/').some((part) => part.startsWith('.'))) { res.writeHead(404); res.end(); return; }
     const path = resolve(dist, pathname === '/' ? './index.html' : `.${pathname}`);

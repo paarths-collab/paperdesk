@@ -25,7 +25,7 @@ describe("backup reminder", () => {
   });
 
   it("goes away after Export now, and after Later", async () => {
-    vi.mocked(deps.exportAll).mockResolvedValue(new Blob(["{}"]));
+    vi.mocked(deps.exportFiles).mockResolvedValue([new Blob(["{}"])]);
     const el = await render(<BackupReminder oldest={Date.now() - 20 * DAY} />);
     expect(el.textContent).toContain("haven’t backed up");
     await click(byText(el, "button", "Export now"));

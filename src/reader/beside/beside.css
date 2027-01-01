@@ -1,0 +1,56 @@
+/* "Open beside": the pane on the right, the room the reading page makes for it, and the chooser. */
+/* The reading page keeps out of the pane's way, as it does for the docked panel. */
+:root[data-beside]{--bs-off:0px;--bs-w:max(320px,min(var(--bw),calc(100vw - var(--bs-off) - 420px)));--pr:calc(var(--bs-w) + var(--bs-off))!important;--pl:0px!important;--pb:0px!important}
+/* The side panel, opened meanwhile, stands at the window's edge and the side text moves over, so that both can be read. */
+:root[data-beside][data-panel="docked"][data-panel-side="right"]{--bs-off:var(--panel)}
+:root[data-beside][data-panel="over"]{--bs-off:min(420px,92vw)}
+:root[data-beside] .rp-host.at-below{right:var(--bs-w)}
+.bs{position:fixed;top:0;bottom:0;right:var(--bs-off,0px);z-index:35;width:var(--bs-w,var(--bw));box-sizing:border-box;display:flex;flex-direction:column;background:var(--bg);color:var(--ink);border-left:1px solid var(--rule);font-family:var(--ui-font)}
+.bs *,.bs *::before,.bs *::after,.bs-scrim *{box-sizing:border-box}
+.bs-divider{position:absolute;z-index:2;left:-12px;top:0;bottom:0;width:24px;cursor:col-resize;touch-action:none;outline:none;user-select:none;-webkit-user-select:none}
+.bs-divider::after{content:"";position:absolute;left:10px;top:50%;width:4px;height:44px;transform:translateY(-50%);border-radius:9px;background:var(--rule)}
+.bs-divider:hover::after,.bs-divider:focus-visible::after{background:var(--accent)}
+.bs-divider:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.bs-head{flex:none;display:flex;align-items:center;gap:2px;min-height:54px;padding:4px 8px 4px 20px;border-bottom:1px solid var(--rule)}
+.bs-head h2{flex:1;min-width:0;margin:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font:600 .875rem/1.3 var(--ui-font);touch-action:none}
+.bs .bs-icon,.bs .bs-btn,.bs-scrim .bs-icon,.bs-scrim .bs-btn{all:unset;box-sizing:border-box;cursor:pointer;flex:none;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-width:44px;height:44px;border-radius:10px;color:var(--ink);font:500 .8125rem/1 var(--ui-font)}
+.bs .bs-btn,.bs-scrim .bs-btn{padding:0 10px}
+.bs .bs-icon:hover,.bs .bs-btn:hover,.bs-scrim .bs-icon:hover,.bs-scrim .bs-btn:hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
+.bs .bs-icon:focus-visible,.bs .bs-btn:focus-visible,.bs-scrim .bs-icon:focus-visible,.bs-scrim .bs-btn:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.bs .bs-btn[aria-pressed="true"]{background:var(--chip)}
+.bs .i,.bs-scrim .i{width:17px;height:17px}
+.bs-body{flex:1;min-height:0;overflow:auto;overscroll-behavior:contain;padding:24px 28px 40vh;outline:none}
+.bs-body:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.bs .article-body{max-width:var(--measure,728px);margin:0 auto;font-family:var(--read-font);font-size:calc(var(--fs,1.1875rem) * .93);line-height:var(--lh,1.65);letter-spacing:var(--letter,normal);word-spacing:var(--word,normal);overflow-wrap:break-word}
+.bs .article-body p{margin:0 0 1.1em}
+.bs .article-body h2,.bs .article-body h3,.bs .article-body h4{margin:1.8em 0 .7em;line-height:1.25;font-weight:600;font-size:1.15em}
+.bs .article-body h2{font-size:1.35em}
+.bs .article-body img,.bs .article-body video{max-width:100%;height:auto}
+.bs .article-body figure{margin:1.4em 0}
+.bs .article-body pre,.bs .article-body table{display:block;max-width:100%;overflow:auto}
+.bs .article-body td,.bs .article-body th{border:1px solid var(--rule);padding:6px 8px;text-align:start}
+.bs .article-body blockquote{margin:1.2em 0;padding-inline-start:1em;border-inline-start:2px solid var(--rule)}
+.bs .article-body a{color:inherit;text-decoration:underline;text-underline-offset:2px}
+.bs-bar{flex:none;display:flex;flex-wrap:wrap;align-items:center;gap:2px;padding:6px 12px calc(6px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--rule);background:var(--surface)}
+.bs-bar p{flex-basis:100%;margin:4px 8px;color:var(--muted);font-size:.875rem}
+.bs .bs-swatch{all:unset;box-sizing:border-box;cursor:pointer;width:44px;height:44px;display:grid;place-items:center;border-radius:10px}
+.bs .bs-swatch i{width:22px;height:22px;border-radius:50%;border:1px solid var(--line,var(--rule))}
+.bs .bs-swatch:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.bs-note{flex:1;min-height:0;overflow:auto;padding:12px 20px 40px}
+.bs-empty{margin:24px;color:var(--muted);font-size:.875rem}
+.bs-scrim{position:fixed;inset:0;z-index:92;display:flex;align-items:center;justify-content:center;padding:16px;background:rgba(0,0,0,.32);font-family:var(--ui-font)}
+.bs-dialog{display:flex;flex-direction:column;gap:10px;width:min(480px,100%);max-height:100%;padding:12px 16px 16px;border:1px solid var(--rule);border-radius:16px;background:var(--surface);color:var(--ink);outline:none}
+.bs-top{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.bs-dialog h2{margin:0;font-size:1.0625rem}
+.bs-dialog input{width:100%;min-height:44px;padding:0 12px;border:1px solid var(--line,var(--rule));border-radius:10px;background:var(--bg);color:var(--ink);font:1rem/1.3 var(--ui-font)}
+.bs-list{min-height:0;overflow:auto;overscroll-behavior:contain}
+.bs-list h3{margin:12px 8px 4px;color:var(--muted);font:600 .75rem/1.3 var(--ui-font)}
+.bs-list ul{list-style:none;margin:0;padding:0}
+.bs-list li button{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:10px;width:100%;min-height:44px;padding:4px 8px;border-radius:8px;font-size:.9375rem}
+.bs-list li button b{flex:1;min-width:0;font-weight:500}
+.bs-list li button small{color:var(--muted);font-size:.75rem}
+.bs-list li button:hover{background:color-mix(in srgb,var(--ink) 7%,transparent)}
+.bs-list li button:focus-visible{outline:2px solid var(--accent);outline-offset:-2px}
+.bs-places{padding-inline-start:16px!important}
+[data-beside] .rd-studio .strip{gap:8px;padding:0 12px}
+[data-beside] .rd-studio .strip .crumbs{display:none}

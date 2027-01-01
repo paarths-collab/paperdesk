@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import { db, onLocalWrite } from "./db";
+import { isOnline } from "./online";
 import { synchronize, type Transport } from "./syncEngine";
 import { apiFetch, canOpenWorkspace, subscribeApi } from "./workspace";
 
@@ -29,6 +30,8 @@ function schedule(delay = 0) {
   timer = setTimeout(() => void syncNow(), delay);
 }
 
+/** What was chosen on this device: on, off, or nothing yet (null). */
+export const syncChoice = (): boolean | null => { const s = stored(ENABLED); return s === null ? null : s === "1"; };
 export function setAutoSync(enabled: boolean) {
   try { localStorage.setItem(ENABLED, enabled ? "1" : "0"); }
   catch { update({ error: "Allow browser storage to remember this setting." }); return; }
@@ -68,7 +71,10 @@ export async function syncNow() {
       ? await navigator.locks.request("reader-library-sync", { signal: controller.signal }, run)
       : await run();
     if (controller.signal.aborted) return;
-    const warning = result.conflicts ? "Concurrent edits were kept in Recovery on this device." : state.warning;
+    const named = (names: string[]) => names.map((t) => `“${t}”`).join(", ");
+    const warning = result.kept ? `${named(result.kept)} ${result.kept.length === 1 ? "was" : "were"} deleted for good on one device but restored or changed on another, so ${result.kept.length === 1 ? "it was" : "they were"} kept.`
+      : result.recovered ? `What you wrote on something deleted for good was kept in Notes: ${named(result.recovered)}.`
+      : result.conflicts ? "Concurrent edits were kept in Recovery on this device." : state.warning;
     if (result.skipped) {
       update({ warning });
       throw new Error(`${result.skipped} item(s) could not be uploaded. Check their size and export a backup. Other changes synced.`);
@@ -80,7 +86,8 @@ export async function syncNow() {
   } catch (e) {
     if (!controller.signal.aborted) {
       failures++;
-      update({ error: e instanceof Error && !(e instanceof TypeError) ? e.message : "Offline or server unavailable. Paperdesk will retry." });
+      // Without a connection nothing is wrong. It goes on by itself when there is one.
+      if (isOnline()) update({ error: e instanceof Error && !(e instanceof TypeError) ? e.message : "Offline or server unavailable. Paperdesk will retry." });
     }
   } finally {
     active = undefined;
@@ -88,6 +95,17 @@ export async function syncNow() {
     if (pending || visible()) schedule(pending ? 500 : Math.min(120_000, POLL * 2 ** Math.min(failures, 3)));
     pending = false;
   }
+}
+
+/** Brings in what the other devices did before something is decided that can't be undone. Gives up after a while. */
+export async function syncFirst(wait = 8000): Promise<void> {
+  if (!started || !state.enabled || !isOnline()) return;
+  const done = (async () => {
+    // A sync already on its way may have asked before the other device sent.
+    while (active) await new Promise((r) => setTimeout(r, 100));
+    await syncNow();
+  })();
+  await Promise.race([done, new Promise((r) => setTimeout(r, wait))]);
 }
 
 export function startAutoSync() {

@@ -4,6 +4,7 @@ import { join } from "node:path";
 import postgres from "postgres";
 import { readLocalUsage } from "./localUsage";
 import { AiHttpError } from "./aiErrors";
+import { createInbox } from "./inbox/store";
 
 const pools = new Map<string, postgres.Sql>();
 
@@ -70,6 +71,7 @@ export async function initializeDatabase(connection: string, legacyDir?: string,
     await sql`CREATE TABLE IF NOT EXISTS reader_ai_state (
       singleton boolean PRIMARY KEY CHECK (singleton), data jsonb NOT NULL)`;
     await sql`INSERT INTO reader_ai_state VALUES (true, '{}'::jsonb) ON CONFLICT DO NOTHING`;
+    await createInbox(sql);
     const [existing] = await sql`SELECT id, head FROM reader_library WHERE singleton`;
     if (legacyDir) onStage?.("legacy import");
     const legacy = await openLegacy(legacyDir);

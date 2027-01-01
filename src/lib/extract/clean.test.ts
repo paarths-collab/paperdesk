@@ -74,6 +74,13 @@ describe("trimJunk", () => {
     trimJunk(w.body);
     expect(w.querySelectorAll("li")).toHaveLength(3);
   });
+  it("drops a doubled introduction, but keeps a line said again further down", () => {
+    const d = doc(`<p>The dek of this story, said once.</p><p>The dek of this story, said once.</p>${para(40)}${para(40, "more")}${para(40, "again")}<p>The boats are coming home tonight</p><p>The boats are coming home tonight</p>${para(40, "end")}`);
+    trimJunk(d.body);
+    expect(texts(d).filter((t) => t.startsWith("The dek"))).toHaveLength(1);
+    expect(texts(d).filter((t) => t.startsWith("The boats"))).toHaveLength(2);
+  });
+
   it("never takes more than about a third of the text", () => {
     const d = doc(`<div>${para(30)}<h2>Related</h2>${para(200)}</div>`);
     trimJunk(d.body);
@@ -84,12 +91,23 @@ describe("trimJunk", () => {
     expect(isJunkBlock(b("<p>Subscribe today for unlimited access.</p>"), "end")).toBe(true);
     expect(isJunkBlock(b("<p>BBC World Service के नए ऐप को डाउनलोड करें</p>"), "end")).toBe(true);
     expect(isJunkBlock(b("<p>0 / 0</p>"), "end")).toBe(true);
+    // An author's line isn't boilerplate: it is weighed on its own, so that no poem between two of them goes.
+    expect(isJunkBlock(b("<p>By Ada Brook and Sam Lee</p>"), "start")).toBe(false);
+    expect(isJunkBlock(b("<p>By Monday the town was under water.</p>"), "start")).toBe(false);
+    expect(isJunkBlock(b("<h2>By Design</h2>"), "start")).toBe(false);
     expect(isJunkBlock(b("<p>Apple said the App Store change would reach more users next year, after a long fight with regulators over fees and over how developers could reach customers.</p>"), "end")).toBe(false);
   });
 });
 
 describe("isBlockPage", () => {
   const check = (html: string) => isBlockPage(doc(html), html);
+  it("wants more than a title from a page the person has in their own browser", () => {
+    const article = `<head><title>Just a moment on the pier</title></head><body>${para(300)}</body>`, stub = `<head><title>Just a moment...</title></head><body><p>Checking.</p></body>`;
+    expect(isBlockPage(doc(article), article)).toBe(true);
+    expect(isBlockPage(doc(article), article, true)).toBe(false);
+    expect(isBlockPage(doc(stub), stub, true)).toBe(true);
+  });
+
   it("detects Cloudflare, DataDome, PerimeterX and similar checks", () => {
     expect(check(`<html><head><title>Just a moment...</title></head><body><p>Checking your browser</p></body></html>`)).toBe(true);
     expect(check(`<html><head><title>Attention Required! | Cloudflare</title></head><body>Sorry, you have been blocked</body></html>`)).toBe(true);

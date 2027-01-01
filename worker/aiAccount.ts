@@ -6,6 +6,7 @@ import {
 import type { Env } from "./index";
 import { parseLimits, parseVoiceLimit, type Plan } from "./models";
 import { AiHttpError } from "./aiErrors";
+import { serviceInfo, textReady, speechReady, usesOther } from "./aiService";
 import { updateLocalFile } from "./localUsage";
 import { database } from "./postgres";
 
@@ -103,12 +104,16 @@ export async function overview(env: Env, update?: Record<string, unknown>): Prom
   } : undefined);
   const month = utcMonth();
   const defaultVoice = voiceModels.find(m => m.id === voiceDefault(env))?.name ?? "Custom model";
-  return { limits: effectiveLimits(env, data), credit: data.credit ?? null, preferences: data.preferences ?? defaultPreferences, configured: !!env.OPENAI_API_KEY?.trim(),
-    defaultVoice, month, spend: data.month === month ? data.spend ?? [] : [] };
+  const service = serviceInfo(env), other = usesOther(env);
+  // Another service has no prices: OpenAI's spending isn't shown beside it.
+  return { limits: effectiveLimits(env, data), credit: other ? null : data.credit ?? null, preferences: data.preferences ?? defaultPreferences, configured: textReady(env),
+    defaultVoice, month, spend: !other && data.month === month ? data.spend ?? [] : [], ...(service ? { service } : {}), ...(speechReady(env) ? { speech: true } : {}) };
 }
 
 export async function configuredPlan(env: Env, plan: Plan, override?: string): Promise<Plan & { dailyLimit: number }> {
   const data = await state(env);
+  // Another service answers with the models its owner named (aiOther.ts): the choice made for OpenAI says nothing there.
+  if (usesOther(env)) return { ...plan, dailyLimit: effectiveLimits(env, data)[plan.usage] };
   const prefs = data.preferences ?? defaultPreferences;
   const id = override ?? prefs[plan.task === "classify" ? "classify" : plan.usage];
   const model = textModels.find(m => m.id === id);
@@ -152,8 +157,11 @@ export function estimateNanos(model: string, response: unknown): number | null {
 }
 
 export async function recordSpend(env: Env, id: string, response: unknown) {
-  const model = [...textModels, ...voiceModels].some(m => m.id === id) ? id : "Custom voice";
-  const nanos = estimateNanos(id, response);
+  await addSpend(env, [...textModels, ...voiceModels].some(m => m.id === id) ? id : "Custom voice", estimateNanos(id, response));
+}
+
+/** One call to OpenAI, and what it cost (null: that isn't known). */
+export async function addSpend(env: Env, model: string, nanos: number | null) {
   try {
     await state(env, data => {
       const month = utcMonth();
